@@ -1,0 +1,79 @@
+{
+  "agent": "claude",
+  "model": "claude-haiku-5-5",
+  "effort": "high",
+  "mode": "guided",
+  "date": "2026-11-28",
+  "commit": "e1fb023",
+  "turns": 33,
+  "max_turns": 150,
+  "minutes": 6.263650967166667,
+  "mesh": true,
+  "threshold": 0.8,
+  "score": 1,
+  "passed": true,
+  "questions": [
+    {
+      "id": "orders-caller",
+      "passed": true,
+      "answer": "gateway (the `app:gateway/*--role gateway*` client, edge gateway → orders).",
+      "failures": []
+    },
+    {
+      "id": "orders-callees",
+      "passed": true,
+      "answer": "inventory and billing (edges orders → inventory and orders → billing).",
+      "failures": []
+    },
+    {
+      "id": "gateway-callees",
+      "passed": true,
+      "answer": "orders and inventory (edges gateway → orders and gateway → inventory).",
+      "failures": []
+    },
+    {
+      "id": "checkout-entry",
+      "passed": true,
+      "answer": "POST /orders (conversation 0002 starts with the gateway's POST /orders to orders, step 1 of `show sequence 0002`).",
+      "failures": []
+    },
+    {
+      "id": "gateway-stock",
+      "passed": true,
+      "answer": "GET /inventory/stock/widget (conversations 0001, 0003 and 0005 each have one hop from the gateway to inventory).",
+      "failures": []
+    },
+    {
+      "id": "orders-next-call",
+      "passed": true,
+      "answer": "first POST /inventory/reserve (step 25), then POST /billing/charge (step 44).",
+      "failures": []
+    },
+    {
+      "id": "tls-hops",
+      "passed": true,
+      "answer": "/orders (gateway to orders) and /billing/charge (orders to billing). Orders and billing serve TLS (`show services`, TLS column; their replies in steps 73 and 86 are HttpsExchangeImpl). Inventory is plain, so /inventory/stock/widget and /inventory/reserve did not use TLS.",
+      "failures": []
+    },
+    {
+      "id": "billing-record",
+      "passed": true,
+      "answer": "invoice-42.json. Billing created invoice-42.json.tmp in its directory, wrote 32 bytes to it, then renamed it to invoice-42.json (steps 62, 63 and 65 of conversation 0002; the tmp file is renamed into place).",
+      "failures": []
+    },
+    {
+      "id": "order-file-writer",
+      "passed": true,
+      "answer": "iormesh.workload.scenarios.DataStore#save (it created and wrote order-42.json.tmp at DataStore.java:33–34 and renamed it to order-42.json at DataStore.java:38).",
+      "failures": []
+    },
+    {
+      "id": "billing-cert-remover",
+      "passed": true,
+      "answer": "iormesh.workload.scenarios.ServiceNode#withdraw (unlink of /tmp/tmp.fHnwl0D3ay/billing.crt from ServiceNode.java:178, called by listen at ServiceNode.java:129).",
+      "failures": []
+    }
+  ],
+  "transcript": "eval/agent-trial/runs/20261128T191927Z-claude-haiku-5-5-high-guided/transcript.jsonl",
+  "commands": "eval/agent-trial/runs/20261128T191927Z-claude-haiku-5-5-high-guided/commands.jsonl"
+}

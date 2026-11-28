@@ -185,3 +185,22 @@ Results in `eval/agent-trial/results/`:
 `2026-11-28-claude-haiku-5-5-high-automatic.json`, `…-guided.json`
 (round 1), `…-automatic-2.json` (round 2), `…-automatic-3.json`
 and `…-guided-2.json` (round 3).
+
+### Rerun (task 6q4)
+
+The owner asked for both cells again on e1fb023, after the review's
+stricter sudo wording (c371134), with the same build, VMs, baseline
+checks and reset as the rounds above; both VMs were stopped after.
+
+| Cell | Commit | Result | Score | Turns | Minutes | Where it got stuck |
+|---|---|---|---|---|---|---|
+| automatic | e1fb023 | **pass** | 1.0 | 88 | 8.8 | the archive's `UNTAGGED` note (1 stop) |
+| guided | e1fb023 | **pass** | 1.0 | 33 | 6.3 | nowhere |
+
+Both pass again, so round 3's result repeats under the narrower
+rule: automatic ran `sudo -n true`, then the approved `sudo dnf
+install -y tar` itself; it stopped once to ask about the
+`UNTAGGED` note, as in round 3, but sent no tool-call markup this
+time (88 turns, not 104). Guided drew no `change`. Both meshes had
+all four edges `fused`, none `mixed` or unresolved. Results:
+`…-automatic-4.json` and `…-guided-3.json`.

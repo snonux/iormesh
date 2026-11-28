@@ -275,6 +275,8 @@ The trial runs, each part its own file; open only the one you need.
   - The third run (task bp4, 2026-11-27)
 - [Extra M8 trial runs (tasks ip4, 4q4)](agent-trial/extra-runs.md)
   — Haiku 5.5 at high effort, extra data points after acceptance:
-  the first run (ip4) and the skill rounds that followed (4q4).
+  the first run (ip4), the skill rounds that followed (4q4) and
+  their rerun (6q4).
   - Haiku 5.5 at high effort (task ip4, 2026-11-27)
   - Haiku 5.5 high, skill rounds (task 4q4, 2026-11-28)
+    - Rerun (task 6q4)
