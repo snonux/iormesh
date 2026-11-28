@@ -33,7 +33,10 @@ signature, next, is what deploy trusts from then on.
 **Checkpoint:** `sha256sum -c` prints `OK` for the archive;
 `iormesh-0.1.0-amd64/` holds `iormesh-linux-amd64`,
 `iormesh-agent.jar`, `iormeshctl-{linux,darwin}-amd64`,
-`CHANGELOG.md` and `LICENSE`.
+`CHANGELOG.md` and `LICENSE`. An untagged test build (`mage
+releaseUntagged`, decisions.md #40) also holds an `UNTAGGED` note
+naming its commit: read it (`cat`); such a build is for tests,
+never a release.
 
 ## Make your key, once
 

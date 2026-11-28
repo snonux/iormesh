@@ -152,6 +152,13 @@ Success: dnf exits 0; command -v tar prints a path
 Approve? yes / no / change
 ```
 
+In automatic mode, after the yes, run it yourself when `sudo -n
+true` exits 0 on the laptop (or the user said sudo needs no
+password there): sudo will not ask, so it is not a Human step.
+Only when sudo asks for a password is it the user's to type; say
+so in the explanation instead of asking them to approve a command
+you then do not run.
+
 ## A command fails in the middle of a step
 
 The approved step 1 names four checks, and command 2 fails:
