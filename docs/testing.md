@@ -144,12 +144,17 @@ then open only the part you need.
   - [The scripted user](testing/agent-trial.md#the-scripted-user)
   - [Preparation, budget and
     score](testing/agent-trial.md#preparation-budget-and-score)
+  - [Known limits](testing/agent-trial.md#known-limits)
   - [Tests](testing/agent-trial.md#tests)
-  - [The first trial (task nm4,
-    2026-11-26)](testing/agent-trial.md#the-first-trial-task-nm4-2026-11-26)
-  - [The rerun (task 8n4,
-    2026-11-27)](testing/agent-trial.md#the-rerun-task-8n4-2026-11-27)
-  - [The third run (task bp4,
-    2026-11-27)](testing/agent-trial.md#the-third-run-task-bp4-2026-11-27)
-  - [Haiku 5.5 at high effort (task ip4,
-    2026-11-27)](testing/agent-trial.md#haiku-55-at-high-effort-task-ip4-2026-11-27)
+  - [The M8 trial runs](testing/agent-trial/acceptance-runs.md) — the
+    first trial (nm4), the rerun (8n4), the third run (bp4).
+    - [The first trial (task nm4,
+      2026-11-26)](testing/agent-trial/acceptance-runs.md#the-first-trial-task-nm4-2026-11-26)
+    - [The rerun (task 8n4,
+      2026-11-27)](testing/agent-trial/acceptance-runs.md#the-rerun-task-8n4-2026-11-27)
+    - [The third run (task bp4,
+      2026-11-27)](testing/agent-trial/acceptance-runs.md#the-third-run-task-bp4-2026-11-27)
+  - [Extra M8 trial runs](testing/agent-trial/extra-runs.md) — Haiku
+    5.5 at high effort (ip4).
+    - [Haiku 5.5 at high effort (task ip4,
+      2026-11-27)](testing/agent-trial/extra-runs.md#haiku-55-at-high-effort-task-ip4-2026-11-27)
