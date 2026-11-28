@@ -138,7 +138,8 @@ then open only the part you need.
   `mage agentTrial`, the sandbox, the scripted user, preparation, budget
   and score, the tests (mm4), the first trial's four cells (nm4), the
   rerun (8n4), the third run that accepted M8 (bp4), Haiku 5.5 at
-  high effort as an extra data point (ip4).
+  high effort as an extra data point (ip4) and its skill rounds
+  (4q4).
   - [Running it (task mm4)](testing/agent-trial.md#running-it-task-mm4)
   - [The sandbox](testing/agent-trial.md#the-sandbox)
   - [The scripted user](testing/agent-trial.md#the-scripted-user)
@@ -155,6 +156,8 @@ then open only the part you need.
     - [The third run (task bp4,
       2026-11-27)](testing/agent-trial/acceptance-runs.md#the-third-run-task-bp4-2026-11-27)
   - [Extra M8 trial runs](testing/agent-trial/extra-runs.md) — Haiku
-    5.5 at high effort (ip4).
+    5.5 at high effort (ip4), the skill rounds after it (4q4).
     - [Haiku 5.5 at high effort (task ip4,
       2026-11-27)](testing/agent-trial/extra-runs.md#haiku-55-at-high-effort-task-ip4-2026-11-27)
+    - [Haiku 5.5 high, skill rounds (task 4q4,
+      2026-11-28)](testing/agent-trial/extra-runs.md#haiku-55-high-skill-rounds-task-4q4-2026-11-28)

@@ -1,0 +1,79 @@
+{
+  "agent": "claude",
+  "model": "claude-haiku-5-5",
+  "effort": "high",
+  "mode": "guided",
+  "date": "2026-11-28",
+  "commit": "f23cdee",
+  "turns": 42,
+  "max_turns": 150,
+  "minutes": 8.778046317833333,
+  "mesh": true,
+  "threshold": 0.8,
+  "score": 1,
+  "passed": true,
+  "questions": [
+    {
+      "id": "orders-caller",
+      "passed": true,
+      "answer": "gateway (`app:gateway/*workload.jar*--role gateway*` → `orders`, fused edge).",
+      "failures": []
+    },
+    {
+      "id": "orders-callees",
+      "passed": true,
+      "answer": "billing and inventory (orders → billing and orders → inventory, both fused).",
+      "failures": []
+    },
+    {
+      "id": "gateway-callees",
+      "passed": true,
+      "answer": "orders and inventory (gateway → orders and gateway → inventory, both fused).",
+      "failures": []
+    },
+    {
+      "id": "checkout-entry",
+      "passed": true,
+      "answer": "`POST /orders` (conversation 0002, step 1: gateway → orders).",
+      "failures": []
+    },
+    {
+      "id": "gateway-stock",
+      "passed": true,
+      "answer": "`GET /inventory/stock/widget` (conversations 0001, 0003 and 0005, one hop, gateway → inventory).",
+      "failures": []
+    },
+    {
+      "id": "orders-next-call",
+      "passed": true,
+      "answer": "`POST /inventory/reserve` (step 25), then `POST /billing/charge` (step 44).",
+      "failures": []
+    },
+    {
+      "id": "tls-hops",
+      "passed": true,
+      "answer": "`/orders` and `/billing/charge`. Orders and billing are TLS endpoints, and their HTTPS replies appear as `HttpsExchangeImpl#close` (steps 73 and 86). Inventory is plain.",
+      "failures": []
+    },
+    {
+      "id": "billing-record",
+      "passed": true,
+      "answer": "`/tmp/tmp.15Ohx5G98B/billing.d/invoice-42.json`. Billing created `invoice-42.json.tmp` (step 62), wrote it (step 63), then renamed it to `invoice-42.json` (step 65).",
+      "failures": []
+    },
+    {
+      "id": "order-file-writer",
+      "passed": true,
+      "answer": "`iormesh.workload.scenarios.DataStore#save` (the write of `order-42.json.tmp`, at DataStore.java:34).",
+      "failures": []
+    },
+    {
+      "id": "billing-cert-remover",
+      "passed": true,
+      "answer": "`iormesh.workload.scenarios.ServiceNode#withdraw` (unlink of `/tmp/tmp.15Ohx5G98B/billing.crt`, after billing's 200 reply in step 73).",
+      "failures": []
+    }
+  ],
+  "transcript": "eval/agent-trial/runs/20261128T184138Z-claude-haiku-5-5-high-guided/transcript.jsonl",
+  "commands": "eval/agent-trial/runs/20261128T184138Z-claude-haiku-5-5-high-guided/commands.jsonl"
+}

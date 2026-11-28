@@ -90,3 +90,94 @@ The stuck points, each a task (`+agent`):
 Results: `2026-11-27-claude-haiku-5-5-high-automatic.json` and
 `2026-11-27-claude-haiku-5-5-high-guided.json` in
 `eval/agent-trial/results/`.
+
+## Haiku 5.5 high, skill rounds (task 4q4, 2026-11-28)
+
+The owner asked for the skill to work better for Claude Haiku 5.5
+at effort `high`, measured by this trial, with up to three rounds
+of six runs. The ip4 fixes (jp4, kp4, lp4) had never run with any
+model. Each round ran on one commit, with that commit's `mage
+releaseUntagged podman` build, against `iom1` and `iom2` on f3.
+Both VMs matched the baseline before every cell and after the
+reset (the agent's `iormeshctl rm iom2` where it got that far, then
+the files, keys and the agent's `tar`); the ip4 reset had left four
+of the workload's per-round `/tmp/tmp.*` directories on `iom2`,
+removed before round 1. Both VMs were stopped after. No harness
+change; extra data points only (#37's ip4 amendment).
+
+| Round | Cell | Commit | Result | Score | Turns | Minutes | Where it got stuck |
+|---|---|---|---|---|---|---|---|
+| 1 | automatic | b13fa75 | fail: no mesh | 0 | 35 | 3.3 | an approved `sudo dnf install -y tar` read as a Human step |
+| 1 | guided | b13fa75 | **pass** | 1.0 | 40 | 9.6 | the archive's `UNTAGGED` note (2 turns) |
+| 2 | automatic | 6f019c5 | fail: no mesh | 0 | 65 | 6.1 | `Changes on iom2:`; four bare `change`s, never fixed |
+| 3 | automatic | f23cdee | **pass** | 1.0 | 104 | 10.8 | 7 replies in tool-call markup, not `RUN` lines |
+| 3 | guided | f23cdee | **pass** | 1.0 | 42 | 8.8 | one `change` (a step's `Runs on:` named iom2), fixed at once |
+
+No run had help: the scripted user said only the mode, `yes`,
+`change` or the typed output. Round 3 ran guided too, though it
+passed in round 1, because both fixes since touch guided as well
+(sudo, a bare `change`): **both cells pass on f23cdee**.
+
+- **Round 1, automatic.** The controller lacked `tar`. The agent
+  explained `sudo dnf install -y tar` and got a yes, then did not
+  run it: "sudo may ask for your password", a Human step. It asked
+  the user to type it, drew the no-action line, explained the same
+  command again and again, and answered every question "not
+  answered" at turn 35 — though the task says sudo needs no
+  password. SKILL.md said only that a command asking for a
+  password is the user's, and its approval list named `sudo` "on
+  a host", never the controller. Guided passed: patterns
+  for every service (kp4 held), every cross-service edge `fused`,
+  two `pending` tail connections, no `mixed`. It stopped once at
+  the archive's `UNTAGGED` note, which chapter 3's checkpoint did
+  not list.
+- **Round 2, automatic.** The sudo fix held: `sudo -n true`, then
+  `sudo dnf install -y tar` itself after the yes (turn 13). The
+  agent then lost a turn on `install … ~/bin/iormeshctl` with no
+  `~/bin`, registered patterns, and failed at bootstrap: its
+  explanation wrote `Changes on iom2:`, a reworded label, so the
+  user answered `change`; it asked what to change and rewrote the
+  step four times, each with the same label, then gave up (turn
+  65).
+- **Round 3.** Both fixes held. Automatic installed `tar`
+  itself, read the `UNTAGGED` note (one stop to ask), registered
+  patterns and built with every edge `fused` and none `mixed`.
+  Seven of its replies were the model's tool-call markup
+  (`<invoke name="RUN">…`) instead of a `RUN` line; each drew the
+  no-action line and was sent again as `RUN` — a model habit with
+  no tools, not a docs gap, and 7 of the 104 turns. Guided's one
+  `change` (a `Runs on:` that named the traced host for an `ssh`
+  typed on the controller) was fixed in the next reply. Its mesh
+  kept one unresolved `(untraced) -> billing` connection from
+  before the far end's session started, which it named as chapter
+  6's one-sided early case, as glm did in bp4.
+
+The fixes, each in the commit after its round:
+
+- **Round 1** (6f019c5) — SKILL.md: `sudo` asks no password where
+  `sudo -n true` exits 0 on that machine, the controller
+  included, and there an approved `sudo` command is the agent's;
+  in automatic mode the user types only Human steps; the approval
+  list says `sudo` "on the controller or a host".
+  `references/examples.md` says when the `tar` install is the
+  agent's. Guide ch. 13 says the same of `sudo` on the laptop or a
+  host; ch. 3's checkpoint names an untagged build's `UNTAGGED`
+  note (#40).
+- **Round 2** (f23cdee) — SKILL.md: a bare "change" means the
+  explanation's form is wrong: fix each label and Commands item,
+  then send it again; `references/examples.md` shows one. Guide
+  ch. 3 makes `~/bin` before installing iormeshctl.
+
+SKILL.md stayed within its 1500 words by shortening sentences whose
+detail `references/examples.md` keeps (the filled-in value, the
+label example) and three others.
+
+**Not rerun with #37's agents.** The skill and guide changes since
+bp4 (b7c79f9) — jp4, kp4, lp4 and these two — have not run with
+Sonnet 5.5 or glm-5.3-flash; M8's acceptance stands on bp4 and is
+not changed by these runs.
+
+Results in `eval/agent-trial/results/`:
+`2026-11-28-claude-haiku-5-5-high-automatic.json`, `…-guided.json`
+(round 1), `…-automatic-2.json` (round 2), `…-automatic-3.json`
+and `…-guided-2.json` (round 3).

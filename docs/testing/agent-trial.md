@@ -277,3 +277,4 @@ The trial runs, each part its own file; open only the one you need.
   — Haiku 5.5 at high effort, extra data points after acceptance:
   the first run (ip4) and the skill rounds that followed (4q4).
   - Haiku 5.5 at high effort (task ip4, 2026-11-27)
+  - Haiku 5.5 high, skill rounds (task 4q4, 2026-11-28)
