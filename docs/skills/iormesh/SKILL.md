@@ -43,8 +43,8 @@ and URLs on that list.
 
 A command that asks for a password or needs a terminal is always
 the user's to type, in either mode. `sudo` asks none where
-`sudo -n true` exits 0 on that machine (check the controller
-too): there an approved `sudo` command is yours to run.
+`sudo -n true` exits 0 (check the controller too): there, in
+automatic mode, an approved `sudo` command is yours to run.
 
 ## 2. The rule: explain, then wait
 
