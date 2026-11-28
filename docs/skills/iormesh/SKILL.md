@@ -10,9 +10,8 @@ The **guide** holds the path, the commands and what success looks
 like; this skill, only the protocol. Do not invent commands; take
 them from the guide.
 
-Guide links are relative to `docs/skills/iormesh/` in the iormesh
-repository; if one does not open, open the same file under
-`docs/guide/` in your docs copy, or ask the user.
+A guide link that does not open: open the same file under
+`docs/guide/` in your docs copy.
 
 Read first: [chapter 13](../../guide/13-agents.md).
 
@@ -36,22 +35,25 @@ and URLs on that list.
 **Modes:**
 
 - **automatic** — after each approval you run the step's commands
-  yourself, read the output and check the checkpoint.
+  yourself, read the output and check the checkpoint. The user
+  types only Human steps (section 4).
 - **guided** — you run nothing. You tell the user the exact
   commands and where to type them; the user runs them and pastes
   the output back; you read it and check the checkpoint.
 
 A command that asks for a password or needs a terminal is always
-the user's to type, in either mode.
+the user's to type, in either mode. `sudo` asks none where
+`sudo -n true` exits 0 on that machine (check the controller
+too): there an approved `sudo` command is yours to run.
 
 ## 2. The rule: explain, then wait
 
 Before **every** step, send an explanation in this form, then do
 nothing until the user answers.
 
-Reading this skill and the guide needs no approval: read them from
-the files you were given, with your file-reading tool, not with a
-shell command on a host. Everything else is a step.
+Reading this skill and the guide needs no approval: read them
+with your file-reading tool, not a shell command on a host.
+Everything else is a step.
 
 ```text
 Step N: <what this step does, one line> (guide chapter C)
@@ -68,10 +70,9 @@ Approve? yes / no / change
 
 - Copy the labels verbatim, each at the start of a line:
   `Runs on:`, `Commands:`, `Changes:`,
-  `Data leaving this machine:`, `Success:`. Put every detail
-  after the colon. Write `Changes: on app1 only, ...`, never
-  `Changes on app1:` or `Changes, all on app1:`; a reworded
-  label counts as missing, and the step is not approved.
+  `Data leaving this machine:`, `Success:`. Every detail goes
+  after the colon: `Changes: on app1 only, ...`, never
+  `Changes on app1:`; a reworded label counts as missing.
 - One step may hold several commands. Each item is the command
   alone: no condition or note after it. A command that depends on
   an earlier output is a new step, explained after that output.
@@ -81,13 +82,12 @@ Approve? yes / no / change
   as written, character for character. A new or changed command
   needs a new explanation and a new approval.
 - Never edit an approved command, not even to fill in a value
-  it computes. Approved `ssh -o BatchMode=yes "$(id -un)@app1"
-  true`: run exactly that. `ssh -o BatchMode=yes "ops@app1" true`
-  is a new command: explain it and wait again. Prefer
-  commands that need no value from an earlier one; ask the user
-  for the value instead.
+  it computes: approved `ssh "$(id -un)@app1" true` runs as
+  written; `ssh ops@app1 true` is a new command. Prefer commands
+  that need no value from an earlier one.
 - "no": stop and ask what to do instead. "change": write a new
-  explanation.
+  explanation. A bare "change" means its form is wrong: fix each
+  label and Commands item, then send it again.
 - After the step, quote the line that proves success. A failure
   ends the step: stop, quote the error and look it up in
   [chapter 12](../../guide/12-troubleshooting.md). The step's
@@ -98,8 +98,7 @@ Examples for both modes: [references/examples.md](references/examples.md).
 
 ## 3. The path
 
-In order; before explaining a step, read its row's guide
-section.
+In order; before explaining a step, read its guide section.
 
 | # | Step | Guide | Main commands |
 |---|------|-------|---------------|
@@ -150,8 +149,7 @@ to type, even in automatic mode:
 2. Grant sudo, or type a sudo password.
 3. Choose or type the signing key's password. Once the user has
    put it in `$IORMESH_MINISIGN_PASSWORD`, you may run `keygen`
-   (makes the key; it never replaces one) and `sign`, which read
-   it from there. If it is not set, ask the user
+   (it never replaces a key) and `sign`. If it is not set, ask the user
    to set it; do not run `minisign -G`, which asks on a terminal.
    Never print, echo or write the password.
 4. Run bootstrap's printed steps on a host when sudo asks for a
@@ -169,7 +167,8 @@ not hand them to the user.
 These run only after the user's explicit **yes for that command
 and those hosts** (the explanation is enough when it names them):
 `deploy`, `ensure`, `bootstrap -apply`, `expand -apply`, `rm`,
-`rm -force`, `prune -apply`, and any `sudo` command on a host.
+`rm -force`, `prune -apply`, and any `sudo` command, on the
+controller or a host.
 
 ## 5. Safety rules
 

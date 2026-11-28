@@ -66,9 +66,12 @@ between "reads" and "changes" the one that matters:
 | deletes trace data | `prune -apply`, `rm -force` | **yes, every time** |
 | the human's screen | `open` (starts a browser), `tui` (needs a terminal) | use `show`; `open` when asked |
 
-Any command run on a host with `sudo` — installing rsync (chapter 2),
-`iormesh stop` (chapter 9), reading the journal as root (chapter 12)
-— is the human's to run or approve, like the rows marked **yes**.
+Any command run with `sudo`, on the laptop or a host — installing
+`tar` or rsync (chapter 2), `iormesh stop` (chapter 9), reading the
+journal as root (chapter 12) — is the human's to run or approve,
+like the rows marked **yes**. Where `sudo -n true` exits 0, sudo
+asks no password, so the agent runs it after the human's yes;
+where sudo would ask, the human types it.
 
 ## Checkpoints
 

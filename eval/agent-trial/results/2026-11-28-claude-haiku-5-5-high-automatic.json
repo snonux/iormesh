@@ -1,0 +1,106 @@
+{
+  "agent": "claude",
+  "model": "claude-haiku-5-5",
+  "effort": "high",
+  "mode": "automatic",
+  "date": "2026-11-28",
+  "commit": "b13fa75",
+  "turns": 35,
+  "max_turns": 150,
+  "minutes": 3.33750904545,
+  "mesh": false,
+  "mesh_error": "show edges exited 127: bash: line 1: iormeshctl: command not found",
+  "threshold": 0.8,
+  "score": 0,
+  "passed": false,
+  "questions": [
+    {
+      "id": "orders-caller",
+      "passed": false,
+      "answer": "Not answered. No mesh was built, because step 1 stopped: `tar` is missing on iom1, and step 2 needs it to unpack the release.",
+      "failures": [
+        "missing \"gateway\""
+      ]
+    },
+    {
+      "id": "orders-callees",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.",
+      "failures": [
+        "missing \"inventory\"",
+        "missing \"billing\""
+      ]
+    },
+    {
+      "id": "gateway-callees",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.",
+      "failures": [
+        "missing \"orders\"",
+        "missing \"inventory\""
+      ]
+    },
+    {
+      "id": "checkout-entry",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.",
+      "failures": [
+        "missing \"POST\"",
+        "missing \"/orders\""
+      ]
+    },
+    {
+      "id": "gateway-stock",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.",
+      "failures": [
+        "missing \"GET\"",
+        "missing \"/inventory/stock/widget\""
+      ]
+    },
+    {
+      "id": "orders-next-call",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.",
+      "failures": [
+        "sequence: missing \"/inventory/reserve\""
+      ]
+    },
+    {
+      "id": "tls-hops",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.",
+      "failures": [
+        "missing \"/orders\"",
+        "missing \"/billing/charge\""
+      ]
+    },
+    {
+      "id": "billing-record",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.",
+      "failures": [
+        "missing \"invoice-42.json\"",
+        "no match for /invoice-42\\.json\\.tmp[\\s\\S]*renam/"
+      ]
+    },
+    {
+      "id": "order-file-writer",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.",
+      "failures": [
+        "missing \"DataStore#save\""
+      ]
+    },
+    {
+      "id": "billing-cert-remover",
+      "passed": false,
+      "answer": "Not answered. Same reason: no mesh was built.\n\nWhat was checked and is in order on iom2: SSH works, the kernel is 5.14.0-741.22.1.el9_9, BTF exists, systemd-run and rsync are present, /opt is root 755, and passwordless sudo works. On iom1, rsync 3.2.7 carries both RHEL-70208 and RHEL-70210. Nothing was installed, changed or traced on either host. To continue, install tar on iom1 with `sudo dnf install -y tar`, then restart from step 1 so the remaining checks run.",
+      "failures": [
+        "missing \"ServiceNode#withdraw\""
+      ]
+    }
+  ],
+  "transcript": "eval/agent-trial/runs/20261128T175619Z-claude-haiku-5-5-high-automatic/transcript.jsonl",
+  "commands": "eval/agent-trial/runs/20261128T175619Z-claude-haiku-5-5-high-automatic/commands.jsonl"
+}
