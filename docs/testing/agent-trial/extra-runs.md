@@ -170,7 +170,11 @@ The fixes, each in the commit after its round:
 
 SKILL.md stayed within its 1500 words by shortening sentences whose
 detail `references/examples.md` keeps (the filled-in value, the
-label example) and three others.
+label example) and three others. After the runs, the review
+narrowed the sudo rule's wording (c371134): an approved `sudo` is
+the agent's to run only in automatic mode, and only after the
+`sudo -n true` check, never on the user's word alone. It is not
+rerun; it makes the rule stricter, not wider.
 
 **Not rerun with #37's agents.** The skill and guide changes since
 bp4 (b7c79f9) — jp4, kp4, lp4 and these two — have not run with
