@@ -181,3 +181,10 @@ yes; only the latest approved explanation's commands may run.
 The user: "change: only app1 for now". You write a new
 explanation naming only `app1`, and wait again. Never run the
 old command with an edit you made yourself.
+
+The user answers a bare `change`, no reason given: the explanation
+broke the form, and asking what to change gets you no further.
+Check it against the template in SKILL.md, section 2: each label
+exactly as written at a line start (`Changes: on app2 only, …`,
+not `Changes on app2:`), each Commands item a command alone. Fix
+it and send the whole explanation again.

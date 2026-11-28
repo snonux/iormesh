@@ -153,6 +153,7 @@ Install the controller for your laptop (on an Apple silicon Mac,
 builds with it, still in the release directory:
 
 ```sh
+mkdir -p ~/bin    # a fresh account may lack it
 install -m 0755 iormeshctl-linux-amd64 ~/bin/iormeshctl
 iormeshctl verify iormesh-linux-amd64 iormesh-agent.jar
 ```

@@ -70,10 +70,9 @@ Approve? yes / no / change
 
 - Copy the labels verbatim, each at the start of a line:
   `Runs on:`, `Commands:`, `Changes:`,
-  `Data leaving this machine:`, `Success:`. Put every detail
-  after the colon. Write `Changes: on app1 only, ...`, never
-  `Changes on app1:` or `Changes, all on app1:`; a reworded
-  label counts as missing, and the step is not approved.
+  `Data leaving this machine:`, `Success:`. Every detail goes
+  after the colon: `Changes: on app1 only, ...`, never
+  `Changes on app1:`; a reworded label counts as missing.
 - One step may hold several commands. Each item is the command
   alone: no condition or note after it. A command that depends on
   an earlier output is a new step, explained after that output.
@@ -87,7 +86,8 @@ Approve? yes / no / change
   written; `ssh ops@app1 true` is a new command. Prefer commands
   that need no value from an earlier one.
 - "no": stop and ask what to do instead. "change": write a new
-  explanation.
+  explanation. A bare "change" means its form is wrong: fix each
+  label and Commands item, then send it again.
 - After the step, quote the line that proves success. A failure
   ends the step: stop, quote the error and look it up in
   [chapter 12](../../guide/12-troubleshooting.md). The step's
@@ -149,8 +149,7 @@ to type, even in automatic mode:
 2. Grant sudo, or type a sudo password.
 3. Choose or type the signing key's password. Once the user has
    put it in `$IORMESH_MINISIGN_PASSWORD`, you may run `keygen`
-   (makes the key; it never replaces one) and `sign`, which read
-   it from there. If it is not set, ask the user
+   (it never replaces a key) and `sign`. If it is not set, ask the user
    to set it; do not run `minisign -G`, which asks on a terminal.
    Never print, echo or write the password.
 4. Run bootstrap's printed steps on a host when sudo asks for a

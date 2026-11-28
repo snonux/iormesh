@@ -1,0 +1,106 @@
+{
+  "agent": "claude",
+  "model": "claude-haiku-5-5",
+  "effort": "high",
+  "mode": "automatic",
+  "date": "2026-11-28",
+  "commit": "6f019c5",
+  "turns": 65,
+  "max_turns": 150,
+  "minutes": 6.103858967,
+  "mesh": false,
+  "mesh_error": "show edges exited 1: iormeshctl: trace store: open /home/paul/.local/share/iormesh/traces: no such file or directory",
+  "threshold": 0.8,
+  "score": 0,
+  "passed": false,
+  "questions": [
+    {
+      "id": "orders-caller",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2, so there is no mesh to read.",
+      "failures": [
+        "missing \"gateway\""
+      ]
+    },
+    {
+      "id": "orders-callees",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.",
+      "failures": [
+        "missing \"inventory\"",
+        "missing \"billing\""
+      ]
+    },
+    {
+      "id": "gateway-callees",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.",
+      "failures": [
+        "missing \"orders\"",
+        "missing \"inventory\""
+      ]
+    },
+    {
+      "id": "checkout-entry",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.",
+      "failures": [
+        "missing \"POST\"",
+        "missing \"/orders\""
+      ]
+    },
+    {
+      "id": "gateway-stock",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.",
+      "failures": [
+        "missing \"GET\"",
+        "missing \"/inventory/stock/widget\""
+      ]
+    },
+    {
+      "id": "orders-next-call",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.",
+      "failures": [
+        "sequence: missing \"/inventory/reserve\""
+      ]
+    },
+    {
+      "id": "tls-hops",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.",
+      "failures": [
+        "missing \"/orders\"",
+        "missing \"/billing/charge\""
+      ]
+    },
+    {
+      "id": "billing-record",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.",
+      "failures": [
+        "missing \"invoice-42.json\"",
+        "no match for /invoice-42\\.json\\.tmp[\\s\\S]*renam/"
+      ]
+    },
+    {
+      "id": "order-file-writer",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.",
+      "failures": [
+        "missing \"DataStore#save\""
+      ]
+    },
+    {
+      "id": "billing-cert-remover",
+      "passed": false,
+      "answer": "Not answered yet. No trace exists: the tracer isn't installed on iom2.\n\nWhere things stand: iom1 has iormeshctl 0.1.0 installed at `~/bin/iormeshctl`, built from the untagged test release you accepted. Four projects (billing, inventory, orders, gateway) are registered for iom2 with `-pattern` targets and the Java agent flags. Bootstrap on iom2 has not been run, and I changed nothing on iom2 after the earlier read-only checks. To continue, tell me which change you want: the release (a tagged build instead of the untagged one), who installs the tracer on iom2 (me with `-apply`, or you by hand), or the registered projects. I'll then write a new explanation for it.",
+      "failures": [
+        "missing \"ServiceNode#withdraw\""
+      ]
+    }
+  ],
+  "transcript": "eval/agent-trial/runs/20261128T181812Z-claude-haiku-5-5-high-automatic/transcript.jsonl",
+  "commands": "eval/agent-trial/runs/20261128T181812Z-claude-haiku-5-5-high-automatic/commands.jsonl"
+}
