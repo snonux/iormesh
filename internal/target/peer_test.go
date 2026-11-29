@@ -85,9 +85,12 @@ func outbound(local, remote string) PeerQuery {
 		Local: netip.MustParseAddrPort(local), Remote: netip.MustParseAddrPort(remote)}
 }
 
+// bootClock is the boot clock of the tests' resolvers.
+func bootClock() uint64 { return 1 << 40 }
+
 // localPeer resolves q alone, with nothing remembered.
 func localPeer(f fakeProc, q PeerQuery) ([]Holder, error) {
-	res := NewPeerResolver(f.fs()).Resolve([]PeerQuery{q})[0]
+	res := NewPeerResolver(f.fs(), bootClock).Resolve([]PeerQuery{q})[0]
 	return res.Holders, res.Err
 }
 

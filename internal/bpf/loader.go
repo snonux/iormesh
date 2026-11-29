@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 
 	bpf "github.com/aquasecurity/libbpfgo"
 
@@ -81,6 +82,8 @@ type Tracer struct {
 	skipped []Probe
 	ring    *ringReader
 	records chan []any
+	// mark is the ring position MarkDrain asked for, plus one; 0 is none.
+	mark atomic.Uint64
 	// spent carries handled batches back to the reader (Release); free is
 	// the reader's own stock of empty batches, touched by it alone.
 	spent   chan []any

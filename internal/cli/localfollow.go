@@ -67,6 +67,9 @@ type localFollow struct {
 	// gone are the children that had exited when their fork record was
 	// handled, by pid (goneChild).
 	gone map[uint32]goneProcess
+	// ending says the session is in its final drain, and marked that the
+	// drain's mark came (followdrain.go).
+	ending, marked bool
 	// exited are the processes to forget, oldest first.
 	exited []exitedPeer
 	// max is -follow-local-max (0: none), and slots who used it.
@@ -145,7 +148,7 @@ func followText(cfg runConfig) string {
 // startFollowing starts the lookups.
 func (s *session) startFollowing() {
 	if s.local != nil {
-		s.local.finder = newPeerFinder(target.NewPeerResolver(target.HostProcFS()))
+		s.local.finder = newPeerFinder(target.NewPeerResolver(target.HostProcFS(), bootNow))
 	}
 }
 
@@ -215,7 +218,10 @@ func (s *session) forked(parent, child uint32, bootNS uint64) error {
 	case !known:
 		return s.setTarget(child, start)
 	}
-	return s.takePeers(s.local.graph.fork(from, incarnation{child, start}))
+	if err := s.takePeers(s.local.graph.fork(from, incarnation{child, start})); err != nil {
+		return err
+	}
+	return s.stopPeer(child, start)
 }
 
 // goneChild notes child, which exited before its fork record was handled:
@@ -354,6 +360,9 @@ func (s *session) seePeers(r target.PeerResult) []incarnation {
 // all of them: the connection that revealed a peer is one, and within
 // the fuse window its two ends still fuse.
 func (s *session) takePeers(ready []incarnation) error {
+	if s.local.ending {
+		return nil
+	}
 	adopted := false
 	for len(ready) > 0 {
 		p := ready[0]

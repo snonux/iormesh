@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"net/netip"
 	"slices"
@@ -409,8 +408,7 @@ func TestFollowUnresolved(t *testing.T) {
 }
 
 // TestFollowSessionEnd: followed processes and their children do not keep
-// a session going, nor does a busy one hold up its last drain. A process
-// that is also a target does.
+// a session going, its target does. (followdrain_test.go: its last drain.)
 func TestFollowSessionEnd(t *testing.T) {
 	ft := newFollowTest(t, runConfig{})
 	ft.up(20, 21)
@@ -420,32 +418,6 @@ func TestFollowSessionEnd(t *testing.T) {
 	ft.live[10] = false
 	ft.handle(exitOf(10))
 	mustEnded(t, ft.s, true, "only followed processes are left")
-
-	stop := make(chan struct{})
-	defer close(stop)
-	go func() {
-		for {
-			select {
-			case <-stop:
-				return
-			case ft.tr.records <- []any{}:
-				time.Sleep(quietFor / 10)
-			}
-		}
-	}()
-	done := make(chan string, 1)
-	go func() {
-		reason, _ := drainQuiet(context.Background(), ft.s)
-		done <- reason
-	}()
-	select {
-	case reason := <-done:
-		if reason != schema.EndTargetsExited {
-			t.Fatalf("drain ended as %q", reason)
-		}
-	case <-time.After(3 * stopDrainMax):
-		t.Fatal("a busy followed process keeps the drain going")
-	}
 }
 
 // TestFollowPortRestart: a followed process does not hold up a port

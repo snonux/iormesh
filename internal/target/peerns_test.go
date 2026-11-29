@@ -95,7 +95,7 @@ func TestPeerSeededNamespace(t *testing.T) {
 func TestPeerNamespaceMoves(t *testing.T) {
 	f := peerHost(t)
 	f.table(10, "tcp", sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0})
-	r := NewPeerResolver(f.fs())
+	r := NewPeerResolver(f.fs(), bootClock)
 	q := outbound("127.0.0.1:40000", "127.0.0.1:8080")
 	v := r.view(map[string]*netView{}, q)
 	if v == nil {

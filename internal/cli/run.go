@@ -94,6 +94,7 @@ type tracer interface {
 	StackTrace(id uint32) ([]uint64, error)
 	AttachJavaMarks(pid uint32, natives []bpf.JavaNative) ([]string, error)
 	DetachJavaMarks(pid uint32) error
+	MarkDrain() error
 	Skipped() []bpf.Probe
 	PidNS() uint32
 	Close() error
@@ -498,24 +499,29 @@ func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 // returns targets_exited — unless the duration or a signal ends the run
 // first, which then is the reason, since the drain was cut short. It
 // keeps polling the loss counters, so a gap in the targets' last records
-// still gets its drop event within a poll interval. A followed process
-// may still run and never be quiet: then the drain ends after
-// stopDrainMax, when the targets' records are long through.
+// still gets its drop event within a poll interval. A session that
+// follows local peers first stops tracing those, which may still run
+// and never be quiet, and waits for a mark behind the targets' last
+// records too (beginDrain). Only if that takes followedDrainMax is the
+// rest cut off, which is loss (cutOff).
 func drainQuiet(ctx context.Context, s *session) (string, error) {
 	tick := time.NewTicker(liveCheckEvery)
 	defer tick.Stop()
 	quiet := time.NewTimer(quietFor)
 	defer quiet.Stop()
+	if err := s.beginDrain(); err != nil {
+		return schema.EndError, err
+	}
 	var bound <-chan time.Time
-	if len(s.live) > 0 {
-		t := time.NewTimer(stopDrainMax)
+	if s.local != nil {
+		t := time.NewTimer(followedDrainMax)
 		defer t.Stop()
 		bound = t.C
 	}
 	for {
 		select {
 		case <-bound:
-			return schema.EndTargetsExited, nil
+			return schema.EndTargetsExited, s.cutOff()
 		case <-ctx.Done():
 			return ctxReason(ctx), drainStopped(s)
 		case batch, ok := <-s.tr.Records():
@@ -531,7 +537,10 @@ func drainQuiet(ctx context.Context, s *session) (string, error) {
 				return endReason(err)
 			}
 		case <-quiet.C:
-			return schema.EndTargetsExited, nil
+			if s.drained() {
+				return schema.EndTargetsExited, nil
+			}
+			quiet.Reset(quietFor)
 		}
 	}
 }

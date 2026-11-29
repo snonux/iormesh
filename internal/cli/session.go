@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"iormesh/internal/bpf"
 	"iormesh/internal/correlate"
 	"iormesh/internal/target"
 	"iormesh/internal/types"
@@ -232,6 +233,11 @@ func (s *session) handle(rec any) error {
 			s.exited(r.Pid, s.followed(r.Pid).start)
 			delete(s.live, r.Pid)
 		}
+	case bpf.DrainMark:
+		if s.local != nil {
+			s.local.marked = true
+		}
+		return nil
 	case *types.JavaMarkEvent:
 		// The Java join's, not the correlator's: it pairs the mark with
 		// the event the correlator makes of the enter that follows.

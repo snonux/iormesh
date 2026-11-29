@@ -17,7 +17,7 @@ func resolverHost(t *testing.T) (fakeProc, *PeerResolver, *time.Time) {
 	f := peerHost(t)
 	f.table(10, "tcp", sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0})
 	now := time.Unix(1000, 0)
-	r := NewPeerResolver(f.fs())
+	r := NewPeerResolver(f.fs(), bootClock)
 	r.now = func() time.Time { return now }
 	return f, r, &now
 }

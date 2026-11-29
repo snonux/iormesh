@@ -198,8 +198,11 @@ it proposes peers on other hosts.
   connection starts is found.
 - **How long.** Followed processes do not keep a `-pid` or
   `-listen-port` session going: it ends, or starts its grace, when
-  its own targets are gone. A pattern session keeps them until it
-  ends. A followed process that restarts is found at its next
+  its own targets are gone. It then stops tracing the followed
+  ones and drains until the targets' last records have come. If
+  that takes more than 30 s, the rest is cut off, which the trace
+  (a drop event) and stderr say. A pattern session keeps its
+  followed processes until it ends. A followed process that restarts is found at its next
   connection with a traced one.
 - **Bounds.** Lookups run beside the trace, on a thread of their
   own that rests four times as long as the CPU time it used, also

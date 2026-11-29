@@ -6,8 +6,6 @@ import (
 	"maps"
 	"slices"
 	"time"
-
-	"golang.org/x/sys/unix"
 )
 
 // resolveTries is how often a connection is looked up in one round while
@@ -65,19 +63,13 @@ type PeerResolver struct {
 	bootNow func() uint64
 }
 
-// bootClock reads the boot clock, the clock of the kernel's records.
-func bootClock() uint64 {
-	var ts unix.Timespec
-	if unix.ClockGettime(unix.CLOCK_BOOTTIME, &ts) != nil {
-		return 0
-	}
-	return uint64(ts.Nano())
-}
-
-// NewPeerResolver returns a resolver that reads p.
-func NewPeerResolver(p ProcFS) *PeerResolver {
+// NewPeerResolver returns a resolver that reads p. bootNow reads the boot
+// clock, the clock of the kernel's records, and returns 0 if it cannot.
+// It is passed in because iormeshctl builds this package for macOS, which
+// has no such clock.
+func NewPeerResolver(p ProcFS, bootNow func() uint64) *PeerResolver {
 	r := &PeerResolver{p: p, listeners: map[string]listener{},
-		remote: map[remoteKey]time.Time{}, onScan: func() {}, now: time.Now, bootNow: bootClock}
+		remote: map[remoteKey]time.Time{}, onScan: func() {}, now: time.Now, bootNow: bootNow}
 	r.failed = &failures{why: map[failKey]failure{}, now: func() time.Time { return r.now() }}
 	return r
 }

@@ -102,6 +102,16 @@ func (r *ringReader) read(limit int, add func([]byte)) int {
 	return consume(r.data, r.mask, consumer, producer, limit, add)
 }
 
+// produced is how far the kernel has reserved the ring, and consumed how
+// far it was read, both in bytes since it was created.
+func (r *ringReader) produced() uint64 {
+	return atomic.LoadUint64((*uint64)(unsafe.Pointer(&r.producerPage[0])))
+}
+
+func (r *ringReader) consumed() uint64 {
+	return atomic.LoadUint64((*uint64)(unsafe.Pointer(&r.consumerPage[0])))
+}
+
 // wait blocks until the ring holds data or timeoutMs passed. The ring's
 // epoll readiness is level-triggered on "producer ahead of consumer", so
 // a record committed between a read and this wait returns at once. One

@@ -295,6 +295,18 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     write may start or block a handover. *This is a condition for
     turning the default on.* If it cannot be made sound, the work
     stops, and only the owner can choose a weaker rule.
+  - **The final drain (phase 1 review).** Once its targets have
+    exited, a following session stops tracing the processes it
+    only follows, and the children they forked meanwhile. Then it
+    drains until the stream is quiet and the tracer's mark has
+    come. The mark is put behind everything that has its place in
+    the ring by then, so behind the targets' last records, since
+    the kernel gives places in order and the reader takes them in
+    order. A drain still going after 30 s is cut off. That is
+    loss: a drop event of at least 1 record, and a line on stderr
+    that says whether the targets' records are complete. A session
+    that does not follow drains as before. The drain after a
+    signal or the duration is unchanged.
   - **Pods are deployed sessions too (phase 1 review).** No
     confined start checks a pod's flags, so `iormeshctl` refuses
     every one that turns following on or limits it, for deploy and

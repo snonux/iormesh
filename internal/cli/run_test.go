@@ -45,6 +45,15 @@ type fakeTracer struct {
 	// is what it fails with.
 	entries map[uint32]bool
 	addErr  error
+	// marks counts MarkDrain's calls. The test sends the mark itself.
+	marks int
+}
+
+func (f *fakeTracer) MarkDrain() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.marks++
+	return nil
 }
 
 func newFakeTracer() *fakeTracer { return &fakeTracer{records: make(chan []any, 16)} }
