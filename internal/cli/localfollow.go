@@ -30,6 +30,10 @@ const (
 	// exitedPeerFor is how long an exited process stays in the graph, so
 	// the result of a lookup it caused still counts.
 	exitedPeerFor = 5 * time.Second
+	// goneChildFor is how long a child that was gone already (goneChild)
+	// is remembered if its exit record, after which it is forgotten as
+	// any exited process, never comes.
+	goneChildFor = time.Minute
 	// maxNamed bounds the distinct lines about peers not followed.
 	maxNamed = 256
 )
@@ -59,7 +63,7 @@ type localFollow struct {
 	ends map[connEnd]ownEnd
 	// gone are the children that had exited when their fork record was
 	// handled, by pid (goneChild).
-	gone map[uint32]incarnation
+	gone map[uint32]goneProcess
 	// exited are the processes to forget, oldest first.
 	exited []exitedPeer
 	// max is -follow-local-max (0: none), and slots who used it.
@@ -70,6 +74,12 @@ type localFollow struct {
 }
 
 type exitedPeer struct {
+	p  incarnation
+	at time.Time
+}
+
+// goneProcess is a goneChild, and when its fork record was handled.
+type goneProcess struct {
 	p  incarnation
 	at time.Time
 }
@@ -101,7 +111,7 @@ func newLocalFollow(cfg runConfig) *localFollow {
 	}
 	return &localFollow{graph: newFollowGraph(cfg.followHops), max: cfg.followMax,
 		via: map[incarnation]target.PeerQuery{}, waiting: map[incarnation]int{},
-		ends: map[connEnd]ownEnd{}, gone: map[uint32]incarnation{}, named: map[string]bool{}, now: time.Now}
+		ends: map[connEnd]ownEnd{}, gone: map[uint32]goneProcess{}, named: map[string]bool{}, now: time.Now}
 }
 
 // followText says whether a session run with cfg follows local peers, and
@@ -203,18 +213,22 @@ func (s *session) forked(parent, child uint32, bootNS uint64) error {
 // its start time can no longer be read, but its connections still say
 // whom it talked to, and from is an ancestor to look them up through
 // (target.PeerQuery.Kin). Its start stands for that time and is odd, so
-// it is no process's, whose times are whole clock ticks. It is forgotten
-// like any exited process, and is never one the session waits for.
+// it is no process's, whose times are whole clock ticks. Its own children
+// take its hop, and so its class, through it: their fork records come
+// before its exit record, which starts the time after which it is
+// forgotten (exited), however late they are handled. It is never one the
+// session waits for.
 func (s *session) goneChild(from, child incarnation) {
 	s.local.graph.fork(from, child)
-	s.local.gone[child.pid] = child
-	s.exited(child.pid, child.start)
+	s.local.gone[child.pid] = goneProcess{child, s.local.now()}
 }
 
 // followed is the graph's name for the process the session knows as pid.
 func (s *session) followed(pid uint32) incarnation {
-	if gone, ok := s.local.gone[pid]; ok {
-		return gone
+	if s.local != nil {
+		if gone, ok := s.local.gone[pid]; ok {
+			return gone.p
+		}
 	}
 	return incarnation{pid, s.live[pid]}
 }
@@ -417,6 +431,11 @@ func (s *session) retryPeers() error {
 		l.forget(l.exited[0].p)
 		l.exited = l.exited[1:]
 	}
+	for _, g := range l.gone {
+		if l.now().Sub(g.at) >= goneChildFor {
+			l.forget(g.p)
+		}
+	}
 	before := maps.Clone(l.waiting)
 	var again []incarnation
 	for p, tries := range before {
@@ -462,7 +481,7 @@ func (l *localFollow) slot(p incarnation) (take func(), ok bool) {
 // forget drops p from everything but the slots.
 func (l *localFollow) forget(p incarnation) {
 	l.graph.forget(p)
-	if l.gone[p.pid] == p {
+	if l.gone[p.pid].p == p {
 		delete(l.gone, p.pid)
 	}
 	delete(l.via, p)

@@ -96,9 +96,9 @@ func TestFollowOwnEndsBounded(t *testing.T) {
 // TestFollowGoneChild: a traced process's child that has exited before
 // its fork record is handled, and a child of that one, still have their
 // connections looked up, through the ancestor that lives, and reveal the
-// peer. They are no process the session waits for, are forgotten after a
-// while, and the pid's next process takes their place. A child of an
-// unknown process has no one to be looked up through.
+// peer. They are no process the session waits for, and the pid's next
+// process takes their place. A child of an unknown process has no one to
+// be looked up through. (TestFollowGoneChildForgotten: their end.)
 func TestFollowGoneChild(t *testing.T) {
 	ft := newFollowTest(t, runConfig{})
 	ft.up(20)
@@ -128,13 +128,6 @@ func TestFollowGoneChild(t *testing.T) {
 		t.Fatalf("the gone child counts as live since %d", ft.s.live[12])
 	}
 
-	ft.s.local.now = func() time.Time { return time.Now().Add(2 * exitedPeerFor) }
-	if err := ft.s.retryPeers(); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(ft.s.local.gone); n != 0 {
-		t.Fatalf("%d gone children are remembered for good", n)
-	}
 	ft.up(12)
 	ft.starts[12] = 1
 	ft.handle(forkOf(10, 12))

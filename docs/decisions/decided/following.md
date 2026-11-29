@@ -171,6 +171,14 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     named drop of its own. "All" means up to this bound.
     `target_hint_user` bits, so far never cleared, are cleared
     once no live target needs them.
+    *After the phase 1 review:* a process keeps the class of its
+    ancestors, also when one between them exited before its fork
+    record was handled. That one stays known until 5 s after its
+    exit record, or for a minute if that is lost. A child whose
+    parent is not known, because its fork record was lost, still
+    counts as a target's; only the kernel's class can say
+    otherwise. The exit record of a pid's earlier process never
+    ends a later one, whether the session follows or not.
   - **One guard for every adoption.** Every way into the session
     (start, pattern, port, followed) checks the incarnation
     first. Making a process it traces already a target never

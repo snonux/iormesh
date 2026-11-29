@@ -138,7 +138,10 @@ func TestPIDSessionOver(t *testing.T) {
 	child := &types.TaskNewtaskEvent{EventType: types.TASK_NEWTASK_EVENT, Time: 1, Pid: 11, Tid: 11, CreatorPid: 10}
 	thread := &types.TaskNewtaskEvent{EventType: types.TASK_NEWTASK_EVENT, Time: 2, Pid: 10, Tid: 12,
 		CreatorPid: 10, CloneFlags: cloneThread}
-	exit := &types.ProcessExitEvent{EventType: types.PROCESS_EXIT_EVENT, Time: 3, Pid: 10, Tid: 10, GroupDead: 1}
+	// Past the tick it started in: the fake /proc still calls it alive,
+	// as the kernel's never does at its exit record (earlierExit).
+	exit := &types.ProcessExitEvent{EventType: types.PROCESS_EXIT_EVENT, Time: 2 * startTick, Pid: 10, Tid: 10,
+		GroupDead: 1}
 	for _, r := range []any{child, thread, exit} {
 		if err := s.handle(r); err != nil {
 			t.Fatal(err)

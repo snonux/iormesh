@@ -5,11 +5,16 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"iormesh/internal/correlate"
 	"iormesh/internal/target"
 	"iormesh/internal/types"
 )
+
+// startTick is the resolution of /proc's start times, which are rounded
+// down to it (target.Stat.StartNS).
+const startTick = uint64(10 * time.Millisecond)
 
 // cloneThread is CLONE_THREAD: a task_newtask record with it is a new
 // thread, not a new process.
@@ -220,9 +225,12 @@ func (s *session) handle(rec any) error {
 		}
 	case *types.ProcessExitEvent:
 		if r.GroupDead != 0 {
-			s.exited(r.Pid, s.live[r.Pid])
-			delete(s.live, r.Pid)
 			s.java.exited(r.Pid, r.Time)
+			if s.earlierExit(r) {
+				return nil
+			}
+			s.exited(r.Pid, s.followed(r.Pid).start)
+			delete(s.live, r.Pid)
 		}
 	case *types.JavaMarkEvent:
 		// The Java join's, not the correlator's: it pairs the mark with
@@ -231,6 +239,22 @@ func (s *session) handle(rec any) error {
 		return nil
 	}
 	return s.c.Handle(rec)
+}
+
+// earlierExit reports whether r is the exit of an earlier process of its
+// pid than the one the session traces: one that was found running and
+// taken on (a port's new owner, a followed peer) before this record was
+// handled. Then neither the live set nor the correlator may take it for
+// that process's exit. A start time after the exit says so. /proc rounds
+// start times down, so one within a tick before it proves nothing, and
+// the process is asked: it counts as alive only while that record cannot
+// be its own (target.ProcFS.Alive, PF_EXITING).
+func (s *session) earlierExit(r *types.ProcessExitEvent) bool {
+	start := s.live[r.Pid]
+	if start == 0 || start+startTick <= r.Time {
+		return false
+	}
+	return start > r.Time || processAlive(r.Pid, start)
 }
 
 // execTraced makes a traced process whose exec matches the session's
