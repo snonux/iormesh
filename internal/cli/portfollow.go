@@ -155,7 +155,9 @@ func (s *session) ended() (bool, error) {
 		}
 		return false, nil
 	}
-	if s.follow == nil {
+	// Once the end has begun, the grace has run out: it is not asked (or
+	// named on stderr) again while the targets' records come.
+	if s.follow == nil || s.settling() {
 		return true, nil
 	}
 	return s.followPort()
@@ -300,7 +302,7 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 // event of this incarnation. The caller schedules its late attach (task
 // lh4), a target's or a followed process's, and seeds its open sockets.
 func (s *session) takeOn(pid uint32, id correlate.Identity) error {
-	s.live[pid] = id.StartNS
+	s.setLive(pid, id.StartNS)
 	return s.c.Seed(pid, id)
 }
 

@@ -288,7 +288,7 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	stderr io.Writer) error {
 	aggErr := drainAggregates(tr, c)
 	if aggErr == nil {
-		aggErr = finalSockets(tr, c, stderr)
+		aggErr = finalSockets(tr, c, cfg.followLocal, stderr)
 	}
 	losses, lossErr := pollLosses(tr, c)
 	if lossErr != nil || aggErr != nil {
@@ -350,16 +350,25 @@ func drainAggregates(tr tracer, c *correlate.Correlator) error {
 // said on stderr and does not fail the trace: the app's records are all
 // there, and the merge only proves fewer messages without it — the
 // stream check still covers them where it holds. A correlator error is
-// the trace's, as for any record.
-func finalSockets(tr tracer, c *correlate.Correlator, stderr io.Writer) error {
+// the trace's, as for any record. A session that follows also says how
+// many of those sockets were closing (socketClosing).
+func finalSockets(tr tracer, c *correlate.Correlator, follows bool, stderr io.Writer) error {
 	recs, err := tr.FinalSockets()
+	closing := 0
 	for _, rec := range recs {
+		if socketClosing(rec.Newstate) {
+			closing++
+		}
 		if herr := c.Handle(rec); herr != nil {
 			return herr
 		}
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "iormesh: warning: final socket snapshot: %v\n", err)
+	}
+	if follows && closing > 0 {
+		_, _ = fmt.Fprintf(stderr, "iormesh: %d TCP sockets were still closing at the end; "+
+			"the trace has their state then, but not their close\n", closing)
 	}
 	return nil
 }
@@ -478,10 +487,7 @@ func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 			if err := s.poll(); err != nil {
 				return endReason(err)
 			}
-			if err := s.retryPeers(); err != nil {
-				return schema.EndError, err
-			}
-			done, err := s.ended()
+			done, err := s.finished()
 			if err != nil {
 				return schema.EndError, err
 			}
@@ -495,52 +501,67 @@ func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 	}
 }
 
+// finished does the following's periodic work and reports whether the
+// session is done (ended) and, if it follows, has its targets' own
+// records too or gave up on them (readyToDrain). It traces on until then,
+// since a record still queued may reveal a live target.
+func (s *session) finished() (bool, error) {
+	if err := s.retryPeers(); err != nil {
+		return false, err
+	}
+	done, err := s.ended()
+	if err != nil {
+		return false, err
+	}
+	if !done {
+		s.resumed()
+		return false, nil
+	}
+	return s.readyToDrain()
+}
+
 // drainQuiet handles records until none arrives for quietFor and
 // returns targets_exited — unless the duration or a signal ends the run
 // first, which then is the reason, since the drain was cut short. It
 // keeps polling the loss counters, so a gap in the targets' last records
-// still gets its drop event within a poll interval. A session that
-// follows local peers first stops tracing those, which may still run
-// and never be quiet, and waits for a mark behind the targets' last
-// records too (beginDrain). Only if that takes followedDrainMax is the
-// rest cut off, which is loss (cutOff).
+// still gets its drop event within a poll interval. For a session that
+// follows local peers, quiet counts only after the parts that wait for
+// marks, and only its targets' sockets break it (followdrain.go).
 func drainQuiet(ctx context.Context, s *session) (string, error) {
 	tick := time.NewTicker(liveCheckEvery)
 	defer tick.Stop()
 	quiet := time.NewTimer(quietFor)
 	defer quiet.Stop()
-	if err := s.beginDrain(); err != nil {
-		return schema.EndError, err
-	}
-	var bound <-chan time.Time
-	if s.local != nil {
-		t := time.NewTimer(followedDrainMax)
-		defer t.Stop()
-		bound = t.C
-	}
 	for {
 		select {
-		case <-bound:
-			return schema.EndTargetsExited, s.cutOff()
 		case <-ctx.Done():
 			return ctxReason(ctx), drainStopped(s)
 		case batch, ok := <-s.tr.Records():
 			if !ok {
 				return schema.EndError, errors.New("record stream closed unexpectedly")
 			}
+			more := s.keepsDraining(batch)
 			if err := s.handleAll(batch); err != nil {
 				return schema.EndError, err
 			}
-			quiet.Reset(quietFor)
+			if more {
+				quiet.Reset(quietFor)
+			}
 		case <-tick.C:
 			if err := s.poll(); err != nil {
 				return endReason(err)
 			}
+			waited := s.waitsForQuiet()
+			if cut, err := s.drainStep(); cut || err != nil {
+				return drainEnd(err)
+			}
+			if s.waitsForQuiet() && !waited {
+				quiet.Reset(quietFor)
+			}
 		case <-quiet.C:
-			if s.drained() {
+			if s.waitsForQuiet() {
 				return schema.EndTargetsExited, nil
 			}
-			quiet.Reset(quietFor)
 		}
 	}
 }

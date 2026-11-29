@@ -211,12 +211,7 @@ func (s *session) handle(rec any) error {
 		return s.judgeExec(r)
 	case *types.TaskNewtaskEvent:
 		if r.CloneFlags&cloneThread == 0 && r.ScopeFlags == 0 {
-			start := childStart(r)
-			if old := s.live[r.Pid]; old != start {
-				s.exited(r.Pid, old) // a reused pid whose exit record was lost
-			}
-			s.live[r.Pid] = start
-			if err := s.forked(r.CreatorPid, r.Pid, r.Time); err != nil {
+			if err := s.forked(r, childStart(r)); err != nil {
 				return err
 			}
 		}
@@ -227,16 +222,15 @@ func (s *session) handle(rec any) error {
 	case *types.ProcessExitEvent:
 		if r.GroupDead != 0 {
 			s.java.exited(r.Pid, r.Time)
-			if s.earlierExit(r) {
+			earlier := s.earlierExit(r)
+			s.exitRecord(r.Pid, r.Time, earlier)
+			if earlier {
 				return nil
 			}
-			s.exited(r.Pid, s.followed(r.Pid).start)
 			delete(s.live, r.Pid)
 		}
 	case bpf.DrainMark:
-		if s.local != nil {
-			s.local.marked = true
-		}
+		s.markCame()
 		return nil
 	case *types.JavaMarkEvent:
 		// The Java join's, not the correlator's: it pairs the mark with
@@ -370,7 +364,7 @@ func (s *session) adopt(pid uint32, id correlate.Identity, gap uint64) error {
 	if seen, ok := s.live[pid]; ok && seen == id.StartNS {
 		return nil
 	}
-	s.live[pid] = id.StartNS
+	s.setLive(pid, id.StartNS)
 	if err := s.setTarget(pid, id.StartNS); err != nil {
 		return err
 	}

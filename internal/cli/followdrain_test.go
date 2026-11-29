@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -12,17 +13,77 @@ import (
 	"iormesh/internal/types"
 )
 
-// busyDrain is a session that follows pid 20, whose target 10 has exited.
-// pid 20 keeps the stream busy until the test ends.
-func busyDrain(t *testing.T) (*followTest, <-chan string) {
+// drainTest is a session that follows pid 20, whose target 10 has exited,
+// in its final drain. Pid 10 has not ended until the test says so.
+type drainTest struct {
+	*followTest
+	ended atomic.Bool
+	done  chan string
+}
+
+// newDrain starts the drain. With marks, the fake tracer sends each mark
+// asked for.
+func newDrain(t *testing.T, marks bool) *drainTest {
 	t.Helper()
-	ft := newFollowTest(t, runConfig{})
-	ft.up(20)
-	ft.reveal(10, 20)
-	ft.wantAdded(20)
-	ft.live[10] = false
-	ft.handle(exitOf(10))
-	mustEnded(t, ft.s, true, "the target has exited")
+	dt := &drainTest{followTest: newFollowTest(t, runConfig{}), done: make(chan string, 1)}
+	dt.up(20)
+	dt.reveal(10, 20)
+	dt.wantAdded(20)
+	dt.live[10] = false
+	processEnded = func(pid uint32, _ uint64) bool { return pid == 10 && dt.ended.Load() }
+	mustEnded(t, dt.s, true, "the target is exiting")
+	dt.tr.sendMarks = marks
+	return dt
+}
+
+func (dt *drainTest) drain() {
+	go func() {
+		reason, err := drainQuiet(context.Background(), dt.s)
+		if err != nil {
+			reason += ": " + err.Error()
+		}
+		dt.done <- reason
+	}()
+}
+
+// wantDone waits for the drain's end and returns its events.
+func (dt *drainTest) wantDone(within time.Duration) []schema.Event {
+	dt.t.Helper()
+	select {
+	case reason := <-dt.done:
+		if reason != schema.EndTargetsExited {
+			dt.t.Fatalf("drain ended as %q", reason)
+		}
+	case <-time.After(within):
+		dt.t.Fatalf("the drain goes on after %v", within)
+	}
+	if err := dt.c.Close(); err != nil {
+		dt.t.Fatal(err)
+	}
+	if strings.Contains(dt.log.String(), "complete") {
+		dt.t.Errorf("stderr claims more than is known:\n%s", dt.log.String())
+	}
+	return readEvents(dt.t, dt.dir)
+}
+
+// wantCut is wantDone for a drain cut off with why on stderr.
+func (dt *drainTest) wantCut(within time.Duration, why string) {
+	dt.t.Helper()
+	drops := 0
+	for _, e := range dt.wantDone(within) {
+		if e.Event == schema.KindDrop && e.Args.DropReason == nil && *e.Args.Lost == 1 {
+			drops++
+		}
+	}
+	if drops != 1 {
+		dt.t.Errorf("%d drop events, want one", drops)
+	}
+	dt.wantLog(1, "cut off")
+	dt.wantLog(1, why)
+}
+
+// stream sends batches made by next until the test ends.
+func (dt *drainTest) stream(next func() []any) {
 	stop, stopped := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(stopped)
@@ -30,29 +91,20 @@ func busyDrain(t *testing.T) (*followTest, <-chan string) {
 			select {
 			case <-stop:
 				return
-			case ft.tr.records <- []any{}:
+			case dt.tr.records <- next():
 				time.Sleep(quietFor / 20)
 			}
 		}
 	}()
-	done := make(chan string, 1)
-	go func() {
-		reason, err := drainQuiet(context.Background(), ft.s)
-		if err != nil {
-			reason += ": " + err.Error()
-		}
-		done <- reason
-	}()
-	t.Cleanup(func() { close(stop); <-stopped })
-	return ft, done
+	dt.t.Cleanup(func() { close(stop); <-stopped })
 }
 
-// shortDrain sets the drain's last resort.
-func shortDrain(t *testing.T, d time.Duration) {
+// shortDrain sets the limits of the drain's parts.
+func shortDrain(t *testing.T, own, rest time.Duration) {
 	t.Helper()
-	old := followedDrainMax
-	followedDrainMax = d
-	t.Cleanup(func() { followedDrainMax = old })
+	oldOwn, oldRest := followedDrainMax, followedRestMax
+	followedDrainMax, followedRestMax = own, rest
+	t.Cleanup(func() { followedDrainMax, followedRestMax = oldOwn, oldRest })
 }
 
 // openOf is an open by pid of path, one record pair.
@@ -63,43 +115,33 @@ func openOf(pid uint32, at uint64, path string) []any {
 		Time: at + 1, Pid: pid, Tid: pid, Ret: 3}}
 }
 
-// TestDrainKeepsTargetsLastRecords (review of phase 1): a followed process
-// that stays busy cannot cut off the target's last records, however late
-// they come. The drain goes on until the mark, which comes after them,
-// even past a long quiet.
-func TestDrainKeepsTargetsLastRecords(t *testing.T) {
-	shortDrain(t, time.Minute)
-	ft := newFollowTest(t, runConfig{})
-	ft.up(20)
-	ft.reveal(10, 20)
-	ft.wantAdded(20)
-	ft.live[10] = false
-	done := make(chan string, 1)
-	go func() {
-		reason, _ := drainQuiet(context.Background(), ft.s)
-		done <- reason
-	}()
+// closeOf is pid's socket closing on its own (FIN_WAIT2 to CLOSE).
+func closeOf(pid uint32) []any { return []any{tcpRecord(pid, 5, tcpCloseRec, 40000, 8080)} }
+
+// TestDrainWaitsForEnd (phase 2 review): a target that is exiting has not
+// ended. A mark nobody asked for, and however long a quiet, do not end the
+// drain. Only once the target has ended is a mark asked for, and its
+// last records come before that one.
+func TestDrainWaitsForEnd(t *testing.T) {
+	dt := newDrain(t, true)
+	dt.drain()
+	dt.tr.records <- []any{bpf.DrainMark{}}
 	select {
-	case reason := <-done:
-		t.Fatalf("the drain ended as %q before its mark", reason)
+	case reason := <-dt.done:
+		t.Fatalf("the drain ended as %q while the target was still exiting", reason)
 	case <-time.After(3 * quietFor):
 	}
-	ft.tr.records <- openOf(10, 600, "/tmp/last")
-	ft.tr.records <- []any{bpf.DrainMark{}}
-	select {
-	case reason := <-done:
-		if reason != schema.EndTargetsExited {
-			t.Fatalf("drain ended as %q", reason)
-		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("the drain does not end after its mark")
+	if n := dt.tr.markCount(); n != 0 {
+		t.Fatalf("%d marks asked for before the target had ended", n)
 	}
-	if err := ft.c.Close(); err != nil {
-		t.Fatal(err)
+	dt.tr.records <- openOf(10, 600, "/tmp/last")
+	dt.ended.Store(true)
+	seen := kinds(dt.wantDone(5 * time.Second))
+	if !strings.Contains(seen, schema.KindOpenat) || strings.Contains(seen, schema.KindDrop) {
+		t.Fatalf("kinds %s, want the target's last open and no drop", seen)
 	}
-	kindsSeen := kinds(readEvents(t, ft.dir))
-	if !strings.Contains(kindsSeen, schema.KindOpenat) || strings.Contains(kindsSeen, schema.KindDrop) {
-		t.Fatalf("kinds %s, want the target's last open and no drop", kindsSeen)
+	if n := dt.tr.markCount(); n != 2 {
+		t.Errorf("%d marks, want one behind the target's records and one behind the followed process's", n)
 	}
 }
 
@@ -124,51 +166,119 @@ func TestDrainStopsTracingPeers(t *testing.T) {
 	ft.wantAdded(20)
 }
 
-// TestDrainCutOffIsLoss: a stream that never becomes quiet ends the drain
-// after followedDrainMax, as a last resort. That is loss, in the trace
-// and on stderr, whether the mark came or not.
-func TestDrainCutOffIsLoss(t *testing.T) {
-	for _, marked := range []bool{false, true} {
-		shortDrain(t, 2*quietFor)
-		ft, done := busyDrain(t)
-		if marked {
-			ft.tr.records <- []any{bpf.DrainMark{}}
-		}
-		select {
-		case reason := <-done:
-			if reason != schema.EndTargetsExited {
-				t.Fatalf("drain ended as %q", reason)
+// TestDrainGivesUp: a target that never ends, and a mark that never
+// comes, end the wait after followedDrainMax as possible loss: a drop
+// event and what may be missing on stderr, once.
+func TestDrainGivesUp(t *testing.T) {
+	shortDrain(t, 2*quietFor, followedRestMax)
+	dt := newDrain(t, true)
+	dt.drain()
+	dt.wantCut(5*time.Second, "a target has not ended yet, so records of the targets may be missing")
+
+	dt = newDrain(t, false)
+	dt.ended.Store(true)
+	dt.stream(func() []any { return openOf(20, 600, "/tmp/busy") })
+	dt.drain()
+	// Cut off twice: the targets' mark, then the followed process's.
+	dt.wantDone(5 * time.Second)
+	dt.wantLog(1, "not all records were read, so records of the targets may be missing")
+	dt.wantLog(1, "so some of followed processes")
+}
+
+// TestDrainSockets (phase 2 review): the sockets of a followed process
+// that go on closing do not hold the drain up; a target's do, for
+// followedRestMax, and what may be missing then is said.
+func TestDrainSockets(t *testing.T) {
+	shortDrain(t, time.Minute, 4*quietFor)
+	dt := newDrain(t, true)
+	dt.ended.Store(true)
+	dt.stream(func() []any { return closeOf(20) })
+	dt.drain()
+	if seen := kinds(dt.wantDone(time.Minute)); strings.Contains(seen, schema.KindDrop) {
+		t.Fatalf("kinds %s, want no drop", seen)
+	}
+	dt.wantLog(0, "cut off")
+
+	dt = newDrain(t, true)
+	dt.ended.Store(true)
+	dt.stream(func() []any { return closeOf(10) })
+	dt.drain()
+	dt.wantCut(time.Minute, "sockets of the targets still changed state")
+}
+
+// TestDrainRevealsTarget: the last target has exited, but the fork record
+// of its running child is still queued. The session is not done: the
+// child is traced on, and only its own end ends the session. Its records
+// may come after a mark asked for before it was known, so another is
+// asked for.
+func TestDrainRevealsTarget(t *testing.T) {
+	for _, gone := range []bool{false, true} {
+		ft := newFollowTest(t, runConfig{})
+		done := func(want bool, why string) {
+			t.Helper()
+			if got, err := ft.s.finished(); got != want || err != nil {
+				t.Fatalf("gone %v, %s: finished() = %v, %v, want %v", gone, why, got, err, want)
 			}
-		case <-time.After(5 * time.Second):
-			t.Fatal("a busy stream keeps the drain going")
 		}
-		if err := ft.c.Close(); err != nil {
+		ft.live[10] = false
+		done(false, "no mark yet")
+		if ft.tr.marks != 1 {
+			t.Fatalf("%d marks, want one", ft.tr.marks)
+		}
+		ft.lateFork(10, 11, gone)
+		ft.handle(bpf.DrainMark{})
+		done(false, "a mark from before the child was known")
+		if !gone {
+			ft.live[11] = false
+			done(false, "the child has ended, no mark since")
+		}
+		ft.handle(bpf.DrainMark{})
+		done(true, "the mark asked for since has come")
+		if ft.tr.marks != 2 {
+			t.Errorf("gone %v: %d marks asked for, want 2", gone, ft.tr.marks)
+		}
+	}
+}
+
+// TestFinalClosingSockets: a session that follows says how many sockets
+// were still closing at its end, for which the trace has no close. An
+// open one, or one only the other end closed, is none. Without following
+// nothing more is said than before.
+func TestFinalClosingSockets(t *testing.T) {
+	const established, finWait2, closeWait, lastAck = 1, 5, 8, 9
+	for _, follows := range []bool{true, false} {
+		tr := newFakeTracer()
+		for i, state := range []int32{established, finWait2, closeWait, lastAck} {
+			tr.finals = append(tr.finals, tcpRecord(10, types.TCP_STATE_FINAL, state, 40000+uint32(i), 8080))
+		}
+		var stderr strings.Builder
+		if err := finalSockets(tr, testCorrelator(t, t.TempDir()), follows, &stderr); err != nil {
 			t.Fatal(err)
 		}
-		drops := 0
-		for _, e := range readEvents(t, ft.dir) {
-			if e.Event == schema.KindDrop && e.Args.DropReason == nil && *e.Args.Lost >= 1 {
-				drops++
-			}
+		want := ""
+		if follows {
+			want = "iormesh: 2 TCP sockets were still closing at the end; " +
+				"the trace has their state then, but not their close\n"
 		}
-		if drops != 1 {
-			t.Errorf("marked %v: %d drop events, want one", marked, drops)
+		if stderr.String() != want {
+			t.Errorf("follows %v: stderr %q, want %q", follows, stderr.String(), want)
 		}
-		ft.wantLog(1, "cut off")
-		who := "the targets' last records may be among them"
-		if marked {
-			who = "the targets' records are complete"
-		}
-		ft.wantLog(1, who)
 	}
 }
 
 // TestDrainUnfollowed: without following, the drain asks for no mark,
-// removes nothing and ends on quiet alone, as before.
+// removes nothing, never asks whether the target has ended and ends on
+// quiet alone, as before. Any batch breaks the quiet.
 func TestDrainUnfollowed(t *testing.T) {
 	fakeProcs(t, 10)
+	orig := processEnded
+	t.Cleanup(func() { processEnded = orig })
+	processEnded = func(uint32, uint64) bool { t.Error("asked whether a target has ended"); return false }
 	tr := newFakeTracer()
 	s, _ := pidSession(t, tr, testCorrelator(t, t.TempDir()), 10)
+	if !s.keepsDraining(nil) {
+		t.Fatal("an empty batch does not break the quiet")
+	}
 	began := time.Now()
 	reason, err := drainQuiet(context.Background(), s)
 	if reason != schema.EndTargetsExited || err != nil {

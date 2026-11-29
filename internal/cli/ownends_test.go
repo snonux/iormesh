@@ -108,8 +108,11 @@ func TestFollowGoneChild(t *testing.T) {
 		rec.Time = 123456
 		ft.handle(rec)
 	}
-	ft.handle(connectRecord(12, 7))
-	ft.handle(connectRecord(13, 7))
+	for _, pid := range []uint32{12, 13} {
+		rec := connectRecord(pid, 7)
+		rec.Time = 123460 // after their forks
+		ft.handle(rec)
+	}
 	if n := len(ft.s.local.finder.pending); n != 1 {
 		t.Fatalf("%d lookups wait, want pid 12's alone", n)
 	}

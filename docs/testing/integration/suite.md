@@ -37,9 +37,18 @@ ior source and what changed:
   module, and a bond would also create bond0 on the machine.
   Those links and a Java pair with the agent have no
   end-to-end test yet. A following session's final drain waits
-  for a mark behind its targets' last records:
-  `TestDrainMarkAfterRecords` (`mage bpfRootTest`) checks on a
-  real ring that the mark comes after 50 opens' records, twice.
+  for a mark behind its targets' own records. On a real ring
+  (`mage bpfRootTest`), `TestDrainMarkAfterRecords` checks that
+  the mark comes after 50 opens' records, twice, and
+  `TestDrainMarkAfterEnd` that a mark asked for once a target
+  has ended comes after everything it did while exiting with
+  300 files and 100 connections open, and after its exit
+  record. Both its processes are in a private network
+  namespace. The target's connections close on their own after
+  the mark as well, and one stays in FIN_WAIT2 and is only in
+  the final snapshot. The test asks `target.ProcFS.Ended` and
+  `MarkDrain` directly; the session's use of them is tested
+  with fakes in `internal/cli`.
 - `parse.go` — `events.ndjson` + `graph.json`, read strictly.
 - `kernelloss.go` — parses the tracer's exit summary line; a run
   whose kernel lost records, or that had skipped program runs

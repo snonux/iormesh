@@ -111,6 +111,13 @@ var processAlive = func(pid uint32, startNS uint64) bool {
 	return target.HostProcFS().Alive(pid, startNS)
 }
 
+// processEnded reports whether the process pid, started at startNS, can
+// make no more records of its own (target.ProcFS.Ended), which is later
+// than when processAlive turns false. A variable like processAlive.
+var processEnded = func(pid uint32, startNS uint64) bool {
+	return target.HostProcFS().Ended(pid, startNS)
+}
+
 // processIdentity reads pid's comm and start time on the boot clock (its
 // incarnation) in one /proc read, both zero when it cannot be read. It is
 // what the correlator is seeded with (correlate.Seed). A variable like

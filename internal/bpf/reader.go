@@ -82,9 +82,13 @@ type DrainMark struct{}
 // its own, after every record that has its place in the ring now. The
 // kernel gives records their places in the order it reserves them, and
 // the reader takes them in that order and waits for one still being
-// written. So once a process is dead, a mark asked for then comes after
-// its last record. An idle ring's comes within pollTimeoutMs. A later
-// call before the mark came moves it. Call it before Close.
+// written. It promises nothing about records reserved after the call.
+// What a process does itself comes before a mark asked for once its whole
+// group has ended (target.ProcFS.Ended), which is later than its exit
+// record and than PF_EXITING. Its TCP sockets may change state after
+// that, and their records name it. Records the kernel dropped come
+// nowhere. An idle ring's mark comes within pollTimeoutMs. A later call
+// before the mark came moves it. Call it before Close.
 func (t *Tracer) MarkDrain() error {
 	if t.closed() {
 		return errClosed

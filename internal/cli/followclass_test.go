@@ -3,6 +3,8 @@ package cli
 import (
 	"testing"
 	"time"
+
+	"iormesh/internal/bpf"
 )
 
 // lateFork handles the fork record of child, which had already exited
@@ -58,28 +60,37 @@ func TestFollowDoubleFork(t *testing.T) {
 	}
 }
 
-// TestFollowGoneChildForgotten: a child that was gone is forgotten after
-// its exit record and, should that be lost, after goneChildFor.
+// TestFollowGoneChildForgotten: a child that was gone is forgotten a while
+// after its exit record. If that is lost, it is once a mark asked for
+// since has come, and not before, however long that takes: until then its
+// children's fork records may still be queued.
 func TestFollowGoneChildForgotten(t *testing.T) {
 	ft := newFollowTest(t, runConfig{})
-	ft.lateFork(10, 11, true)
-	ft.lateFork(10, 12, true)
-	ft.handle(exitOf(11))
-	for _, c := range []struct {
-		after time.Duration
-		want  int
-	}{{2 * exitedPeerFor, 1}, {2 * goneChildFor, 0}} {
-		ft.s.local.now = func() time.Time { return time.Now().Add(c.after) }
-		for range 2 {
-			if err := ft.s.retryPeers(); err != nil {
-				t.Fatal(err)
-			}
-			ft.s.local.now = func() time.Time { return time.Now().Add(c.after + 2*exitedPeerFor) }
+	after := time.Duration(0)
+	ft.s.local.now = func() time.Time { return time.Now().Add(after) }
+	want := func(n int) {
+		t.Helper()
+		after += 2 * exitedPeerFor
+		if err := ft.s.retryPeers(); err != nil {
+			t.Fatal(err)
 		}
-		if n := len(ft.s.local.gone); n != c.want {
-			t.Fatalf("after %v: %d gone children remembered, want %d", c.after, n, c.want)
+		if got := len(ft.s.local.past); got != n {
+			t.Fatalf("after %v: %d gone children remembered, want %d", after, got, n)
 		}
 	}
+	ft.lateFork(10, 11, true)
+	ft.lateFork(10, 12, true)
+	left := exitOf(11)
+	left.Time = 123460
+	ft.handle(left)
+	want(1)
+	after += time.Hour
+	want(1)
+	if ft.tr.marks != 1 {
+		t.Fatalf("%d marks asked for, want one for the child whose exit record is lost", ft.tr.marks)
+	}
+	ft.handle(bpf.DrainMark{})
+	want(0)
 }
 
 // TestLateExitOfReusedPID: the exit record of a pid's earlier process,

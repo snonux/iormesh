@@ -382,14 +382,14 @@ func TestFollowLateForkRecord(t *testing.T) {
 	ft.wantAdded(20)
 	ft.handle(forkOf(20, 21))
 	ft.handle(forkOf(20, 21))
-	if n := len(ft.s.local.exited); n != 0 {
-		t.Fatalf("%d live processes count as exited", n)
+	if past := ft.s.local.past; len(past) != 0 {
+		t.Fatalf("%d pids' live processes count as exited", len(past))
 	}
 	ft.starts[21] = 2
 	late := forkOf(20, 21)
 	late.Time = 5
 	ft.handle(late)
-	if got := ft.s.local.exited; len(got) != 1 || got[0].p != (incarnation{21, 1}) {
+	if got := ft.s.local.past[21]; len(got) != 1 || got[0].p != (incarnation{21, 1}) {
 		t.Fatalf("exited %v, want the pid's earlier process", got)
 	}
 }

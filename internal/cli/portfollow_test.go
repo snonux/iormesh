@@ -46,6 +46,9 @@ func newFakePort(t *testing.T) *fakePort {
 	processAlive = func(pid uint32, start uint64) bool {
 		return f.live[pid] && (start == 0 || start == f.start(pid))
 	}
+	origEnded := processEnded
+	processEnded = func(pid uint32, start uint64) bool { return !processAlive(pid, start) }
+	t.Cleanup(func() { processEnded = origEnded })
 	processIdentity = func(pid uint32) correlate.Identity {
 		return correlate.Identity{Comm: "x", StartNS: f.start(pid)}
 	}

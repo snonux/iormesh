@@ -39,7 +39,8 @@ import "strings"
 // without msg_name, an mmsg batch from two senders and an AF_UNIX
 // datagram path, task hl4; a connection opened before the session
 // seeded with its role and key, task cm4; a drain's mark after the
-// records it waits for, task cq4). They
+// records it waits for, those of a target that exits with open files and
+// sockets included, task cq4). They
 // skip for anybody but root, so `mage test` passes them by, and `mage
 // bpfRootTest` is the one place that runs them. The names are listed
 // rather than matched by a pattern so that a renamed test fails a gate
@@ -92,6 +93,7 @@ func RootBPFTests() []string {
 		"TestMmsgVerifierHeadroom",
 		"TestPeekCountedOnce",
 		"TestDrainMarkAfterRecords",
+		"TestDrainMarkAfterEnd",
 	}
 }
 

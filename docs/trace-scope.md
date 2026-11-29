@@ -198,12 +198,20 @@ it proposes peers on other hosts.
   connection starts is found.
 - **How long.** Followed processes do not keep a `-pid` or
   `-listen-port` session going: it ends, or starts its grace, when
-  its own targets are gone. It then stops tracing the followed
-  ones and drains until the targets' last records have come. If
-  that takes more than 30 s, the rest is cut off, which the trace
-  (a drop event) and stderr say. A pattern session keeps its
-  followed processes until it ends. A followed process that restarts is found at its next
-  connection with a traced one.
+  its own targets are gone. It first waits, at most 30 s, until
+  every thread of every target has ended and all the records they
+  made themselves were read. Then it stops tracing the followed
+  ones and reads, again at most 30 s, what those did until then.
+  Last, at most 2 s, it waits until the targets' TCP sockets have
+  changed no state for 300 ms. A limit that is reached, so that
+  records may be missing, is said on stderr and in the trace (a
+  drop event). A closed socket can wait much longer for its other
+  end. It then has only its last state in the trace, not its close,
+  and stderr says how many sockets that concerns. Records the
+  kernel drops stay lost and are counted where it can. So nothing
+  promises that a trace is complete. A pattern session keeps its
+  followed processes until it ends. A followed process that
+  restarts is found at its next connection with a traced one.
 - **Bounds.** Lookups run beside the trace, on a thread of their
   own that rests four times as long as the CPU time it used, also
   within a long lookup, after each 100 ms. So over time it uses at
@@ -211,9 +219,10 @@ it proposes peers on other hosts.
   sockets a peer waits longer. Reading one process's fd table or
   one namespace's tables is never interrupted, so one burst may be
   longer, and its rest too. The garbage collector's work is not
-  counted. A round takes up to 256 connections; up to 4096 wait. A session with 8192
-  traced processes, or a full target map, follows no more. stderr
-  names each of these, and none ends the session.
+  counted. A round takes up to 256 connections; up to 4096 wait.
+  A session with 8192 traced processes, or a full target map,
+  follows no more. stderr names each of these, and none ends the
+  session.
 
 stderr names each followed process with its pid, hop and the
 connection that revealed it, never its command line. Only TCP is
