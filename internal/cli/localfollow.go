@@ -263,7 +263,7 @@ func (s *session) connection(r *types.TcpStateEvent) error {
 		return nil
 	}
 	q := target.PeerQuery{PID: p.pid, StartNS: p.start, NetNS: r.Netns, Local: local, Remote: remote,
-		Kin: s.local.graph.kin(p), Inbound: inbound}
+		Kin: s.local.graph.kin(p), Inbound: inbound, BootNS: r.Time}
 	other, ok := s.local.otherEnd(q)
 	if !ok {
 		s.local.finder.find(q)

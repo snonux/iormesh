@@ -6,6 +6,8 @@ import (
 	"maps"
 	"slices"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // resolveTries is how often a connection is looked up in one round while
@@ -55,12 +57,23 @@ type PeerResolver struct {
 	scans  int // full scans made, for tests
 	onScan func()
 	now    func() time.Time
+	// bootNow is the clock of PeerQuery.BootNS, 0 if it cannot be read.
+	bootNow func() uint64
+}
+
+// bootClock reads the boot clock, the clock of the kernel's records.
+func bootClock() uint64 {
+	var ts unix.Timespec
+	if unix.ClockGettime(unix.CLOCK_BOOTTIME, &ts) != nil {
+		return 0
+	}
+	return uint64(ts.Nano())
 }
 
 // NewPeerResolver returns a resolver that reads p.
 func NewPeerResolver(p ProcFS) *PeerResolver {
 	r := &PeerResolver{p: p, listeners: map[string][]Holder{}, recent: map[uint32]Holder{},
-		remote: map[remoteKey]time.Time{}, onScan: func() {}, now: time.Now}
+		remote: map[remoteKey]time.Time{}, onScan: func() {}, now: time.Now, bootNow: bootClock}
 	r.failed = &failures{why: map[failKey]failure{}, now: func() time.Time { return r.now() }}
 	return r
 }
@@ -140,7 +153,8 @@ func (r *PeerResolver) sockets(views map[string]*netView, q PeerQuery) (PeerSock
 		return PeerSockets{}, ErrPeerRemote
 	}
 	socks, err := v.sockets(q)
-	if err == ErrPeerRemote {
+	// A link-local address's verdict depends on the local one too.
+	if err == ErrPeerRemote && !isLinkLocal(key.addr) {
 		r.remote = bounded(r.remote, maxFailed)
 		r.remote[key] = r.now().Add(remoteFor)
 	}
@@ -165,7 +179,7 @@ func (r *PeerResolver) view(views map[string]*netView, q PeerQuery) *netView {
 		v := views[ns]
 		// The process an earlier view was read through may be gone by now.
 		if v == nil || !v.valid() {
-			v = &netView{p: r.p, pid: h.PID, startNS: h.StartNS, ns: ns, failed: r.failed}
+			v = &netView{p: r.p, pid: h.PID, startNS: h.StartNS, ns: ns, failed: r.failed, bootNow: r.bootNow}
 			views[ns] = v
 		}
 		return v

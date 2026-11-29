@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // What a process's network namespace looks like from outside, read
@@ -103,15 +104,38 @@ func parseHexAddr(s string) (netip.AddrPort, bool) {
 	return unmapped(netip.AddrPortFrom(addr, uint16(n))), ok
 }
 
-// ownAddrs returns the addresses pid's network namespace owns, as its
-// kernel lists them, whatever interface they are on.
-func (p ProcFS) ownAddrs(pid uint32) (map[netip.Addr]bool, error) {
-	addrs := map[netip.Addr]bool{}
-	if err := p.ownIPv4(pid, addrs); err != nil {
+// ownedAddrs are the addresses a network namespace owns, as its kernel
+// lists them, whatever interface they are on. A link-local IPv6 address
+// means something only on its link: links has the interface index of each
+// one, or "" for one that several interfaces have.
+type ownedAddrs struct {
+	all   map[netip.Addr]bool
+	links map[netip.Addr]string
+}
+
+func (p ProcFS) ownAddrs(pid uint32) (*ownedAddrs, error) {
+	o := &ownedAddrs{all: map[netip.Addr]bool{}, links: map[netip.Addr]string{}}
+	if err := p.ownIPv4(pid, o.all); err != nil {
 		return nil, err
 	}
-	return addrs, p.ownIPv6(pid, addrs)
+	return o, p.ownIPv6(pid, o)
 }
+
+// owns reports whether the namespace owns remote, for a connection from
+// local. The kernel sends from a link-local address only on the link that
+// has it, so one interface that alone has both is the connection's. A
+// gateway's address that another link here has too is not this host's.
+func (o *ownedAddrs) owns(local, remote netip.Addr) bool {
+	if isLinkLocal(remote) {
+		link := o.links[remote]
+		return link != "" && o.links[local] == link
+	}
+	return o.all[remote]
+}
+
+// isLinkLocal reports whether a is an IPv6 address of one link. IPv4's
+// (169.254/16) is an ordinary address to the kernel's routing.
+func isLinkLocal(a netip.Addr) bool { return a.Is6() && a.IsLinkLocalUnicast() }
 
 // ownIPv4 adds the "/32 host LOCAL" entries of fib_trie's Main and Local
 // tables: every address of every interface has one. A wider local route
@@ -135,40 +159,65 @@ func (p ProcFS) ownIPv4(pid uint32, addrs map[netip.Addr]bool) error {
 }
 
 // ownIPv6 adds if_inet6's addresses ("ADDR ifindex plen scope flags
-// name"). A link-local address means something only on its link, and the
-// connection's records carry no scope id: it counts only if exactly one
-// interface has it.
-func (p ProcFS) ownIPv6(pid uint32, addrs map[netip.Addr]bool) error {
-	links := map[netip.Addr]int{}
-	err := p.eachLine(pid, "if_inet6", func(line string) bool {
+// name") that are in use (ipv6Usable). One still listed but unusable
+// keeps a link-local address from being one interface's alone.
+func (p ProcFS) ownIPv6(pid uint32, o *ownedAddrs) error {
+	return p.eachLine(pid, "if_inet6", func(line string) bool {
 		f := strings.Fields(line)
 		if len(f) < 6 {
 			return true
 		}
 		raw, err := hex.DecodeString(f[0])
 		addr, ok := netip.AddrFromSlice(raw)
+		usable := ipv6Usable(f[4])
+		_, seen := o.links[addr]
 		switch {
 		case err != nil || !ok:
+		case f[3] == linkLocalScope && (seen || !usable):
+			o.links[addr] = ""
 		case f[3] == linkLocalScope:
-			links[addr]++
-		default:
-			addrs[addr] = true
+			o.links[addr] = f[1]
+		case usable:
+			o.all[addr] = true
 		}
 		return true
 	})
-	for addr, n := range links {
-		if n == 1 {
-			addrs[addr] = true
-		}
-	}
-	return err
 }
 
+// The address flags of if_inet6's flags column that decide whether the
+// kernel uses an address (uapi/linux/if_addr.h). It prints the low 8 bits,
+// which hold them (if6_seq_show).
+const (
+	ifaOptimistic = 0x04
+	ifaDADFailed  = 0x08
+	ifaTentative  = 0x40
+)
+
+// ipv6Usable reports whether an address with the flags column flags is in
+// use, as the kernel's own check does (__ipv6_chk_addr_and_flags, Linux
+// 5.14): not while tentative, unless optimistic (RFC 4429). One whose
+// duplicate detection failed is another host's, whatever else it is. A
+// deprecated one still is this host's.
+func ipv6Usable(flags string) bool {
+	f, err := strconv.ParseUint(flags, 16, 32)
+	if err != nil || f&ifaDADFailed != 0 {
+		return false
+	}
+	return f&ifaTentative == 0 || f&ifaOptimistic != 0
+}
+
+// conntrackFresh is how long after its record an unlisted connection
+// shows that conntrack does not track its namespace. Its entry would
+// still be there: by default the kernel keeps a reset connection's for
+// 10 s, any other closed one's for longer.
+const conntrackFresh = 2 * time.Second
+
 // notTranslated returns nil if no NAT in pid's network namespace can have
-// redirected q's closed outbound connection, else ErrPeerUnproven. netfilter's NAT needs a
-// conntrack entry, which outlives the connection by seconds, and IPVS
+// redirected q's closed outbound connection, else ErrPeerUnproven. It is
+// asked at the boot time now, 0 if unknown. netfilter's NAT needs a
+// conntrack entry, which outlives the connection by some seconds. IPVS
 // keeps its own state, so with IPVS there nothing is proven.
-func (p ProcFS) notTranslated(pid uint32, q PeerQuery) error {
+func (p ProcFS) notTranslated(pid uint32, q PeerQuery, now uint64) error {
 	if _, err := os.Stat(p.path(pid, "net/ip_vs")); err == nil {
 		return ErrPeerUnproven
 	}
@@ -188,9 +237,11 @@ func (p ProcFS) notTranslated(pid uint32, q PeerQuery) error {
 		}
 		return !translated
 	})
-	// An empty table tracks nothing in this namespace, so no NAT either.
-	// In one that does track, a missing entry proves nothing.
-	if err != nil || translated || (!plain && entries > 0) {
+	// An empty table tracks nothing in this namespace, so no NAT either,
+	// while the connection's entry could not have expired yet. In one
+	// that does track, a missing entry proves nothing.
+	fresh := q.BootNS != 0 && now != 0 && now < q.BootNS+uint64(conntrackFresh)
+	if err != nil || translated || (!plain && (entries > 0 || !fresh)) {
 		return ErrPeerUnproven
 	}
 	return nil

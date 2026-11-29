@@ -165,15 +165,22 @@ it proposes peers on other hosts.
   connection just found it remote. The kernel names the
   connection's namespace, so a short-lived child that has gone is
   looked up through a traced ancestor in that namespace, or not
-  at all. An
-  IPv6 link-local address counts only if one interface has it.
+  at all. An IPv6 address still under duplicate detection (unless
+  optimistic), or one that failed it, does not count. IPv6
+  link-local addresses count only if one interface alone has
+  both, and only while the connection is accepted and open.
   Not proof, so not followed: a wider local route (AnyIP), and an
   address only in another routing table, as a VRF's may be.
 - **Never guessed.** The other end must be proven to be there. A
   live connection whose other end is not in that namespace's
   socket table (NAT, a container proxy, another namespace) is not
-  followed. One that closed already is followed only if conntrack
-  and IPVS rule NAT out. Nor is it followed if listeners of two
+  followed. One that closed already is followed only over
+  loopback or if both its ends have one address, since otherwise
+  it may have left the host (a device-bound socket, a VRF, a
+  policy rule), and only if conntrack and IPVS rule NAT out. An
+  empty conntrack table does so for 2 s; if a site lets entries
+  expire sooner, it proves nothing. Nor is it followed if
+  listeners of two
   users could own it. stderr names each such case once. A
   redirect by TPROXY, `sk_lookup` or tc cannot be seen from these
   tables and is not detected. If traced processes have both ends,

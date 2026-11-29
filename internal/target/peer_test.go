@@ -246,6 +246,7 @@ func TestLocalPeerClosed(t *testing.T) {
 				f.net(10, "ip_vs", "IP Virtual Server version 1.2.1 (size=4096)\n")
 			}
 			q := outbound("127.0.0.1:40000", "127.0.0.1:8080")
+			q.BootNS = bootClock() // TestEmptyConntrackExpires: an older one
 			if c.ok {
 				wantPeer(t, f, q, 20)
 			} else {
@@ -313,8 +314,9 @@ func TestLocalPeerInbound(t *testing.T) {
 	wantNoPeer(t, f, q, ErrPeerGone)
 }
 
-// TestLocalPeerIPv6: an IPv6 address counts if if_inet6 lists it; a
-// link-local one only if a single interface owns it.
+// TestLocalPeerIPv6: an IPv6 address counts if if_inet6 lists it. A
+// link-local one that a single interface owns still leads to no listener
+// (TestLinkLocalNeedsItsLink).
 func TestLocalPeerIPv6(t *testing.T) {
 	const global = "20010db8000000000000000000000005 02 40 00 80     eth0\n"
 	const link = "fe800000000000000000000000000001 %02x 40 20 80     %s\n"
@@ -324,7 +326,7 @@ func TestLocalPeerIPv6(t *testing.T) {
 	f.table(10, "tcp6", listener)
 	wantPeer(t, f, outbound("[::1]:40000", "[::1]:8080"), 20)
 	wantPeer(t, f, outbound("[2001:db8::5]:40000", "[2001:db8::5]:8080"), 20)
-	wantPeer(t, f, outbound("[fe80::1]:40000", "[fe80::1]:8080"), 20)
+	wantNoPeer(t, f, outbound("[fe80::1]:40000", "[fe80::1]:8080"), ErrPeerUnproven)
 	wantNoPeer(t, f, outbound("[2001:db8::5]:40000", "[2001:db8::9]:8080"), ErrPeerRemote)
 	f.net(10, "if_inet6", global+fmt.Sprintf(link, 2, "eth0")+fmt.Sprintf(link, 3, "bond0"))
 	wantNoPeer(t, f, outbound("[fe80::1]:40000", "[fe80::1]:8080"), ErrPeerRemote)

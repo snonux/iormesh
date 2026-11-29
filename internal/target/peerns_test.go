@@ -149,7 +149,9 @@ func TestResolverInodeReuse(t *testing.T) {
 func TestResolverRemoteCache(t *testing.T) {
 	f, r, now := resolverHost(t)
 	q := outbound("10.0.0.5:40000", "10.0.0.77:8080")
-	f.table(10, "tcp", sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0})
+	f.table(10, "tcp",
+		sockRow{"10.0.0.77:8080", "10.0.0.5:40000", "01", "113", 0},
+		sockRow{"10.0.0.78:8080", "10.0.0.5:40000", "01", "113", 0})
 	wantRemote := func() {
 		t.Helper()
 		if res := r.Resolve([]PeerQuery{q}); !errors.Is(res[0].Err, ErrPeerRemote) {
@@ -198,6 +200,7 @@ func TestResolverFailuresPerProcess(t *testing.T) {
 	f, r, now = resolverHost(t)
 	f.write(filepath.Join(f.root, "sys/net/netfilter"), "nf_conntrack_count", "1\n")
 	unproven := func() bool {
+		q.BootNS = bootClock()
 		return errors.Is(r.Resolve([]PeerQuery{q})[0].Err, ErrPeerUnproven)
 	}
 	if !unproven() {

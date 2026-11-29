@@ -44,6 +44,9 @@ type PeerQuery struct {
 	Local, Remote netip.AddrPort
 	// Inbound: the peer connected to the traced process.
 	Inbound bool
+	// BootNS is the boot-clock time of the record that showed the
+	// connection established, 0 if unknown (conntrackFresh).
+	BootNS uint64
 }
 
 // netView is one read of a network namespace's addresses and TCP sockets,
@@ -60,13 +63,16 @@ type netView struct {
 	ns      string
 	// failed remembers that NAT was not ruled out (closedHere).
 	failed *failures
+	// bootNow is the boot clock (notTranslated).
+	bootNow func() uint64
 	// addrs are the addresses the namespace owns, besides loopback ones;
 	// nil until the first lookup of one. ends indexes socks by both
-	// ends; nil until the sockets are first needed, which a remote
-	// peer's lookup never does.
-	addrs map[netip.Addr]bool
+	// ends, and twice are those that several sockets have; nil until the
+	// sockets are first needed, which a remote peer's lookup never does.
+	addrs *ownedAddrs
 	socks []tcpSocket
 	ends  map[[2]netip.AddrPort]tcpSocket
+	twice map[[2]netip.AddrPort]bool
 }
 
 // valid reports whether the process v reads through still is the one it
@@ -120,7 +126,7 @@ func (v *netView) sockets(q PeerQuery) (PeerSockets, error) {
 // find is sockets without the checks of v.
 func (v *netView) find(q PeerQuery) (PeerSockets, error) {
 	// First: most peers are remote, and this is the cheapest answer.
-	local, err := v.owns(q.Remote.Addr())
+	local, err := v.owns(q)
 	if err != nil {
 		return PeerSockets{}, err
 	}
@@ -133,12 +139,17 @@ func (v *netView) find(q PeerQuery) (PeerSockets, error) {
 	if q.NetNS == 0 && !v.holdsOwnEnd(q) {
 		return PeerSockets{}, ErrPeerGone
 	}
-	mirror, found := v.ends[[2]netip.AddrPort{q.Remote, q.Local}]
+	key := [2]netip.AddrPort{q.Remote, q.Local}
+	mirror, found := v.ends[key]
 	switch {
+	case v.twice[key]:
+		return PeerSockets{}, ErrPeerAmbiguous
 	case found && mirror.inode != "0":
 		return PeerSockets{Inodes: map[string]bool{mirror.inode: true}}, nil
 	case q.Inbound: // closed: at most a TIME_WAIT entry nobody holds
 		return PeerSockets{}, ErrPeerGone
+	case isLinkLocal(q.Remote.Addr()): // which link a listener is on is not shown
+		return PeerSockets{}, ErrPeerUnproven
 	case !found:
 		if err := v.closedHere(q); err != nil {
 			return PeerSockets{}, err
@@ -156,10 +167,11 @@ func (v *netView) holdsOwnEnd(q PeerQuery) bool {
 	return own.inode != "" && own.inode != "0" && v.p.holdsSocket(q.PID, map[string]bool{own.inode: true})
 }
 
-// owns reports whether the namespace owns addr: a loopback address, or
-// one its kernel lists as its own.
-func (v *netView) owns(addr netip.Addr) (bool, error) {
-	if addr.IsLoopback() {
+// owns reports whether the namespace owns q's remote address: a loopback
+// address, or one its kernel lists as its own (ownedAddrs.owns). That is
+// needed, but no proof that q's connection ended here.
+func (v *netView) owns(q PeerQuery) (bool, error) {
+	if q.Remote.Addr().IsLoopback() {
 		return true, nil
 	}
 	if v.addrs == nil {
@@ -169,7 +181,7 @@ func (v *netView) owns(addr netip.Addr) (bool, error) {
 		}
 		v.addrs = addrs
 	}
-	return v.addrs[addr], nil
+	return v.addrs.owns(q.Local.Addr(), q.Remote.Addr()), nil
 }
 
 func (v *netView) loadSockets() error {
@@ -181,8 +193,13 @@ func (v *netView) loadSockets() error {
 		return err
 	}
 	v.socks, v.ends = socks, make(map[[2]netip.AddrPort]tcpSocket, len(socks))
+	v.twice = map[[2]netip.AddrPort]bool{}
 	for _, s := range socks {
-		v.ends[[2]netip.AddrPort{s.local, s.remote}] = s
+		key := [2]netip.AddrPort{s.local, s.remote}
+		if _, ok := v.ends[key]; ok {
+			v.twice[key] = true
+		}
+		v.ends[key] = s
 	}
 	return nil
 }
@@ -190,7 +207,11 @@ func (v *netView) loadSockets() error {
 // closedHere returns nil if q's connection, whose other end is not among
 // v's sockets, was one that ended in this namespace and is closed by now.
 // One still established must have its other end somewhere else. A closed
-// one leaves no such trace, so NAT has to be ruled out instead, which
+// one leaves no such trace. Then owning its remote address is not
+// enough: a device-bound socket, a VRF or a policy rule may have sent it
+// to another host with that address. Loopback never leaves the host, and
+// neither does a connection with one address at both ends: another host
+// would send its replies to itself. NAT has to be ruled out too, which
 // reads conntrack's table. That it was not is remembered for q's process
 // and server. A live connection is always judged anew.
 func (v *netView) closedHere(q PeerQuery) error {
@@ -198,11 +219,14 @@ func (v *netView) closedHere(q PeerQuery) error {
 	if ok && own.state == tcpEstablishedState {
 		return ErrPeerUnproven
 	}
+	if !q.Remote.Addr().IsLoopback() && q.Local.Addr() != q.Remote.Addr() {
+		return ErrPeerUnproven
+	}
 	key := failKey{q.PID, q.StartNS, q.Remote.String()}
 	if err := v.failed.get(key); err != nil {
 		return err
 	}
-	err := v.p.notTranslated(v.pid, q)
+	err := v.p.notTranslated(v.pid, q, v.bootNow())
 	v.failed.put(key, err)
 	return err
 }
