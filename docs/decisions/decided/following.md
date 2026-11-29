@@ -171,14 +171,26 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     named drop of its own. "All" means up to this bound.
     `target_hint_user` bits, so far never cleared, are cleared
     once no live target needs them.
-    *After the phase 1 review:* a process keeps the class of its
-    ancestors, also when one between them exited before its fork
-    record was handled. That one stays known until 5 s after its
-    exit record, or for a minute if that is lost. A child whose
+    *After the phase 1 review, amended after the phase 2 one:* a
+    process keeps the class of its ancestors, also when one between
+    them exited before its fork record was handled. The session can
+    learn of an exit, from its check every 200 ms or from a new
+    process under the pid, before it handles the records that were
+    queued. So every process that exits or is replaced keeps its
+    name, hop and class until those are handled: until its exit
+    record is or, if that is lost, until a mark asked for after its
+    end has come, and for 5 s more. A target is kept until it has
+    ended, too. A record belongs to the latest process of its pid
+    that had started by then; in the clock tick in which the pid's
+    next process started, to the earlier one while its records are
+    not all handled. So a process taken on under a reused pid is
+    not credited with the old one's forks or connections, and the
+    other way round, also if the old one's exit record was lost. A
+    fork record made before the pid's present process started, and
+    the exit record of a pid's earlier process, never end that
+    present one, whether the session follows or not. A child whose
     parent is not known, because its fork record was lost, still
-    counts as a target's; only the kernel's class can say
-    otherwise. The exit record of a pid's earlier process never
-    ends a later one, whether the session follows or not.
+    counts as a target's; only the kernel's class can say otherwise.
   - **One guard for every adoption.** Every way into the session
     (start, pattern, port, followed) checks the incarnation
     first. Making a process it traces already a target never
@@ -204,7 +216,17 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     that namespace, else not at all. This also covers a child gone
     before its fork record is handled. A connection open before
     the session names no namespace; the process's own counts if
-    it holds the socket listed there for its end.
+    it holds the socket listed there for its end. *After the
+    phase 2 review:* the same holds where the kernel or its BTF
+    lacks the fields of that namespace. Each is read behind its own
+    check that it exists, which the compiled programs cannot go
+    around, so the tracer still loads and the records carry 0,
+    which means unknown. *A known limit:* the number can be reused.
+    If a namespace is gone before a connection's lookup, and the
+    process it is looked up through has moved to a new one with the
+    same number, that one counts as the same. Following then needs
+    it to have the connection's exact addresses and ports too, so
+    it can follow a wrong process only if all of that meets.
   - **Owning an address is not enough (phase 1 review).** This
     replaces what the text above says about link-local addresses
     and closed connections. That the namespace owns the remote
@@ -295,18 +317,50 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     write may start or block a handover. *This is a condition for
     turning the default on.* If it cannot be made sound, the work
     stops, and only the owner can choose a weaker rule.
-  - **The final drain (phase 1 review).** Once its targets have
-    exited, a following session stops tracing the processes it
-    only follows, and the children they forked meanwhile. Then it
-    drains until the stream is quiet and the tracer's mark has
-    come. The mark is put behind everything that has its place in
-    the ring by then, so behind the targets' last records, since
-    the kernel gives places in order and the reader takes them in
-    order. A drain still going after 30 s is cut off. That is
-    loss: a drop event of at least 1 record, and a line on stderr
-    that says whether the targets' records are complete. A session
-    that does not follow drains as before. The drain after a
-    signal or the duration is unchanged.
+  - **The final drain (phase 1 review, replaced after the phase 2
+    one).** A process does not stop making records when it exits.
+    The kernel sets `PF_EXITING` first, then runs the exit
+    tracepoint, then closes the files, and makes the thread a
+    zombie last (6.16 `kernel/exit.c`; 5.14's was not read). Its
+    sockets change state on their own even after that, and their
+    records name it. The end has three parts:
+    1. The session traces on until every target, its children too,
+       *has ended*: it is gone, or its pid is another process's, or
+       its leader is a zombie and the group's only thread. One read
+       of `/proc/<pid>/stat` shows both, the state first and the
+       thread count under the group's lock, or 0 if the thread was
+       released by then, which proves nothing (5.14
+       `fs/proc/array.c`). A zombie leader with other threads has
+       not ended. Nor does it wait for exit records, which may be
+       lost. Then it asks for the tracer's mark. The kernel gives
+       records their places in order and the reader takes them in
+       order, so the mark comes after all the targets' own records.
+       A target that a queued record reveals starts this over, or
+       resumes the session if it runs.
+    2. It stops tracing the processes it only follows, and the
+       children they forked meanwhile, and waits for a second mark,
+       behind their records.
+    3. Only the targets' sockets can make records now. As without
+       following, it ends after 300 ms without a state change of
+       theirs, 2 s at most. The followed processes' sockets do not
+       count. A record names a socket's process by its pid only, so
+       one nobody knows any more counts as a target's, and one of a
+       reused pid as the new process's.
+
+    The first two parts are cut off after 30 s each, the third after
+    2 s: a drop event, and a line on stderr that says what may be
+    missing. Its 1 stands for an unknown number, perhaps none.
+    Nothing says that a trace is complete, and these limits are
+    left: records the kernel drops, or runs it skips, are counted
+    where it can, but never recovered. A socket's later changes are
+    not waited for; in FIN_WAIT2, for example, it may take minutes.
+    The final snapshot has its state instead, and stderr says how
+    many sockets were still closing. One that closes between the
+    end of part 3 and that snapshot is missing in both, unnoticed. A
+    thread a debugger keeps as a zombie, or one stuck while exiting,
+    costs the 30 s. A session that does not follow drains as before.
+    The drain after a signal or the duration is unchanged: it waits
+    for no target's end.
   - **Pods are deployed sessions too (phase 1 review).** No
     confined start checks a pod's flags, so `iormeshctl` refuses
     every one that turns following on or limits it, for deploy and
