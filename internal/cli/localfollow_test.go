@@ -230,6 +230,45 @@ func TestFollowLimits(t *testing.T) {
 	ft.wantAdded(20, 31)
 }
 
+// TestFollowRefusedPeersForgotten (review of phase 1): a busy server's
+// short-lived clients, refused because the max is taken, are bounded
+// everywhere they are remembered and forgotten once they have exited.
+func TestFollowRefusedPeersForgotten(t *testing.T) {
+	ft := newFollowTest(t, runConfig{followMax: 1})
+	ft.up(20)
+	ft.reveal(10, 20)
+	for p := uint32(1000); p < 1000+maxRefusedPeers+100; p++ {
+		ft.up(p)
+		ft.reveal(10, p)
+		ft.live[p] = false // the client exits
+	}
+	l := ft.s.local
+	if l.graph.refused != maxRefusedPeers || len(l.via) > maxRefusedPeers || len(l.waiting) != 0 {
+		t.Fatalf("%d refused, %d via, %d waiting; want at most %d", l.graph.refused, len(l.via), len(l.waiting),
+			maxRefusedPeers)
+	}
+	for range maxRefusedPeers/sweepPeers + 1 {
+		if err := ft.s.retryPeers(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if l.graph.refused != 0 || len(l.via) != 0 || len(l.graph.nodes) != 2 {
+		t.Fatalf("%d refused, %d via, %d nodes; want only the two traced processes", l.graph.refused, len(l.via),
+			len(l.graph.nodes))
+	}
+}
+
+// TestFollowForgottenPeerNotTaken: a peer the graph no longer knows is not
+// traced: without its hop it would count as a target.
+func TestFollowForgottenPeerNotTaken(t *testing.T) {
+	ft := newFollowTest(t, runConfig{})
+	ft.up(20)
+	if err := ft.s.takePeers([]incarnation{{20, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	ft.wantAdded()
+}
+
 // TestFollowNever: the session itself, another tracer, the SSH/rsync
 // transport and its connections, and a reused pid are not followed.
 func TestFollowNever(t *testing.T) {

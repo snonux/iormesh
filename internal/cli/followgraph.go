@@ -1,13 +1,18 @@
 package cli
 
-import "iormesh/internal/target"
+import (
+	"container/list"
+
+	"iormesh/internal/target"
+)
 
 // untraced is the hop of a process the graph knows only as a traced one's
 // peer.
 const untraced = -1
 
-// maxRefusedPeers bounds the untraced peers a followGraph remembers. Only
-// the hop limit (or a failed adoption) leaves a peer untraced.
+// maxRefusedPeers bounds the untraced peers a followGraph remembers,
+// whatever left them untraced: the hop limit, the max, too many traced
+// processes, a full target_map or another failed adoption.
 const maxRefusedPeers = 4096
 
 // incarnation is one process: its pid alone may be reused.
@@ -24,14 +29,22 @@ type incarnation struct {
 // parent's. Hops only ever go down, so updating them ends, and every
 // link is remembered, also one to a peer past the hop limit. So with
 // that limit alone, the processes followed do not depend on the order
-// in which connections are seen. It is the session goroutine's.
+// in which connections are seen, as long as no untraced peer that still
+// runs was dropped (full): a shorter path to a dropped one counts only
+// if another connection reveals it again. With the max, or any other
+// refusal, the order always counts. It is the session goroutine's.
 type followGraph struct {
 	limit int // the hop limit, 0 for none
 	nodes map[incarnation]*followNode
-	// refused counts the untraced nodes; full says one was not
-	// remembered (maxRefusedPeers), for the session to name.
+	// refused counts the untraced nodes, and order has them, the one
+	// remembered (or found alive, sweep) longest ago first. full says
+	// one was dropped for another (maxRefusedPeers), for the session to
+	// name.
 	refused int
+	order   *list.List
 	full    bool
+	// dropped, if set, is told of every process forgotten.
+	dropped func(incarnation)
 }
 
 // followNode is one process. Its links are kept at both ends, and its
@@ -41,11 +54,16 @@ type followNode struct {
 	links    map[incarnation]bool
 	children map[incarnation]bool
 	parent   incarnation
+	// place is an untraced node's in followGraph.order, nil if traced.
+	place *list.Element
 }
 
 func newFollowGraph(limit int) *followGraph {
-	return &followGraph{limit: limit, nodes: map[incarnation]*followNode{}}
+	return &followGraph{limit: limit, nodes: map[incarnation]*followNode{}, order: list.New()}
 }
+
+// knows reports whether p is in the graph, traced or not.
+func (g *followGraph) knows(p incarnation) bool { return g.nodes[p] != nil }
 
 // add puts p, which the graph does not know, into it.
 func (g *followGraph) add(p incarnation, hop int) *followNode {
@@ -53,8 +71,41 @@ func (g *followGraph) add(p incarnation, hop int) *followNode {
 	g.nodes[p] = n
 	if hop == untraced {
 		g.refused++
+		n.place = g.order.PushBack(p)
 	}
 	return n
+}
+
+// countTraced stops counting n among the untraced nodes, if it was one.
+func (g *followGraph) countTraced(n *followNode) {
+	if n.place != nil {
+		g.refused--
+		g.order.Remove(n.place)
+		n.place = nil
+	}
+}
+
+// remove takes p, whose node is n, out of the graph's books.
+func (g *followGraph) remove(p incarnation, n *followNode) {
+	delete(g.nodes, p)
+	g.countTraced(n)
+	if g.dropped != nil {
+		g.dropped(p)
+	}
+}
+
+// sweep asks alive about the n untraced peers it has not been asked about
+// for longest, and forgets those that have exited. Asking about a few at
+// a time bounds its cost.
+func (g *followGraph) sweep(n int, alive func(incarnation) bool) {
+	for i := min(n, g.order.Len()); i > 0 && g.order.Len() > 0; i-- {
+		e := g.order.Front()
+		if p := e.Value.(incarnation); alive(p) {
+			g.order.MoveToBack(e)
+		} else {
+			g.forget(p)
+		}
+	}
 }
 
 // traced reports whether p is traced, and its hop.
@@ -108,7 +159,9 @@ func (g *followGraph) fork(parent, child incarnation) []incarnation {
 // returns the untraced processes that may be adopted because of it: to,
 // if it is untraced and within the limit, or peers behind a process
 // whose hop it lowered. Seeing a link again costs two lookups, and
-// returns to again for as long as it stays untraced.
+// returns to again for as long as it stays untraced. At maxRefusedPeers
+// a new peer takes the place of the first in order, and can be adopted
+// like any other.
 func (g *followGraph) see(from, to incarnation) []incarnation {
 	hop, ok := g.traced(from)
 	if !ok || from == to {
@@ -118,9 +171,7 @@ func (g *followGraph) see(from, to incarnation) []incarnation {
 	if n == nil {
 		if g.refused >= maxRefusedPeers {
 			g.full = true
-			if !g.within(hop + 1) {
-				return nil
-			}
+			g.forget(g.order.Front().Value.(incarnation))
 		}
 		n = g.add(to, untraced)
 	}
@@ -168,9 +219,7 @@ func (g *followGraph) lower(p incarnation, hop int) []incarnation {
 		if n.hop != untraced && n.hop <= s.hop {
 			continue
 		}
-		if n.hop == untraced {
-			g.refused--
-		}
+		g.countTraced(n)
 		n.hop = s.hop
 		for child := range n.children {
 			todo = append(todo, step{child, s.hop})
@@ -207,10 +256,7 @@ func (g *followGraph) forget(p incarnation) {
 	if n == nil {
 		return
 	}
-	delete(g.nodes, p)
-	if n.hop == untraced {
-		g.refused--
-	}
+	g.remove(p, n)
 	if parent := g.nodes[n.parent]; parent != nil {
 		delete(parent.children, p)
 	}
@@ -221,8 +267,7 @@ func (g *followGraph) forget(p incarnation) {
 		peer := g.nodes[q]
 		delete(peer.links, p)
 		if peer.hop == untraced && len(peer.links) == 0 {
-			delete(g.nodes, q)
-			g.refused--
+			g.remove(q, peer)
 		}
 	}
 }

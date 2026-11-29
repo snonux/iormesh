@@ -34,6 +34,9 @@ const (
 	// is remembered if its exit record, after which it is forgotten as
 	// any exited process, never comes.
 	goneChildFor = time.Minute
+	// sweepPeers is how many of the peers not followed are asked each
+	// tick whether they still run: all maxRefusedPeers in 13 s.
+	sweepPeers = 64
 	// maxNamed bounds the distinct lines about peers not followed.
 	maxNamed = 256
 )
@@ -109,9 +112,15 @@ func newLocalFollow(cfg runConfig) *localFollow {
 	if !cfg.followLocal {
 		return nil
 	}
-	return &localFollow{graph: newFollowGraph(cfg.followHops), max: cfg.followMax,
+	l := &localFollow{graph: newFollowGraph(cfg.followHops), max: cfg.followMax,
 		via: map[incarnation]target.PeerQuery{}, waiting: map[incarnation]int{},
 		ends: map[connEnd]ownEnd{}, gone: map[uint32]goneProcess{}, named: map[string]bool{}, now: time.Now}
+	// So via and waiting are bounded as the graph is.
+	l.graph.dropped = func(p incarnation) {
+		delete(l.via, p)
+		delete(l.waiting, p)
+	}
+	return l
 }
 
 // followText says whether a session run with cfg follows local peers, and
@@ -321,20 +330,21 @@ func (s *session) seePeers(r target.PeerResult) []incarnation {
 	var ready []incarnation
 	for _, h := range r.Holders {
 		p := incarnation{h.PID, h.StartNS}
-		if _, ok := l.graph.traced(p); !ok {
-			bounded(l.via, maxRefusedPeers)[p] = q
-		}
 		may := l.graph.see(incarnation{q.PID, q.StartNS}, p)
 		ready = append(ready, may...)
-		if _, ok := l.graph.traced(p); !ok && !slices.Contains(may, p) && l.graph.limit > 0 && !s.never(p) {
+		_, traced := l.graph.traced(p)
+		if !traced && l.graph.knows(p) {
+			l.via[p] = q
+		}
+		if !traced && !slices.Contains(may, p) && l.graph.limit > 0 && !s.never(p) {
 			l.name(s, fmt.Sprint("hops", p), "not following pid %d: more than %d hops away (-follow-local-hops)",
 				p.pid, l.graph.limit)
 		}
 	}
 	if l.graph.full {
 		l.graph.full = false
-		l.name(s, "refused", "more than %d peers are not followed; a shorter path to the others may be missed",
-			maxRefusedPeers)
+		l.name(s, "refused", "more than %d peers are not followed; the first of them are forgotten, "+
+			"and a shorter path to them may be missed", maxRefusedPeers)
 	}
 	return ready
 }
@@ -369,11 +379,13 @@ func (s *session) takePeers(ready []incarnation) error {
 }
 
 // takePeer adopts p, which the graph offers, and reports whether it did.
-// Only an entry that could not be taken back ends the session: it might
-// trace a stranger later.
+// One the graph has forgotten since is not taken: it could not be given
+// its hop, and a traced process without one counts as a target. Only an
+// entry that could not be taken back ends the session: it might trace a
+// stranger later.
 func (s *session) takePeer(p incarnation) (bool, error) {
 	l := s.local
-	if _, ok := l.graph.traced(p); ok {
+	if _, ok := l.graph.traced(p); ok || !l.graph.knows(p) {
 		return false, nil
 	}
 	id := attachIdentity(p.pid)
@@ -436,6 +448,7 @@ func (s *session) retryPeers() error {
 			l.forget(g.p)
 		}
 	}
+	l.graph.sweep(sweepPeers, func(p incarnation) bool { return processAlive(p.pid, p.start) })
 	before := maps.Clone(l.waiting)
 	var again []incarnation
 	for p, tries := range before {

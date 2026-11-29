@@ -152,9 +152,13 @@ it proposes peers on other hosts.
   `-follow-local-hops N` follows at most N connections away from
   a target, by the shortest path. A shorter path found later
   counts for the peers the limit refused, if they still run; one
-  that exited meanwhile is missed. `-follow-local-max N` follows at most N processes,
-  not counting their children, first come, first served; when one
-  exits, only the same app on the same port takes its place. 0,
+  that exited meanwhile is missed. Only 4096 peers that are not
+  followed are remembered. Past that, which stderr says once, an
+  earlier one is forgotten until another connection reveals it,
+  and what is followed then depends on the order of connections.
+  `-follow-local-max N` follows at most N processes, not counting
+  their children, first come, first served; when one exits, only
+  the same app on the same port takes its place. 0,
   the default of both, is no limit. Each process is taken on
   once, however many connections, loops or directions reveal it.
 - **What is local.** An address the traced process's own network

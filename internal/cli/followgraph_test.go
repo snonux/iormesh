@@ -129,6 +129,62 @@ func TestFollowGraphRefusedBounded(t *testing.T) {
 	}
 }
 
+// TestFollowGraphUntracedBounded (review of phase 1): peers within the
+// hop limit that were not adopted, whatever refused them, are bounded
+// too. A new one is still offered, and takes the place of the one
+// remembered longest. Each one dropped is reported.
+func TestFollowGraphUntracedBounded(t *testing.T) {
+	g := newFollowGraph(0)
+	g.target(inc(1))
+	dropped := map[incarnation]int{}
+	g.dropped = func(p incarnation) { dropped[p]++ }
+	const extra = 10
+	for pid := uint32(10); pid < 10+maxRefusedPeers+extra; pid++ {
+		if ready := g.see(inc(1), inc(pid)); !slices.Equal(ready, []incarnation{inc(pid)}) {
+			t.Fatalf("pid %d: ready %v, want it offered", pid, ready)
+		}
+	}
+	if n := len(g.nodes) - 1; n != maxRefusedPeers || g.refused != n || len(g.nodes[inc(1)].links) != n {
+		t.Fatalf("%d untraced peers (%d counted, %d links), want %d", n, g.refused, len(g.nodes[inc(1)].links),
+			maxRefusedPeers)
+	}
+	if !g.full || len(dropped) != extra || dropped[inc(10)] != 1 || g.knows(inc(10)) || !g.knows(inc(10+extra)) {
+		t.Fatalf("full %v, %d dropped; want the %d oldest", g.full, len(dropped), extra)
+	}
+}
+
+// TestFollowGraphSweep: a sweep forgets the untraced peers that have
+// exited, as the incarnations they were, a few at a time and all in the
+// end. It never touches a traced process.
+func TestFollowGraphSweep(t *testing.T) {
+	g := newFollowGraph(0)
+	g.target(inc(1))
+	adoptAll(g, g.see(inc(1), inc(2)))
+	for pid := uint32(10); pid < 30; pid++ {
+		g.see(inc(1), inc(pid))
+	}
+	reused := incarnation{pid: 10, start: 2}
+	g.see(inc(1), reused)
+	asked := map[incarnation]int{}
+	alive := func(p incarnation) bool {
+		asked[p]++
+		return p == reused || p.pid >= 20
+	}
+	g.sweep(5, alive)
+	if len(asked) != 5 {
+		t.Fatalf("one sweep asked about %d peers, want 5", len(asked))
+	}
+	for range 4 {
+		g.sweep(5, alive)
+	}
+	if len(asked) != 21 || asked[inc(1)]+asked[inc(2)] != 0 {
+		t.Fatalf("asked about %v, want each untraced peer", asked)
+	}
+	if g.refused != 11 || g.knows(inc(10)) || !g.knows(reused) || !g.knows(inc(2)) {
+		t.Fatalf("%d untraced peers are left, want the 11 that run", g.refused)
+	}
+}
+
 // TestFollowGraphRefusedCount: an untraced peer that becomes traced, in
 // whichever way, no longer counts as a refused one.
 func TestFollowGraphRefusedCount(t *testing.T) {

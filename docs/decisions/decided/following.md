@@ -301,7 +301,16 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     starts. It ignores the variable, and it never follows.
   - **Hops and order.** The result is independent of the order of
     discovery only for peers that can still be found: a refused
-    inbound client that has gone cannot be found again.
+    inbound client that has gone cannot be found again. *After the
+    phase 1 review:* at most 4096 peers that are not traced are
+    remembered, whatever refused them. One more takes the place of
+    the one known to run for longest, which then counts again only
+    if another connection reveals it; stderr says so once. Peers
+    that have exited are forgotten, 64 checked every 200 ms. So the
+    order counts as soon as a running peer was dropped, and always
+    with `-follow-local-max`, with too many traced processes, or
+    when an adoption fails. A peer that was dropped before it was
+    taken on is not taken on.
   - **Limits for an unprivileged user.** What such a user can
     cause (being followed, agent loads, CPU, memory, trace disk)
     is documented with the limit on each. stderr has one line
