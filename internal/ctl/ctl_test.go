@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"iormesh/internal/federate"
+	"iormesh/internal/k8s"
 )
 
 // testEnv points the default registry at a temp file; the operator's
@@ -123,6 +124,31 @@ func TestFollowOptOutKept(t *testing.T) {
 	stdout.Reset()
 	if code := run([]string{"list"}, e); code != exitOK || !strings.Contains(stdout.String(), off) {
 		t.Errorf("list: exit %d, stdout %q, stderr %s; want %s", code, stdout, stderr, off)
+	}
+}
+
+// TestPodFollowRefused (review of phase 1): a pod is a deployed session
+// too, so its entry may turn following off but not on, nor limit it.
+// deploy and ensure refuse before they contact a pod.
+func TestPodFollowRefused(t *testing.T) {
+	for flags, ok := range map[string]bool{
+		"-follow-local=false": true, "--follow-local=0": true, "-native-stacks -follow-local=f": true,
+		"-follow-local": false, "-follow-local=true": false, "-follow-local=maybe": false,
+		// A boolean flag takes no separate value: this turns it on.
+		"-follow-local false":   false,
+		"-follow-local-hops 1":  false,
+		"--follow-local-max=8":  false,
+		"-follow-local-hops=-1": false,
+	} {
+		p := federate.Project{Name: "shop", Target: federate.Target{Pattern: "java"}, Flags: strings.Fields(flags)}
+		pod := podEntry{ref: "shop/pod", projects: []federate.Project{p}}
+		pod.scope.Mode = k8s.ModeDebug
+		for name, err := range map[string]error{"deploy": checkPodFlags(p),
+			"ensure": checkEnsurePods([]collectTarget{{host: "shop/pod", pod: &pod}})} {
+			if ok != (err == nil) || (!ok && !strings.Contains(err.Error(), "only -follow-local=false")) {
+				t.Errorf("%s of %s: %v; want it allowed: %v", name, flags, err, ok)
+			}
+		}
 	}
 }
 

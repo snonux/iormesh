@@ -66,7 +66,9 @@ then the features and changes of the latest round.
 - `iormesh run -follow-local`: also trace the local processes the
   targets talk to over TCP, in both directions, with
   `-follow-local-hops` and `-follow-local-max` as optional
-  limits. Off by default for now, and never in deployed sessions
+  limits. Off by default for now, and never in sessions
+  `iormeshctl` deploys, on hosts or in pods, whose containers set
+  `IORMESH_FOLLOW_LOCAL=false`
   ([trace-scope.md](docs/trace-scope.md#following-local-peers),
   decisions.md #45).
 - Late Java attach: a JVM started after the session gets the

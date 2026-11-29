@@ -37,7 +37,8 @@ type runConfig struct {
 	// away and followMax of them (0: no limit).
 	followLocal bool
 	// followLocalSet says -follow-local was given, and followOff why a
-	// session that would follow by default does not (confinement.apply).
+	// session that would follow by default does not (confinement.apply,
+	// optionalBool.defaultFromEnv).
 	followLocalSet        bool
 	followOff             string
 	followHops, followMax int
@@ -161,8 +162,35 @@ type runFlags struct {
 }
 
 // optionalBool is a boolean flag that knows whether it was given: a
-// confined session refuses -follow-local, but not its default.
-type optionalBool struct{ value, set bool }
+// confined session refuses -follow-local, but not its default. why says
+// what turned its default off, if anything did.
+type optionalBool struct {
+	value, set bool
+	why        string
+}
+
+// followOffEnv is why a run that k8s.EnvFollowLocal turned off does not
+// follow.
+const followOffEnv = k8s.EnvFollowLocal + "=false is set, as in every container iormeshctl starts; " +
+	"-follow-local overrides it"
+
+// defaultFromEnv turns b's default off if k8s.EnvFollowLocal says so. It
+// never turns it on, and changes nothing once the flag was given. A value
+// that is no boolean is an error, so a typo cannot pass for either.
+func (b *optionalBool) defaultFromEnv(getenv func(string) string) error {
+	v := getenv(k8s.EnvFollowLocal)
+	if v == "" {
+		return nil
+	}
+	on, err := strconv.ParseBool(v)
+	if err != nil {
+		return fmt.Errorf("%w: %s=%q: want true or false", errUsage, k8s.EnvFollowLocal, v)
+	}
+	if !on && !b.set && b.value {
+		b.value, b.why = false, followOffEnv
+	}
+	return nil
+}
 
 func (b *optionalBool) String() string { return strconv.FormatBool(b.value) }
 
@@ -196,7 +224,7 @@ func parseRunFlags(args []string, stderr io.Writer) (runConfig, error) {
 	if fs.NArg() != 0 {
 		return runConfig{}, fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))
 	}
-	if err := f.podDefaults(podEnv); err != nil {
+	if err := errors.Join(f.podDefaults(podEnv), f.followLocal.defaultFromEnv(podEnv)); err != nil {
 		return runConfig{}, err
 	}
 	cfg, err := f.config()
@@ -286,7 +314,7 @@ func (f runFlags) config() (runConfig, error) {
 		spec: target.Spec{Pattern: *f.pattern}, cpuProfile: *f.cpuProfile, noAggregation: !*f.aggregate,
 		nativeStacks: *f.nativeStacks, spool: *f.spool, listenGrace: *f.listenGrace,
 		followLocal: f.followLocal.value, followLocalSet: f.followLocal.set,
-		followHops: *f.followHops, followMax: *f.followMax}
+		followOff: f.followLocal.why, followHops: *f.followHops, followMax: *f.followMax}
 	if *f.port > math.MaxUint16 {
 		return runConfig{}, fmt.Errorf("%w: -listen-port %d: want 1-65535", errUsage, *f.port)
 	}

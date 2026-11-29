@@ -216,10 +216,19 @@ targets it, even after it has ended if their spools differ. Until
 that is solved, do not follow on a host where another session
 runs.
 
-Deployed sessions never follow: `iormesh start`, and `run`
-through the sudoers rule, refuse `-follow-local` and accept
-`-follow-local=false`
-([security/sudoers.md](security/sudoers.md)).
+Deployed sessions never follow. On a server, `iormesh start`, and
+`run` through the sudoers rule, refuse `-follow-local` and accept
+`-follow-local=false` ([security/sudoers.md](security/sudoers.md)).
+In a pod, `iormeshctl` refuses the same flags for an entry. The
+containers it starts, `deploy/sidecar-patch.yaml` and
+`deploy/debug-profile.json` also set `IORMESH_FOLLOW_LOCAL=false`,
+which keeps following off even if a later release turns it on by
+default. It is a variable because an image is not tied to a
+version, and one older than the flag would refuse it and not
+start. A session you start in a pod yourself is a plain `run`: it
+takes its default from that variable, if its container has it,
+and `-follow-local` overrides it. A sidecar patched in before
+this variable existed does not have it until it is patched again.
 
 ## Not traced as built
 

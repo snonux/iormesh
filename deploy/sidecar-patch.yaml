@@ -40,6 +40,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: metadata.uid
+            - name: IORMESH_FOLLOW_LOCAL
+              value: "false"
           image: registry.invalid/iormesh/tracer@sha256:0000000000000000000000000000000000000000000000000000000000000000
           name: iormesh
           resources:

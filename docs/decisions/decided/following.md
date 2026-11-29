@@ -287,6 +287,18 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     write may start or block a handover. *This is a condition for
     turning the default on.* If it cannot be made sound, the work
     stops, and only the owner can choose a weaker rule.
+  - **Pods are deployed sessions too (phase 1 review).** No
+    confined start checks a pod's flags, so `iormeshctl` refuses
+    every one that turns following on or limits it, for deploy and
+    ensure; `-follow-local=false` is accepted. Each tracer
+    container also gets `IORMESH_FOLLOW_LOCAL=false`: a debug
+    tracer, the sidecar patch and the shipped debug profile. It
+    keeps the default off, never turns following on, and gives way
+    to a `-follow-local` flag, so a run a user starts in a pod
+    stays a plain `run`. A flag would break older images: an
+    entry's image is pinned by digest, nothing matches it to a
+    version, and a tracer older than the flag refuses it and never
+    starts. It ignores the variable, and it never follows.
   - **Hops and order.** The result is independent of the order of
     discovery only for peers that can still be found: a refused
     inbound client that has gone cannot be found again.

@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"iormesh/internal/k8s"
 )
 
 // TestFollowFlags: -follow-local's default, its values and its limits,
@@ -44,6 +46,44 @@ func TestFollowFlags(t *testing.T) {
 					cfg.followHops, cfg.followMax, err)
 			}
 		}
+	}
+}
+
+// TestFollowPodDefault: the variable iormeshctl's containers carry turns
+// following off where it would be on by default, and says so. It never
+// turns it on, an explicit flag wins over it, and any other value is
+// refused. Without it, the default stands.
+func TestFollowPodDefault(t *testing.T) {
+	for _, c := range []struct {
+		env    string
+		flag   optionalBool
+		on, ok bool
+		why    string
+	}{
+		{"", optionalBool{value: true}, true, true, ""},
+		{"false", optionalBool{value: true}, false, true, followOffEnv},
+		{"0", optionalBool{value: true}, false, true, followOffEnv},
+		{"false", optionalBool{value: true, set: true}, true, true, ""},
+		{"false", optionalBool{set: true}, false, true, ""},
+		{"true", optionalBool{}, false, true, ""},
+		{"true", optionalBool{value: true}, true, true, ""},
+		{"off", optionalBool{value: true}, true, false, ""},
+	} {
+		f := c.flag
+		err := f.defaultFromEnv(func(k string) string {
+			if k != k8s.EnvFollowLocal {
+				t.Errorf("read %s", k)
+			}
+			return c.env
+		})
+		if (err == nil) != c.ok || (err != nil && !errors.Is(err, errUsage)) || f.value != c.on || f.why != c.why {
+			t.Errorf("%q with %+v: %+v, %v; want on %v (%q), ok %v", c.env, c.flag, f, err, c.on, c.why, c.ok)
+		}
+	}
+	fakeProcs(t, 10)
+	fakePodEnv(t, map[string]string{k8s.EnvFollowLocal: "off"})
+	if _, err := parseRunFlags([]string{"-pid", "10", "-project", "p", "-out", "o"}, &bytes.Buffer{}); !errors.Is(err, errUsage) {
+		t.Errorf("run with a wrong %s: %v, want a usage error", k8s.EnvFollowLocal, err)
 	}
 }
 

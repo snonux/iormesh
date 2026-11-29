@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strings"
 
 	"iormesh/internal/federate"
 	"iormesh/internal/k8s"
@@ -199,8 +200,12 @@ var podDiskFlags = map[string]bool{"disk-limit": true, "disk-max-bytes": true}
 
 // checkPodFlags refuses, before any pod is contacted, pass-through flags
 // the entry sets itself (ownedFlags), the disk bounds deploy takes from
-// the pod (podDiskFlags) and a -trace-dir other than the pod's emptyDir,
-// where collect fetches from.
+// the pod (podDiskFlags), following local peers (followsLocal) and a
+// -trace-dir other than the pod's emptyDir, where collect fetches from.
+// No confined start stands behind this check, as on a server. Following
+// by default is kept off by the container's environment
+// (k8s.EnvFollowLocal), not by a flag: an image older than the flag would
+// refuse to start.
 func checkPodFlags(p federate.Project) error {
 	if f := firstOwnedFlag(p.Flags); f != "" {
 		return fmt.Errorf("flag %s: the entry sets it itself", f)
@@ -209,6 +214,9 @@ func checkPodFlags(p federate.Project) error {
 		key, val, hasVal := cutFlag(f)
 		if podDiskFlags[key] {
 			return fmt.Errorf("flag %s: deploy sets it from the pod's %s sizeLimit", f, k8s.TracesVolume)
+		}
+		if strings.HasPrefix(f, "-") && followsLocal(key, val, hasVal) {
+			return fmt.Errorf("flag %s: %w", f, errFollowDeployed)
 		}
 		if key != "trace-dir" {
 			continue
