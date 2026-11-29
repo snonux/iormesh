@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/exec"
 	"strings"
 	"syscall"
 	"time"
@@ -23,18 +24,24 @@ const nodeTimeout = 10 * time.Second
 // EOF and answers each on stdout ("ok …"). It has no startup gate: it
 // runs before, and without, any tracer. Its commands:
 //
-//	listen A  listen on A and echo what every client sends
-//	open A    connect to A, echo a byte and keep the connection
-//	short A   connect to A, echo a byte and close the connection
-//	echo      echo a byte on every connection open keeps
-//	close     close the connections open keeps
-//	write P   create the file P
-//	setuid N  become user and group N
+//	listen A      listen on A and echo what every client sends
+//	forklisten A  the same, with a child forked to serve each client
+//	forked        answer with the next such child's pid, once only the
+//	              child holds its connection
+//	unlisten      stop listening, and keep serving
+//	open A        connect to A, echo a byte and keep the connection
+//	short A       connect to A, echo a byte and close the connection
+//	child A       have a child do short A and exit, answer with its pid
+//	childin N A   the same, with the child in the network namespace file N
+//	echo          echo a byte on every connection open keeps
+//	close         close the connections open keeps
+//	write P       create the file P
+//	setuid N      become user and group N
 func meshNode() error {
 	if _, err := fmt.Println(os.Getpid()); err != nil {
 		return err
 	}
-	var n node
+	n := node{forked: make(chan int, 16)}
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		cmd, arg, _ := strings.Cut(sc.Text(), " ")
@@ -49,41 +56,37 @@ func meshNode() error {
 	return sc.Err()
 }
 
-// node holds the connections open made.
-type node struct{ conns []net.Conn }
+// node holds the connections open made, the listeners, and the pids of
+// the children that serve a connection.
+type node struct {
+	conns     []net.Conn
+	listeners []net.Listener
+	forked    chan int
+}
 
 func (n *node) do(cmd, arg string) (string, error) {
 	switch cmd {
 	case "listen":
-		return "", listenEcho(arg)
-	case "open":
-		c, err := dialEcho(arg)
-		if err != nil {
-			return "", err
-		}
-		n.conns = append(n.conns, c)
-		return c.LocalAddr().String(), nil
-	case "short":
-		c, err := dialEcho(arg)
-		if err != nil {
-			return "", err
-		}
-		return c.LocalAddr().String(), c.Close()
+		return "", n.listen(arg, echoConn)
+	case "forklisten":
+		return "", n.listen(arg, n.forkServe)
+	case "forked":
+		return n.nextForked()
+	case "unlisten":
+		return "", n.unlisten()
+	case "child":
+		return dialInChild(arg)
+	case "childin":
+		netns, addr, _ := strings.Cut(arg, " ")
+		return dialInChild(addr, "nsenter", "--net="+netns, "--")
+	case "open", "short":
+		return n.dial(arg, cmd == "open")
 	case "echo":
-		for _, c := range n.conns {
-			if err := echoByte(c); err != nil {
-				return "", err
-			}
-		}
-		return fmt.Sprint(len(n.conns)), nil
+		return fmt.Sprint(len(n.conns)), n.each(echoByte)
 	case "close":
-		for _, c := range n.conns {
-			if err := c.Close(); err != nil {
-				return "", err
-			}
-		}
+		err := n.each(net.Conn.Close)
 		n.conns = nil
-		return "", nil
+		return "", err
 	case "write":
 		return "", writeFile(arg, []byte("node\n"))
 	case "setuid":
@@ -92,25 +95,137 @@ func (n *node) do(cmd, arg string) (string, error) {
 	return "", errors.New("unknown command")
 }
 
-// listenEcho listens on addr and echoes each client's bytes to it.
-func listenEcho(addr string) error {
+// dial connects to addr, echoes a byte, then keeps or closes the
+// connection, and returns its local address.
+func (n *node) dial(addr string, keep bool) (string, error) {
+	c, err := dialEcho(addr)
+	if err != nil {
+		return "", err
+	}
+	if keep {
+		n.conns = append(n.conns, c)
+		return c.LocalAddr().String(), nil
+	}
+	return c.LocalAddr().String(), c.Close()
+}
+
+// each calls fn with each connection open keeps, until it fails.
+func (n *node) each(fn func(net.Conn) error) error {
+	for _, c := range n.conns {
+		if err := fn(c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// listen listens on addr and serves each client with serve.
+func (n *node) listen(addr string, serve func(net.Conn)) error {
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
+	n.listeners = append(n.listeners, l)
 	go func() {
 		for {
 			c, err := l.Accept()
 			if err != nil {
 				return
 			}
-			go func() {
-				_, _ = io.Copy(c, c)
-				_ = c.Close()
-			}()
+			go serve(c)
 		}
 	}()
 	return nil
+}
+
+// unlisten closes the listeners. Accepted connections stay.
+func (n *node) unlisten() error {
+	var errs []error
+	for _, l := range n.listeners {
+		errs = append(errs, l.Close())
+	}
+	n.listeners = nil
+	return errors.Join(errs...)
+}
+
+// echoConn echoes c's bytes until its other end closes it.
+func echoConn(c net.Conn) {
+	_, _ = io.Copy(c, c)
+	_ = c.Close()
+}
+
+// meshServe echoes on the connection inherited as descriptor 3: the child
+// forkServe starts.
+func meshServe() error {
+	f := os.NewFile(3, "connection")
+	c, err := net.FileConn(f)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	echoConn(c)
+	return nil
+}
+
+// forkServe starts a child that serves c, and closes its own copies: then
+// only the child holds the connection, which forked waits for. A failure
+// closes c, so the client's echo fails.
+func (n *node) forkServe(c net.Conn) {
+	cmd, err := startServer(c)
+	if err := errors.Join(err, c.Close()); err != nil {
+		fmt.Fprintln(os.Stderr, "edgepeer: serve in a child:", err)
+		return
+	}
+	n.forked <- cmd.Process.Pid
+	_ = cmd.Wait() // it ends with its connection
+}
+
+func startServer(c net.Conn) (*exec.Cmd, error) {
+	tcp, ok := c.(*net.TCPConn)
+	if !ok {
+		return nil, errors.New("not a TCP connection")
+	}
+	f, err := tcp.File()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(os.Args[0], "mesh-serve")
+	cmd.ExtraFiles = []*os.File{f}
+	cmd.Stderr = os.Stderr
+	return cmd, errors.Join(cmd.Start(), f.Close())
+}
+
+func (n *node) nextForked() (string, error) {
+	select {
+	case pid := <-n.forked:
+		return fmt.Sprint(pid), nil
+	case <-time.After(nodeTimeout):
+		return "", errors.New("no child serves a connection")
+	}
+}
+
+// meshAddrEnv names the address a mesh-dial child connects to.
+const meshAddrEnv = "IORMESH_MESH_ADDR"
+
+// meshDial connects to $IORMESH_MESH_ADDR, echoes a byte and exits.
+func meshDial() error {
+	c, err := dialEcho(os.Getenv(meshAddrEnv))
+	if err != nil {
+		return err
+	}
+	return c.Close()
+}
+
+// dialInChild runs mesh-dial to addr in a child, started through wrapper
+// if given (which execs it), and answers with its pid once it has exited.
+func dialInChild(addr string, wrapper ...string) (string, error) {
+	argv := append(wrapper, os.Args[0], "mesh-dial")
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Env = append(os.Environ(), meshAddrEnv+"="+addr)
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return "", err
+	}
+	return fmt.Sprint(cmd.Process.Pid), nil
 }
 
 // dialEcho connects to addr and proves the other end answers.

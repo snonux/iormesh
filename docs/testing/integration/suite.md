@@ -35,8 +35,8 @@ ior source and what changed:
   stays in the machine's own namespace. They use `veth` links
   only: a bond, VLAN, bridge or dummy link would load a kernel
   module, and a bond would also create bond0 on the machine.
-  Those links, a Java pair with the agent, and a server that
-  forks for each connection have no end-to-end test yet.
+  Those links and a Java pair with the agent have no
+  end-to-end test yet.
 - `parse.go` — `events.ndjson` + `graph.json`, read strictly.
 - `kernelloss.go` — parses the tracer's exit summary line; a run
   whose kernel lost records, or that had skipped program runs
@@ -97,7 +97,10 @@ The tests:
 | `TestFollowLocalPool` | connections open before the session, one each way, reveal their peers and fuse (decision #45) |
 | `TestFollowLocalMesh` | a client of the target A, the chain A-B-C-D, the loop D-A and another client of B, with repeated and self connections: all are followed, with one line and one attach each (decision #45) |
 | `TestFollowLocalLimits` | `-follow-local-hops=1` stops at B of A-B-C and names C once; `-follow-local-max=1` follows one process (decision #45) |
-| `TestFollowLocalNotRemote` | the same port on the other host, in each direction over one link, never leads to the local listener (decision #45) |
+| `TestFollowLocalNotRemote` | the same port on the other host, in each direction over one link, never leads to the local listener, while a local peer of the same target is followed (decision #45) |
+| `TestFollowLocalForkingServer` | a server forks a child to serve the target's connection, open before the session: the child is followed and fuses, the listening server is not (decision #45) |
+| `TestFollowLocalTwoInstances` | an old instance serves the target while a new one listens on its port: the first connection leads to the old one, the next to the new one, and both fuse (decision #45) |
+| `TestFollowLocalGoneChild` | the tracer is stopped (SIGSTOP) while two children of the target connect and exit. The server of one is followed. The other connected in another network namespace and leads to nobody, not to the process on the same address and port here (decision #45) |
 | `TestFollowLocalShort` | a connection closed before its server is followed still reveals it and is not fused; the next one is (decision #45) |
 | `TestFollowLocalAddressChanges` | an address added during the session counts as local, and one moved to the other host no longer does (decision #45) |
 | `TestFollowLocalRestart` | a restarted server is followed again as a new process (decision #45) |

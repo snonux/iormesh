@@ -14,7 +14,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -45,6 +47,9 @@ type followRig struct {
 	rig    meshRig
 	tracer *process
 	dir    string
+	// forked are the traced processes' children: traced, but with a fork
+	// event and no attach.
+	forked []int
 }
 
 func newFollowRig(t *testing.T, args ...string) *followRig {
@@ -153,7 +158,7 @@ func (f *followRig) end(traced ...*meshNodeProc) Run {
 			f.t.Errorf("pid %d is followed %d times:\n%s", n.PID, c, run.Logged)
 		}
 	}
-	assertOnlyTracedPIDs(f.t, run.Trace.Events, pids)
+	assertOnlyTracedPIDs(f.t, run.Trace.Events, slices.Concat(pids, f.forked))
 	attaches := map[int]int{}
 	for _, e := range run.Trace.Events {
 		if e.Event == schema.KindAttach {
@@ -413,6 +418,95 @@ func TestFollowLocalNotRemote(t *testing.T) {
 	elsewhere.exit()
 	a.exit()
 	f.end(a, elsewhere, peer)
+}
+
+// childPID parses a pid a mesh-node answered with.
+func (n *meshNodeProc) childPID(cmd string) int {
+	n.t.Helper()
+	pid, err := strconv.Atoi(n.do(cmd))
+	if err != nil {
+		n.t.Fatalf("mesh-node %d: %s: %v", n.PID, cmd, err)
+	}
+	return pid
+}
+
+// TestFollowLocalForkingServer: the child a server forked to serve the
+// target's connection is followed, not the server that listens.
+func TestFollowLocalForkingServer(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b := f.local(), f.local()
+	b.do("forklisten 127.0.0.1:" + followPort)
+	addr := a.do("open 127.0.0.1:" + followPort)
+	child := &meshNodeProc{Workload: &Workload{PID: b.childPID("forked")}, t: t}
+	f.trace(a)
+	f.followed(child)
+	f.notFollowed(b)
+	a.do("echo")
+	a.exit()
+	run := f.end(a, child)
+	assertFused(t, run, addr, true, a, child)
+}
+
+// TestFollowLocalTwoInstances: while an old instance of a server still
+// serves the target and a new one listens on its port, a connection leads
+// to the instance that serves it.
+func TestFollowLocalTwoInstances(t *testing.T) {
+	const server = "127.0.0.1:" + followPort
+	f := newFollowRig(t, "-follow-local")
+	a, before, after := f.local(), f.local(), f.local()
+	before.do("listen " + server)
+	first := a.do("open " + server)
+	before.do("unlisten")
+	after.do("listen " + server)
+	f.trace(a)
+	f.followed(before)
+	f.notFollowed(after)
+	second := a.do("open " + server)
+	f.followed(after)
+	a.exit()
+	run := f.end(a, before, after)
+	assertFused(t, run, first, true, a, before)
+	assertFused(t, run, second, true, a, after)
+}
+
+// paused runs do with the tracer stopped, so that it handles the records
+// of whatever do does, forks included, only after do is done.
+func (f *followRig) paused(do func()) {
+	f.t.Helper()
+	if err := f.tracer.cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+		f.t.Fatal(err)
+	}
+	defer func() {
+		if err := f.tracer.cmd.Process.Signal(syscall.SIGCONT); err != nil {
+			f.t.Error(err)
+		}
+	}()
+	do()
+}
+
+// TestFollowLocalGoneChild: the server a target's child connected to is
+// followed, though the child had exited before any of its records was
+// handled. A child that did the same in another network namespace leads
+// to nobody: not to the process that listens on that port here.
+func TestFollowLocalGoneChild(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, peer, sameport, remote := f.local(), f.local(), f.local(), f.node(f.rig.server)
+	peer.do("listen 127.0.0.1:7009")
+	sameport.do("listen 127.0.0.1:" + followPort)
+	remote.do("listen 127.0.0.1:" + followPort)
+	// Before its first exec, Go forks a child of its own to probe for
+	// pidfds (os.checkClonePidfd). It must not be in the trace.
+	a.childPID("child 127.0.0.1:7009")
+	f.trace(a)
+	f.paused(func() {
+		f.forked = append(f.forked,
+			a.childPID("childin "+filepath.Join(netnsDir, f.rig.server)+" 127.0.0.1:"+followPort),
+			a.childPID("child 127.0.0.1:7009"))
+	})
+	f.followed(peer)
+	f.notFollowed(sameport, remote)
+	a.exit()
+	f.end(a, peer)
 }
 
 // TestFollowLocalShort: a connection closed before its server is followed
