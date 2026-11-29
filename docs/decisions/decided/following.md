@@ -147,7 +147,83 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     owner:* whether root should be able to allow following for
     confined sessions, and where that setting would live. Every
     `iormeshctl deploy` is confined, so until then deployed
-    sessions do not follow.
+    sessions do not follow. The orchestrator is asking the owner.
+
+  **Amended (design review, 2026-11-29, before the default is
+  turned on).** The orchestrator accepted these points; where they
+  differ from the text above, they replace it. Each is built in a
+  commit of its own, and turning the default on is the last one.
+
+  - **The proven peer is the live socket's holder.** An accepted
+    connection may be held by another process than its listener:
+    a server that forks for each connection, or an old and a new
+    instance side by side. While the mirrored socket is live and
+    has an inode, its holders are the peer. The listener's
+    holders are used only for a connection that is closed or not
+    accepted yet, and never when the mirror says otherwise.
+  - **Room for explicit targets.** The kernel adds forked children
+    to `target_map` too. Processes there are explicit or
+    followed, a class forks inherit; the followed ones have a
+    budget the kernel enforces, so they never take the room of
+    explicit targets, their children or a pattern's verdicts. A
+    followed process that becomes an explicit target changes
+    class with its descendants. A child lost to the budget is a
+    named drop of its own. "All" means up to this bound.
+    `target_hint_user` bits, so far never cleared, are cleared
+    once no live target needs them.
+  - **One guard for every adoption.** Every way into the session
+    (start, pattern, port, followed) checks the incarnation
+    first. Making a process it traces already a target never
+    resets its state, attaches it again or loads the agent again.
+    A followed process's exec is still matched against the
+    pattern.
+  - **Lookups.** A round reads each namespace's tables once and
+    makes one fd pass. It skips a connection whose other end the
+    session traces already. Address ownership may be cached for a
+    short, documented time, and negative results by incarnation,
+    bounded and expiring. Holders are checked again, so a reused
+    inode is no match. A lookup uses the namespace the connection
+    was made in, or none. Sockets are seeded once per round, off
+    the trace loop if that is free of races.
+  - **One reader per ring.** A reader takes an exclusive,
+    non-blocking lock (flock) on the open ring file it has
+    checked, before it maps the ring or bumps its epoch, and keeps
+    it while it reads. Without the lock it changes nothing.
+  - **Agent attaches.** Followed JVMs have their own bounded and
+    retried budget. Explicit targets and their restarts have
+    reserved slots, so followed ones cannot starve them.
+  - **Claims.** This replaces the byte-range claims above. What a
+    session traces is what its kernel `target_map` holds, forked
+    children included, and that ends with the session, also after
+    `kill -9`. A session decides and inserts under a non-blocking
+    lock on a root-only file. It finds other sessions' maps by BPF
+    map id and trusts one only if a live iormesh tracer of root,
+    checked as such, holds exactly that map id: where
+    unprivileged BPF is allowed, anyone can copy a map's name or
+    contents. Pids are translated between PID namespaces, or the
+    map is not used. If it cannot look, the session follows
+    nothing and says so once. No capability is added. Explicit
+    targets never wait for the lock.
+  - **An explicit session is not harmed.** It may trace a process
+    another session follows, as overlapping explicit sessions do,
+    and the build must count nothing twice. It must keep the Java
+    attribution it would have had if nothing had followed the
+    JVM, although the agent keeps the first load's spool: a
+    session that only follows a JVM closes its ring on request,
+    without unlinking it, and frees the lock; the explicit
+    session then finds and checks the JVM's real ring and reads
+    it. A confined session may do so only for a JVM it explicitly
+    traces and gains no other file access. No file a user can
+    write may start or block a handover. *This is a condition for
+    turning the default on.* If it cannot be made sound, the work
+    stops, and only the owner can choose a weaker rule.
+  - **Hops and order.** The result is independent of the order of
+    discovery only for peers that can still be found: a refused
+    inbound client that has gone cannot be found again.
+  - **Limits for an unprivileged user.** What such a user can
+    cause (being followed, agent loads, CPU, memory, trace disk)
+    is documented with the limit on each. stderr has one line
+    per adoption, then summaries past a fixed number.
 
   Rejected: an opt-in with an allowlist and small default limits
   (the first design; the owner's words replaced it); outbound
