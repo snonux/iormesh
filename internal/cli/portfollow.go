@@ -274,6 +274,7 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 		return false, err
 	}
 	_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d\n", s.follow.port, what, pid)
+	s.late.exec(pid)
 	if err := errors.Join(s.takeOn(pid, id), s.setTarget(pid, id.StartNS)); err != nil {
 		return true, err
 	}
@@ -285,11 +286,10 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 
 // takeOn makes pid, which ran before the session added it to target_map
 // as id, one of its traced processes: in the live set, with an attach
-// event of this incarnation and, with -agent, a late attach (task lh4).
-// The caller seeds its open sockets.
+// event of this incarnation. The caller schedules its late attach (task
+// lh4), a target's or a followed process's, and seeds its open sockets.
 func (s *session) takeOn(pid uint32, id correlate.Identity) error {
 	s.live[pid] = id.StartNS
-	s.late.exec(pid)
 	return s.c.Seed(pid, id)
 }
 

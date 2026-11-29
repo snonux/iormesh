@@ -340,6 +340,136 @@ func TestLateAttachOverflowNamedEachTime(t *testing.T) {
 	}
 }
 
+// followLoader blocks the loads of pids from 1000 on (followed decoys)
+// until open, and answers the others at once; it notes the pids loaded.
+type followLoader struct {
+	gate   chan struct{}
+	mu     sync.Mutex
+	loaded map[uint32]int
+}
+
+func (l *followLoader) Load(ctx context.Context, r javaattach.Request) error {
+	if r.PID >= 1000 {
+		select {
+		case <-l.gate:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	l.mu.Lock()
+	l.loaded[r.PID]++
+	l.mu.Unlock()
+	return nil
+}
+
+func (l *followLoader) count(pid uint32) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.loaded[pid]
+}
+
+// followAttach starts a session with -agent whose followed decoys, pids
+// 1000 to 1000+n-1, are all being attached or waiting.
+func followAttach(t *testing.T, n int) (*session, *followLoader, *bytes.Buffer) {
+	t.Helper()
+	agent, spool := agentFiles(t)
+	l := &followLoader{gate: make(chan struct{}), loaded: map[uint32]int{}}
+	useLoader(t, l)
+	s, _ := pidSession(t, newFakeTracer(), testCorrelator(t, t.TempDir()))
+	log := startAgentSession(t, s, agent, spool)
+	for i := range uint32(n) {
+		s.late.followed(1000+i, processStart(1000+i))
+	}
+	return s, l, log
+}
+
+// alivePIDs makes pids, and n decoys from 1000 on, live processes.
+func alivePIDs(t *testing.T, n int, pids ...uint32) *syncProcs {
+	t.Helper()
+	for i := range uint32(n) {
+		pids = append(pids, 1000+i)
+	}
+	return useSyncProcs(t, pids...)
+}
+
+// TestLateAttachFollowedBudget (review M8): followed JVMs, however many,
+// do not delay an explicit one, which finds its handshakes and its place
+// free; those that had to wait are attached later, each once.
+func TestLateAttachFollowedBudget(t *testing.T) {
+	const decoys = 2 * lateAttachPending
+	alivePIDs(t, decoys, 10)
+	s, l, log := followAttach(t, decoys)
+	s.late.exec(10)
+	pollUntil(t, s, log, "agent loaded into pid 10")
+	close(l.gate)
+	waitFor(t, "every followed JVM attached", func() bool { return !s.late.busy() })
+	for i := range uint32(decoys) {
+		if n := l.count(1000 + i); n != 1 {
+			t.Fatalf("followed pid %d: %d loads, want 1", 1000+i, n)
+		}
+	}
+}
+
+// TestLateAttachFollowedOverflow: past the bound a followed JVM gets no
+// agent, which is named once.
+func TestLateAttachFollowedOverflow(t *testing.T) {
+	const decoys = lateFollowedPending + lateFollowedWaiting + 5
+	alivePIDs(t, decoys)
+	s, _, log := followAttach(t, decoys)
+	pollUntil(t, s, log, "followed processes wait for the agent already")
+	if n := strings.Count(log.String(), "wait for the agent already"); n != 1 {
+		t.Fatalf("the overflow is named %d times, want 1:\n%s", n, log.String())
+	}
+}
+
+// TestLateAttachFollowedReusedPID: a followed JVM that exited while it
+// waited, its pid reused since, is not attached: the process there now
+// may be anyone's.
+func TestLateAttachFollowedReusedPID(t *testing.T) {
+	const decoys = lateFollowedPending + 1
+	last := uint32(1000 + decoys - 1)
+	alivePIDs(t, decoys)
+	var mu sync.Mutex
+	start := uint64(1)
+	processIdentity = func(pid uint32) correlate.Identity {
+		mu.Lock()
+		defer mu.Unlock()
+		if pid == last {
+			return correlate.Identity{Comm: "x", StartNS: start}
+		}
+		return correlate.Identity{Comm: "x", StartNS: 1}
+	}
+	// Like the real check, and unlike alivePIDs', by start time.
+	processAlive = func(pid uint32, at uint64) bool { return processStart(pid) == at }
+	s, l, _ := followAttach(t, decoys)
+	mu.Lock()
+	start = 2
+	mu.Unlock()
+	close(l.gate)
+	waitFor(t, "the attaches", func() bool { return !s.late.busy() })
+	if n := l.count(last); n != 0 {
+		t.Fatalf("the process that reused pid %d was loaded %d times", last, n)
+	}
+	if n := l.count(1000); n != 1 {
+		t.Fatalf("%d loads of a followed JVM, want 1", n)
+	}
+}
+
+// TestLateAttachPromoted: a followed JVM that becomes a target while it
+// waits is attached as one, at once.
+func TestLateAttachPromoted(t *testing.T) {
+	const decoys = lateFollowedPending
+	alivePIDs(t, decoys, 20)
+	s, _, log := followAttach(t, decoys)
+	s.late.followed(20, processStart(20))
+	time.Sleep(20 * time.Millisecond)
+	if strings.Contains(log.String(), "pid 20") {
+		t.Fatal("the waiting JVM was attached before its turn")
+	}
+	s.late.promote(20)
+	pollUntil(t, s, log, "agent loaded into pid 20")
+}
+
 // raceLoader counts each pid's loads and the most in flight at once.
 // The first load of first — the start-time attach's — hands the record
 // loop an exec record of first and answers startErr once a second load

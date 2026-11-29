@@ -116,4 +116,10 @@ Part of [Security & scope](../security.md).
   most 2 handshakes and 64 waiting processes at a time
   (`lateAttachParallel`, `lateAttachPending`); an exec beyond
   that gets no agent and is named, so an exec storm in the
-  target costs the tracer bounded work.
+  target costs the tracer bounded work. Followed JVMs (decision
+  #45) have bounds of their own (`lateFollowedParallel`,
+  `lateFollowedPending`, `lateFollowedWaiting`: 1, 16, 1024), so
+  a user who starts many JVMs that talk to a target cannot keep
+  the agent from a target. One that waited is checked by its
+  start time before its load (`lateAttacher.attempt`): a pid
+  reused meanwhile is never loaded into.

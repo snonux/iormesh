@@ -160,7 +160,12 @@ and its checks of the JVM's uid and namespaces, the same trusted (in a confined
 session pinned) jar, a stage inside a foreign root removed when
 the session ends. The attaches run beside the trace, never in
 its loop: at most 2 handshakes at a time and 64 processes
-waiting. A process exec'd while 64 wait gets nothing; the first
+waiting. JVMs the session only follows have bounds of their own
+and take none of that: 1 handshake, 16 processes being tried and
+1024 waiting for their turn, each checked by its start time
+before the load, so a reused pid never gets the agent. A process
+past those 1024 gets none, which is named. A followed JVM that
+becomes a target moves to the targets' bounds. A process exec'd while 64 wait gets nothing; the first
 one of each such overflow is named on stderr (`… pid N gets no
 agent, nor does any other process exec'd before one of them is
 done`), and once a waiting attach ends, processes exec'd after

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"sync"
 	"time"
 
@@ -63,7 +64,8 @@ type lateAttacher struct {
 	l      agentLoader
 	spool  string
 	// sem holds one token per handshake in flight (lateAttachParallel).
-	sem chan struct{}
+	// followSem is the same for followed processes (latefollow.go).
+	sem, followSem chan struct{}
 	// every, deadline and notJVM are lateAttachEvery, lateAttachFor and
 	// lateNotJVMFor; fields so tests need not wait that long.
 	every, deadline, notJVM time.Duration
@@ -79,6 +81,12 @@ type lateAttacher struct {
 	mu sync.Mutex
 	// pending maps each process being tried to its job.
 	pending map[uint32]*lateJob
+	// nFollowed is how many of pending are followed, and waiting the
+	// followed ones there is no room for yet, in order. followFull says
+	// the current overflow of waiting was named.
+	nFollowed  int
+	waiting    []lateWait
+	followFull bool
 	// held are the JVMs the start-time attach loads (hold, loaded):
 	// that attach claims each until its own load is done, so the late
 	// attacher never works on one at the same time — each attach may
@@ -94,9 +102,9 @@ type lateAttacher struct {
 	// not yet collected by the loop.
 	lines []string
 	made  []agentStage
-	// full says the current overflow of the pending limit was named; it
-	// is cleared when an attach ends and frees a slot, so the next
-	// overflow is named again.
+	// full says the current overflow of the targets' pending limit was
+	// named; it is cleared when the attach of one of them ends and frees
+	// a slot, so the next overflow is named again.
 	full bool
 }
 
@@ -106,6 +114,12 @@ type lateAttacher struct {
 type lateJob struct {
 	pid    uint32
 	execAt time.Time
+	// start is the process's start time when a followed process was
+	// taken on, 0 for the others, whose job reads it at once. followed
+	// is the job's class; promoted is closed when it becomes a target's.
+	start    uint64
+	followed bool
+	promoted chan struct{}
 }
 
 // newLateAttacher returns the late attacher of a session loading agent
@@ -116,7 +130,8 @@ func newLateAttacher(ctx context.Context, agent, spool string) *lateAttacher {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	return &lateAttacher{ctx: ctx, cancel: cancel, l: newAgentLoader(), spool: spool,
-		sem: make(chan struct{}, lateAttachParallel), every: lateAttachEvery,
+		sem:       make(chan struct{}, lateAttachParallel),
+		followSem: make(chan struct{}, lateFollowedParallel), every: lateAttachEvery,
 		deadline: lateAttachFor, notJVM: lateNotJVMFor, st: newAgentStages(agent),
 		pending: map[uint32]*lateJob{}, held: map[uint32]time.Time{}, quit: map[uint32]quitImage{}}
 }
@@ -182,7 +197,7 @@ func (a *lateAttacher) release(pid uint32, retry bool) {
 	case !retry:
 		a.quit[pid] = q
 	case !execAt.IsZero() && a.ctx.Err() == nil:
-		a.schedule(pid, execAt)
+		a.schedule(pid, execAt, false, 0)
 	}
 }
 
@@ -227,6 +242,12 @@ func (a *lateAttacher) exec(pid uint32) {
 // load worked on — or one it held, which release would not have handed
 // over either. Unless pid is another process by now (processStart).
 func (a *lateAttacher) execBoot(pid uint32, bootNS uint64) {
+	a.execAs(pid, bootNS, false, 0)
+}
+
+// execAs is execBoot for a target's process, or for a followed one that
+// started at start.
+func (a *lateAttacher) execAs(pid uint32, bootNS uint64, followed bool, start uint64) {
 	if a == nil || a.ctx.Err() != nil {
 		return
 	}
@@ -239,20 +260,29 @@ func (a *lateAttacher) execBoot(pid uint32, bootNS uint64) {
 	if q, ok := a.quit[pid]; ok && bootNS != 0 && bootNS < q.until && processStart(pid) == q.start {
 		return
 	}
-	a.schedule(pid, time.Now())
+	a.schedule(pid, time.Now(), followed, start)
 }
 
 // schedule starts pid's job, its windows from execAt, under mu. A pid
-// tried already only has its windows restarted. With lateAttachPending
-// processes pending, pid gets nothing; the first pid dropped in each
-// overflow is named (full), the rest until a slot frees are covered by
-// that line.
-func (a *lateAttacher) schedule(pid uint32, execAt time.Time) {
+// tried already only has its windows restarted, and becomes a target's
+// if it is one now. A followed process takes its turn (wait). With
+// lateAttachPending processes of the targets pending, another of theirs
+// gets nothing; the first pid dropped in each overflow is named (full),
+// the rest until a slot frees are covered by that line.
+func (a *lateAttacher) schedule(pid uint32, execAt time.Time, followed bool, start uint64) {
 	if j, ok := a.pending[pid]; ok {
 		j.execAt = execAt
+		if !followed {
+			a.promoteJob(j)
+		}
 		return
 	}
-	if len(a.pending) >= lateAttachPending {
+	if followed {
+		a.wait(lateWait{pid: pid, start: start})
+		return
+	}
+	a.waiting = slices.DeleteFunc(a.waiting, func(w lateWait) bool { return w.pid == pid })
+	if len(a.pending)-a.nFollowed >= lateAttachPending {
 		if !a.full {
 			a.full = true
 			a.lines = append(a.lines, fmt.Sprintf("%d processes wait for the agent already; pid %d "+
@@ -261,8 +291,12 @@ func (a *lateAttacher) schedule(pid uint32, execAt time.Time) {
 		}
 		return
 	}
-	j := &lateJob{pid: pid, execAt: execAt}
-	a.pending[pid] = j
+	a.start(&lateJob{pid: pid, execAt: execAt, start: start})
+}
+
+// start makes j pending and runs it, under mu.
+func (a *lateAttacher) start(j *lateJob) {
+	a.pending[j.pid] = j
 	a.wg.Add(1)
 	go a.run(j)
 }
@@ -299,14 +333,14 @@ func (a *lateAttacher) stop(java *javaOutput, w io.Writer) {
 	a.collect(java, w)
 }
 
-// busy reports whether a process is still being tried.
+// busy reports whether a process is still being tried or waits for that.
 func (a *lateAttacher) busy() bool {
 	if a == nil {
 		return false
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return len(a.pending) > 0
+	return len(a.pending)+len(a.waiting) > 0
 }
 
 // report queues one line for the loop to print.
@@ -330,13 +364,11 @@ func (a *lateAttacher) since(j *lateJob) time.Duration {
 // execs of a traced app are no JVM.
 func (a *lateAttacher) run(j *lateJob) {
 	defer a.wg.Done()
-	defer func() {
-		a.mu.Lock()
-		delete(a.pending, j.pid)
-		a.full = false // a slot is free: the next overflow is named again
-		a.mu.Unlock()
-	}()
-	start := processStart(j.pid)
+	defer a.ended(j)
+	start := j.start
+	if start == 0 {
+		start = processStart(j.pid)
+	}
 	starting := false // seen as a JVM still starting
 	for {
 		if start == 0 || !processAlive(j.pid, start) {
@@ -361,7 +393,7 @@ func (a *lateAttacher) run(j *lateJob) {
 // try makes one attempt at j's process and reports whether the job is
 // over, and whether the process showed itself a JVM still starting.
 func (a *lateAttacher) try(j *lateJob) (done, starting bool) {
-	note, err := a.attempt(j.pid)
+	note, err := a.attempt(j)
 	switch {
 	case err == nil:
 		a.report("%s", note)
@@ -392,21 +424,26 @@ func lateRefusal(pid uint32, err error) string {
 
 // attempt stages (if pid needs it) and loads the agent once, as the
 // start-time attach does (loadOne: the same checks, jar and stages),
-// holding one of the lateAttachParallel tokens while it does.
-func (a *lateAttacher) attempt(pid uint32) (string, error) {
-	select {
-	case a.sem <- struct{}{}:
-	case <-a.ctx.Done():
-		return "", a.ctx.Err()
+// holding one of its class's handshake tokens while it does (token). A
+// followed process may have waited long for it, so it is checked again
+// first: its pid may be another process's by now. The job's next check
+// (run) then ends it.
+func (a *lateAttacher) attempt(j *lateJob) (string, error) {
+	sem, err := a.token(j)
+	if err != nil {
+		return "", err
 	}
-	defer func() { <-a.sem }()
-	t, err := a.target(pid)
+	defer func() { <-sem }()
+	if j.start != 0 && !processAlive(j.pid, j.start) {
+		return "", javaattach.ErrNotJVM
+	}
+	t, err := a.target(j.pid)
 	if err != nil {
 		return "", err
 	}
 	actx, cancel := context.WithTimeout(a.ctx, javaattach.DefaultTimeout)
 	defer cancel()
-	return loadAgent(actx, a.l, pid, t)
+	return loadAgent(actx, a.l, j.pid, t)
 }
 
 // target returns pid's agentTarget (agentStages.target) under stMu, and

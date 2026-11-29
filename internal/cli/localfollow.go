@@ -145,7 +145,19 @@ func (s *session) setTarget(pid uint32, start uint64) error {
 	if s.local == nil || start == 0 {
 		return nil
 	}
+	s.late.promote(pid)
 	return s.takePeers(s.local.graph.target(incarnation{pid, start}))
+}
+
+// lateExec schedules the late attach of a traced process that exec'd at
+// bootNS, as a target's or a followed process's.
+func (s *session) lateExec(pid uint32, bootNS uint64) {
+	start := s.live[pid]
+	if s.isTarget(pid, start) {
+		s.late.execBoot(pid, bootNS)
+		return
+	}
+	s.late.followedExec(pid, start, bootNS)
 }
 
 // isTarget reports whether pid, traced since start, is one of the
@@ -329,6 +341,7 @@ func (s *session) takePeer(p incarnation) (bool, error) {
 		return false, s.tr.RemoveTarget(p.pid)
 	}
 	slot()
+	s.late.followed(p.pid, p.start)
 	return true, s.takeOn(p.pid, id)
 }
 

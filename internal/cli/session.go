@@ -195,11 +195,11 @@ func (s *session) handle(rec any) error {
 	switch r := rec.(type) {
 	case *types.ExecArgvEvent:
 		if r.EventType == types.PROCESS_ARGV_EVENT {
-			s.late.execBoot(r.Pid, r.Time)
 			argv, cut := execArgv(r)
 			if err := s.execTraced(r, argv); err != nil {
 				return err
 			}
+			s.lateExec(r.Pid, r.Time)
 			return s.c.Exec(execInfo(r, argv, cut))
 		}
 		return s.judgeExec(r)
