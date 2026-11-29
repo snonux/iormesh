@@ -21,7 +21,7 @@ import java.util.Set;
  *   openat(D/target.dat, O_WRONLY|O_CREAT|O_TRUNC) = fd1; write(fd1, 64); close(fd1)
  *   symlink("target.dat", D/sym.lnk)       relative target, as tools make them
  *   readlink(D/sym.lnk)
- *   statx(D/sym.lnk, AT_SYMLINK_NOFOLLOW)  lstat; JDKs before 22: newfstatat
+ *   statx(D/sym.lnk, AT_SYMLINK_NOFOLLOW)  lstat; also on Corretto 21
  *   openat(D/sym.lnk, O_RDONLY) = fd2; read(fd2, 64); read(fd2) = 0; close(fd2)
  *   link(D/target.dat, D/hard.dat)
  *   openat(D/hard.dat, O_RDONLY) = fd3; read(fd3, 64); read(fd3) = 0; close(fd3)

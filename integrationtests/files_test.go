@@ -52,9 +52,10 @@ func TestFileLinks(t *testing.T) {
 // f*xattr calls pass a file-attrs golden. The JDK picks the permission
 // call (task bq4): 25 and 27 use fchmodat, whose relative name is declared
 // resolved against its directory fd; Corretto 21 opens the file and uses
-// fchmod, declared with that fd's path. The trace's own fchmod event picks
-// the golden, not a version: the release that changed is not known, and
-// each golden requires its call, so losing either one still fails.
+// fchmod, declared with that fd's path. An fchmod event inside the
+// bracket picks the golden, not a version: the release that changed is
+// not known, and each golden requires its call, so losing either one
+// still fails.
 func TestFileAttrs(t *testing.T) {
 	enableParallelIfRequested(t)
 	h := newHarness(t)
@@ -62,7 +63,7 @@ func TestFileAttrs(t *testing.T) {
 	assertOnlyTracedPIDs(t, run.Trace.Events, run.pids)
 	got := normalized(t, h, run, "file-attrs")
 	file, kind, other := "expect.json", schema.KindFchmodat, schema.KindFchmod
-	if slices.ContainsFunc(run.Trace.Events, func(e schema.Event) bool { return e.Event == schema.KindFchmod }) {
+	if slices.ContainsFunc(got.Events, func(e schema.Event) bool { return e.Event == schema.KindFchmod }) {
 		file, kind, other = "expect-fchmod.json", schema.KindFchmod, schema.KindFchmodat
 	}
 	want := expectationFile(t, "file-attrs", file)

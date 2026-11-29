@@ -445,13 +445,16 @@ through `IORMESH_ATTACH_JDKS`, 17 by hand (the workload needs
 21).
 
 Amazon Corretto 21 (21.0.13.1, x86-64, on the Fedora laptop, task
-bq4) ran as the `java` of all three suites: `mage agentTest`, all
-44 tests of `mage bpfRootTest` (the uprobes on libjava's natives
-included) and `mage integrationTest`, with live attach to a running
+bq4) ran as the `java` on `PATH` of all three suites: `mage
+agentTest` (its agentspool tests included), all 44 tests of `mage
+bpfRootTest` (the uprobes on libjava's natives included) and `mage
+integrationTest`, with live attach to a running
 JVM, at a session's start, to a late JVM, to another user's JVM and
 across mount namespaces. The two tests with a JVM run as `nobody`
 passed in a separate run, with the JDK where that user can read
-it, and `TestFileAttrs` passed once its golden allowed for JDK 21's
-`fchmod`. sudo's `secure_path` hides a `java` put first on `PATH`,
-so the JVMs were checked by their `/proc/<pid>/exe`. Not checked on
-Corretto: Rocky 9.9 (el9), arm64 and the Alpine (musl) build.
+it, and `TestFileAttrs` passed once it had a golden for Corretto
+21's `fchmod`. sudo's `secure_path` hides a `java` put first on
+`PATH`, so root got its own `PATH`, and the `/proc/<pid>/exe` of
+the running JVMs was sampled once a second in `bpfRootTest` and the
+main `integrationTest` run: only Corretto. Not checked on Corretto:
+Rocky 9.9 (el9), arm64 and the Alpine (musl) build.
