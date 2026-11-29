@@ -312,13 +312,23 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     every one that turns following on or limits it, for deploy and
     ensure; `-follow-local=false` is accepted. Each tracer
     container also gets `IORMESH_FOLLOW_LOCAL=false`: a debug
-    tracer, the sidecar patch and the shipped debug profile. It
-    keeps the default off, never turns following on, and gives way
-    to a `-follow-local` flag, so a run a user starts in a pod
-    stays a plain `run`. A flag would break older images: an
-    entry's image is pinned by digest, nothing matches it to a
+    tracer, the sidecar patch and the shipped debug profile. Any
+    value but a true one turns the default off, garbage included;
+    no value turns following on, and only an explicit
+    `-follow-local` overrides it. A flag would break older images:
+    an entry's image is pinned by digest, nothing matches it to a
     version, and a tracer older than the flag refuses it and never
     starts. It ignores the variable, and it never follows.
+    *A condition for turning the default on:* a sidecar that is
+    already there must not start following when only its image is
+    updated. So a run with any of the pod's downward-API variables
+    does not follow by default either. The commit that added the
+    shipped manifests (01ce646) added these variables, so all their
+    containers have them. A run a user starts by hand there cannot
+    be told from a deployed one, so in a pod only the explicit flag
+    turns following on. A hand-written container with none of the
+    variables counts as a host; before the default is turned on,
+    that limit has to be accepted or closed.
   - **Hops and order.** The result is independent of the order of
     discovery only for peers that can still be found: a refused
     inbound client that has gone cannot be found again. *After the

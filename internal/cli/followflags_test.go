@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -49,41 +50,59 @@ func TestFollowFlags(t *testing.T) {
 	}
 }
 
-// TestFollowPodDefault: the variable iormeshctl's containers carry turns
-// following off where it would be on by default, and says so. It never
-// turns it on, an explicit flag wins over it, and any other value is
-// refused. Without it, the default stands.
+// TestFollowPodDefault: in a pod, and with any value of
+// k8s.EnvFollowLocal but a true one, following is off where it would be
+// on by default, and the start line says why. That includes a sidecar
+// from before the variable, which only has the pod's own ones. No value
+// turns following on, in a pod or not, and an explicit flag wins.
 func TestFollowPodDefault(t *testing.T) {
-	for _, c := range []struct {
-		env    string
-		flag   optionalBool
-		on, ok bool
-		why    string
-	}{
-		{"", optionalBool{value: true}, true, true, ""},
-		{"false", optionalBool{value: true}, false, true, followOffEnv},
-		{"0", optionalBool{value: true}, false, true, followOffEnv},
-		{"false", optionalBool{value: true, set: true}, true, true, ""},
-		{"false", optionalBool{set: true}, false, true, ""},
-		{"true", optionalBool{}, false, true, ""},
-		{"true", optionalBool{value: true}, true, true, ""},
-		{"off", optionalBool{value: true}, true, false, ""},
-	} {
-		f := c.flag
-		err := f.defaultFromEnv(func(k string) string {
-			if k != k8s.EnvFollowLocal {
-				t.Errorf("read %s", k)
+	byDefault, off := optionalBool{value: true}, optionalBool{}
+	asked, refused := optionalBool{value: true, set: true}, optionalBool{set: true}
+	pods := map[string]map[string]string{"host": {}, "pod": inPod, "pod name only": {k8s.EnvPodName: "x"}}
+	for where, pod := range pods {
+		for _, value := range []string{"", "true", "1", "false", "0", "off", "yes", "garbage", " "} {
+			env := maps.Clone(pod)
+			if value != "" {
+				env[k8s.EnvFollowLocal] = value
 			}
-			return c.env
-		})
-		if (err == nil) != c.ok || (err != nil && !errors.Is(err, errUsage)) || f.value != c.on || f.why != c.why {
-			t.Errorf("%q with %+v: %+v, %v; want on %v (%q), ok %v", c.env, c.flag, f, err, c.on, c.why, c.ok)
+			why := ""
+			switch {
+			case value != "" && value != "true" && value != "1":
+				why = followOffEnv
+			case where != "host":
+				why = followOffPod
+			}
+			for _, c := range []struct {
+				flag optionalBool
+				on   bool
+				why  string
+			}{{byDefault, why == "", why}, {off, false, ""}, {asked, true, ""}, {refused, false, ""}} {
+				f := c.flag
+				f.defaultFromEnv(func(k string) string { return env[k] })
+				if f.value != c.on || f.why != c.why || f.set != c.flag.set {
+					t.Errorf("%s, %q, flag %+v: %+v, want on %v (%q)", where, value, c.flag, f, c.on, c.why)
+				}
+			}
 		}
 	}
+}
+
+// TestFollowPodRun: a run in a pod does not fail on the variable, whatever
+// it is, so a typo cannot crash-loop a sidecar. It follows only if the
+// flag says so.
+func TestFollowPodRun(t *testing.T) {
 	fakeProcs(t, 10)
-	fakePodEnv(t, map[string]string{k8s.EnvFollowLocal: "off"})
-	if _, err := parseRunFlags([]string{"-pid", "10", "-project", "p", "-out", "o"}, &bytes.Buffer{}); !errors.Is(err, errUsage) {
-		t.Errorf("run with a wrong %s: %v, want a usage error", k8s.EnvFollowLocal, err)
+	for _, value := range []string{"", "true", "garbage"} {
+		env := maps.Clone(inPod)
+		env[k8s.EnvFollowLocal] = value
+		fakePodEnv(t, env)
+		for _, flag := range []string{"", "-follow-local"} {
+			args := append([]string{"-pid", "10", "-out", "o"}, strings.Fields(flag)...)
+			cfg, err := parseRunFlags(args, &bytes.Buffer{})
+			if err != nil || cfg.followLocal != (flag != "") {
+				t.Errorf("%q with %q: following %v, %v", value, flag, cfg.followLocal, err)
+			}
+		}
 	}
 }
 

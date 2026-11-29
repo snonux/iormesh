@@ -238,10 +238,16 @@ containers it starts, `deploy/sidecar-patch.yaml` and
 which keeps following off even if a later release turns it on by
 default. It is a variable because an image is not tied to a
 version, and one older than the flag would refuse it and not
-start. A session you start in a pod yourself is a plain `run`: it
-takes its default from that variable, if its container has it,
-and `-follow-local` overrides it. A sidecar patched in before
-this variable existed does not have it until it is patched again.
+start. Any value but a true one (`true`, `1`, …) turns the default
+off, and no value turns following on. A run with any of
+`POD_NAME`, `POD_NAMESPACE` and `POD_UID` set does not follow by
+default either. All containers made from the files in `deploy/`
+have those, so a sidecar from before the new variable stays off
+when only its image is updated. A session you start by hand in
+such a container cannot be told from a deployed one. It follows
+only with the flag `-follow-local`, which overrides all of this.
+A container you wrote yourself without any of these variables
+counts as a host.
 
 ## Not traced as built
 

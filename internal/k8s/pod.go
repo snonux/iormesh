@@ -19,9 +19,10 @@ const (
 	EnvPodUID       = "POD_UID"
 )
 
-// EnvFollowLocal, set to false, makes a run not follow local peers by
-// default (decision #45); it never turns following on, and a
-// -follow-local flag wins over it. Every container these specs start has
+// EnvFollowLocal, set to anything but true, makes a run not follow local
+// peers by default (decision #45), as the pod's variables above do on
+// their own. It never turns following on, and a -follow-local flag wins
+// over it. Every container these specs start has
 // it: a debug tracer, the sidecar, and one kubectl debug starts with
 // deploy/'s profile. A variable and not a flag, because the image is
 // whatever digest the pod names and nothing tells its version: one older
