@@ -150,8 +150,9 @@ it proposes peers on other hosts.
   on. *A shared database, proxy or resolver pulls in its other
   local clients and, through them, possibly most of the server.*
   `-follow-local-hops N` follows at most N connections away from
-  a target, by the shortest path, whatever the order of
-  discovery. `-follow-local-max N` follows at most N processes,
+  a target, by the shortest path. A shorter path found later
+  counts for the peers the limit refused, if they still run; one
+  that exited meanwhile is missed. `-follow-local-max N` follows at most N processes,
   not counting their children, first come, first served; when one
   exits, only the same app on the same port takes its place. 0,
   the default of both, is no limit. Each process is taken on
@@ -194,9 +195,13 @@ followed: not UDP, and not unix sockets or pipes, which are not
 network traffic. A connection to a followed process is fused if
 the process is followed within the 5 s fuse window; what it did
 before that is not in the trace. Sessions do not know of each
-other: two that follow into the same process both record it, and
-with the agent both read its ring and each loses records. Until
-that is solved, do not let two sessions on one host follow.
+other: two that follow into the same process both record it. With
+the agent, only one session reads a JVM's ring at a time, and the
+agent keeps the spool it was first loaded with. So a session that
+follows a JVM can keep Java stacks from another session that
+targets it, even after it has ended if their spools differ. Until
+that is solved, do not follow on a host where another session
+runs.
 
 Deployed sessions never follow: `iormesh start`, and `run`
 through the sudoers rule, refuse `-follow-local` and accept
