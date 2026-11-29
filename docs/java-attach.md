@@ -220,6 +220,20 @@ syscalls meanwhile, up to its join timeout. Brackets read before
 the resent table stay unattributed until their thread and stack
 show up again.
 
+A ring has one reader at a time. Before it maps a ring or bumps
+its epoch, a reader takes an exclusive lock (`flock`) on the file
+it has opened and checked, and holds it until it closes the ring;
+the kernel drops it when the tracer dies, `kill -9` included. A
+second session that scans the same spool leaves the ring as it
+is, says once on stderr that another session reads it, and tries
+again at every scan, so it takes over once the first has ended
+(decisions.md #45). Until then its events of that JVM stay
+unattributed. Before this lock both sessions read the ring and
+each lost what the other took; a tracer older than the lock does
+not take it and still does. The JVM's own user can hold the lock
+too and so keep their own JVM unattributed, which they can do
+anyway, by truncating the ring.
+
 The resync costs the application what its first brackets cost (a
 THREAD per thread, a stack walk's description and a CLASS per
 distinct call site), happens at most once a second however often

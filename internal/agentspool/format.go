@@ -166,6 +166,8 @@ var (
 	ErrNotReady = errors.New("agentspool: ring header not written yet")
 	// ErrVersion: the ring was written by an agent of another format.
 	ErrVersion = errors.New("agentspool: unsupported ring version")
+	// ErrBusy: another reader has the ring (Open). Retry later.
+	ErrBusy = errors.New("agentspool: another session reads the ring")
 	// ErrTruncated: the file is shorter (or longer) than its header says.
 	ErrTruncated = errors.New("agentspool: ring file size does not match its header")
 	// ErrNotRing: the path is not a plain file (a symlink, a device, a

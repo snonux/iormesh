@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -31,6 +32,74 @@ func drainAll(t *testing.T, r *Ring) []Record {
 		t.Fatal(err)
 	}
 	return out
+}
+
+// TestOneReader (decision #45): a ring has one reader at a time. Before
+// its lock both opened it, each consumed records the other never saw,
+// and the epoch rose twice. Now the second gets ErrBusy and leaves every
+// byte as it was; once the first has closed, it reads on from there.
+func TestOneReader(t *testing.T) {
+	path, w := newTestRing(t, testCap)
+	first := openRing(t, path)
+	if !write(w, Watermark{Mono: 1}) {
+		t.Fatal("write dropped")
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := Open(path)
+	if err == nil {
+		stolen := drainAll(t, second)
+		left := drainAll(t, first)
+		_ = second.Close()
+		t.Fatalf("two readers: the second took %d records and left the first %d, epoch %d",
+			len(stolen), len(left), first.word(offEpoch))
+	}
+	if !errors.Is(err, ErrBusy) {
+		t.Fatalf("second open: %v, want ErrBusy", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(before, after) {
+		t.Fatal("the refused reader changed the ring")
+	}
+	if got := drainAll(t, first); len(got) != 1 {
+		t.Fatalf("the first reader got %d records, want 1", len(got))
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if !write(w, Watermark{Mono: 2}) {
+		t.Fatal("write dropped")
+	}
+	if got := drainAll(t, openRing(t, path)); !reflect.DeepEqual(got, []Record{Watermark{Mono: 2}}) {
+		t.Fatalf("the next reader got %+v, want the record written since", got)
+	}
+}
+
+// TestRefusedOpenUnlocks: an open that fails after it took the lock, on a
+// header it cannot use, gives it back.
+func TestRefusedOpenUnlocks(t *testing.T) {
+	path, _ := newTestRing(t, testCap)
+	good, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := slices.Clone(good)
+	clear(bad[:8]) // no magic yet
+	if err := os.WriteFile(path, bad, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Open(path); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("open without a magic: %v, want ErrNotReady", err)
+	}
+	if err := os.WriteFile(path, good, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	openRing(t, path)
 }
 
 func TestRoundTrip(t *testing.T) {

@@ -118,6 +118,10 @@ then the features and changes of the latest round.
 
 ### Fixed
 
+- Two sessions on one spool no longer read a JVM's ring at the same
+  time, each losing the records the other took: the second waits
+  until the first has ended
+  ([java-attach.md](docs/java-attach.md#second-sessions)).
 - Unix-socket accepts of a reused socket no longer fuse into one
   connection ([schema.md](docs/schema.md)).
 - Start-time and late attach never send one JVM a second SIGQUIT

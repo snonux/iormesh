@@ -72,6 +72,25 @@ func TestDirScan(t *testing.T) {
 	}
 }
 
+// TestDirBusy: a ring another session reads is named once and tried again
+// at every scan, so it is read once that session lets go.
+func TestDirBusy(t *testing.T) {
+	d, dir := testDir(t, uint32(os.Getuid()), true)
+	other := openRing(t, filepath.Join(dir, "4242.ring"))
+	if rings, skipped := scanOnce(t, d); len(rings) != 0 || len(skipped) != 1 || !errors.Is(skipped[0], ErrBusy) {
+		t.Fatalf("rings %d, skipped %v; want the busy ring named", len(rings), skipped)
+	}
+	if rings, skipped := scanOnce(t, d); len(rings)+len(skipped) != 0 {
+		t.Fatalf("second scan: rings %d, skipped %v; want nothing new", len(rings), skipped)
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if rings, skipped := scanOnce(t, d); len(rings) != 1 || len(skipped) != 0 {
+		t.Fatalf("after the other session: rings %d, skipped %v; want the ring", len(rings), skipped)
+	}
+}
+
 // TestDirRejects: a ring whose owner cannot be shown to be its JVM's is
 // skipped for good, never opened.
 func TestDirRejects(t *testing.T) {
