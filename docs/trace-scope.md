@@ -201,8 +201,14 @@ it proposes peers on other hosts.
   its own targets are gone. A pattern session keeps them until it
   ends. A followed process that restarts is found at its next
   connection with a traced one.
-- **Bounds.** Lookups run beside the trace, on at most a fifth of
-  a CPU, with up to 4096 connections waiting. A session with 8192
+- **Bounds.** Lookups run beside the trace, on a thread of their
+  own that rests four times as long as the CPU time it used, also
+  within a long lookup, after each 100 ms. So over time it uses at
+  most a fifth of a CPU, and on a host with many processes or
+  sockets a peer waits longer. Reading one process's fd table or
+  one namespace's tables is never interrupted, so one burst may be
+  longer, and its rest too. The garbage collector's work is not
+  counted. A round takes up to 256 connections; up to 4096 wait. A session with 8192
   traced processes, or a full target map, follows no more. stderr
   names each of these, and none ends the session.
 

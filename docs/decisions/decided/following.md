@@ -244,7 +244,15 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     are kept for 1 s per asking incarnation. Each cache holds 1024
     entries. After a search of the fd tables the sockets are read
     again. A lookup whose sockets changed is repeated once, then
-    dropped.
+    dropped. *After the phase 1 review:* the worker's limit of a
+    fifth of one CPU is enforced on its own thread's measured CPU
+    time, without a longest rest, also within a round and up to
+    its end; one fd table or one namespace's tables are read
+    without a break. A round takes at most 256 connections. A
+    search reads each fd table once, and a holder's once more. A
+    live connection's end is always searched for: no cache can
+    know that no other process holds it too. Only a listener's
+    holders are kept, for 10 s.
   - **One reader per ring.** A reader takes an exclusive,
     non-blocking lock (flock) on the open ring file it has
     checked, before it bumps the ring's epoch, and keeps it while

@@ -3,20 +3,31 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"iormesh/internal/target"
 )
 
 const (
-	// maxPendingPeers bounds the connections waiting for their lookup.
+	// maxPendingPeers bounds the connections waiting for their lookup,
+	// and maxRoundPeers how many of them one round takes, so a round's
+	// results do not wait for all of them.
 	maxPendingPeers = 4096
-	// After a round the worker rests four times as long as it took, so
-	// it uses at most a fifth of one CPU, within these bounds: the first
-	// one batches a burst, the second bounds how long a peer waits.
+	maxRoundPeers   = 256
+	// The worker rests four times as long as it used CPU time (peerRest),
+	// after a round and within one once it used peerBurst, so it uses at
+	// most a fifth of one CPU. What it does between two steps of a round
+	// (target.PeerResolver.Round) can make one burst longer, which its
+	// rest makes up for. There is no upper bound on a rest: a peer then
+	// waits. The limit is for the worker's own thread, not the garbage
+	// collector's work for it. minPeerRest batches a burst of
+	// connections.
+	peerBurst   = 100 * time.Millisecond
 	minPeerRest = 5 * time.Millisecond
-	maxPeerRest = time.Second
 	// A listener only the service manager holds is looked up
 	// maxPeerTries times, peerRetryEvery apart: the connection that
 	// revealed it may be the one that starts its service.
@@ -26,7 +37,7 @@ const (
 
 // peerResolver is what the finder needs of target.PeerResolver.
 type peerResolver interface {
-	Resolve([]target.PeerQuery) []target.PeerResult
+	Round(qs []target.PeerQuery, step func() bool) []target.PeerResult
 }
 
 // peerFinder looks up the local peers of a following session's
@@ -36,8 +47,12 @@ type peerResolver interface {
 // takes them (collect); it alone changes the session. A nil *peerFinder
 // is a session that does not follow; its methods do nothing.
 type peerFinder struct {
-	resolver   peerResolver
-	rest       func(took time.Duration) time.Duration
+	resolver peerResolver
+	// rest is how long the worker rests for the CPU time it used, which
+	// cpu reads; rested is its reading at the last rest, the worker's.
+	rest       func(used time.Duration) time.Duration
+	cpu        func() time.Duration
+	rested     time.Duration
 	retryEvery time.Duration
 	work       chan struct{} // holds a token while connections wait
 	ready      chan struct{} // holds one while results or lines wait
@@ -66,7 +81,7 @@ type peerRetry struct {
 
 // newPeerFinder returns a finder using r, with its worker running.
 func newPeerFinder(r peerResolver) *peerFinder {
-	f := &peerFinder{resolver: r, rest: peerRest, retryEvery: peerRetryEvery,
+	f := &peerFinder{resolver: r, rest: peerRest, cpu: threadCPU, retryEvery: peerRetryEvery,
 		work: make(chan struct{}, 1), ready: make(chan struct{}, 1),
 		quit: make(chan struct{}), done: make(chan struct{}),
 		pending: map[target.PeerQuery]bool{}}
@@ -74,10 +89,23 @@ func newPeerFinder(r peerResolver) *peerFinder {
 	return f
 }
 
-// peerRest is how long the worker rests after a round that took took.
-func peerRest(took time.Duration) time.Duration {
-	return min(max(4*took, minPeerRest), maxPeerRest)
+// peerRest is how long the worker rests after it used that much CPU time.
+func peerRest(used time.Duration) time.Duration {
+	return max(4*used, minPeerRest)
 }
+
+// threadCPU is the CPU time, user and system, of the calling thread. If
+// it cannot be read, the time since the program started stands in for
+// it: it passes at least as fast, so the worker rests more, not less.
+func threadCPU() time.Duration {
+	var ts unix.Timespec
+	if unix.ClockGettime(unix.CLOCK_THREAD_CPUTIME_ID, &ts) != nil {
+		return time.Since(programStart)
+	}
+	return time.Duration(ts.Nano())
+}
+
+var programStart = time.Now()
 
 // find queues the lookup of q's peer. Every connection is looked up on
 // its own: two clients of a server are two processes, and two
@@ -141,7 +169,8 @@ func (f *peerFinder) collect() ([]target.PeerResult, []string) {
 	return res, lines
 }
 
-// stop ends the worker and waits for it: for the round it is in, at most.
+// stop ends the worker and waits for it: until the next step of the round
+// it is in, at most.
 func (f *peerFinder) stop() {
 	if f == nil {
 		return
@@ -163,16 +192,41 @@ func post(c chan struct{}) {
 }
 
 // run is the worker: a round whenever connections wait or a retry is due,
-// and a rest after each.
+// and a rest after each. It keeps its thread, whose CPU time is then its
+// own.
 func (f *peerFinder) run() {
 	defer close(f.done)
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	for f.await() {
-		start := time.Now()
+		f.rested = f.cpu()
 		f.round()
-		if !f.pause(f.rest(time.Since(start))) {
+		if !f.restNow() {
 			return
 		}
 	}
+}
+
+// step is called between the parts of a round: it rests once the worker
+// has used peerBurst of CPU time since its last rest. false means stop.
+func (f *peerFinder) step() bool {
+	if f.cpu()-f.rested >= peerBurst {
+		return f.restNow()
+	}
+	select {
+	case <-f.quit:
+		return false
+	default:
+		return true
+	}
+}
+
+// restNow rests for the CPU time used since the last rest; false means
+// stop.
+func (f *peerFinder) restNow() bool {
+	ok := f.pause(f.rest(f.cpu() - f.rested))
+	f.rested = f.cpu()
+	return ok
 }
 
 // await waits until there is work; false means stop.
@@ -204,14 +258,14 @@ func (f *peerFinder) pause(d time.Duration) bool {
 	}
 }
 
-// round looks up every waiting connection and due retry, and hands the
-// results to the loop.
+// round looks up the waiting connections and due retries it takes, and
+// hands the results to the loop.
 func (f *peerFinder) round() {
 	qs, tries := f.take()
 	if len(qs) == 0 {
 		return
 	}
-	res := f.resolver.Resolve(qs)
+	res := f.resolver.Round(qs, f.step)
 	due := time.Now().Add(f.retryEvery)
 	for _, r := range res {
 		n := tries[r.Query] + 1
@@ -225,20 +279,15 @@ func (f *peerFinder) round() {
 	post(f.ready)
 }
 
-// take removes and returns the waiting connections and the due retries,
-// with how often each of the latter was looked up.
+// take removes and returns due retries and waiting connections, up to
+// maxRoundPeers together, with how often each retry was looked up.
+// Retries come first, and take at most half, so neither keeps the other
+// waiting. What is left over stays for the next round.
 func (f *peerFinder) take() ([]target.PeerQuery, map[target.PeerQuery]int) {
-	f.mu.Lock()
 	var qs []target.PeerQuery
-	for q := range f.pending {
-		qs = append(qs, q)
-	}
-	clear(f.pending)
-	f.full = false
-	f.mu.Unlock()
 	tries := map[target.PeerQuery]int{}
 	now := time.Now()
-	for len(f.retries) > 0 && !f.retries[0].due.After(now) {
+	for len(qs) < maxRoundPeers/2 && len(f.retries) > 0 && !f.retries[0].due.After(now) {
 		r := f.retries[0]
 		f.retries = f.retries[1:]
 		if tries[r.q] == 0 {
@@ -246,5 +295,18 @@ func (f *peerFinder) take() ([]target.PeerQuery, map[target.PeerQuery]int) {
 		}
 		tries[r.q] = max(tries[r.q], r.tries)
 	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for q := range f.pending {
+		if len(qs) >= maxRoundPeers {
+			post(f.work)
+			break
+		}
+		delete(f.pending, q)
+		if tries[q] == 0 {
+			qs = append(qs, q)
+		}
+	}
+	f.full = false
 	return qs, tries
 }

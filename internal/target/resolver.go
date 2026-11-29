@@ -26,7 +26,7 @@ var transportComms = map[string]bool{"ssh": true, "sshd": true, "sshd-session": 
 // one of the transport's tools (sshd's per-session children included).
 func IsTransport(comm string) bool { return transportComms[comm] }
 
-// PeerResult is Resolve's answer to one query: the processes at the
+// PeerResult is Round's answer to one query: the processes at the
 // connection's other end, or why none is named (the ErrPeer errors,
 // ErrManagerOnly).
 type PeerResult struct {
@@ -38,25 +38,29 @@ type PeerResult struct {
 // PeerResolver answers rounds of PeerQuery. A round reads each network
 // namespace once and scans all processes' fd tables at most once. A round
 // that scanned reads the sockets again, to check that they are still the
-// connections', and repeats both once for those that changed. It scans
-// only for sockets whose holder is not known yet, so repeated
-// connections to or from a known process cost no scan. One goroutine
-// uses it.
+// connections', and repeats both once for those that changed. Repeated
+// connections to a known listener that are closed, or not accepted yet,
+// cost no scan. The end of a live connection is always searched for:
+// other processes than a known one may hold it too, a forked child say,
+// and only a scan shows that there are none. One goroutine uses it.
 type PeerResolver struct {
 	p ProcFS
-	// listeners are the holders of the listeners found so far, and
-	// recent all holders found so far, where a new socket is looked for
-	// first. Both are checked again at each use: a process that exited,
-	// or no longer holds the socket, is searched for anew.
-	listeners map[string][]Holder
-	recent    map[uint32]Holder
+	// listeners are the holders of the listeners found lately. They are
+	// checked again at each use: a process that exited, or no longer
+	// holds the socket, is searched for anew.
+	listeners map[string]listener
 	// remote are addresses found remote, and until when they count so;
 	// failed are lookups that failed (peercache.go).
 	remote map[remoteKey]time.Time
 	failed *failures
-	scans  int // full scans made, for tests
-	onScan func()
-	now    func() time.Time
+	// step is the current round's (Round), and stopped what it said.
+	step    func() bool
+	stopped bool
+	// scans and fdReads are the full scans and the fd tables they read,
+	// for tests; onScan runs after each scan, in them.
+	scans, fdReads int
+	onScan         func()
+	now            func() time.Time
 	// bootNow is the clock of PeerQuery.BootNS, 0 if it cannot be read.
 	bootNow func() uint64
 }
@@ -72,7 +76,7 @@ func bootClock() uint64 {
 
 // NewPeerResolver returns a resolver that reads p.
 func NewPeerResolver(p ProcFS) *PeerResolver {
-	r := &PeerResolver{p: p, listeners: map[string][]Holder{}, recent: map[uint32]Holder{},
+	r := &PeerResolver{p: p, listeners: map[string]listener{},
 		remote: map[remoteKey]time.Time{}, onScan: func() {}, now: time.Now, bootNow: bootClock}
 	r.failed = &failures{why: map[failKey]failure{}, now: func() time.Time { return r.now() }}
 	return r
@@ -86,8 +90,13 @@ type lookup struct {
 	err     error
 }
 
-// Resolve answers qs, in their order. A query's holders are sorted by pid.
-func (r *PeerResolver) Resolve(qs []PeerQuery) []PeerResult {
+// Round answers qs, in their order. A query's holders are sorted by pid.
+// It calls step before each query and each process it searches, where
+// the caller can rest. Once step returns false the round ends, with no
+// answers. What lies between two steps is not bounded, only small: one
+// fd table, or one query with the tables of its namespace.
+func (r *PeerResolver) Round(qs []PeerQuery, step func() bool) []PeerResult {
+	r.step, r.stopped = step, false
 	looks := make([]*lookup, len(qs))
 	for i, q := range qs {
 		looks[i] = &lookup{q: q}
@@ -95,6 +104,9 @@ func (r *PeerResolver) Resolve(qs []PeerQuery) []PeerResult {
 	left := looks
 	for try := 0; try < resolveTries && len(left) > 0; try++ {
 		left = r.pass(left)
+	}
+	if r.stopped {
+		return nil
 	}
 	for _, l := range left {
 		l.holders, l.err = nil, ErrPeerGone
@@ -115,6 +127,9 @@ func (r *PeerResolver) pass(looks []*lookup) []*lookup {
 	missing := map[string]bool{}
 	var searched []*lookup
 	for _, l := range looks {
+		if !r.goOn() {
+			return nil
+		}
 		l.holders = nil
 		if l.socks, l.err = r.sockets(views, l.q); l.err != nil || r.known(l) {
 			continue
@@ -125,9 +140,15 @@ func (r *PeerResolver) pass(looks []*lookup) []*lookup {
 		}
 	}
 	found, err := r.scan(missing)
+	if r.stopped {
+		return nil
+	}
 	after := map[string]*netView{}
 	var changed []*lookup
 	for _, l := range searched {
+		if !r.goOn() {
+			return nil
+		}
 		socks, serr := r.sockets(after, l.q)
 		switch {
 		case err != nil:
@@ -139,6 +160,12 @@ func (r *PeerResolver) pass(looks []*lookup) []*lookup {
 		}
 	}
 	return changed
+}
+
+// goOn takes the round's next step and reports whether it may go on.
+func (r *PeerResolver) goOn() bool {
+	r.stopped = r.stopped || !r.step()
+	return !r.stopped
 }
 
 // sockets returns the sockets at the other end of q's connection, read in
@@ -187,40 +214,33 @@ func (r *PeerResolver) view(views map[string]*netView, q PeerQuery) *netView {
 	return nil
 }
 
-// known answers l without a scan, if it can: from what it knows of the
-// sockets, or for a connection's own end from a recent holder of it.
+// known answers l without a scan, if it can, as a scan would: that
+// nobody held any of the sockets a moment ago, or with the holders of
+// all of them, listeners found lately. It changes l only if it can.
 func (r *PeerResolver) known(l *lookup) bool {
+	var holders []Holder
+	var failed error
 	for ino := range l.socks.Inodes {
 		if err := r.failed.get(l.failKey(ino)); err != nil {
-			l.holders, l.err = nil, err
-			return true
+			failed = err
+			continue
 		}
-		holders := r.listeners[ino]
-		if !l.socks.Listener {
-			holders = r.recentHolder(l.socks.Inodes)
-		}
-		if len(holders) == 0 || !r.hold(holders, ino) {
-			l.holders = nil
+		known, ok := r.listeners[ino]
+		if !l.socks.Listener || !ok || !r.now().Before(known.until) || !r.hold(known.holders, ino) {
 			return false
 		}
-		l.holders = addHolders(l.holders, holders)
+		holders = addHolders(holders, known.holders)
 	}
-	return len(l.holders) > 0
+	if failed != nil && len(holders) > 0 {
+		return false // one of them may have a holder by now
+	}
+	l.holders, l.err = holders, failed
+	return true
 }
 
 // failKey is l's failure to find who holds the socket ino.
 func (l *lookup) failKey(ino string) failKey {
 	return failKey{l.q.PID, l.q.StartNS, "socket " + ino}
-}
-
-// recentHolder returns the recent holder that holds one of inodes.
-func (r *PeerResolver) recentHolder(inodes map[string]bool) []Holder {
-	for pid, h := range r.recent {
-		if r.p.holdsSocket(pid, inodes) {
-			return []Holder{h}
-		}
-	}
-	return nil
 }
 
 // hold reports whether all of holders still are the processes found, and
@@ -235,27 +255,43 @@ func (r *PeerResolver) hold(holders []Holder, ino string) bool {
 }
 
 // scan returns the holders, service managers included, of each of inodes,
-// from one pass over all processes' fd tables. Each holder is confirmed
-// after its start time was read, as in socketOwners.
+// from one pass over all processes' fd tables, each read once. Each
+// holder is confirmed after its start time was read, as in socketOwners,
+// with one more read for all its sockets.
 func (r *PeerResolver) scan(inodes map[string]bool) (map[string][]Holder, error) {
 	if len(inodes) == 0 {
 		return nil, nil
 	}
 	r.scans++
 	defer r.onScan()
-	owners, err := r.p.socketOwners(inodes)
+	pids, err := r.p.PIDs()
 	if err != nil {
 		return nil, err
 	}
 	found := map[string][]Holder{}
-	for _, h := range owners {
-		for ino := range inodes {
-			if r.p.holdsSocket(h.PID, map[string]bool{ino: true}) {
-				found[ino] = append(found[ino], h)
-			}
+	for _, pid := range pids {
+		if !r.goOn() {
+			return nil, nil
+		}
+		held := r.held(pid, inodes)
+		if len(held) == 0 {
+			continue
+		}
+		st, err := r.p.Stat(pid)
+		if err != nil || st.StartNS == 0 {
+			continue
+		}
+		for ino := range r.held(pid, held) {
+			found[ino] = append(found[ino], Holder{PID: pid, StartNS: st.StartNS})
 		}
 	}
 	return found, nil
+}
+
+// held is heldSockets, counting the read.
+func (r *PeerResolver) held(pid uint32, inodes map[string]bool) map[string]bool {
+	r.fdReads++
+	return r.p.heldSockets(pid, inodes)
 }
 
 // settle answers l from a scan's holders and remembers them.
@@ -269,10 +305,9 @@ func (r *PeerResolver) settle(l *lookup, found map[string][]Holder) {
 				continue
 			}
 			apps = append(apps, h)
-			bounded(r.recent, maxRecent)[h.PID] = h
 		}
 		if l.socks.Listener && len(apps) > 0 {
-			bounded(r.listeners, maxRecent)[ino] = apps
+			bounded(r.listeners, maxListeners)[ino] = listener{apps, r.now().Add(listenerFor)}
 		}
 		l.holders = addHolders(l.holders, apps)
 	}

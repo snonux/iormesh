@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"net/netip"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -17,16 +18,21 @@ import (
 type fakeResolver struct {
 	gate   chan struct{}
 	answer func(q target.PeerQuery) target.PeerResult
+	// work, if set, is a round's work; false says it was told to stop.
+	work   func(step func() bool) bool
 	mu     sync.Mutex
 	rounds [][]target.PeerQuery
 }
 
-func (f *fakeResolver) Resolve(qs []target.PeerQuery) []target.PeerResult {
+func (f *fakeResolver) Round(qs []target.PeerQuery, step func() bool) []target.PeerResult {
 	f.mu.Lock()
 	f.rounds = append(f.rounds, slices.Clone(qs))
 	f.mu.Unlock()
 	if f.gate != nil {
 		<-f.gate
+	}
+	if f.work != nil && !f.work(step) {
+		return nil
 	}
 	var res []target.PeerResult
 	for _, q := range qs {
@@ -143,8 +149,8 @@ func TestPeerFinderOverflow(t *testing.T) {
 	}
 	f.gate <- struct{}{}
 	waitFor(t, "the second round", func() bool { return len(f.asked()) == 2 })
-	if n := len(f.asked()[1]); n != maxPendingPeers {
-		t.Fatalf("second round has %d connections, want %d", n, maxPendingPeers)
+	if n := len(f.asked()[1]); n != maxRoundPeers {
+		t.Fatalf("second round has %d connections, want %d", n, maxRoundPeers)
 	}
 	fill()
 	if _, lines := p.collect(); len(lines) != 1 {
@@ -219,13 +225,129 @@ func TestPeerFinderStop(t *testing.T) {
 	off.stop()
 }
 
-// TestPeerRest: the worker's rest keeps it to a fifth of one CPU, within
-// bounds, whatever a round costs.
+// TestPeerRest: the worker's rest keeps it to a fifth of one CPU, however
+// much CPU time it used.
 func TestPeerRest(t *testing.T) {
-	for took, want := range map[time.Duration]time.Duration{
-		0: minPeerRest, 10 * time.Millisecond: 40 * time.Millisecond, time.Minute: maxPeerRest} {
-		if got := peerRest(took); got != want {
-			t.Errorf("rest after a round of %v: %v, want %v", took, got, want)
+	for used, want := range map[time.Duration]time.Duration{
+		0: minPeerRest, 10 * time.Millisecond: 40 * time.Millisecond, time.Minute: 4 * time.Minute} {
+		if got := peerRest(used); got != want {
+			t.Errorf("rest after %v of CPU time: %v, want %v", used, got, want)
 		}
+	}
+}
+
+// TestPeerFinderCPULimit (review of phase 1): the worker rests by the CPU
+// time it used, also within a long round, so it never runs much longer
+// than peerBurst at a time, and after the round for what is left.
+func TestPeerFinderCPULimit(t *testing.T) {
+	const unit, units = 30 * time.Millisecond, 20
+	var cpu, rested, longest time.Duration // the worker's, read once it has ended
+	f := &fakeResolver{answer: found, work: func(step func() bool) bool {
+		for range units {
+			cpu += unit
+			if !step() {
+				return false
+			}
+		}
+		return true
+	}}
+	p := testFinder(t, f)
+	p.cpu = func() time.Duration { return cpu }
+	p.rest = func(used time.Duration) time.Duration {
+		rested += used
+		longest = max(longest, used)
+		return 0
+	}
+	p.find(connTo(1, 1, false))
+	var res []target.PeerResult
+	waitFor(t, "the round", func() bool {
+		got, _ := p.collect()
+		res = append(res, got...)
+		return len(res) == 1
+	})
+	p.stop()
+	if rested != units*unit {
+		t.Fatalf("it rested for %v of CPU time, want all %v", rested, units*unit)
+	}
+	if longest >= peerBurst+unit {
+		t.Fatalf("it ran for %v at a time, want less than %v", longest, peerBurst+unit)
+	}
+}
+
+// TestPeerFinderThreadCPU: the clock is the calling thread's CPU time,
+// which sleeping does not add to.
+func TestPeerFinderThreadCPU(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	before := threadCPU()
+	time.Sleep(50 * time.Millisecond)
+	if slept := threadCPU() - before; before <= 0 || slept >= 25*time.Millisecond {
+		t.Fatalf("50 ms of sleep after %v count as %v of CPU time", before, slept)
+	}
+}
+
+// TestPeerFinderRoundBounded: a round takes at most maxRoundPeers
+// connections. The others wait for the next one, and none is lost.
+func TestPeerFinderRoundBounded(t *testing.T) {
+	const n = 2*maxRoundPeers + 10
+	f := &fakeResolver{answer: found, gate: make(chan struct{}, 8)}
+	p := testFinder(t, f)
+	for i := range n {
+		p.find(connTo(9090, uint16(1000+i), true))
+	}
+	for range 4 {
+		f.gate <- struct{}{}
+	}
+	asked := map[target.PeerQuery]int{}
+	waitFor(t, "every connection", func() bool {
+		clear(asked)
+		for _, round := range f.asked() {
+			if len(round) > maxRoundPeers {
+				t.Fatalf("a round of %d connections, want at most %d", len(round), maxRoundPeers)
+			}
+			for _, q := range round {
+				asked[q]++
+			}
+		}
+		return len(asked) == n
+	})
+	for q, times := range asked {
+		if times != 1 {
+			t.Fatalf("%v was looked up %d times, want once", q, times)
+		}
+	}
+}
+
+// TestPeerFinderStopsInRound: stop ends a long round, also while the
+// worker rests in the middle of it.
+func TestPeerFinderStopsInRound(t *testing.T) {
+	for name, cpu := range map[string]time.Duration{"working": 0, "resting": 2 * peerBurst} {
+		t.Run(name, func(t *testing.T) {
+			started := make(chan struct{})
+			var once sync.Once
+			var used time.Duration
+			f := &fakeResolver{answer: found, work: func(step func() bool) bool {
+				for {
+					used += cpu
+					once.Do(func() { close(started) })
+					if !step() {
+						return false
+					}
+					time.Sleep(time.Millisecond) // no CPU burner
+				}
+			}}
+			p := newPeerFinder(f)
+			p.cpu = func() time.Duration { return used }
+			p.rest = func(time.Duration) time.Duration { return time.Hour }
+			p.find(connTo(1, 1, false))
+			<-started
+			stopped := make(chan struct{})
+			go func() { p.stop(); close(stopped) }()
+			select {
+			case <-stopped:
+			case <-time.After(5 * time.Second):
+				t.Fatal("stop waits for the round")
+			}
+		})
 	}
 }

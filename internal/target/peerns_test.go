@@ -165,7 +165,7 @@ func TestResolverRemoteCache(t *testing.T) {
 	fresh.Remote = netip.MustParseAddrPort("10.0.0.78:8080")
 	wantResolved(t, r, fresh, 1, 20)
 	*now = now.Add(remoteFor)
-	wantResolved(t, r, q, 0, 20)
+	wantResolved(t, r, q, 1, 20)
 	f.net(10, "fib_trie", fibTrie("10.0.0.5"))
 	wantRemote()
 }

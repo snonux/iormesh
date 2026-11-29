@@ -64,7 +64,8 @@ func TestResolverRepeatIsCheap(t *testing.T) {
 }
 
 // TestResolverOneScanPerRound: many clients of one server are found in
-// one scan, and a known client's new connection in none.
+// one scan. A known client's new connection takes one too: a forked
+// child may hold it as well (TestResolverAllHolders).
 func TestResolverOneScanPerRound(t *testing.T) {
 	f, r, _ := resolverHost(t)
 	rows := []sockRow{{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0}}
@@ -92,7 +93,7 @@ func TestResolverOneScanPerRound(t *testing.T) {
 	f.table(10, "tcp", append(rows, sockRow{"127.0.0.1:50000", "127.0.0.1:8080", "01", "5000", 0})...)
 	q := outbound("127.0.0.1:8080", "127.0.0.1:50000")
 	q.Inbound = true
-	wantResolved(t, r, q, 0, 105)
+	wantResolved(t, r, q, 1, 105)
 }
 
 // TestResolverUnheld: a socket without a holder is not searched for at

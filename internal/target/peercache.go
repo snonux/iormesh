@@ -20,11 +20,21 @@ const (
 	// process: long enough that a kernel service's client costs no scan
 	// per connect, short enough to find a service that starts.
 	failedFor = time.Second
-	// maxRecent bounds the holders remembered, maxFailed the failures and
-	// the remote addresses, each.
-	maxRecent = 256
-	maxFailed = 1024
+	// listenerFor is how long a listener's holders are used without a
+	// search, which alone finds a process that came to hold it since.
+	listenerFor = 10 * time.Second
+	// maxListeners bounds the listeners remembered, maxFailed the
+	// failures and the remote addresses, each.
+	maxListeners = 256
+	maxFailed    = 1024
 )
+
+// listener is what a search found of a listening socket, and until when
+// that counts. Its holders are checked again at each use.
+type listener struct {
+	holders []Holder
+	until   time.Time
+}
 
 // remoteKey is an address as one network namespace sees it.
 type remoteKey struct {
