@@ -35,7 +35,16 @@ relocated against the el9 BTF:
 - `TestEl9RecordLayout` passes against the host's own BTF as
   well as the trimmed one (both give the same record offsets).
 
-Nothing is pending on el9 for the root BPF gate.
+Nothing was pending on el9 for the root BPF gate until task cq4.
+
+**Pending on el9 (task cq4): the TCP records' network
+namespace.** The state-change handler and the accept exit now
+read `skc_net.net` and `ns.inum` (decision #45). No el9 kernel
+has loaded them yet, and `TestEl9RecordLayout` does not relocate
+those two handlers. The trimmed el9 BTFs lack the types and were
+not regenerated. With the read in the seeding iterators too, that
+test failed, so those leave the field 0. An el9 run of both root
+gates must come before any claim that this works there.
 
 **Both root gates on el9 (task 2k4, 2026-11-26): 43 of 43 and
 54 of 54 pass.** On `iom1` (5.14.0-741.22.1.el9_9.x86_64), at

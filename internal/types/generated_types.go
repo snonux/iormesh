@@ -212,7 +212,7 @@ const TCP_STATE_INITIAL_SERVER = 258
 const TCP_SEQ_OK = 0
 const TCP_SEQ_TORN = 1
 const TCP_ADDR_LEN = 16
-const TCP_STATE_EVENT_SCHEMA_VERSION = 2
+const TCP_STATE_EVENT_SCHEMA_VERSION = 3
 const MAX_ARGV_LENGTH = 1024
 const SOCK_ADDR_PATH_NONE = 0
 const SOCK_ADDR_PATH_NAMED = 1
@@ -4041,10 +4041,12 @@ type TcpStateEvent struct {
 	RcvNxt        uint32
 	BytesAcked    uint64
 	BytesReceived uint64
+	Netns         uint32
+	Reserved      uint32
 }
 
 func (t TcpStateEvent) String() string {
-	return fmt.Sprintf("EventType:%v SchemaVersion:%v Time:%v Sk:%v Pid:%v Fd:%v Oldstate:%v Newstate:%v Family:%v Sport:%v Dport:%v SeqStatus:%v Saddr:%v Daddr:%v SndUna:%v RcvNxt:%v BytesAcked:%v BytesReceived:%v", t.EventType, t.SchemaVersion, t.Time, t.Sk, t.Pid, t.Fd, t.Oldstate, t.Newstate, t.Family, t.Sport, t.Dport, t.SeqStatus, hex.EncodeToString(t.Saddr[:]), hex.EncodeToString(t.Daddr[:]), t.SndUna, t.RcvNxt, t.BytesAcked, t.BytesReceived)
+	return fmt.Sprintf("EventType:%v SchemaVersion:%v Time:%v Sk:%v Pid:%v Fd:%v Oldstate:%v Newstate:%v Family:%v Sport:%v Dport:%v SeqStatus:%v Saddr:%v Daddr:%v SndUna:%v RcvNxt:%v BytesAcked:%v BytesReceived:%v Netns:%v Reserved:%v", t.EventType, t.SchemaVersion, t.Time, t.Sk, t.Pid, t.Fd, t.Oldstate, t.Newstate, t.Family, t.Sport, t.Dport, t.SeqStatus, hex.EncodeToString(t.Saddr[:]), hex.EncodeToString(t.Daddr[:]), t.SndUna, t.RcvNxt, t.BytesAcked, t.BytesReceived, t.Netns, t.Reserved)
 }
 
 func (t TcpStateEvent) Equals(other any) bool {
@@ -4052,7 +4054,7 @@ func (t TcpStateEvent) Equals(other any) bool {
 	if !ok {
 		return false
 	}
-	return t.EventType == otherConcrete.EventType && t.SchemaVersion == otherConcrete.SchemaVersion && t.Time == otherConcrete.Time && t.Sk == otherConcrete.Sk && t.Pid == otherConcrete.Pid && t.Fd == otherConcrete.Fd && t.Oldstate == otherConcrete.Oldstate && t.Newstate == otherConcrete.Newstate && t.Family == otherConcrete.Family && t.Sport == otherConcrete.Sport && t.Dport == otherConcrete.Dport && t.SeqStatus == otherConcrete.SeqStatus && t.Saddr == otherConcrete.Saddr && t.Daddr == otherConcrete.Daddr && t.SndUna == otherConcrete.SndUna && t.RcvNxt == otherConcrete.RcvNxt && t.BytesAcked == otherConcrete.BytesAcked && t.BytesReceived == otherConcrete.BytesReceived
+	return t.EventType == otherConcrete.EventType && t.SchemaVersion == otherConcrete.SchemaVersion && t.Time == otherConcrete.Time && t.Sk == otherConcrete.Sk && t.Pid == otherConcrete.Pid && t.Fd == otherConcrete.Fd && t.Oldstate == otherConcrete.Oldstate && t.Newstate == otherConcrete.Newstate && t.Family == otherConcrete.Family && t.Sport == otherConcrete.Sport && t.Dport == otherConcrete.Dport && t.SeqStatus == otherConcrete.SeqStatus && t.Saddr == otherConcrete.Saddr && t.Daddr == otherConcrete.Daddr && t.SndUna == otherConcrete.SndUna && t.RcvNxt == otherConcrete.RcvNxt && t.BytesAcked == otherConcrete.BytesAcked && t.BytesReceived == otherConcrete.BytesReceived && t.Netns == otherConcrete.Netns && t.Reserved == otherConcrete.Reserved
 }
 
 func (t *TcpStateEvent) GetEventType() EventType {
@@ -4072,7 +4074,7 @@ var poolOfTcpStateEvents = sync.Pool{
 }
 
 func NewTcpStateEvent(raw []byte) *TcpStateEvent {
-	if len(raw) < 112 {
+	if len(raw) < 120 {
 		return nil
 	}
 	t := poolOfTcpStateEvents.Get().(*TcpStateEvent)
@@ -4094,6 +4096,8 @@ func NewTcpStateEvent(raw []byte) *TcpStateEvent {
 	t.RcvNxt = binary.LittleEndian.Uint32(raw[92:])
 	t.BytesAcked = binary.LittleEndian.Uint64(raw[96:])
 	t.BytesReceived = binary.LittleEndian.Uint64(raw[104:])
+	t.Netns = binary.LittleEndian.Uint32(raw[112:])
+	t.Reserved = binary.LittleEndian.Uint32(raw[116:])
 	return t
 }
 

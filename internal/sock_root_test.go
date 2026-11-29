@@ -370,6 +370,20 @@ func checkOwner(t *testing.T, side string, ev *types.TcpStateEvent, pid uint32, 
 	if ev.SchemaVersion != types.TCP_STATE_EVENT_SCHEMA_VERSION || ev.Sk == 0 {
 		t.Errorf("%s: schema=%d sk=%#x", side, ev.SchemaVersion, ev.Sk)
 	}
+	if want := ownNetNS(t); ev.Netns != want {
+		t.Errorf("%s: network namespace %d, want %d", side, ev.Netns, want)
+	}
+}
+
+// ownNetNS is the inode of this process's network namespace, which names
+// the namespace (decision #45).
+func ownNetNS(t *testing.T) uint32 {
+	t.Helper()
+	var st syscall.Stat_t
+	if err := syscall.Stat("/proc/self/ns/net", &st); err != nil {
+		t.Fatalf("own network namespace: %v", err)
+	}
+	return uint32(st.Ino)
 }
 
 // checkClosed closes both ends and waits for each socket's TCP_CLOSE record,

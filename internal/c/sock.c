@@ -190,6 +190,18 @@ static __always_inline void iormesh_sock_register(struct sock *sk, __u32 pid, __
     bpf_map_update_elem(&sock_owner_map, &key, &owner, BPF_ANY);
 }
 
+// iormesh_sock_netns is the inode of sk's network namespace (types.h,
+// tcp_state_event.netns), 0 when it cannot be read: a probe read of a NULL
+// net leaves 0. Only the state changes and the accept snapshot carry it.
+// The initial and final snapshots leave it 0: a seeded socket is live, so
+// userspace can prove its namespace from the descriptor that holds it, and
+// the trimmed el9 BTF the seeding iterators are relocated against in
+// TestEl9RecordLayout lacks these types (docs/testing/el9.md). That test
+// does not cover the two handlers that do read it.
+static __always_inline __u32 iormesh_sock_netns(struct sock *sk) {
+    return BPF_CORE_READ(sk, __sk_common.skc_net.net, ns.inum);
+}
+
 // iormesh_reserve_tcp_state reserves a zeroed tcp_state_event with its
 // header filled, or returns NULL (counted as a drop) when event_map is full.
 // Zeroed, because ring-buffer memory holds earlier records' bytes and an
@@ -377,6 +389,7 @@ static __always_inline void iormesh_sock_on_accept(__u32 pid, __s64 ret) {
         return;
     ev->oldstate = TCP_STATE_SNAPSHOT;
     ev->newstate = state;
+    ev->netns = iormesh_sock_netns(sk);
     iormesh_read_sk_tuple(ev, sk);
     iormesh_read_tcp_seq_stable(ev, sk);
     bpf_ringbuf_submit(ev, 0);
@@ -498,6 +511,7 @@ int handle_inet_sock_set_state(struct trace_event_raw_inet_sock_set_state *ctx) 
     if (ev) {
         ev->oldstate = ctx->oldstate;
         ev->newstate = newstate;
+        ev->netns = iormesh_sock_netns((struct sock *)sk);
         iormesh_read_ctx_tuple(ev, ctx);
         // The tracepoint fires from tcp_set_state before the new state is
         // stored, but after the segment that caused it was processed: at

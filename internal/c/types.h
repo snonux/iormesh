@@ -1078,7 +1078,16 @@ struct syscall_restart_event {
 // from it, uses its counters only when its fields rebuild the half's key
 // (so a torn read costs only that record), and each counter, one aligned
 // load of a value that only grows, proves what it proves torn or not.
-// No implicit padding, 112 bytes.
+// netns (schema version 3, decision #45) is the inode of the socket's
+// network namespace, the number /proc/<pid>/ns/net names it by, in the
+// state changes and the accept snapshot; 0 in the initial and final
+// snapshots (sock.c, iormesh_sock_netns) and if it could not be read. It
+// is the socket's own, fixed when it was created:
+// the owner's says nothing, since any of its threads may have made the
+// socket elsewhere, or moved since. Userspace looks a connection's local
+// peer up in exactly that namespace or not at all (internal/target). It is
+// not part of the trace. reserved completes the 8-byte alignment.
+// No implicit padding, 120 bytes.
 #define TCP_STATE_SNAPSHOT 0
 #define TCP_STATE_FINAL 256
 #define TCP_STATE_INITIAL_CLIENT 257
@@ -1088,7 +1097,7 @@ struct syscall_restart_event {
 #define TCP_SEQ_TORN 1
 // An address field holds an IPv6 address; IPv4 uses its first 4 bytes.
 #define TCP_ADDR_LEN 16
-#define TCP_STATE_EVENT_SCHEMA_VERSION 2
+#define TCP_STATE_EVENT_SCHEMA_VERSION 3
 struct tcp_state_event {
     __u32 event_type;
     __u32 schema_version;
@@ -1108,6 +1117,8 @@ struct tcp_state_event {
     __u32 rcv_nxt;
     __u64 bytes_acked;
     __u64 bytes_received;
+    __u32 netns;
+    __u32 reserved;
 };
 
 // exec_argv_event (iormesh, exec.c) reports an exec of a process that is not

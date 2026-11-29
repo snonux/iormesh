@@ -185,6 +185,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     inode is no match. A lookup uses the namespace the connection
     was made in, or none. Sockets are seeded once per round, off
     the trace loop if that is free of races.
+  - **Which namespace (amended in phase 2).** A child's namespace
+    cannot be inherited from its parent: any thread may unshare,
+    setns or fork, and `/proc/<pid>/net` shows only the leader's
+    namespace. So the kernel names it: a socket's state changes
+    and its accept snapshot carry its own namespace's inode, which
+    amends "no BPF change is needed" above.
   - **One reader per ring.** A reader takes an exclusive,
     non-blocking lock (flock) on the open ring file it has
     checked, before it maps the ring or bumps its epoch, and keeps
