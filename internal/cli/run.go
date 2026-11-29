@@ -39,7 +39,7 @@ func runCommand(args []string, stderr io.Writer) error {
 	}
 	// The installed binary run through sudo is confined (confine.go): the
 	// sudoers rule must not be a way to write files as root.
-	if err := confineRun(cfg); err != nil {
+	if cfg, err = confineRun(cfg); err != nil {
 		return err
 	}
 	if cfg.clockSkew, err = runClockSkew(); err != nil {
@@ -83,6 +83,7 @@ type tracer interface {
 	Release(batch []any)
 	Losses() (bpf.Losses, error)
 	AddTarget(pid uint32) error
+	AddNewTarget(pid uint32) (added bool, err error)
 	RemoveTarget(pid uint32) error
 	AdoptExec(pid uint32) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error
@@ -136,9 +137,12 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	s := newSession(tr, c, cfg)
 	s.java, s.seg, s.log = out.java, out.seg, stderr
 	s.awaitService(act)
-	// end stops the late attaches (task lh4) before finish closes the
-	// Java join, so their stages are removed with the session's.
+	s.startFollowing()
+	// end stops the peer lookups, then the late attaches (task lh4)
+	// before finish closes the Java join, so their stages are removed
+	// with the session's.
 	end := func(reason string, err error) error {
+		s.stopFollowing()
 		s.stopLate()
 		return errors.Join(err, finish(cfg, tr, c, out, reason, stderr))
 	}
@@ -147,6 +151,7 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	}
 	_, _ = fmt.Fprintf(stderr, "iormesh: attached, tracing %s (%d tracepoints missing on this kernel)\n",
 		describe(cfg.spec, pids), len(tr.Skipped()))
+	_, _ = fmt.Fprintf(stderr, "iormesh: %s\n", followText(cfg))
 	announcePidNS(tr.PidNS(), stderr)
 	if err := s.startJava(ctx, cfg, stderr); err != nil {
 		return end(schema.EndError, err)
@@ -460,11 +465,20 @@ func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 			if err := s.handleAll(batch); err != nil {
 				return schema.EndError, err
 			}
+		case <-s.peersFound():
+			// Not only at the tick: the sooner a peer is followed, the
+			// more of it is seen.
+			if err := s.followPeers(); err != nil {
+				return schema.EndError, err
+			}
 		case <-ctx.Done():
 			return ctxReason(ctx), errors.Join(s.tr.StopAggregation(), drainStopped(s))
 		case <-tick.C:
 			if err := s.poll(); err != nil {
 				return endReason(err)
+			}
+			if err := s.retryPeers(); err != nil {
+				return schema.EndError, err
 			}
 			done, err := s.ended()
 			if err != nil {
@@ -484,14 +498,24 @@ func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 // returns targets_exited — unless the duration or a signal ends the run
 // first, which then is the reason, since the drain was cut short. It
 // keeps polling the loss counters, so a gap in the targets' last records
-// still gets its drop event within a poll interval.
+// still gets its drop event within a poll interval. A followed process
+// may still run and never be quiet: then the drain ends after
+// stopDrainMax, when the targets' records are long through.
 func drainQuiet(ctx context.Context, s *session) (string, error) {
 	tick := time.NewTicker(liveCheckEvery)
 	defer tick.Stop()
 	quiet := time.NewTimer(quietFor)
 	defer quiet.Stop()
+	var bound <-chan time.Time
+	if len(s.live) > 0 {
+		t := time.NewTimer(stopDrainMax)
+		defer t.Stop()
+		bound = t.C
+	}
 	for {
 		select {
+		case <-bound:
+			return schema.EndTargetsExited, nil
 		case <-ctx.Done():
 			return ctxReason(ctx), drainStopped(s)
 		case batch, ok := <-s.tr.Records():

@@ -63,6 +63,12 @@ then the features and changes of the latest round.
   per-path counts ([output-contract.md](docs/output-contract.md)).
 - `-listen-port` sessions follow the port to a restarted owner
   within `-listen-grace` ([trace-scope.md](docs/trace-scope.md)).
+- `iormesh run -follow-local`: also trace the local processes the
+  targets talk to over TCP, in both directions, with
+  `-follow-local-hops` and `-follow-local-max` as optional
+  limits. Off by default for now, and never in deployed sessions
+  ([trace-scope.md](docs/trace-scope.md#following-local-peers),
+  decisions.md #45).
 - Late Java attach: a JVM started after the session gets the
   agent ([java-attach.md](docs/java-attach.md)).
 - `sendmsg`, `recvmsg`, `sendmmsg` and `recvmmsg` tracing

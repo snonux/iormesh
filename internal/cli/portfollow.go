@@ -215,7 +215,7 @@ func (s *session) followPort() (bool, error) {
 			return false, err
 		}
 	}
-	if len(s.live) > 0 {
+	if !s.over() {
 		f.since = time.Time{}
 	}
 	return false, nil
@@ -262,22 +262,35 @@ func (s *session) refuseHolder(pid uint32, why string) {
 // liveness re-check, into the live set, a stderr line naming it as what,
 // an -agent late attach (task lh4), the correlator's attach event of
 // this incarnation, and the seeding of its open sockets (task cm4). It
-// reports whether pid is traced now.
+// reports whether pid is traced now. A holder the session followed as a
+// local peer already only becomes a target.
 func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (bool, error) {
+	if s.local != nil && s.live[pid] == id.StartNS {
+		_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d\n", s.follow.port, what, pid)
+		return true, s.setTarget(pid, id.StartNS)
+	}
 	added, err := s.addRunning(pid, id.StartNS)
 	if err != nil || !added {
 		return false, err
 	}
-	s.live[pid] = id.StartNS
 	_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d\n", s.follow.port, what, pid)
-	s.late.exec(pid)
-	if err := s.c.Seed(pid, id); err != nil {
+	if err := errors.Join(s.takeOn(pid, id), s.setTarget(pid, id.StartNS)); err != nil {
 		return true, err
 	}
 	// It ran before the session took it on: its open connections need
 	// seeding like the start targets' (decision #35).
 	s.seedSockets()
 	return true, nil
+}
+
+// takeOn makes pid, which ran before the session added it to target_map
+// as id, one of its traced processes: in the live set, with an attach
+// event of this incarnation and, with -agent, a late attach (task lh4).
+// The caller seeds its open sockets.
+func (s *session) takeOn(pid uint32, id correlate.Identity) error {
+	s.live[pid] = id.StartNS
+	s.late.exec(pid)
+	return s.c.Seed(pid, id)
 }
 
 // awaitService makes a port session that starts with no target wait for

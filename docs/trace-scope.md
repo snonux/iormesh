@@ -127,6 +127,81 @@ to another host stays unresolved. A signal one traced process sends
 another is a `signaled` edge; a kernel-raised one (timer, SIGCHLD)
 has no sender.
 
+## Following local peers
+
+A session traces its targets and their forked children. With
+`iormesh run -follow-local` it also follows the processes of the
+same server that its traced processes talk to over TCP, and
+theirs in turn (decision #45). It is off unless asked for: the
+decision wants it on by default, but only once sessions on one
+host keep out of each other's way. `-follow-local=false` turns
+it off in any case, for the whole session; the session's start
+line says which it is. `iormeshctl expand` is another feature:
+it proposes peers on other hosts.
+
+- **Both directions.** A process a traced one connects to is
+  found by its listener, so a connection that closed at once
+  still reveals it. A process that connects to a traced one is
+  found by its live socket; one that is gone before the lookup
+  is not guessed. Connections open before the session, or before
+  a process was followed, count too.
+- **Who.** Any program of any user, and its children from then
+  on. *A shared database, proxy or resolver pulls in its other
+  local clients and, through them, possibly most of the server.*
+  `-follow-local-hops N` follows at most N connections away from
+  a target, by the shortest path, whatever the order of
+  discovery. `-follow-local-max N` follows at most N processes,
+  not counting their children, first come, first served; when one
+  exits, only the same app on the same port takes its place. 0,
+  the default of both, is no limit. Each process is taken on
+  once, however many connections, loops or directions reveal it.
+- **What is local.** An address the traced process's own network
+  namespace owns, on whatever interface: loopback, eth0, bond0, a
+  VLAN, bridge or tunnel, a secondary address or a VIP. It is
+  read from the kernel's tables for each lookup, so an address
+  that was added counts and a VIP that moved away does not. An
+  IPv6 link-local address counts only if one interface has it.
+  Not proof, so not followed: a wider local route (AnyIP), and an
+  address only in another routing table, as a VRF's may be.
+- **Never guessed.** The other end must be proven to be there. A
+  live connection whose other end is not in that namespace's
+  socket table (NAT, a container proxy, another namespace) is not
+  followed. One that closed already is followed only if conntrack
+  and IPVS rule NAT out. Nor is it followed if listeners of two
+  users could own it. stderr names each such case once. A
+  redirect by TPROXY, `sk_lookup` or tc cannot be seen from these
+  tables and is not detected.
+- **Never followed.** systemd and other tracers; ssh, sshd,
+  rsync, scp and sftp-server, their connections and those of the
+  SSH port, the controller's transport (following sshd would
+  trace every login); sockets only the kernel holds. A listener
+  only systemd holds is looked up for 10 s, so the service the
+  connection starts is found.
+- **How long.** Followed processes do not keep a `-pid` or
+  `-listen-port` session going: it ends, or starts its grace, when
+  its own targets are gone. A pattern session keeps them until it
+  ends. A followed process that restarts is found at its next
+  connection with a traced one.
+- **Bounds.** Lookups run beside the trace, on at most a fifth of
+  a CPU, with up to 4096 connections waiting. A session with 8192
+  traced processes, or a full target map, follows no more. stderr
+  names each of these, and none ends the session.
+
+stderr names each followed process with its pid, hop and the
+connection that revealed it, never its command line. Only TCP is
+followed: not UDP, and not unix sockets or pipes, which are not
+network traffic. A connection to a followed process is fused if
+the process is followed within the 5 s fuse window; what it did
+before that is not in the trace. Sessions do not know of each
+other: two that follow into the same process both record it, and
+with the agent both read its ring and each loses records. Until
+that is solved, do not let two sessions on one host follow.
+
+Deployed sessions never follow: `iormesh start`, and `run`
+through the sudoers rule, refuse `-follow-local` and accept
+`-follow-local=false`
+([security/sudoers.md](security/sudoers.md)).
+
 ## Not traced as built
 
 The inventory is the target. Not traced as built (2026-11-22;

@@ -41,6 +41,10 @@ type fakeTracer struct {
 	// then; seedErr is what each call returns.
 	seeded  []int
 	seedErr error
+	// entries are pids AddNewTarget finds in target_map already; addErr
+	// is what it fails with.
+	entries map[uint32]bool
+	addErr  error
 }
 
 func newFakeTracer() *fakeTracer { return &fakeTracer{records: make(chan []any, 16)} }
@@ -60,6 +64,17 @@ func (f *fakeTracer) AddTarget(pid uint32) error {
 	defer f.mu.Unlock()
 	f.added = append(f.added, pid)
 	return nil
+}
+
+// AddNewTarget inserts like AddTarget, but never over an entry.
+func (f *fakeTracer) AddNewTarget(pid uint32) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.addErr != nil || f.entries[pid] {
+		return false, f.addErr
+	}
+	f.added = append(f.added, pid)
+	return true, nil
 }
 
 func (f *fakeTracer) RemoveTarget(pid uint32) error {

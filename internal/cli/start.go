@@ -160,6 +160,7 @@ func (c control) start(ctx context.Context, args []string) error {
 	}
 	_, _ = fmt.Fprintf(c.stdout, "iormesh: started %s: session %s on %s, pid %d, tracing %s until %s\n",
 		cfg.unit, st.Session, st.FQDN, st.PID, st.Targets, st.EndsBy.Format(time.RFC3339))
+	_, _ = fmt.Fprintf(c.stdout, "iormesh: %s\n", followText(cfg.run))
 	return nil
 }
 
@@ -210,7 +211,7 @@ func (c control) finishStart(cfg startConfig, rf runFlags) (startConfig, error) 
 	if cfg.run.traceDir, err = filepath.Abs(cfg.run.traceDir); err != nil {
 		return cfg, fmt.Errorf("-trace-dir: %w", err)
 	}
-	if err := c.confine.check(cfg.run); err != nil {
+	if cfg.run, err = c.confine.apply(cfg.run); err != nil {
 		return cfg, err
 	}
 	if cfg.runArgs, err = forwardChecked(cfg.runArgs, cfg.run); err != nil {

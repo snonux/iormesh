@@ -79,6 +79,11 @@ servers:
 - **`-duration`** bounds every session (4h by default, 7 days at
   most). [Chapter 9](09-tracing-for-days.md) keeps sessions
   going past it.
+- **Local peers are not followed** by a deployed session. To keep
+  a project that way whatever a later release does, add
+  `-follow-local=false` after HOST; `list` shows it, and every
+  deploy and `ensure` passes it on
+  ([trace-scope.md](../trace-scope.md#following-local-peers)).
 - For Java stacks, add `-spool` and `-agent` after HOST now
   ([chapter 8](08-java-query.md)); a project is registered once
   per host, and `add` refuses it again

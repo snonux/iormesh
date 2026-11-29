@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -31,9 +32,18 @@ type runConfig struct {
 	// all gone waits for a restarted owner (-listen-grace, portfollow.go;
 	// 0 ends at once). Unused by the other target modes.
 	listenGrace time.Duration
-	project     string
-	out         string
-	duration    time.Duration
+	// followLocal makes the session follow its targets' local peers
+	// (decision #45, localfollow.go), at most followHops connections
+	// away and followMax of them (0: no limit).
+	followLocal bool
+	// followLocalSet says -follow-local was given, and followOff why a
+	// session that would follow by default does not (confinement.apply).
+	followLocalSet        bool
+	followOff             string
+	followHops, followMax int
+	project               string
+	out                   string
+	duration              time.Duration
 	// ready, if set, is created once every probe is attached: a harness
 	// waits for it before releasing the target, since loading the object
 	// takes seconds and a fixed sleep races.
@@ -145,7 +155,28 @@ type runFlags struct {
 	port                                                                   *uint
 	duration, listenGrace                                                  *time.Duration
 	aggregate, nativeStacks                                                *bool
+	followLocal                                                            *optionalBool
+	followHops, followMax                                                  *int
 	seg                                                                    segmentFlags
+}
+
+// optionalBool is a boolean flag that knows whether it was given: a
+// confined session refuses -follow-local, but not its default.
+type optionalBool struct{ value, set bool }
+
+func (b *optionalBool) String() string { return strconv.FormatBool(b.value) }
+
+// IsBoolFlag lets -follow-local stand for -follow-local=true.
+func (b *optionalBool) IsBoolFlag() bool { return true }
+
+// Set parses the flag's value.
+func (b *optionalBool) Set(s string) error {
+	v, err := strconv.ParseBool(s)
+	if err != nil {
+		return errors.New("want true or false")
+	}
+	b.value, b.set = v, true
+	return nil
 }
 
 // parseRunFlags parses and validates `run`'s arguments. Every error wraps
@@ -211,7 +242,16 @@ func (f runFlags) podDefaults(getenv func(string) string) error {
 }
 
 func addRunFlags(fs *flag.FlagSet) runFlags {
+	follow := &optionalBool{value: followLocalDefault}
+	fs.Var(follow, "follow-local",
+		"also trace the local processes the targets talk to over TCP, in both directions, and theirs in "+
+			"turn, whoever runs them; -follow-local=false turns it off. Refused in a confined session")
 	return runFlags{
+		followLocal: follow,
+		followHops: fs.Int("follow-local-hops", 0,
+			"with -follow-local: follow processes at most this many connections from a target (0: no limit)"),
+		followMax: fs.Int("follow-local-max", 0,
+			"with -follow-local: follow at most this many processes, not counting their children (0: no limit)"),
 		pids:    fs.String("pid", "", "comma-separated PIDs to trace, with their children"),
 		pattern: fs.String("pattern", "", "glob over the command line or executable, matched on exec"),
 		port:    fs.Uint("listen-port", 0, "trace the owners of the TCP socket listening on this port"),
@@ -244,7 +284,9 @@ func addRunFlags(fs *flag.FlagSet) runFlags {
 func (f runFlags) config() (runConfig, error) {
 	cfg := runConfig{project: *f.project, out: *f.out, duration: *f.duration, ready: *f.ready,
 		spec: target.Spec{Pattern: *f.pattern}, cpuProfile: *f.cpuProfile, noAggregation: !*f.aggregate,
-		nativeStacks: *f.nativeStacks, spool: *f.spool, listenGrace: *f.listenGrace}
+		nativeStacks: *f.nativeStacks, spool: *f.spool, listenGrace: *f.listenGrace,
+		followLocal: f.followLocal.value, followLocalSet: f.followLocal.set,
+		followHops: *f.followHops, followMax: *f.followMax}
 	if *f.port > math.MaxUint16 {
 		return runConfig{}, fmt.Errorf("%w: -listen-port %d: want 1-65535", errUsage, *f.port)
 	}
@@ -290,6 +332,10 @@ func validateRun(cfg runConfig) error {
 		return fmt.Errorf("%w: -duration %v: want more than 0, at most %v", errUsage, cfg.duration, maxDuration)
 	case cfg.listenGrace < 0 || cfg.listenGrace > maxDuration:
 		return fmt.Errorf("%w: -listen-grace %v: want 0 to %v", errUsage, cfg.listenGrace, maxDuration)
+	case cfg.followHops < 0 || cfg.followMax < 0:
+		return fmt.Errorf("%w: -follow-local-hops and -follow-local-max must not be negative", errUsage)
+	case !cfg.followLocal && (cfg.followHops > 0 || cfg.followMax > 0):
+		return fmt.Errorf("%w: -follow-local-hops and -follow-local-max need -follow-local", errUsage)
 	}
 	return nil
 }

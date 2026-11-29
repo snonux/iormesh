@@ -129,6 +129,26 @@ func TestFollowGraphRefusedBounded(t *testing.T) {
 	}
 }
 
+// TestFollowGraphRefusedCount: an untraced peer that becomes traced, in
+// whichever way, no longer counts as a refused one.
+func TestFollowGraphRefusedCount(t *testing.T) {
+	g := newFollowGraph(1)
+	g.target(inc(1))
+	adoptAll(g, g.see(inc(1), inc(2)))
+	for _, pid := range []uint32{3, 4, 5} {
+		g.see(inc(2), inc(pid))
+	}
+	if g.refused != 3 {
+		t.Fatalf("%d refused peers, want 3", g.refused)
+	}
+	g.target(inc(3))
+	g.fork(inc(1), inc(4))
+	g.forget(inc(5))
+	if g.refused != 0 {
+		t.Fatalf("%d refused peers after all were traced or forgotten, want 0", g.refused)
+	}
+}
+
 // bfs is the processes within limit links of process 0.
 func bfs(links [][2]uint32, limit int) map[uint32]int {
 	hops := map[uint32]int{0: 0}

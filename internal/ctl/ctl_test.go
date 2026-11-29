@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -93,6 +94,38 @@ func TestAddPinnedPaths(t *testing.T) {
 	}
 }
 
+// TestFollowOptOutKept (decision #45): -follow-local=false is stored with
+// the entry, shown by list, and part of every start of it: deploy's and
+// ensure's (startArgs) and a pod's run.
+func TestFollowOptOutKept(t *testing.T) {
+	e, stdout, stderr, path := testEnv(t)
+	const off = "-follow-local=false"
+	if code := run([]string{"add", "-project", "shop", "-pattern", "java", "app1", off}, e); code != exitOK {
+		t.Fatalf("add: exit %d, stderr %s", code, stderr)
+	}
+	// Another edit of the registry must not lose it.
+	if code := run([]string{"add", "-project", "other", "-pattern", "x", "app1"}, e); code != exitOK {
+		t.Fatalf("second add: exit %d, stderr %s", code, stderr)
+	}
+	r, err := federate.LoadRegistry(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := r.Servers[0].Projects[0]
+	for name, argv := range map[string][]string{"registry": p.Flags, "start": startArgs(p), "pod": podRunArgs(p)} {
+		if !slices.Contains(argv, off) {
+			t.Errorf("%s: %q lacks %s", name, argv, off)
+		}
+	}
+	if err := checkPodFlags(p); err != nil {
+		t.Errorf("a pod entry refuses the opt-out: %v", err)
+	}
+	stdout.Reset()
+	if code := run([]string{"list"}, e); code != exitOK || !strings.Contains(stdout.String(), off) {
+		t.Errorf("list: exit %d, stdout %q, stderr %s; want %s", code, stdout, stderr, off)
+	}
+}
+
 // TestCommandErrors: each failure exits non-zero, says why, and leaves
 // the registry as it was.
 func TestCommandErrors(t *testing.T) {
@@ -114,6 +147,7 @@ func TestCommandErrors(t *testing.T) {
 		{"pinned tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-trace-dir", "/data"}, exitUsage, "a deployed session may only use"},
 		{"pinned tracer flag joined", []string{"add", "-project", "x", "-pattern", "j", "host", "--", "--spool=/tmp/s"}, exitUsage, "a deployed session may only use"},
 		{"refused tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-cpuprofile", "/tmp/p"}, exitUsage, "not allowed through the sudoers rule"},
+		{"following turned on", []string{"add", "-project", "x", "-pattern", "j", "host", "-follow-local"}, exitUsage, "only -follow-local=false"},
 		{"port range", []string{"add", "-project", "x", "-listen-port", "70000", "app2"}, exitUsage, "out of range"},
 		{"rm two hosts", []string{"rm", "a", "b"}, exitUsage, "exactly one HOST"},
 		{"unknown subcommand", []string{"frobnicate"}, exitUsage, "unknown subcommand"},

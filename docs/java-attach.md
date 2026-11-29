@@ -129,7 +129,9 @@ process that is no JVM is noted and traced without Java
 attribution. A JVM that appears later in the session gets the
 agent too (late attach, task lh4): a pattern match exec'd later,
 a traced process — a child forked later included — that execs a
-JVM, a restarted `-listen-port` owner the session adopts. Such a
+JVM, a restarted `-listen-port` owner the session adopts, and
+with `-follow-local` every followed JVM, whoever runs it
+([trace-scope.md](trace-scope.md#following-local-peers)). Such a
 JVM is still starting at its exec, so the tracer tries it every
 250 ms from its exec until the load succeeds, for at most 30 s:
 a process that still maps no `libjvm.so` 5 s after its exec is

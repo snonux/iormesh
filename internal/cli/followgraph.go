@@ -133,7 +133,6 @@ func (g *followGraph) adopted(p incarnation) []incarnation {
 	if best == untraced {
 		return nil // what revealed it has exited since
 	}
-	g.refused--
 	return g.lower(p, best)
 }
 
@@ -152,6 +151,9 @@ func (g *followGraph) lower(p incarnation, hop int) []incarnation {
 		n := g.nodes[s.p]
 		if n.hop != untraced && n.hop <= s.hop {
 			continue
+		}
+		if n.hop == untraced {
+			g.refused--
 		}
 		n.hop = s.hop
 		for child := range n.children {

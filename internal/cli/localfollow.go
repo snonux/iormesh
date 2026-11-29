@@ -1,0 +1,437 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"time"
+
+	"iormesh/internal/correlate"
+	"iormesh/internal/target"
+	"iormesh/internal/types"
+)
+
+// followLocalDefault is -follow-local's default. Decision #45 wants it on,
+// but not before sessions on one host keep out of each other's way;
+// until then following is only on when asked for.
+const followLocalDefault = false
+
+const (
+	// maxLiveFollowing is how many traced processes a session may have
+	// and still follow more: half of target_map, so the targets'
+	// children and a pattern's pending execs keep their room.
+	maxLiveFollowing = 8192
+	// maxPeerRetries is how often a peer that has a target_map entry
+	// already is tried again, once per tick (liveCheckEvery): its fork
+	// record, or the verdict on its exec, is on its way.
+	maxPeerRetries = 25
+	// exitedPeerFor is how long an exited process stays in the graph, so
+	// the result of a lookup it caused still counts.
+	exitedPeerFor = 5 * time.Second
+	// maxNamed bounds the distinct lines about peers not followed.
+	maxNamed = 256
+)
+
+// The kernel's TCP states a connection's records are told apart by
+// (include/net/tcp_states.h).
+const (
+	tcpEstablishedRec = 1
+	tcpSynSentRec     = 2
+	tcpSynRecvRec     = 3
+	tcpCloseRec       = 7
+)
+
+// localFollow is a session's following of its targets' local peers
+// (decision #45). The session's goroutine owns it; only the finder's
+// worker runs beside it. nil is a session that does not follow.
+type localFollow struct {
+	graph  *followGraph
+	finder *peerFinder
+	// via is the connection that revealed each peer not traced yet.
+	via map[incarnation]target.PeerQuery
+	// waiting are the peers to try again (maxPeerRetries), and how often
+	// they were tried.
+	waiting map[incarnation]int
+	// exited are the processes to forget, oldest first.
+	exited []exitedPeer
+	// max is -follow-local-max (0: none), and slots who used it.
+	max   int
+	slots []followSlot
+	named map[string]bool
+	now   func() time.Time
+}
+
+type exitedPeer struct {
+	p  incarnation
+	at time.Time
+}
+
+// followSlot is one of -follow-local-max: the process that took it, its
+// owner key and the service its connection was to. Once it has exited,
+// only the same app on the same service may take the slot over, so a
+// restart does not use up another one and the max still bounds which
+// services are followed.
+type followSlot struct {
+	p       incarnation
+	owner   target.Owner
+	known   bool // owner was readable
+	service peerService
+}
+
+// peerService is the server's port of a connection, and whether the peer
+// is its client.
+type peerService struct {
+	port    uint16
+	inbound bool
+}
+
+// newLocalFollow returns the following of a session run with cfg, nil if
+// it does not follow. Its finder starts with the trace (startFollowing).
+func newLocalFollow(cfg runConfig) *localFollow {
+	if !cfg.followLocal {
+		return nil
+	}
+	return &localFollow{graph: newFollowGraph(cfg.followHops), max: cfg.followMax,
+		via: map[incarnation]target.PeerQuery{}, waiting: map[incarnation]int{},
+		named: map[string]bool{}, now: time.Now}
+}
+
+// followText says whether a session run with cfg follows local peers, and
+// how to turn that off or why it is off.
+func followText(cfg runConfig) string {
+	switch {
+	case !cfg.followLocal && cfg.followOff != "":
+		return "not following local peers: " + cfg.followOff
+	case !cfg.followLocal:
+		return "not following local peers"
+	}
+	limits := ""
+	if cfg.followHops > 0 {
+		limits += fmt.Sprintf(", at most %d hops away", cfg.followHops)
+	}
+	if cfg.followMax > 0 {
+		limits += fmt.Sprintf(", at most %d processes", cfg.followMax)
+	}
+	return "following local peers" + limits + " (-follow-local=false turns it off)"
+}
+
+// startFollowing starts the lookups.
+func (s *session) startFollowing() {
+	if s.local != nil {
+		s.local.finder = newPeerFinder(target.NewPeerResolver(target.HostProcFS()))
+	}
+}
+
+// stopFollowing ends the lookups and waits for their worker.
+func (s *session) stopFollowing() {
+	if s.local != nil {
+		s.local.finder.stop()
+	}
+}
+
+// peersFound receives when followPeers has something to do.
+func (s *session) peersFound() <-chan struct{} {
+	if s.local == nil {
+		return nil
+	}
+	return s.local.finder.wake()
+}
+
+// setTarget makes pid, traced since start, a target of the session: hop
+// 0, also if it was followed before.
+func (s *session) setTarget(pid uint32, start uint64) error {
+	if s.local == nil || start == 0 {
+		return nil
+	}
+	return s.takePeers(s.local.graph.target(incarnation{pid, start}))
+}
+
+// isTarget reports whether pid, traced since start, is one of the
+// session's own processes: a target or a child of one. The others are
+// followed, and do not keep the session going.
+func (s *session) isTarget(pid uint32, start uint64) bool {
+	if s.local == nil {
+		return true
+	}
+	hop, ok := s.local.graph.traced(incarnation{pid, start})
+	return !ok || hop == 0
+}
+
+// forked notes a traced process's child. A child whose parent is not
+// known counts as the target's own, as without following.
+func (s *session) forked(parent, child uint32) error {
+	start := s.live[child]
+	if s.local == nil || start == 0 {
+		return nil
+	}
+	from, to := incarnation{parent, s.live[parent]}, incarnation{child, start}
+	if _, ok := s.local.graph.traced(from); !ok {
+		return s.setTarget(child, start)
+	}
+	return s.takePeers(s.local.graph.fork(from, to))
+}
+
+// exited notes that pid, traced since start, has exited.
+func (s *session) exited(pid uint32, start uint64) {
+	if s.local != nil && start != 0 {
+		s.local.exited = append(s.local.exited, exitedPeer{incarnation{pid, start}, s.local.now()})
+	}
+}
+
+// connection looks up the peer of the connection r reports, if r is the
+// first record that shows it established. It only queues the lookup.
+func (s *session) connection(r *types.TcpStateEvent) {
+	start := s.live[r.Pid]
+	if s.local == nil || r.Pid == 0 || start == 0 {
+		return
+	}
+	inbound, ok := establishedPeer(r)
+	local, remote := correlate.Tuple(r)
+	server := remote
+	if inbound {
+		server = local
+	}
+	if !ok || !local.IsValid() || server.Port() == target.SSHPort {
+		return
+	}
+	s.local.finder.find(target.PeerQuery{PID: r.Pid, StartNS: start, Local: local, Remote: remote,
+		Inbound: inbound})
+}
+
+// establishedPeer reports whether r is the first record of an established
+// connection, and whether the peer connected to the process: a connect
+// that succeeded, an accept, or a connection open before the session (or
+// before its process was taken on), which may be its last sign.
+func establishedPeer(r *types.TcpStateEvent) (inbound, ok bool) {
+	switch r.Oldstate {
+	case tcpSynSentRec:
+		return false, r.Newstate == tcpEstablishedRec
+	case types.TCP_STATE_INITIAL_CLIENT:
+		return false, r.Newstate != tcpSynSentRec
+	case types.TCP_STATE_SNAPSHOT, types.TCP_STATE_INITIAL_SERVER:
+		return true, r.Newstate != tcpCloseRec && r.Newstate != tcpSynRecvRec
+	}
+	return false, false
+}
+
+// followPeers takes the finished lookups and follows the peers they found.
+func (s *session) followPeers() error {
+	if s.local == nil {
+		return nil
+	}
+	results, lines := s.local.finder.collect()
+	for _, l := range lines {
+		_, _ = fmt.Fprintf(s.log, "iormesh: %s\n", l)
+	}
+	var ready []incarnation
+	for _, r := range results {
+		ready = append(ready, s.seePeers(r)...)
+	}
+	return s.takePeers(ready)
+}
+
+// seePeers puts one lookup's peers into the graph and returns the
+// processes that may be adopted because of it. Why a local connection
+// has no peer is named; that the peer is remote or gone is not.
+func (s *session) seePeers(r target.PeerResult) []incarnation {
+	l, q := s.local, r.Query
+	if errors.Is(r.Err, target.ErrPeerUnproven) || errors.Is(r.Err, target.ErrPeerAmbiguous) ||
+		errors.Is(r.Err, target.ErrManagerOnly) {
+		l.name(s, fmt.Sprint(q.Remote, r.Err), "not following %s of pid %d: %v", connText(q), q.PID, r.Err)
+	}
+	if r.Err != nil || target.IsTransport(processIdentity(q.PID).Comm) {
+		return nil
+	}
+	var ready []incarnation
+	for _, h := range r.Holders {
+		p := incarnation{h.PID, h.StartNS}
+		if _, ok := l.graph.traced(p); !ok {
+			bounded(l.via, maxRefusedPeers)[p] = q
+		}
+		may := l.graph.see(incarnation{q.PID, q.StartNS}, p)
+		ready = append(ready, may...)
+		if _, ok := l.graph.traced(p); !ok && !slices.Contains(may, p) && l.graph.limit > 0 && !s.never(p) {
+			l.name(s, fmt.Sprint("hops", p), "not following pid %d: more than %d hops away (-follow-local-hops)",
+				p.pid, l.graph.limit)
+		}
+	}
+	if l.graph.full {
+		l.graph.full = false
+		l.name(s, "refused", "more than %d peers are not followed; a shorter path to the others may be missed",
+			maxRefusedPeers)
+	}
+	return ready
+}
+
+// takePeers follows ready, and the peers each adoption lets it follow.
+// The sockets they have open already are seeded (decision #35) once, for
+// all of them: the connection that revealed a peer is one, and within
+// the fuse window its two ends still fuse.
+func (s *session) takePeers(ready []incarnation) error {
+	adopted := false
+	for len(ready) > 0 {
+		p := ready[0]
+		ready = ready[1:]
+		ok, err := s.takePeer(p)
+		if err != nil {
+			return err
+		}
+		if ok {
+			adopted = true
+			q := s.local.via[p]
+			delete(s.local.via, p)
+			ready = append(ready, s.local.graph.adopted(p)...)
+			hop, _ := s.local.graph.traced(p)
+			_, _ = fmt.Fprintf(s.log, "iormesh: following pid %d (hop %d): %s of pid %d\n",
+				p.pid, hop, connText(q), q.PID)
+		}
+	}
+	if adopted {
+		s.seedSockets()
+	}
+	return nil
+}
+
+// takePeer adopts p, which the graph offers, and reports whether it did.
+// Only an entry that could not be taken back ends the session: it might
+// trace a stranger later.
+func (s *session) takePeer(p incarnation) (bool, error) {
+	l := s.local
+	if _, ok := l.graph.traced(p); ok {
+		return false, nil
+	}
+	id := attachIdentity(p.pid)
+	if id.StartNS == 0 || id.StartNS != p.start || s.never(p) {
+		l.forget(p) // gone, reused, or nothing to follow
+		return false, nil
+	}
+	if len(s.live) >= maxLiveFollowing {
+		l.name(s, "live", "not following pid %d: %d processes are traced already", p.pid, maxLiveFollowing)
+		return false, nil
+	}
+	slot, ok := l.slot(p)
+	if !ok {
+		l.name(s, fmt.Sprint("max", p), "not following pid %d: %d processes are followed already (-follow-local-max)",
+			p.pid, l.max)
+		return false, nil
+	}
+	added, err := s.tr.AddNewTarget(p.pid)
+	switch {
+	case err != nil:
+		l.name(s, err.Error(), "not following pid %d: %v", p.pid, err)
+		return false, nil
+	case !added:
+		l.waiting[p]++ // traced or judged soon; retryPeers asks again
+		return false, nil
+	case !processAlive(p.pid, p.start):
+		l.forget(p)
+		return false, s.tr.RemoveTarget(p.pid)
+	}
+	slot()
+	return true, s.takeOn(p.pid, id)
+}
+
+// never reports whether p is not to be followed whatever it talks to:
+// this session, another tracer, or the controller's transport. Service
+// managers are never found (target.PeerResolver).
+func (s *session) never(p incarnation) bool {
+	return s.isSelf(p.pid) || target.IsTransport(processIdentity(p.pid).Comm)
+}
+
+// tracerProcess is never's default isSelf.
+func (s *session) tracerProcess(pid uint32) bool {
+	return pid == uint32(os.Getpid()) || s.isTracer(pid, "")
+}
+
+// retryPeers is followPeers' periodic part: it tries the waiting peers
+// again and forgets the processes that exited a while ago.
+func (s *session) retryPeers() error {
+	if s.local == nil {
+		return nil
+	}
+	l := s.local
+	for len(l.exited) > 0 && l.now().Sub(l.exited[0].at) >= exitedPeerFor {
+		l.forget(l.exited[0].p)
+		l.exited = l.exited[1:]
+	}
+	before := maps.Clone(l.waiting)
+	var again []incarnation
+	for p, tries := range before {
+		if _, ok := l.graph.traced(p); ok || tries > maxPeerRetries {
+			delete(l.waiting, p)
+			continue
+		}
+		again = append(again, p)
+	}
+	err := s.takePeers(again)
+	// One whose count did not rise was adopted, or refused for another
+	// reason than its entry.
+	for _, p := range again {
+		if l.waiting[p] == before[p] {
+			delete(l.waiting, p)
+		}
+	}
+	return err
+}
+
+// slot returns what makes p take one of -follow-local-max's slots, if it
+// may: a free one, or that of an exited process it replaces.
+func (l *localFollow) slot(p incarnation) (take func(), ok bool) {
+	if l.max == 0 {
+		return func() {}, true
+	}
+	q := l.via[p]
+	s := followSlot{p: p, service: peerService{q.Remote.Port(), false}}
+	if q.Inbound {
+		s.service = peerService{q.Local.Port(), true}
+	}
+	owner, err := procOwner(p.pid)
+	s.owner, s.known = owner, err == nil
+	for i, old := range l.slots {
+		if s.known && old.known && old.service == s.service && s.owner.SameApp(old.owner) &&
+			!processAlive(old.p.pid, old.p.start) {
+			return func() { l.slots[i] = s }, true
+		}
+	}
+	return func() { l.slots = append(l.slots, s) }, len(l.slots) < l.max
+}
+
+// forget drops p from everything but the slots.
+func (l *localFollow) forget(p incarnation) {
+	l.graph.forget(p)
+	delete(l.via, p)
+	delete(l.waiting, p)
+}
+
+// name prints a line about a peer that is not followed, once per key, and
+// says when it stops doing so. Lines hold pids, addresses and errors,
+// never an argv.
+func (l *localFollow) name(s *session, key, format string, args ...any) {
+	if l.named[key] || len(l.named) > maxNamed {
+		return
+	}
+	l.named[key] = true
+	if len(l.named) > maxNamed {
+		format, args = "further peers that are not followed are not named", nil
+	}
+	_, _ = fmt.Fprintf(s.log, "iormesh: "+format+"\n", args...)
+}
+
+// connText names q's connection by its server: the address a process
+// connected to, or the one it was connected to at, and from where.
+func connText(q target.PeerQuery) string {
+	if q.Inbound {
+		return fmt.Sprintf("the client %s at %s", q.Remote, q.Local)
+	}
+	return fmt.Sprintf("the server %s", q.Remote)
+}
+
+// bounded returns m, emptied if it holds limit entries.
+func bounded[K comparable, V any](m map[K]V, limit int) map[K]V {
+	if len(m) >= limit {
+		clear(m)
+	}
+	return m
+}
