@@ -118,9 +118,11 @@ then the features and changes of the latest round.
 
 ### Fixed
 
-- Two sessions on one spool no longer read a JVM's ring at the same
-  time, each losing the records the other took: the second waits
-  until the first has ended
+- Two sessions on one spool that trace the same JVM no longer read
+  its ring at the same time, each losing the records the other
+  took: the second waits until the first has ended. A session that
+  does not trace a JVM leaves its ring alone, and no longer makes
+  the agent resend its tables
   ([java-attach.md](docs/java-attach.md#second-sessions)).
 - Unix-socket accepts of a reused socket no longer fuse into one
   connection ([schema.md](docs/schema.md)).

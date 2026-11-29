@@ -225,15 +225,22 @@ syscalls meanwhile, up to its join timeout. Brackets read before
 the resent table stay unattributed until their thread and stack
 show up again.
 
-A ring has one reader at a time. Before it maps a ring or bumps
-its epoch, a reader takes an exclusive lock (`flock`) on the file
-it has opened and checked, and holds it until it closes the ring;
-the kernel drops it when the tracer dies, `kill -9` included. A
-second session that scans the same spool leaves the ring as it
-is, says once on stderr that another session reads it, and tries
-again at every scan, so it takes over once the first has ended
-(decisions.md #45). Until then its events of that JVM stay
-unattributed. Before this lock both sessions read the ring and
+A ring has one reader at a time (decisions.md #45). A session
+finds every ring of its spool, also those of JVMs it does not
+trace: those it only maps and checks, without a lock or any
+change, so a session that does trace the JVM can read it. Once
+the trace names the ring's process, the session takes an
+exclusive lock (`flock`) on the file it opened and checks it
+again: one link at most, and the owner, size and header it found.
+Only then does it bump the reader epoch and read. It holds the
+lock until it closes the ring; the kernel drops it when the
+tracer dies, `kill -9` included. A ring whose name is gone or
+replaced by then is still read through the open file, since its
+JVM deletes it as it exits. If another session reads the ring, it
+is left as it is, named once on stderr, and tried again at every
+poll (every 50 ms while events come, else at the 200 ms tick), so
+the session takes over once the other one ends. Until then its
+events of that JVM stay unattributed. Before this lock both sessions read the ring and
 each lost what the other took; a tracer older than the lock does
 not take it and still does. The JVM's own user can hold the lock
 too and so keep their own JVM unattributed, which they can do

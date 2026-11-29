@@ -20,8 +20,8 @@ type Header struct {
 	CreatedMono uint64
 }
 
-// Ring is the reader side of one agent ring. It is the ring's only
-// reader and must be used from one goroutine; the agent's writers run
+// Ring is the reader side of one agent ring. Once taken (Take) it is the
+// ring's only reader. It must be used from one goroutine; the agent's writers run
 // concurrently in the JVM.
 type Ring struct {
 	mem    []byte
@@ -36,26 +36,35 @@ type Ring struct {
 	// from: Remove unlinks the name only while it still names that inode.
 	path     string
 	dev, ino uint64
-	// file is the mapped file, open for the lock it holds (lockRing).
-	file *os.File
+	// file is the mapped file. It stays open so that Take can lock and
+	// check this very inode, also once its name is gone. taken says Take
+	// did, and the ring may be read.
+	file  *os.File
+	taken bool
 }
 
-// Open maps the ring file read-write (the reader zeroes what it consumed
-// and moves the tail), checks its header and bumps its reader epoch, so
-// the agent resends what an earlier reader consumed (announce). Open a
-// ring once per session: every open costs the JVM such a resend.
-// ErrNotReady means the agent
-// has not finished the header yet; retry. A file shorter than the header
-// is also ErrNotReady: the agent has created but not yet sized it.
-// ErrBusy means another reader has the ring (lockRing): nothing was
-// mapped or changed; retry.
+// Open is OpenOwned without an owner check, and Take.
 func Open(path string) (*Ring, error) {
-	return OpenOwned(path, nil)
+	r, err := OpenOwned(path, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.Take(); err != nil {
+		return nil, errors.Join(err, r.Close())
+	}
+	return r, nil
 }
 
-// OpenOwned is Open with the file's owner checked before anything is
-// mapped: owner gets the uid from fstat of the open descriptor, and an
-// error from it rejects the file unmapped.
+// OpenOwned maps the ring file and checks its header, but takes and
+// changes nothing: a session finds the rings of JVMs it does not trace
+// too, and another session may read those. Take makes it readable.
+// ErrNotReady means the agent has not finished the header yet; retry. A
+// file shorter than the header is also ErrNotReady: the agent has
+// created but not yet sized it.
+//
+// The file's owner is checked before anything is mapped: owner, if not
+// nil, gets the uid from fstat of the open descriptor, and an error from
+// it rejects the file unmapped.
 //
 // The tracer runs as root and the spool directory is writable by the
 // targets, so the file is opened without following a symlink and must be
@@ -66,25 +75,20 @@ func OpenOwned(path string, owner func(uid uint32) error) (*Ring, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := openLocked(f, st, path, owner)
+	r, err := mapRing(f, st, path, owner)
 	if err != nil {
-		_ = f.Close() // and with it the lock, if it was taken
-		return nil, err
+		return nil, errors.Join(err, f.Close())
 	}
 	return r, nil
 }
 
-// openLocked is OpenOwned on the open file f, which the ring it returns
-// keeps. The owner is checked before the lock is taken, and the lock
-// before anything is mapped.
-func openLocked(f *os.File, st syscall.Stat_t, path string, owner func(uid uint32) error) (*Ring, error) {
+// mapRing is OpenOwned on the open file f, which the ring it returns
+// keeps.
+func mapRing(f *os.File, st syscall.Stat_t, path string, owner func(uid uint32) error) (*Ring, error) {
 	if owner != nil {
 		if err := owner(st.Uid); err != nil {
 			return nil, err
 		}
-	}
-	if err := lockRing(f, path); err != nil {
-		return nil, err
 	}
 	if st.Size < headerSize {
 		// The agent sizes the file right after creating it: a file this
@@ -102,11 +106,65 @@ func openLocked(f *os.File, st syscall.Stat_t, path string, owner func(uid uint3
 		_ = syscall.Munmap(mem)
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	if err := guarded(r.announce); err != nil {
-		_ = syscall.Munmap(mem)
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
 	return r, nil
+}
+
+// Take makes this session the ring's reader: it locks the file
+// (lockRing), checks it again (recheck), and bumps its reader epoch, so
+// the agent resends what an earlier reader consumed (announce). Only then
+// may the ring be drained. Take a ring only to read it: every reader
+// costs the JVM such a resend. ErrBusy means another session reads the
+// ring: nothing was changed; retry. After any other error the ring is
+// unlocked and must be closed.
+func (r *Ring) Take() error {
+	if r.taken {
+		return nil
+	}
+	if r.mem == nil {
+		return fmt.Errorf("%s: closed: %w", r.path, ErrNotTaken)
+	}
+	if err := lockRing(r.file, r.path); err != nil {
+		return err
+	}
+	err := r.recheck()
+	if err == nil {
+		err = guarded(r.announce)
+	}
+	if err != nil {
+		return errors.Join(fmt.Errorf("%s: %w", r.path, err),
+			syscall.Flock(int(r.file.Fd()), syscall.LOCK_UN))
+	}
+	r.taken = true
+	return nil
+}
+
+// recheck checks, with the lock held, what may have changed since the
+// ring was opened, and reads on from where its last reader stopped. It
+// looks at the open file, so the inode is the one that was checked. No
+// link at all is fine, whether the name is gone or names another file by
+// now: a JVM deletes its ring as it exits, and the session may learn only
+// later that it traces it (the join keeps the process's incarnation).
+func (r *Ring) recheck() error {
+	var st syscall.Stat_t
+	if err := syscall.Fstat(int(r.file.Fd()), &st); err != nil {
+		return fmt.Errorf("agentspool: %w", err)
+	}
+	switch {
+	case st.Mode&syscall.S_IFMT != syscall.S_IFREG || st.Nlink > 1:
+		return fmt.Errorf("has another link by now: %w", ErrNotRing)
+	case st.Uid != r.owner:
+		return fmt.Errorf("owned by uid %d, by %d when found: %w", st.Uid, r.owner, ErrNotRing)
+	case st.Size != int64(len(r.mem)):
+		return fmt.Errorf("%d bytes, %d when found: %w", st.Size, len(r.mem), ErrTruncated)
+	}
+	found := r.hdr
+	if err := guarded(r.checkHeader); err != nil {
+		return err
+	}
+	if r.hdr != found {
+		return fmt.Errorf("its header changed since it was found: %w", ErrNotRing)
+	}
+	return nil
 }
 
 // lockRing takes the ring's lock: a ring is consumed by its reader, so two
@@ -184,15 +242,16 @@ func guarded(fn func() error) (err error) {
 	return fn()
 }
 
-// Close unmaps the ring, then lets the next reader have it. The file stays: a later session reads a live
-// JVM's ring again (task 5j4); Remove deletes it once the JVM is dead
-// (task 2j4).
+// Close unmaps the ring, then closes its file, and with it gives up the
+// lock if the ring was taken. The file stays: a later session reads a
+// live JVM's ring again (task 5j4); Remove deletes it once the JVM is
+// dead (task 2j4).
 func (r *Ring) Close() error {
 	if r.mem == nil {
 		return nil
 	}
 	err := syscall.Munmap(r.mem)
-	r.mem = nil
+	r.mem, r.taken = nil, false
 	return errors.Join(err, r.file.Close())
 }
 

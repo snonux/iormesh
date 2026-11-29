@@ -61,6 +61,9 @@ func (r *Ring) DrainTo(v Visitor) (int, error) {
 	if r.err != nil {
 		return 0, r.err
 	}
+	if !r.taken {
+		return 0, ErrNotTaken
+	}
 	// The records are read under the fault guard and handed out after
 	// it, so v's own faults are never taken for the ring's.
 	r.batch = r.batch[:0]

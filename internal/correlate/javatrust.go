@@ -23,7 +23,8 @@ import (
 // the session takes on, or follows into a fork, gets an attach or fork
 // event first — save the host's own events (session, end, a host-wide
 // drop), which name no pid. A ring whose process the stream has not
-// named (yet) waits unread, neither drained nor probed nor emitted: the
+// named (yet) waits unread, neither locked, drained nor probed nor
+// emitted, so a session that traces it can read it (decision #45): the
 // agent loaded at exec by JAVA_TOOL_OPTIONS maps its ring before the
 // session's adoption of the exec may have passed the correlator, and that
 // ring must still be read once it has. The ring buffers what the agent
@@ -94,10 +95,6 @@ func (j *JavaJoin) adoptWaiting() {
 		return
 	}
 	j.waiting = slices.DeleteFunc(j.waiting, func(v *jvm) bool {
-		if !j.isTraced(v) {
-			return false
-		}
-		j.accept(v)
-		return true
+		return j.isTraced(v) && j.accept(v)
 	})
 }

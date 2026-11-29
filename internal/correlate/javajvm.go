@@ -45,6 +45,7 @@ type jvm struct {
 	// begins before it.
 	createdMono uint64
 	failed      bool // the ring is corrupt: decide with what was read
+	busy        bool // waits, and was named, because another session reads it
 	// tableRead: a record other than HOOK was read. The agent writes its
 	// whole hook table into the empty ring first and only then anything
 	// else (Agent.prepare: warmUp's THREAD and WATERMARK follow the

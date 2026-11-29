@@ -25,13 +25,12 @@ type Dir struct {
 	// variable so tests need no other users' processes.
 	owner func(pid uint64) (uint32, bool)
 	done  map[string]bool // opened, or rejected for good
-	busy  map[string]bool // named as another session's, tried again
 }
 
 // NewDir scans path; it does not create it (the tracer does, see
 // MakeSpool and MakeSpoolAt).
 func NewDir(path string) *Dir {
-	return &Dir{path: path, owner: procOwner, done: map[string]bool{}, busy: map[string]bool{}}
+	return &Dir{path: path, owner: procOwner, done: map[string]bool{}}
 }
 
 // SpoolMode is the spool directory's mode: every target user may create
@@ -100,9 +99,9 @@ func setSpoolMode(fd int, path string) error {
 	return nil
 }
 
-// Scan opens the ring files that appeared since the last scan. A ring
-// still being set up (ErrNotReady) is tried again at the next scan, and
-// so is one another session reads (ErrBusy), reported once in skipped; a
+// Scan opens the ring files that appeared since the last scan, without
+// taking them (Ring.Take): they may be another session's to read. A ring
+// still being set up (ErrNotReady) is tried again at the next scan; a
 // file that fails otherwise — not a ring, a header it cannot trust, an
 // owner other than its JVM's, a pid that does not match its name — is
 // reported once in skipped and never opened again. Files are remembered
@@ -135,14 +134,6 @@ func (d *Dir) Scan() (rings []*Ring, skipped []error, err error) {
 		if errors.Is(err, ErrNotReady) {
 			continue
 		}
-		if errors.Is(err, ErrBusy) {
-			if !d.busy[key] {
-				d.busy[key] = true
-				skipped = append(skipped, err)
-			}
-			continue
-		}
-		delete(d.busy, key)
 		d.done[key] = true
 		if err != nil {
 			skipped = append(skipped, err)

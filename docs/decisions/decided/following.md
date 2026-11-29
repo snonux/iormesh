@@ -210,8 +210,18 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     dropped.
   - **One reader per ring.** A reader takes an exclusive,
     non-blocking lock (flock) on the open ring file it has
-    checked, before it maps the ring or bumps its epoch, and keeps
-    it while it reads. Without the lock it changes nothing.
+    checked, before it bumps the ring's epoch, and keeps it while
+    it reads. Without the lock it changes nothing. *Corrected
+    after the phase 1 review:* the lock is taken when the session
+    accepts the ring of a process it traces, not when it finds
+    it. A ring only waiting there was locked, which kept another
+    session from its JVM with following off too. Accepting checks
+    the open file again. A busy ring waits and is named once.
+    *Decided for the hand-over phase:* the flock stays. A JVM's
+    own user can hold it, or truncate the ring, and so block the
+    reading of their own JVM's ring: an accepted exception.
+    Hand-over requests use root-only state, so no other user can
+    block or start anything.
   - **Agent attaches.** Followed JVMs have their own bounded and
     retried budget. Explicit targets and their restarts have
     reserved slots, so followed ones cannot starve them.
