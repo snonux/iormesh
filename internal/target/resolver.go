@@ -1,21 +1,16 @@
 package target
 
 import (
+	"cmp"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 )
 
-const (
-	// unheldFor is how long a socket found without a holder that may be
-	// followed is not searched for again: long enough that a kernel
-	// service's clients cost no scan per connect, short enough to find
-	// a service that starts.
-	unheldFor = time.Second
-	// maxRecent and maxUnheld bound what a PeerResolver remembers; one
-	// that is full is emptied, which only costs scans.
-	maxRecent = 256
-	maxUnheld = 1024
-)
+// resolveTries is how often a connection is looked up in one round while
+// its sockets change under the search for their holders.
+const resolveTries = 2
 
 // SSHPort and IsTransport are the controller's own transport (SSH, with
 // rsync riding on it), which neither mesh expansion proposes (M6) nor a
@@ -39,8 +34,10 @@ type PeerResult struct {
 }
 
 // PeerResolver answers rounds of PeerQuery. A round reads each network
-// namespace once and scans all processes' fd tables at most once. It
-// scans only for sockets whose holder is not known yet, so repeated
+// namespace once and scans all processes' fd tables at most once. A round
+// that scanned reads the sockets again, to check that they are still the
+// connections', and repeats both once for those that changed. It scans
+// only for sockets whose holder is not known yet, so repeated
 // connections to or from a known process cost no scan. One goroutine
 // uses it.
 type PeerResolver struct {
@@ -51,81 +48,137 @@ type PeerResolver struct {
 	// or no longer holds the socket, is searched for anew.
 	listeners map[string][]Holder
 	recent    map[uint32]Holder
-	// unheld are sockets found without a holder to follow, and why.
-	unheld map[string]unheld
+	// remote are addresses found remote, and until when they count so;
+	// failed are lookups that failed (peercache.go).
+	remote map[remoteKey]time.Time
+	failed *failures
 	scans  int // full scans made, for tests
+	onScan func()
 	now    func() time.Time
-}
-
-type unheld struct {
-	until time.Time
-	err   error
 }
 
 // NewPeerResolver returns a resolver that reads p.
 func NewPeerResolver(p ProcFS) *PeerResolver {
-	return &PeerResolver{p: p, listeners: map[string][]Holder{}, recent: map[uint32]Holder{},
-		unheld: map[string]unheld{}, now: time.Now}
+	r := &PeerResolver{p: p, listeners: map[string][]Holder{}, recent: map[uint32]Holder{},
+		remote: map[remoteKey]time.Time{}, onScan: func() {}, now: time.Now}
+	r.failed = &failures{why: map[failKey]failure{}, now: func() time.Time { return r.now() }}
+	return r
 }
 
 // lookup is one query of a round: its sockets, and their holders.
 type lookup struct {
+	q       PeerQuery
 	socks   PeerSockets
 	holders []Holder
 	err     error
 }
 
-// Resolve answers qs, in their order.
+// Resolve answers qs, in their order. A query's holders are sorted by pid.
 func (r *PeerResolver) Resolve(qs []PeerQuery) []PeerResult {
-	looks := make([]lookup, len(qs))
-	views := map[string]*NetView{}
-	missing := map[string]bool{}
+	looks := make([]*lookup, len(qs))
 	for i, q := range qs {
-		l := &looks[i]
-		l.socks, l.err = r.view(views, q).Sockets(q)
-		if l.err == nil && !r.known(l) {
-			for ino := range l.socks.Inodes {
-				missing[ino] = true
-			}
-		}
+		looks[i] = &lookup{q: q}
 	}
-	found, err := r.scan(missing)
+	left := looks
+	for try := 0; try < resolveTries && len(left) > 0; try++ {
+		left = r.pass(left)
+	}
+	for _, l := range left {
+		l.holders, l.err = nil, ErrPeerGone
+	}
 	res := make([]PeerResult, len(qs))
-	for i, q := range qs {
-		l := &looks[i]
-		if l.err == nil && l.holders == nil {
-			if l.err = err; err == nil {
-				r.settle(l, found)
-			}
-		}
-		res[i] = PeerResult{Query: q, Holders: l.holders, Err: l.err}
+	for i, l := range looks {
+		slices.SortFunc(l.holders, func(a, b Holder) int { return cmp.Compare(a.PID, b.PID) })
+		res[i] = PeerResult{Query: l.q, Holders: l.holders, Err: l.err}
 	}
 	return res
 }
 
-// view returns the round's view of q's process's network namespace. One
-// whose namespace cannot be read gets a view of its own, as does one that
-// was reused: a view belongs to the incarnation it is read through.
-func (r *PeerResolver) view(views map[string]*NetView, q PeerQuery) *NetView {
-	ns := r.p.NetNS(q.PID)
-	if ns == "" || !r.p.incarnation(q.PID, q.StartNS) {
-		return r.p.NetView(q.PID, q.StartNS)
+// pass looks up looks and returns those whose sockets were no longer the
+// connection's after the search for their holders: a holder found by a
+// socket's inode may hold another socket by then, whose inode it is now.
+func (r *PeerResolver) pass(looks []*lookup) []*lookup {
+	views := map[string]*netView{}
+	missing := map[string]bool{}
+	var searched []*lookup
+	for _, l := range looks {
+		l.holders = nil
+		if l.socks, l.err = r.sockets(views, l.q); l.err != nil || r.known(l) {
+			continue
+		}
+		searched = append(searched, l)
+		for ino := range l.socks.Inodes {
+			missing[ino] = true
+		}
 	}
-	v := views[ns]
-	// The process an earlier view was read through may be gone by now.
-	if v == nil || !r.p.incarnation(v.pid, v.startNS) {
-		v = r.p.NetView(q.PID, q.StartNS)
-		views[ns] = v
+	found, err := r.scan(missing)
+	after := map[string]*netView{}
+	var changed []*lookup
+	for _, l := range searched {
+		socks, serr := r.sockets(after, l.q)
+		switch {
+		case err != nil:
+			l.err = err
+		case serr != nil || socks.Listener != l.socks.Listener || !maps.Equal(socks.Inodes, l.socks.Inodes):
+			changed = append(changed, l)
+		default:
+			r.settle(l, found)
+		}
 	}
-	return v
+	return changed
+}
+
+// sockets returns the sockets at the other end of q's connection, read in
+// the namespace it is in, through views.
+func (r *PeerResolver) sockets(views map[string]*netView, q PeerQuery) (PeerSockets, error) {
+	v := r.view(views, q)
+	if v == nil {
+		return PeerSockets{}, ErrPeerGone
+	}
+	key := remoteKey{v.ns, q.Remote.Addr().Unmap()}
+	if until, ok := r.remote[key]; ok && r.now().Before(until) {
+		return PeerSockets{}, ErrPeerRemote
+	}
+	socks, err := v.sockets(q)
+	if err == ErrPeerRemote {
+		r.remote = bounded(r.remote, maxFailed)
+		r.remote[key] = r.now().Add(remoteFor)
+	}
+	return socks, err
+}
+
+// view returns views' view of the namespace q's connection is in, nil if
+// no process proves which that is. It is read through q's process or, if
+// its record names the namespace, the first of its ancestors that is in
+// it. Without a name only q's own process counts (holdsOwnEnd).
+func (r *PeerResolver) view(views map[string]*netView, q PeerQuery) *netView {
+	through := []Holder{{PID: q.PID, StartNS: q.StartNS}}
+	if q.NetNS != 0 {
+		through = append(through, q.Kin[:]...)
+	}
+	for _, h := range through {
+		ns := r.p.netNS(h.PID)
+		if ns == "" || (q.NetNS != 0 && ns != fmt.Sprintf("net:[%d]", q.NetNS)) ||
+			!r.p.incarnation(h.PID, h.StartNS) {
+			continue
+		}
+		v := views[ns]
+		// The process an earlier view was read through may be gone by now.
+		if v == nil || !v.valid() {
+			v = &netView{p: r.p, pid: h.PID, startNS: h.StartNS, ns: ns, failed: r.failed}
+			views[ns] = v
+		}
+		return v
+	}
+	return nil
 }
 
 // known answers l without a scan, if it can: from what it knows of the
 // sockets, or for a connection's own end from a recent holder of it.
 func (r *PeerResolver) known(l *lookup) bool {
 	for ino := range l.socks.Inodes {
-		if u, ok := r.unheld[ino]; ok && r.now().Before(u.until) {
-			l.err = u.err
+		if err := r.failed.get(l.failKey(ino)); err != nil {
+			l.holders, l.err = nil, err
 			return true
 		}
 		holders := r.listeners[ino]
@@ -139,6 +192,11 @@ func (r *PeerResolver) known(l *lookup) bool {
 		l.holders = addHolders(l.holders, holders)
 	}
 	return len(l.holders) > 0
+}
+
+// failKey is l's failure to find who holds the socket ino.
+func (l *lookup) failKey(ino string) failKey {
+	return failKey{l.q.PID, l.q.StartNS, "socket " + ino}
 }
 
 // recentHolder returns the recent holder that holds one of inodes.
@@ -170,6 +228,7 @@ func (r *PeerResolver) scan(inodes map[string]bool) (map[string][]Holder, error)
 		return nil, nil
 	}
 	r.scans++
+	defer r.onScan()
 	owners, err := r.p.socketOwners(inodes)
 	if err != nil {
 		return nil, err
@@ -211,7 +270,7 @@ func (r *PeerResolver) settle(l *lookup, found map[string][]Holder) {
 		l.err = fmt.Errorf("%w (its service is not running)", ErrManagerOnly)
 	}
 	for ino := range l.socks.Inodes {
-		bounded(r.unheld, maxUnheld)[ino] = unheld{until: r.now().Add(unheldFor), err: l.err}
+		r.failed.put(l.failKey(ino), l.err)
 	}
 }
 
@@ -228,12 +287,4 @@ func addHolders(hs, more []Holder) []Holder {
 		}
 	}
 	return hs
-}
-
-// bounded returns m, emptied if it holds limit entries.
-func bounded[K comparable, V any](m map[K]V, limit int) map[K]V {
-	if len(m) >= limit {
-		clear(m)
-	}
-	return m
 }

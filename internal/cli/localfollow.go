@@ -54,6 +54,12 @@ type localFollow struct {
 	// waiting are the peers to try again (maxPeerRetries), and how often
 	// they were tried.
 	waiting map[incarnation]int
+	// ends are the traced processes' ends of connections seen lately
+	// (ownends.go).
+	ends map[connEnd]ownEnd
+	// gone are the children that had exited when their fork record was
+	// handled, by pid (goneChild).
+	gone map[uint32]incarnation
 	// exited are the processes to forget, oldest first.
 	exited []exitedPeer
 	// max is -follow-local-max (0: none), and slots who used it.
@@ -95,7 +101,7 @@ func newLocalFollow(cfg runConfig) *localFollow {
 	}
 	return &localFollow{graph: newFollowGraph(cfg.followHops), max: cfg.followMax,
 		via: map[incarnation]target.PeerQuery{}, waiting: map[incarnation]int{},
-		named: map[string]bool{}, now: time.Now}
+		ends: map[connEnd]ownEnd{}, gone: map[uint32]incarnation{}, named: map[string]bool{}, now: time.Now}
 }
 
 // followText says whether a session run with cfg follows local peers, and
@@ -171,18 +177,46 @@ func (s *session) isTarget(pid uint32, start uint64) bool {
 	return !ok || hop == 0
 }
 
-// forked notes a traced process's child. A child whose parent is not
-// known counts as the target's own, as without following.
-func (s *session) forked(parent, child uint32) error {
-	start := s.live[child]
-	if s.local == nil || start == 0 {
+// forked notes a traced process's child, forked at bootNS. A child whose
+// parent is not known counts as the target's own, as without following.
+func (s *session) forked(parent, child uint32, bootNS uint64) error {
+	if s.local == nil {
 		return nil
 	}
-	from, to := incarnation{parent, s.live[parent]}, incarnation{child, start}
-	if _, ok := s.local.graph.traced(from); !ok {
+	from := s.followed(parent)
+	_, known := s.local.graph.traced(from)
+	delete(s.local.gone, child)
+	start := s.live[child]
+	switch {
+	case start == 0 && known:
+		s.goneChild(from, incarnation{child, bootNS | 1})
+		return nil
+	case start == 0:
+		return nil
+	case !known:
 		return s.setTarget(child, start)
 	}
-	return s.takePeers(s.local.graph.fork(from, to))
+	return s.takePeers(s.local.graph.fork(from, incarnation{child, start}))
+}
+
+// goneChild notes child, which exited before its fork record was handled:
+// its start time can no longer be read, but its connections still say
+// whom it talked to, and from is an ancestor to look them up through
+// (target.PeerQuery.Kin). Its start stands for that time and is odd, so
+// it is no process's, whose times are whole clock ticks. It is forgotten
+// like any exited process, and is never one the session waits for.
+func (s *session) goneChild(from, child incarnation) {
+	s.local.graph.fork(from, child)
+	s.local.gone[child.pid] = child
+	s.exited(child.pid, child.start)
+}
+
+// followed is the graph's name for the process the session knows as pid.
+func (s *session) followed(pid uint32) incarnation {
+	if gone, ok := s.local.gone[pid]; ok {
+		return gone
+	}
+	return incarnation{pid, s.live[pid]}
 }
 
 // exited notes that pid, traced since start, has exited.
@@ -193,22 +227,37 @@ func (s *session) exited(pid uint32, start uint64) {
 }
 
 // connection looks up the peer of the connection r reports, if r is the
-// first record that shows it established. It only queues the lookup. The
-// SSH port at either end excludes it: which end is the server's is a
-// guess for a connection open before the session (decision #35), and a
-// wrong one for a server that listens with MPTCP, as Go's do by default.
-func (s *session) connection(r *types.TcpStateEvent) {
-	start := s.live[r.Pid]
-	if s.local == nil || r.Pid == 0 || start == 0 {
-		return
+// first record that shows it established. It only queues the lookup, or
+// needs none if a process the session traces has the other end
+// (otherEnd): then the two are linked at once, and a lookup still
+// waiting for that end is dropped. The SSH port at either end excludes
+// it: which end is the server's is a guess for a connection open before
+// the session (decision #35), and a wrong one for a server that listens
+// with MPTCP, as Go's do by default.
+func (s *session) connection(r *types.TcpStateEvent) error {
+	if s.local == nil {
+		return nil
 	}
-	inbound, ok := establishedPeer(r)
 	local, remote := correlate.Tuple(r)
-	if !ok || !local.IsValid() || local.Port() == target.SSHPort || remote.Port() == target.SSHPort {
-		return
+	if r.Newstate == tcpCloseRec {
+		s.local.endClosed(r.Netns, local, remote)
 	}
-	s.local.finder.find(target.PeerQuery{PID: r.Pid, StartNS: start, Local: local, Remote: remote,
-		Inbound: inbound})
+	p := s.followed(r.Pid)
+	inbound, ok := establishedPeer(r)
+	if !ok || r.Pid == 0 || p.start == 0 || !local.IsValid() ||
+		local.Port() == target.SSHPort || remote.Port() == target.SSHPort {
+		return nil
+	}
+	q := target.PeerQuery{PID: p.pid, StartNS: p.start, NetNS: r.Netns, Local: local, Remote: remote,
+		Kin: s.local.graph.kin(p), Inbound: inbound}
+	other, ok := s.local.otherEnd(q)
+	if !ok {
+		s.local.finder.find(q)
+		return nil
+	}
+	s.local.finder.drop(other)
+	return s.takePeers(s.seePeers(target.PeerResult{Query: q,
+		Holders: []target.Holder{{PID: other.PID, StartNS: other.StartNS}}}))
 }
 
 // establishedPeer reports whether r is the first record of an established
@@ -413,6 +462,9 @@ func (l *localFollow) slot(p incarnation) (take func(), ok bool) {
 // forget drops p from everything but the slots.
 func (l *localFollow) forget(p incarnation) {
 	l.graph.forget(p)
+	if l.gone[p.pid] == p {
+		delete(l.gone, p.pid)
+	}
 	delete(l.via, p)
 	delete(l.waiting, p)
 }

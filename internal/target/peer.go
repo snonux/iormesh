@@ -22,28 +22,44 @@ var (
 	ErrPeerGone = errors.New("target: no process holds the peer's socket")
 )
 
+// maxKin is how many ancestors a PeerQuery names.
+const maxKin = 3
+
 // PeerQuery is one TCP connection of a traced process, as its state
 // records name it, whose local peer is wanted.
 type PeerQuery struct {
-	// PID and StartNS are the traced process: its network namespace is
-	// the one that decides, and only while it is that incarnation.
+	// PID and StartNS are the traced process.
 	PID     uint32
 	StartNS uint64
+	// NetNS is the inode of the network namespace the socket is in, as its
+	// record names it (types.TcpStateEvent.Netns); 0 is unknown, for a
+	// connection open before the session. Only that namespace decides.
+	NetNS uint32
+	// Kin are traced ancestors of the process, nearest first; the unused
+	// ones are zero. When the process is gone, the namespace is read
+	// through one of them that is in it. An array keeps PeerQuery a map
+	// key.
+	Kin [maxKin]Holder
 	// Local is the traced process's end, Remote the peer's.
 	Local, Remote netip.AddrPort
 	// Inbound: the peer connected to the traced process.
 	Inbound bool
 }
 
-// NetView is one read of a network namespace's addresses and TCP sockets
-// through a traced process's /proc/<pid>/net. Many connections seen in
-// that namespace are answered from it (Sockets) at the cost of one read.
-// It is meant for one round of lookups and never kept: an address that
-// was added or moved away must count as it does now (decision #45).
-type NetView struct {
+// netView is one read of a network namespace's addresses and TCP sockets,
+// through the /proc/<pid>/net of a process in it. That shows the
+// namespace of the thread group's leader, as /proc/<pid>/ns/net does; a
+// process is only read through while both name ns. Many connections of
+// that namespace are answered from the view (sockets) at the cost of one
+// read. It lasts for one pass of a round and is never kept: an address
+// that moved away must count as it does now (decision #45).
+type netView struct {
 	p       ProcFS
 	pid     uint32
 	startNS uint64
+	ns      string
+	// failed remembers that NAT was not ruled out (closedHere).
+	failed *failures
 	// addrs are the addresses the namespace owns, besides loopback ones;
 	// nil until the first lookup of one. ends indexes socks by both
 	// ends; nil until the sockets are first needed, which a remote
@@ -53,14 +69,15 @@ type NetView struct {
 	ends  map[[2]netip.AddrPort]tcpSocket
 }
 
-// NetView returns a view, read on demand, of the network namespace of pid
-// while it is the process that started at startNS.
-func (p ProcFS) NetView(pid uint32, startNS uint64) *NetView {
-	return &NetView{p: p, pid: pid, startNS: startNS}
+// valid reports whether the process v reads through still is the one it
+// was, and in the namespace v is of.
+func (v *netView) valid() bool {
+	return v.p.incarnation(v.pid, v.startNS) && v.p.netNS(v.pid) == v.ns
 }
 
-// NetNS names pid's network namespace ("net:[inode]"), "" if unreadable.
-func (p ProcFS) NetNS(pid uint32) string {
+// netNS names the network namespace of pid's thread group leader
+// ("net:[inode]"), "" if unreadable.
+func (p ProcFS) netNS(pid uint32) string {
 	ns, err := os.Readlink(p.path(pid, "ns/net"))
 	if err != nil {
 		return ""
@@ -76,32 +93,32 @@ type PeerSockets struct {
 	Listener bool
 }
 
-// Sockets returns the sockets at the other end of q's connection, which
+// sockets returns the sockets at the other end of q's connection, which
 // must be one of v's namespace, when that end is proven to be there
 // (decision #45). While the connection lives, its other end is the only
 // proof of who serves it: a child forked for it, or an old instance
 // beside a new one that listens, holds it and not the listener. An
 // outbound connection that is closed, or not accepted yet, leads to its
 // listener; a closed inbound one to nobody.
-func (v *NetView) Sockets(q PeerQuery) (PeerSockets, error) {
+func (v *netView) sockets(q PeerQuery) (PeerSockets, error) {
 	q.Local, q.Remote = unmapped(q.Local), unmapped(q.Remote)
 	if !q.Local.IsValid() || !q.Remote.IsValid() || q.Local == q.Remote {
 		return PeerSockets{}, ErrPeerGone // unknown, or a socket connected to itself
 	}
-	if !v.p.incarnation(v.pid, v.startNS) {
+	if !v.valid() {
 		return PeerSockets{}, ErrPeerGone
 	}
 	socks, err := v.find(q)
 	// What was read through v.pid may be another namespace's if the pid
-	// was reused meanwhile.
-	if !v.p.incarnation(v.pid, v.startNS) {
+	// was reused, or its process moved, meanwhile.
+	if !v.valid() {
 		return PeerSockets{}, ErrPeerGone
 	}
 	return socks, err
 }
 
-// find is Sockets without the incarnation checks.
-func (v *NetView) find(q PeerQuery) (PeerSockets, error) {
+// find is sockets without the checks of v.
+func (v *netView) find(q PeerQuery) (PeerSockets, error) {
 	// First: most peers are remote, and this is the cheapest answer.
 	local, err := v.owns(q.Remote.Addr())
 	if err != nil {
@@ -112,6 +129,9 @@ func (v *NetView) find(q PeerQuery) (PeerSockets, error) {
 	}
 	if err := v.loadSockets(); err != nil {
 		return PeerSockets{}, err
+	}
+	if q.NetNS == 0 && !v.holdsOwnEnd(q) {
+		return PeerSockets{}, ErrPeerGone
 	}
 	mirror, found := v.ends[[2]netip.AddrPort{q.Remote, q.Local}]
 	switch {
@@ -128,9 +148,17 @@ func (v *NetView) find(q PeerQuery) (PeerSockets, error) {
 	return PeerSockets{Inodes: inodes, Listener: true}, err
 }
 
+// holdsOwnEnd reports whether v's process, q's own, holds the socket that
+// v lists as q's end of its connection. Socket inodes are the whole
+// kernel's, so the connection then is one of v's namespace.
+func (v *netView) holdsOwnEnd(q PeerQuery) bool {
+	own := v.ends[[2]netip.AddrPort{q.Local, q.Remote}]
+	return own.inode != "" && own.inode != "0" && v.p.holdsSocket(q.PID, map[string]bool{own.inode: true})
+}
+
 // owns reports whether the namespace owns addr: a loopback address, or
 // one its kernel lists as its own.
-func (v *NetView) owns(addr netip.Addr) (bool, error) {
+func (v *netView) owns(addr netip.Addr) (bool, error) {
 	if addr.IsLoopback() {
 		return true, nil
 	}
@@ -144,7 +172,7 @@ func (v *NetView) owns(addr netip.Addr) (bool, error) {
 	return v.addrs[addr], nil
 }
 
-func (v *NetView) loadSockets() error {
+func (v *netView) loadSockets() error {
 	if v.ends != nil {
 		return nil
 	}
@@ -162,13 +190,21 @@ func (v *NetView) loadSockets() error {
 // closedHere returns nil if q's connection, whose other end is not among
 // v's sockets, was one that ended in this namespace and is closed by now.
 // One still established must have its other end somewhere else. A closed
-// one leaves no such trace, so NAT has to be ruled out instead.
-func (v *NetView) closedHere(q PeerQuery) error {
+// one leaves no such trace, so NAT has to be ruled out instead, which
+// reads conntrack's table. That it was not is remembered for q's process
+// and server. A live connection is always judged anew.
+func (v *netView) closedHere(q PeerQuery) error {
 	own, ok := v.ends[[2]netip.AddrPort{q.Local, q.Remote}]
 	if ok && own.state == tcpEstablishedState {
 		return ErrPeerUnproven
 	}
-	return v.p.notTranslated(v.pid, q)
+	key := failKey{q.PID, q.StartNS, q.Remote.String()}
+	if err := v.failed.get(key); err != nil {
+		return err
+	}
+	err := v.p.notTranslated(v.pid, q)
+	v.failed.put(key, err)
+	return err
 }
 
 // pickListener returns the sockets listening for dst that the kernel

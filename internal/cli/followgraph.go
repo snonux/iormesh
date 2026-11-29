@@ -1,5 +1,7 @@
 package cli
 
+import "iormesh/internal/target"
+
 // untraced is the hop of a process the graph knows only as a traced one's
 // peer.
 const untraced = -1
@@ -62,6 +64,20 @@ func (g *followGraph) traced(p incarnation) (hop int, ok bool) {
 		return 0, false
 	}
 	return n.hop, true
+}
+
+// kin returns p's traced ancestors, nearest first, as many as fit. One
+// that was forgotten ends the line.
+func (g *followGraph) kin(p incarnation) (kin [len(target.PeerQuery{}.Kin)]target.Holder) {
+	for i := range kin {
+		n := g.nodes[p]
+		if n == nil || n.parent == (incarnation{}) {
+			break
+		}
+		p = n.parent
+		kin[i] = target.Holder{PID: p.pid, StartNS: p.start}
+	}
+	return kin
 }
 
 // target makes p a target, at hop 0, and returns the untraced peers that

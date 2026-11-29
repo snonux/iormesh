@@ -96,7 +96,7 @@ func TestResolverOneScanPerRound(t *testing.T) {
 }
 
 // TestResolverUnheld: a socket without a holder is not searched for at
-// every connect, but again after unheldFor: its service may have
+// every connect, but again after failedFor: its service may have
 // started. A remote peer never causes a scan.
 func TestResolverUnheld(t *testing.T) {
 	f, r, now := resolverHost(t)
@@ -112,13 +112,13 @@ func TestResolverUnheld(t *testing.T) {
 	}
 	f.proc(1, 1, 0, 'S', 1, "/usr/lib/systemd/systemd")
 	f.socket(1, 40, "111")
-	*now = now.Add(unheldFor)
+	*now = now.Add(failedFor)
 	if res := r.Resolve([]PeerQuery{q}); !errors.Is(res[0].Err, ErrManagerOnly) {
 		t.Fatalf("%+v, want ErrManagerOnly", res[0])
 	}
 	f.proc(22, 22, 1, 'S', 900, "/usr/bin/svc")
 	f.socket(22, 3, "111")
-	*now = now.Add(unheldFor)
+	*now = now.Add(failedFor)
 	wantResolved(t, r, q, 1, 22)
 
 	before := r.scans
@@ -135,19 +135,11 @@ func TestResolverUnheld(t *testing.T) {
 func TestResolverNamespaces(t *testing.T) {
 	f, r, _ := resolverHost(t)
 	f.proc(11, 11, 1, 'S', 100, "/usr/bin/a")
-	for pid, ns := range map[int]string{10: "net:[1]", 11: "net:[2]"} {
-		dir := filepath.Join(f.root, strconv.Itoa(pid), "ns")
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.Symlink(ns, filepath.Join(dir, "net")); err != nil {
-			t.Fatal(err)
-		}
-	}
+	f.netns(11, 2)
 	f.table(11, "tcp") // nothing listens on 8080 there
 	here := outbound("127.0.0.1:40000", "127.0.0.1:8080")
 	there, gone := here, here
-	there.PID, gone.PID = 11, 12
+	there.PID, there.NetNS, gone.PID = 11, 2, 12
 	res := r.Resolve([]PeerQuery{gone, there, here})
 	if !errors.Is(res[0].Err, ErrPeerGone) || !errors.Is(res[1].Err, ErrPeerGone) ||
 		!slices.Equal(holderPIDs(res[2].Holders), []uint32{20}) {

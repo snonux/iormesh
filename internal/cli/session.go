@@ -210,12 +210,14 @@ func (s *session) handle(rec any) error {
 				s.exited(r.Pid, old) // a reused pid whose exit record was lost
 			}
 			s.live[r.Pid] = start
-			if err := s.forked(r.CreatorPid, r.Pid); err != nil {
+			if err := s.forked(r.CreatorPid, r.Pid, r.Time); err != nil {
 				return err
 			}
 		}
 	case *types.TcpStateEvent:
-		s.connection(r)
+		if err := s.connection(r); err != nil {
+			return err
+		}
 	case *types.ProcessExitEvent:
 		if r.GroupDead != 0 {
 			s.exited(r.Pid, s.live[r.Pid])

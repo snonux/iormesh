@@ -110,6 +110,16 @@ func (f *peerFinder) find(q target.PeerQuery) {
 	post(f.work)
 }
 
+// drop takes q back if its lookup has not begun.
+func (f *peerFinder) drop(q target.PeerQuery) {
+	if f == nil {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	delete(f.pending, q)
+}
+
 // wake receives when collect has something new; nil without a finder,
 // which never receives.
 func (f *peerFinder) wake() <-chan struct{} {

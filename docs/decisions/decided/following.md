@@ -190,7 +190,24 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     setns or fork, and `/proc/<pid>/net` shows only the leader's
     namespace. So the kernel names it: a socket's state changes
     and its accept snapshot carry its own namespace's inode, which
-    amends "no BPF change is needed" above.
+    amends "no BPF change is needed" above. A lookup reads that
+    namespace through the process or one of its three nearest
+    traced ancestors, while it is the same process and in exactly
+    that namespace, else not at all. This also covers a child gone
+    before its fork record is handled. A connection open before
+    the session names no namespace; the process's own counts if
+    it holds the socket listed there for its end.
+  - **Lookup costs (phase 2).** Two ends seen within 5 s in one
+    namespace, both of traced processes, are linked without a
+    lookup. A connection an acceptor passed to an untraced process
+    (SCM_RIGHTS) is then missed; a documented limit. Only remote
+    verdicts are kept, per namespace and address, for 1 s: an
+    address that moved away counts as remote at once, one that was
+    remote and is added later counts after at most 1 s. Failures
+    are kept for 1 s per asking incarnation. Each cache holds 1024
+    entries. After a search of the fd tables the sockets are read
+    again. A lookup whose sockets changed is repeated once, then
+    dropped.
   - **One reader per ring.** A reader takes an exclusive,
     non-blocking lock (flock) on the open ring file it has
     checked, before it maps the ring or bumps its epoch, and keeps

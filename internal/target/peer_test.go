@@ -76,11 +76,12 @@ func peerHost(t *testing.T) fakeProc {
 	f.socket(20, 5, "111")
 	f.socket(20, 6, "113") // the accepted end of its live connections
 	f.net(10, "fib_trie", fibTrie("10.0.0.5"))
+	f.netns(10, hostNS)
 	return f
 }
 
 func outbound(local, remote string) PeerQuery {
-	return PeerQuery{PID: 10, StartNS: 100 * tickNS,
+	return PeerQuery{PID: 10, StartNS: 100 * tickNS, NetNS: hostNS,
 		Local: netip.MustParseAddrPort(local), Remote: netip.MustParseAddrPort(remote)}
 }
 
@@ -364,6 +365,7 @@ func TestLocalPeerReusedPID(t *testing.T) {
 func TestLocalPeerManager(t *testing.T) {
 	f := newFakeProc(t)
 	f.proc(10, 10, 1, 'S', 100, "/usr/bin/a")
+	f.netns(10, hostNS)
 	f.proc(1, 1, 0, 'S', 1, "/usr/lib/systemd/systemd")
 	f.socket(1, 40, "111")
 	f.table(10, "tcp",

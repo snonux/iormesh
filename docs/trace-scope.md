@@ -159,9 +159,13 @@ it proposes peers on other hosts.
   once, however many connections, loops or directions reveal it.
 - **What is local.** An address the traced process's own network
   namespace owns, on whatever interface: loopback, eth0, bond0, a
-  VLAN, bridge or tunnel, a secondary address or a VIP. It is
-  read from the kernel's tables for each lookup, so an address
-  that was added counts and a VIP that moved away does not. An
+  VLAN, bridge or tunnel, a secondary address or a VIP. The
+  kernel's tables decide: a VIP that moved away stops counting at
+  once, and an added address counts at once, or within 1 s if a
+  connection just found it remote. The kernel names the
+  connection's namespace, so a short-lived child that has gone is
+  looked up through a traced ancestor in that namespace, or not
+  at all. An
   IPv6 link-local address counts only if one interface has it.
   Not proof, so not followed: a wider local route (AnyIP), and an
   address only in another routing table, as a VRF's may be.
@@ -172,7 +176,9 @@ it proposes peers on other hosts.
   and IPVS rule NAT out. Nor is it followed if listeners of two
   users could own it. stderr names each such case once. A
   redirect by TPROXY, `sk_lookup` or tc cannot be seen from these
-  tables and is not detected.
+  tables and is not detected. If traced processes have both ends,
+  nothing is looked up, so an untraced worker that was passed the
+  accepted socket (SCM_RIGHTS) is missed.
 - **Never followed.** systemd and other tracers; ssh, sshd,
   rsync, scp and sftp-server, their connections and those of the
   SSH port, the controller's transport (following sshd would
