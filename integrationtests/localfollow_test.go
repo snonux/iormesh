@@ -395,20 +395,24 @@ func TestFollowLocalLimits(t *testing.T) {
 
 // TestFollowLocalNotRemote: a connection to another host over the same
 // link, or within another network namespace, never leads to the local
-// process that listens on the same port.
+// process that listens on the same port. A local peer of the same
+// process is followed in the same run, so the session does follow.
 func TestFollowLocalNotRemote(t *testing.T) {
 	f := newFollowRig(t, "-follow-local")
-	a, b, remote := f.local(), f.local(), f.node(f.rig.server)
+	a, b, peer, remote := f.local(), f.local(), f.local(), f.node(f.rig.server)
+	peer.do("listen 127.0.0.1:7009")
 	b.do("listen 0.0.0.0:" + followPort)
 	remote.do("listen 0.0.0.0:" + followPort)
 	elsewhere := f.node(f.rig.server)
 	f.trace(a, elsewhere)
 	a.do("open " + net.JoinHostPort(rigServerAddr, followPort))
 	elsewhere.do("open " + net.JoinHostPort(rigClientAddr, followPort))
+	a.do("open 127.0.0.1:7009")
+	f.followed(peer)
 	f.notFollowed(b, remote)
 	elsewhere.exit()
 	a.exit()
-	f.end(a, elsewhere)
+	f.end(a, elsewhere, peer)
 }
 
 // TestFollowLocalShort: a connection closed before its server is followed

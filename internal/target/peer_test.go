@@ -98,7 +98,7 @@ func wantPeer(t *testing.T, f fakeProc, q PeerQuery, want ...uint32) {
 	t.Helper()
 	got, err := localPeer(f, q)
 	if err != nil || !slices.Equal(holderPIDs(got), want) {
-		t.Fatalf("LocalPeer(%+v) = %v, %v; want pids %v", q, got, err, want)
+		t.Fatalf("the peer of %+v = %v, %v; want pids %v", q, got, err, want)
 	}
 }
 
@@ -106,7 +106,7 @@ func wantNoPeer(t *testing.T, f fakeProc, q PeerQuery, want error) {
 	t.Helper()
 	got, err := localPeer(f, q)
 	if !errors.Is(err, want) || len(got) != 0 {
-		t.Fatalf("LocalPeer(%+v) = %v, %v; want error %v", q, got, err, want)
+		t.Fatalf("the peer of %+v = %v, %v; want error %v", q, got, err, want)
 	}
 }
 

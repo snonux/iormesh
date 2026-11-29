@@ -396,11 +396,12 @@ func childStart(r *types.TaskNewtaskEvent) uint64 {
 // over reports whether a PID or port session has nothing left to trace:
 // every target and child of one exited; the local peers it follows
 // (isTarget) do not count. Exit records remove most processes; this also
-// drops those whose exit record was lost, by asking /proc whether that incarnation still lives (a reused PID, a zombie, a thread
-// id or an unknown start time does not). A pattern session is never
-// over: it waits for the app to re-appear (decision #23) until its
-// duration or a stop. A port session that is over may still go on: it
-// waits for a restarted owner (ended, followPort).
+// drops those whose exit record was lost, by asking /proc whether that
+// incarnation still lives (a reused PID, a zombie, a thread id or an
+// unknown start time does not). A pattern session is never over: it
+// waits for the app to re-appear (decision #23) until its duration or a
+// stop. A port session that is over may still go on: it waits for a
+// restarted owner (ended, followPort).
 func (s *session) over() bool {
 	if s.pattern != "" {
 		return false

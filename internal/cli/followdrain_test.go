@@ -19,6 +19,7 @@ func busyDrain(t *testing.T) (*followTest, <-chan string) {
 	ft := newFollowTest(t, runConfig{})
 	ft.up(20)
 	ft.reveal(10, 20)
+	ft.wantAdded(20)
 	ft.live[10] = false
 	ft.handle(exitOf(10))
 	mustEnded(t, ft.s, true, "the target has exited")
@@ -71,6 +72,7 @@ func TestDrainKeepsTargetsLastRecords(t *testing.T) {
 	ft := newFollowTest(t, runConfig{})
 	ft.up(20)
 	ft.reveal(10, 20)
+	ft.wantAdded(20)
 	ft.live[10] = false
 	done := make(chan string, 1)
 	go func() {

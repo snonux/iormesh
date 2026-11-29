@@ -34,21 +34,20 @@ type evidence struct {
 	comms map[string]string
 }
 
-// The controller's own traffic (docs/milestones.md M6: "the controller's
-// SSH/rsync traffic is excluded"). Collect, deploy and rm reach every host
-// over SSH, rsync riding on it. On a traced host that traffic is inbound to
-// sshd, never a candidate; it can only propose a peer when a traced
-// process is the SSH client itself — a project whose pattern matches
-// ssh or rsync, or the controller's own machine registered and traced —
-// and the peer is then an sshd. Binding a tracer to sshd would trace the
-// controller's own sessions, and the edge is the tool's, not the mesh's,
-// so neither the SSH port nor a transport tool's connection proposes a
-// peer. A service that really speaks SSH is added by hand.
-// The rule (target.SSHPort, target.IsTransport) is shared with a session
-// that follows its local peers (decision #45).
-
 // transportProc is the comm of the first of procs that is one of the
-// controller's transport tools, or "".
+// controller's transport tools (target.IsTransport), or "".
+//
+// Why they, and the SSH port (target.SSHPort), propose no peer
+// (docs/milestones.md M6: "the controller's SSH/rsync traffic is
+// excluded"): collect, deploy and rm reach every host over SSH, rsync
+// riding on it. On a traced host that traffic is inbound to sshd, never a
+// candidate. It can only propose a peer when a traced process is the SSH
+// client itself — a project whose pattern matches ssh or rsync, or the
+// controller's own machine registered and traced — and the peer is then
+// an sshd. Binding a tracer to sshd would trace the controller's own
+// sessions, and the edge is the tool's, not the mesh's. A service that
+// really speaks SSH is added by hand. A session that follows its local
+// peers uses the same rule (decision #45).
 func (ev *evidence) transportProc(procs []string) string {
 	for _, p := range procs {
 		if c := ev.comms[p]; target.IsTransport(c) {

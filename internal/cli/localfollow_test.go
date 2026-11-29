@@ -266,36 +266,48 @@ func TestFollowForgottenPeerNotTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	ft.wantAdded()
+	ft.reveal(10, 20) // now it does know it
+	ft.wantAdded(20)
 }
 
 // TestFollowNever: the session itself, another tracer, the SSH/rsync
 // transport and its connections, and a reused pid are not followed.
 func TestFollowNever(t *testing.T) {
-	ft := newFollowTest(t, runConfig{})
-	ft.up(20, 21, 22)
-	comms := map[uint32]string{20: "sshd-session", 22: "rsync"}
-	processIdentity = func(pid uint32) correlate.Identity {
-		return correlate.Identity{Comm: comms[pid], StartNS: ft.start(pid)}
+	setup := func(t *testing.T, comms map[uint32]string) *followTest {
+		ft := newFollowTest(t, runConfig{})
+		ft.up(20, 30)
+		processIdentity = func(pid uint32) correlate.Identity {
+			return correlate.Identity{Comm: comms[pid], StartNS: ft.start(pid)}
+		}
+		return ft
 	}
-	ft.reveal(10, 20)
-	ft.listedAs(21, 7)
-	ft.tr.added = slices.Clip(ft.tr.added)
-	ft.wantAdded()
-	comms[10] = "rsync" // the revealing process is the transport
-	ft.reveal(10, 22)
-	comms[10] = "x"
-	ft.s.isSelf = func(pid uint32) bool { return pid == 22 }
-	comms[22] = "x"
-	ft.reveal(10, 22)
-	ft.wantAdded()
-}
-
-// listedAs reveals pid as a holder that had another start time when it
-// was listed.
-func (ft *followTest) listedAs(pid uint32, start uint64) {
-	ft.t.Helper()
-	q := connTo(40000, 8080, false)
-	ft.result(target.PeerResult{Query: q, Holders: []target.Holder{{PID: pid, StartNS: start}}})
+	// Each refused process is revealed beside pid 30, which is followed.
+	t.Run("transport", func(t *testing.T) {
+		ft := setup(t, map[uint32]string{20: "sshd-session"})
+		ft.reveal(10, 20, 30)
+		ft.wantAdded(30)
+	})
+	t.Run("another tracer", func(t *testing.T) {
+		ft := setup(t, nil)
+		ft.s.isSelf = func(pid uint32) bool { return pid == 20 }
+		ft.reveal(10, 20, 30)
+		ft.wantAdded(30)
+	})
+	t.Run("reused pid", func(t *testing.T) {
+		ft := setup(t, nil)
+		ft.result(target.PeerResult{Query: connTo(40000, 8080, false),
+			Holders: []target.Holder{{PID: 20, StartNS: 7}, {PID: 30, StartNS: 1}}})
+		ft.wantAdded(30)
+	})
+	t.Run("the transport's own connection", func(t *testing.T) {
+		comms := map[uint32]string{10: "rsync"}
+		ft := setup(t, comms)
+		ft.reveal(10, 20)
+		ft.wantAdded()
+		comms[10] = "x" // the same connection of another program
+		ft.reveal(10, 20)
+		ft.wantAdded(20)
+	})
 }
 
 // TestFollowInsertRaces: a peer the kernel has an entry for is asked
@@ -330,25 +342,33 @@ func TestFollowWaitingEnds(t *testing.T) {
 	ft.up(20, 30)
 	ft.tr.entries = map[uint32]bool{20: true}
 	ft.reveal(10, 20)
+	ft.wantWaiting(1)
 	ft.reveal(10, 30) // takes the only slot
+	ft.wantAdded(30)
 	if err := ft.s.retryPeers(); err != nil {
 		t.Fatal(err)
 	}
-	if n := len(ft.s.local.waiting); n != 0 {
-		t.Fatalf("%d peers wait though the max refuses them, want 0", n)
-	}
+	ft.wantWaiting(0)
 
 	ft = newFollowTest(t, runConfig{})
 	ft.up(20)
 	ft.tr.entries = map[uint32]bool{20: true}
 	ft.reveal(10, 20)
-	for range maxPeerRetries + 2 {
+	for i := range maxPeerRetries + 2 {
+		if i < maxPeerRetries {
+			ft.wantWaiting(1)
+		}
 		if err := ft.s.retryPeers(); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if n := len(ft.s.local.waiting); n != 0 {
-		t.Fatalf("%d peers still wait after %d tries, want 0", n, maxPeerRetries)
+	ft.wantWaiting(0)
+}
+
+func (ft *followTest) wantWaiting(n int) {
+	ft.t.Helper()
+	if got := len(ft.s.local.waiting); got != n {
+		ft.t.Fatalf("%d peers wait to be tried again, want %d", got, n)
 	}
 }
 
@@ -359,6 +379,7 @@ func TestFollowLateForkRecord(t *testing.T) {
 	ft := newFollowTest(t, runConfig{})
 	ft.up(20, 21)
 	ft.reveal(10, 20)
+	ft.wantAdded(20)
 	ft.handle(forkOf(20, 21))
 	ft.handle(forkOf(20, 21))
 	if n := len(ft.s.local.exited); n != 0 {
@@ -440,6 +461,8 @@ func TestFollowPortRestart(t *testing.T) {
 	ft.up(20)
 	ft.owners[20] = app
 	ft.reveal(10, 20)
+	ft.wantAdded(20) // followed, before it owns the port
+	ft.wantLog(1, "following pid 20 (hop 1)")
 	ft.live[10], ft.holders = false, nil
 	ft.handle(exitOf(10))
 	mustEnded(t, s, false, "within the grace")
@@ -452,6 +475,36 @@ func TestFollowPortRestart(t *testing.T) {
 	ft.wantAdded(20)
 	if h, _ := s.local.graph.traced(incarnation{20, 1}); h != 0 || !s.follow.since.IsZero() {
 		t.Fatalf("the new owner is at hop %d, grace since %v; want a target", h, s.follow.since)
+	}
+}
+
+// TestPortGraceUnfollowed (review of phase 1): without following, a new
+// owner that the session adopted but that died at once ends the grace,
+// as before following existed: the rule asks whether a target is in the
+// live set, not whether it still runs.
+func TestPortGraceUnfollowed(t *testing.T) {
+	f := newFakePort(t)
+	app := target.Owner{Exe: "/usr/bin/app", UID: 1000}
+	f.live[10], f.owners[10], f.holders = true, app, []uint32{10}
+	s := newSession(newFakeTracer(), testCorrelator(t, t.TempDir()), runConfig{
+		spec: target.Spec{ListenPort: 8080}, project: "p", listenGrace: time.Minute})
+	s.follow.now = func() time.Time { return f.now }
+	if err := s.start([]uint32{10}); err != nil {
+		t.Fatal(err)
+	}
+	f.live[10] = false
+	f.owners[20], f.holders = app, []uint32{20}
+	asked := 0
+	processAlive = func(pid uint32, _ uint64) bool {
+		if pid != 20 {
+			return false
+		}
+		asked++
+		return asked == 1 // alive when it was adopted, dead after
+	}
+	mustEnded(t, s, false, "the new owner was adopted")
+	if !s.follow.since.IsZero() || asked != 1 {
+		t.Fatalf("grace since %v after %d liveness checks; want it ended after one", s.follow.since, asked)
 	}
 }
 

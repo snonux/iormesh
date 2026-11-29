@@ -215,10 +215,21 @@ func (s *session) followPort() (bool, error) {
 			return false, err
 		}
 	}
-	if !s.over() {
+	if s.hasTarget() {
 		f.since = time.Time{}
 	}
 	return false, nil
+}
+
+// hasTarget reports whether a target is in the live set, whether or not
+// it still runs (over). Without following, that is any process.
+func (s *session) hasTarget() bool {
+	for pid, start := range s.live {
+		if s.isTarget(pid, start) {
+			return true
+		}
+	}
+	return false
 }
 
 // adoptOwner traces h, a holder of the port, if its owner key is one
