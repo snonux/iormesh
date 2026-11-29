@@ -28,6 +28,15 @@ ior source and what changed:
   port (`port-owner`, task mh4) — and prints a facts line per
   case (its fds and ports) for the test to match the trace
   against.
+  Its `mesh-node` role listens, connects and writes as the test
+  tells it over stdin. The `TestFollowLocal*` tests run such
+  nodes only in the mesh rig's private network namespaces, so
+  no process of the machine can be followed, while the tracer
+  stays in the machine's own namespace. They use `veth` links
+  only: a bond, VLAN, bridge or dummy link would load a kernel
+  module, and a bond would also create bond0 on the machine.
+  Those links, a Java pair with the agent, and a server that
+  forks for each connection have no end-to-end test yet.
 - `parse.go` — `events.ndjson` + `graph.json`, read strictly.
 - `kernelloss.go` — parses the tracer's exit summary line; a run
   whose kernel lost records, or that had skipped program runs
@@ -82,6 +91,18 @@ The tests:
 | `TestPIDReuse` | a traced `edgepeer pid-target` brackets a file write and exits; at once (no settle pause: the session seeded the target's incarnation at start) an untraced launcher lands a new process on exactly its PID (`clone3` with `set_tid`, root) which does file work of its own while a traced keeper holds the session open; the keeper exits and the session ends `targets_exited` while the PID is still in use. The target's work is all under its own `pid_incarnation`; nothing of the newcomer (no event of its incarnation, no marker, no file) is traced; one process node on the PID |
 | `TestListenPortFollowsRestart` | a `-listen-port` session (`-listen-grace 5s`) on an `edgepeer port-owner`, which brackets a file write and is killed; a second `port-owner` binds the same port. The session adopts it (stderr `following new owner pid N`, a second `attach` on a new process node), traces its bracketed write, and once it exits and nothing takes the port ends `targets_exited` with `no new owner within 5s`; nothing but the two incarnations is traced (task mh4, decision #23) |
 | `TestSocketRaces` | `edgepeer sock-races`: a refused connect (ECONNREFUSED after `SYN_SENT`, one unresolved conn), an unreachable one (ENETUNREACH, no `tcp_state`, no conn), a reset in the accept queue (client `ESTABLISHED` → `CLOSE`; `accept(2)` returns the child as a `CLOSE` snapshot, its read sees the reset (an error or EOF, as the helper reports); two unresolved conns, never fused; a child on the client's freed fd number is a new generation of it), a reset mid-stream (one fused conn, the server's read after the reset ECONNRESET on it), a `shutdown` racing a blocked `accept4` (EINVAL on the other thread, no fd, no conn); one conn_id per socket instance, fused iff shared by two, no edge without events |
+| `TestFollowLocalOff` | with `-follow-local=false` neither a server the target connects to nor a client of it is traced, the connection is unresolved, and the tracer says it does not follow (decision #45) |
+| `TestFollowLocalOutbound` | a server that ran before the session is followed when the target connects to it, at loopback, the `veth` address on eth0, a secondary address, a /32 VIP on lo, a global IPv6 address and ::1; its file work is traced, the revealing connection fuses, unrelated processes stay untraced; nothing connects to the target (decision #45) |
+| `TestFollowLocalInbound` | the same for a client that connects to the target, which connects to nothing (decision #45) |
+| `TestFollowLocalPool` | connections open before the session, one each way, reveal their peers and fuse (decision #45) |
+| `TestFollowLocalMesh` | a client of the target A, the chain A-B-C-D, the loop D-A and another client of B, with repeated and self connections: all are followed, with one line and one attach each (decision #45) |
+| `TestFollowLocalLimits` | `-follow-local-hops=1` stops at B of A-B-C and names C once; `-follow-local-max=1` follows one process (decision #45) |
+| `TestFollowLocalNotRemote` | the same port on the other host, in each direction over one link, never leads to the local listener (decision #45) |
+| `TestFollowLocalShort` | a connection closed before its server is followed still reveals it and is not fused; the next one is (decision #45) |
+| `TestFollowLocalAddressChanges` | an address added during the session counts as local, and one moved to the other host no longer does (decision #45) |
+| `TestFollowLocalRestart` | a restarted server is followed again as a new process (decision #45) |
+| `TestFollowLocalOtherUser` | a server that became another uid is followed (decision #45) |
+| `TestFollowLocalSessionEnd` | the session ends `targets_exited` when its target exits, while a followed process runs on and still serves (decision #45) |
 | `TestSyscallBurstFoldsEveryCall` | a traced 2-thread `syscall-burst` (20 000 ops) loses no record, is folded (events with `args.count`, M2 step 11), and the counts of its write and read events on its own files add up to exactly its ops, each call one byte |
 | `TestSkipCodeIsSkip` | (no root) a workload exit 3 becomes `ErrWorkloadSkipped`, which the tests turn into `t.Skip`; exit 1 stays a failure |
 | `TestUntracedProcessStaysOut` | a released but untraced twin leaves no event and no node |

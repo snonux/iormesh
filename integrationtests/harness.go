@@ -105,6 +105,9 @@ type Harness struct {
 	// event families (ipc, signal, poll, zerocopy) a scenario needs on
 	// top of the default file and socket families (decision #7).
 	Families string
+	// TracerArgs are further arguments of the tracer, such as
+	// -follow-local. Emulated hosts refuse them (startHostTracer).
+	TracerArgs []string
 	// NativeStacks runs the tracer with -native-stacks (M2 step 9): events
 	// carry stack_id and the trace directory holds stacks.ndjson.
 	NativeStacks bool
@@ -356,6 +359,7 @@ func (h *Harness) startTracer(ws []*Workload, out string) (*process, error) {
 	if h.AgentAtStart {
 		args = append(args, "-agent", h.AttachAgent)
 	}
+	args = append(args, h.TracerArgs...)
 	cmd := exec.Command(h.TracerBinary, args...)
 	if h.BpfObject != "" {
 		cmd.Env = append(os.Environ(), bpfObjectOverrideEnv+"="+h.BpfObject)

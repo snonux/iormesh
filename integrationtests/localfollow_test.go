@@ -1,0 +1,502 @@
+package integrationtests
+
+// Following local peers end to end (decision #45): the real tracer on a
+// mesh of real processes (edgepeer mesh-node). Every process but the
+// tracer lives in a private network namespace of the mesh rig (its
+// client side, "the host"; its server side is a remote host), so no
+// process of the machine can be a peer. The tracer itself stays in the
+// machine's namespace, so every lookup must use the traced process's.
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"iormesh/internal/schema"
+)
+
+const (
+	followPort = "7001"
+	// followWait bounds the wait for a peer to be followed.
+	followWait = 10 * time.Second
+	// notFollowedWait is how long a test watches that a peer is not
+	// followed: several times what following one takes.
+	notFollowedWait = 2 * time.Second
+	followVIP       = "10.231.9.9"
+	followIPv6      = "fd00:231::1"
+)
+
+// meshNodeProc is one running mesh-node.
+type meshNodeProc struct {
+	*Workload
+	t *testing.T
+}
+
+// followRig is one test's harness, rig and running tracer.
+type followRig struct {
+	t      *testing.T
+	h      *Harness
+	rig    meshRig
+	tracer *process
+	dir    string
+}
+
+func newFollowRig(t *testing.T, args ...string) *followRig {
+	t.Helper()
+	enableParallelIfRequested(t)
+	h := newHarness(t)
+	h.TracerArgs = args
+	return &followRig{t: t, h: h, rig: newMeshRig(t)}
+}
+
+// node starts a mesh-node in a network namespace of the rig.
+func (f *followRig) node(netns string) *meshNodeProc {
+	f.t.Helper()
+	cmd := exec.Command("nsenter", "--net="+filepath.Join(netnsDir, netns), "--",
+		absPath(f.t, edgePeerDefault), "mesh-node")
+	w, err := f.h.startGated("mesh-node", cmd, true)
+	if err != nil {
+		f.t.Fatal(err)
+	}
+	return &meshNodeProc{Workload: w, t: f.t}
+}
+
+// local starts a mesh-node on the host.
+func (f *followRig) local() *meshNodeProc { return f.node(f.rig.client) }
+
+// do runs one command and returns its answer.
+func (n *meshNodeProc) do(cmd string) string {
+	n.t.Helper()
+	if _, err := fmt.Fprintln(n.Stdin, cmd); err != nil {
+		n.t.Fatalf("mesh-node %d: %s: %v", n.PID, cmd, err)
+	}
+	line, err := n.proc.waitLine("ok", releaseLineTimeout)
+	if err != nil {
+		n.t.Fatalf("mesh-node %d: %s: %v", n.PID, cmd, err)
+	}
+	return strings.TrimSpace(strings.TrimPrefix(line, "ok"))
+}
+
+// exit ends the node.
+func (n *meshNodeProc) exit() {
+	n.t.Helper()
+	if err := n.Stdin.Close(); err != nil {
+		n.t.Fatal(err)
+	}
+	if err := n.proc.wait(runTimeout); err != nil {
+		n.t.Fatal(err)
+	}
+}
+
+// trace starts the tracer on targets.
+func (f *followRig) trace(targets ...*meshNodeProc) {
+	f.t.Helper()
+	var ws []*Workload
+	for _, n := range targets {
+		ws = append(ws, n.Workload)
+	}
+	f.h.runs++
+	f.dir = filepath.Join(f.h.Dir, fmt.Sprintf("trace-%d", f.h.runs))
+	var err error
+	if f.tracer, err = f.h.startTracer(ws, f.dir); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func followLine(n *meshNodeProc) string { return fmt.Sprintf("following pid %d (hop ", n.PID) }
+
+// followed waits until each node is followed.
+func (f *followRig) followed(nodes ...*meshNodeProc) {
+	f.t.Helper()
+	for _, n := range nodes {
+		if err := f.tracer.waitStderr(followLine(n), followWait); err != nil {
+			f.t.Fatal(err)
+		}
+	}
+}
+
+// notFollowed watches for a while that none of nodes is followed.
+func (f *followRig) notFollowed(nodes ...*meshNodeProc) {
+	f.t.Helper()
+	time.Sleep(notFollowedWait)
+	for _, n := range nodes {
+		if strings.Contains(f.tracer.stderr.String(), followLine(n)) {
+			f.t.Fatalf("pid %d is followed:\n%s", n.PID, f.tracer.stderr)
+		}
+	}
+}
+
+// end waits for the tracer, whose targets have exited, and checks that
+// the trace holds exactly the traced nodes, each with one attach event
+// and, if followed, one line. A run that lost records is not judged.
+func (f *followRig) end(traced ...*meshNodeProc) Run {
+	f.t.Helper()
+	run := Run{Dir: f.dir}
+	if err := finishRun(f.tracer, &run); err != nil {
+		f.t.Fatal(err)
+	}
+	if run.Loss.Any() {
+		SkipUnexercised(f.t, os.Stdout, "the run lost or skipped records in the kernel ("+run.Loss.String()+")")
+	}
+	dumpOnFailure(f.t, tracedRun{Run: run})
+	assertEndReason(f.t, run.Trace.Events, schema.EndTargetsExited)
+	var pids []int
+	for _, n := range traced {
+		pids = append(pids, n.PID)
+		if c := strings.Count(run.Logged, followLine(n)); c > 1 {
+			f.t.Errorf("pid %d is followed %d times:\n%s", n.PID, c, run.Logged)
+		}
+	}
+	assertOnlyTracedPIDs(f.t, run.Trace.Events, pids)
+	attaches := map[int]int{}
+	for _, e := range run.Trace.Events {
+		if e.Event == schema.KindAttach {
+			attaches[int(e.PID)]++
+		}
+	}
+	for _, pid := range pids {
+		if attaches[pid] != 1 {
+			f.t.Errorf("pid %d has %d attach events, want 1:\n%s", pid, attaches[pid], run.Logged)
+		}
+	}
+	assertRebuiltGraph(f.t, run)
+	return run
+}
+
+// assertWrote fails unless n's creation of path is in the trace, which
+// says n's own work is traced, not only its sockets.
+func assertWrote(t *testing.T, run Run, n *meshNodeProc, path string) {
+	t.Helper()
+	if !slices.ContainsFunc(run.Trace.Events, func(e schema.Event) bool {
+		return int(e.PID) == n.PID && e.Event == schema.KindOpenat && e.Args.Path != nil && *e.Args.Path == path
+	}) {
+		t.Errorf("no open of %s by pid %d", path, n.PID)
+	}
+}
+
+// connPIDs returns, by conn_id, the pids of the events of the connection
+// whose one end is addr.
+func connPIDs(run Run, addr string) map[string]map[int]bool {
+	conns := map[string]map[int]bool{}
+	for _, e := range run.Trace.Events {
+		a := e.Args
+		if e.ConnID == "" {
+			continue
+		}
+		local := a.LocalAddr != nil && net.JoinHostPort(*a.LocalAddr, fmt.Sprint(*a.LocalPort)) == addr
+		remote := a.RemoteAddr != nil && net.JoinHostPort(*a.RemoteAddr, fmt.Sprint(*a.RemotePort)) == addr
+		if local || remote {
+			if conns[e.ConnID] == nil {
+				conns[e.ConnID] = map[int]bool{}
+			}
+			conns[e.ConnID][int(e.PID)] = true
+		}
+	}
+	return conns
+}
+
+// assertFused fails unless the connection from client's address addr is
+// one conn_id, shared by a and b if fused says so and a's alone if not.
+func assertFused(t *testing.T, run Run, addr string, fused bool, a, b *meshNodeProc) {
+	t.Helper()
+	conns := connPIDs(run, addr)
+	if len(conns) != 1 {
+		t.Fatalf("the connection from %s has conn ids %v, want one", addr, conns)
+	}
+	for id, pids := range conns {
+		if !pids[a.PID] || pids[b.PID] != fused {
+			t.Errorf("connection %s (%s) is of pids %v; want %d, and %d: %v", id, addr, pids, a.PID, b.PID, fused)
+		}
+	}
+}
+
+// TestFollowLocalOff: with the opt-out a peer is never traced, in either
+// direction, the connection is unresolved, and the tracer says it does
+// not follow.
+func TestFollowLocalOff(t *testing.T) {
+	f := newFollowRig(t, "-follow-local=false")
+	a, b, c := f.local(), f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	a.do("listen 127.0.0.1:7002")
+	f.trace(a)
+	addr := a.do("open 127.0.0.1:" + followPort)
+	c.do("open 127.0.0.1:7002")
+	f.notFollowed(b, c)
+	a.do("echo")
+	a.exit()
+	run := f.end(a)
+	assertFused(t, run, addr, false, a, b)
+	if !strings.Contains(run.Logged, "not following local peers") {
+		t.Errorf("the tracer does not say it is off:\n%s", run.Logged)
+	}
+}
+
+// followAddresses gives the host a secondary address, a VIP on its
+// loopback interface and an IPv6 address, beside the rig's eth0 one.
+func followAddresses(t *testing.T, rig meshRig) {
+	t.Helper()
+	rigCmd(t, "ip", "-n", rig.client, "addr", "add", "10.231.0.7/24", "dev", "eth0")
+	rigCmd(t, "ip", "-n", rig.client, "addr", "add", followVIP+"/32", "dev", "lo")
+	rigCmd(t, "ip", "-n", rig.client, "-6", "addr", "add", followIPv6+"/64", "dev", "eth0", "nodad")
+}
+
+// followHosts are the host's own addresses, whatever they are on.
+var followHosts = map[string]string{"loopback": "127.0.0.1", "eth0": rigClientAddr, "secondary": "10.231.0.7",
+	"vip": followVIP, "ipv6": followIPv6, "ipv6 loopback": "::1"}
+
+// TestFollowLocalOutbound: a server that ran before the session is
+// followed when a target connects to it, at any of the host's own
+// addresses. Its work from then on is traced, the connection that
+// revealed it fuses, and an unrelated process stays untraced. No process
+// connects to the target, so only this direction can find the server.
+func TestFollowLocalOutbound(t *testing.T) {
+	for name, host := range followHosts {
+		t.Run(name, func(t *testing.T) {
+			f := newFollowRig(t, "-follow-local")
+			followAddresses(t, f.rig)
+			server := net.JoinHostPort(host, followPort)
+			a, b, other, friend := f.local(), f.local(), f.local(), f.local()
+			b.do("listen " + server)
+			other.do("listen 127.0.0.1:7009")
+			friend.do("open 127.0.0.1:7009")
+			f.trace(a)
+			addr := a.do("open " + server)
+			f.followed(b)
+			path := filepath.Join(f.h.Tmp, "b.dat")
+			b.do("write " + path)
+			a.do("echo")
+			friend.do("echo")
+			f.notFollowed(other, friend)
+			a.exit()
+			run := f.end(a, b)
+			assertWrote(t, run, b, path)
+			assertFused(t, run, addr, true, a, b)
+		})
+	}
+}
+
+// TestFollowLocalInbound: a client that ran before the session is
+// followed when it connects to a target, at any of the host's own
+// addresses. The target connects to nothing, so only this direction can
+// find the client.
+func TestFollowLocalInbound(t *testing.T) {
+	for name, host := range followHosts {
+		t.Run(name, func(t *testing.T) {
+			f := newFollowRig(t, "-follow-local")
+			followAddresses(t, f.rig)
+			server := net.JoinHostPort(host, followPort)
+			s, c := f.local(), f.local()
+			s.do("listen " + server)
+			f.trace(s)
+			addr := c.do("open " + server)
+			f.followed(c)
+			path := filepath.Join(f.h.Tmp, "c.dat")
+			c.do("write " + path)
+			c.do("echo")
+			s.exit()
+			run := f.end(s, c)
+			assertWrote(t, run, c, path)
+			assertFused(t, run, addr, true, s, c)
+		})
+	}
+}
+
+// TestFollowLocalPool: connections open before the session, which never
+// connect again, reveal their peers in both directions and fuse.
+func TestFollowLocalPool(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b, c := f.local(), f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	a.do("listen 127.0.0.1:7002")
+	out := a.do("open 127.0.0.1:" + followPort)
+	in := c.do("open 127.0.0.1:7002")
+	f.trace(a)
+	f.followed(b, c)
+	a.do("echo")
+	c.do("echo")
+	a.exit()
+	run := f.end(a, b, c)
+	assertFused(t, run, out, true, a, b)
+	assertFused(t, run, in, true, a, c)
+}
+
+// TestFollowLocalMesh: a client of the target A, the chain A-B-C-D, the
+// loop D-A, another client of B, and connections repeated both ways:
+// without limits all are followed, once each.
+func TestFollowLocalMesh(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b, c, d, client, other := f.local(), f.local(), f.local(), f.local(), f.local(), f.local()
+	for i, n := range []*meshNodeProc{a, b, c, d} {
+		n.do(fmt.Sprintf("listen 127.0.0.1:710%d", i))
+	}
+	f.trace(a)
+	client.do("open 127.0.0.1:7100")
+	a.do("open 127.0.0.1:7101")
+	f.followed(client, b)
+	other.do("open 127.0.0.1:7101")
+	b.do("open 127.0.0.1:7102")
+	f.followed(other, c)
+	c.do("open 127.0.0.1:7103")
+	f.followed(d)
+	for range 3 {
+		d.do("open 127.0.0.1:7100")
+		b.do("short 127.0.0.1:7100")
+		a.do("short 127.0.0.1:7103")
+		a.do("short 127.0.0.1:7100") // itself
+	}
+	time.Sleep(notFollowedWait)
+	a.exit()
+	f.end(a, b, c, d, client, other)
+}
+
+// TestFollowLocalLimits: a hop limit stops the chain A-B-C, and the max
+// the number of processes; each refusal is named once.
+func TestFollowLocalLimits(t *testing.T) {
+	t.Run("hops", func(t *testing.T) {
+		f := newFollowRig(t, "-follow-local", "-follow-local-hops=1")
+		a, b, c := f.local(), f.local(), f.local()
+		b.do("listen 127.0.0.1:7101")
+		c.do("listen 127.0.0.1:7102")
+		f.trace(a)
+		a.do("open 127.0.0.1:7101")
+		f.followed(b)
+		b.do("open 127.0.0.1:7102")
+		b.do("short 127.0.0.1:7102")
+		f.notFollowed(c)
+		a.exit()
+		run := f.end(a, b)
+		if n := strings.Count(run.Logged, fmt.Sprintf("not following pid %d: more than 1 hops", c.PID)); n != 1 {
+			t.Errorf("the hop limit is named %d times, want 1:\n%s", n, run.Logged)
+		}
+	})
+	t.Run("max", func(t *testing.T) {
+		f := newFollowRig(t, "-follow-local", "-follow-local-max=1")
+		a, b, c := f.local(), f.local(), f.local()
+		b.do("listen 127.0.0.1:7101")
+		c.do("listen 127.0.0.1:7102")
+		f.trace(a)
+		a.do("open 127.0.0.1:7101")
+		f.followed(b)
+		a.do("open 127.0.0.1:7102")
+		f.notFollowed(c)
+		a.exit()
+		run := f.end(a, b)
+		if !strings.Contains(run.Logged, fmt.Sprintf("not following pid %d: 1 processes", c.PID)) {
+			t.Errorf("the max is not named:\n%s", run.Logged)
+		}
+	})
+}
+
+// TestFollowLocalNotRemote: a connection to another host over the same
+// link, or within another network namespace, never leads to the local
+// process that listens on the same port.
+func TestFollowLocalNotRemote(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b, remote := f.local(), f.local(), f.node(f.rig.server)
+	b.do("listen 0.0.0.0:" + followPort)
+	remote.do("listen 0.0.0.0:" + followPort)
+	elsewhere := f.node(f.rig.server)
+	f.trace(a, elsewhere)
+	a.do("open " + net.JoinHostPort(rigServerAddr, followPort))
+	elsewhere.do("open " + net.JoinHostPort(rigClientAddr, followPort))
+	f.notFollowed(b, remote)
+	elsewhere.exit()
+	a.exit()
+	f.end(a, elsewhere)
+}
+
+// TestFollowLocalShort: a connection closed before its server is followed
+// still reveals it, and is not fused with what the server never traced.
+func TestFollowLocalShort(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b := f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	f.trace(a)
+	first := a.do("short 127.0.0.1:" + followPort)
+	f.followed(b)
+	second := a.do("open 127.0.0.1:" + followPort)
+	a.exit()
+	run := f.end(a, b)
+	assertFused(t, run, first, false, a, b)
+	assertFused(t, run, second, true, a, b)
+}
+
+// TestFollowLocalAddressChanges: an address the host gets during the
+// session counts as its own from then on, and one that moved to the
+// other host no longer does, though a local process still listens on
+// that port.
+func TestFollowLocalAddressChanges(t *testing.T) {
+	const moving = "10.231.0.50"
+	f := newFollowRig(t, "-follow-local")
+	a, b, c, remote := f.local(), f.local(), f.local(), f.node(f.rig.server)
+	b.do("listen 0.0.0.0:7101")
+	c.do("listen 0.0.0.0:7102")
+	remote.do("listen 0.0.0.0:7102")
+	f.trace(a)
+	rigCmd(t, "ip", "-n", f.rig.client, "addr", "add", moving+"/24", "dev", "eth0")
+	a.do("open " + moving + ":7101")
+	f.followed(b)
+	rigCmd(t, "ip", "-n", f.rig.client, "addr", "del", moving+"/24", "dev", "eth0")
+	rigCmd(t, "ip", "-n", f.rig.server, "addr", "add", moving+"/24", "dev", "eth0")
+	a.do("open " + moving + ":7102")
+	f.notFollowed(c, remote)
+	a.exit()
+	f.end(a, b)
+}
+
+// TestFollowLocalRestart: a followed server that restarts is a new
+// process, followed at its next connection, once more.
+func TestFollowLocalRestart(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b := f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	f.trace(a)
+	a.do("open 127.0.0.1:" + followPort)
+	f.followed(b)
+	b.exit()
+	a.do("close")
+	again := f.local()
+	again.do("listen 127.0.0.1:" + followPort)
+	a.do("open 127.0.0.1:" + followPort)
+	f.followed(again)
+	a.exit()
+	f.end(a, b, again)
+}
+
+// TestFollowLocalOtherUser: a peer of another user is followed too.
+func TestFollowLocalOtherUser(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b := f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	b.do(fmt.Sprintf("setuid %d", nobody))
+	f.trace(a)
+	a.do("open 127.0.0.1:" + followPort)
+	f.followed(b)
+	a.exit()
+	f.end(a, b)
+}
+
+// TestFollowLocalSessionEnd: the session ends when its target exits,
+// though a followed process runs on, unharmed.
+func TestFollowLocalSessionEnd(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b := f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	f.trace(a)
+	a.do("open 127.0.0.1:" + followPort)
+	f.followed(b)
+	a.exit()
+	f.end(a, b)
+	if b.proc.exited() {
+		t.Fatal("the followed process is gone")
+	}
+	later := f.local()
+	later.do("open 127.0.0.1:" + followPort)
+	b.exit()
+}
