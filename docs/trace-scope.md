@@ -139,12 +139,13 @@ it off in any case, for the whole session; the session's start
 line says which it is. `iormeshctl expand` is another feature:
 it proposes peers on other hosts.
 
-- **Both directions.** A process a traced one connects to is
-  found by its listener, so a connection that closed at once
-  still reveals it. A process that connects to a traced one is
-  found by its live socket; one that is gone before the lookup
-  is not guessed. Connections open before the session, or before
-  a process was followed, count too.
+- **Both directions.** A live connection leads to the process
+  that holds its other end, also when that is a child the server
+  forked for it, or an old instance beside the one that listens
+  now. A connection a traced process made that is closed, or not
+  accepted yet, leads to the listener. A client that is gone
+  before the lookup is not guessed. Connections open before the
+  session, or before a process was followed, count too.
 - **Who.** Any program of any user, and its children from then
   on. *A shared database, proxy or resolver pulls in its other
   local clients and, through them, possibly most of the server.*

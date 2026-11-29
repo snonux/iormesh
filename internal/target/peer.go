@@ -68,55 +68,64 @@ func (p ProcFS) NetNS(pid uint32) string {
 	return ns
 }
 
-// Sockets returns the inodes of the sockets at the other end of q's
-// connection, which must be one of v's namespace, when that end is
-// proven to be there (decision #45). For an outbound connection they are
-// the listener's that accepts it, so a closed connection can still name
-// its server; for an inbound one, the client's live socket's.
-func (v *NetView) Sockets(q PeerQuery) (map[string]bool, error) {
+// PeerSockets are the sockets at the other end of a connection.
+type PeerSockets struct {
+	Inodes map[string]bool
+	// Listener says they listen for the connection, which is closed or
+	// not accepted yet; else there is one, the connection's live end.
+	Listener bool
+}
+
+// Sockets returns the sockets at the other end of q's connection, which
+// must be one of v's namespace, when that end is proven to be there
+// (decision #45). While the connection lives, its other end is the only
+// proof of who serves it: a child forked for it, or an old instance
+// beside a new one that listens, holds it and not the listener. An
+// outbound connection that is closed, or not accepted yet, leads to its
+// listener; a closed inbound one to nobody.
+func (v *NetView) Sockets(q PeerQuery) (PeerSockets, error) {
 	q.Local, q.Remote = unmapped(q.Local), unmapped(q.Remote)
 	if !q.Local.IsValid() || !q.Remote.IsValid() || q.Local == q.Remote {
-		return nil, ErrPeerGone // unknown, or a socket connected to itself
+		return PeerSockets{}, ErrPeerGone // unknown, or a socket connected to itself
 	}
 	if !v.p.incarnation(v.pid, v.startNS) {
-		return nil, ErrPeerGone
+		return PeerSockets{}, ErrPeerGone
 	}
-	inodes, err := v.find(q)
+	socks, err := v.find(q)
 	// What was read through v.pid may be another namespace's if the pid
 	// was reused meanwhile.
 	if !v.p.incarnation(v.pid, v.startNS) {
-		return nil, ErrPeerGone
+		return PeerSockets{}, ErrPeerGone
 	}
-	return inodes, err
+	return socks, err
 }
 
 // find is Sockets without the incarnation checks.
-func (v *NetView) find(q PeerQuery) (map[string]bool, error) {
+func (v *NetView) find(q PeerQuery) (PeerSockets, error) {
 	// First: most peers are remote, and this is the cheapest answer.
 	local, err := v.owns(q.Remote.Addr())
 	if err != nil {
-		return nil, err
+		return PeerSockets{}, err
 	}
 	if !local {
-		return nil, ErrPeerRemote
+		return PeerSockets{}, ErrPeerRemote
 	}
 	if err := v.loadSockets(); err != nil {
-		return nil, err
+		return PeerSockets{}, err
 	}
 	mirror, found := v.ends[[2]netip.AddrPort{q.Remote, q.Local}]
-	if q.Inbound {
-		// A closed client leaves at most a TIME_WAIT entry nobody holds.
-		if !found || mirror.inode == "0" {
-			return nil, ErrPeerGone
-		}
-		return map[string]bool{mirror.inode: true}, nil
-	}
-	if !found {
+	switch {
+	case found && mirror.inode != "0":
+		return PeerSockets{Inodes: map[string]bool{mirror.inode: true}}, nil
+	case q.Inbound: // closed: at most a TIME_WAIT entry nobody holds
+		return PeerSockets{}, ErrPeerGone
+	case !found:
 		if err := v.closedHere(q); err != nil {
-			return nil, err
+			return PeerSockets{}, err
 		}
 	}
-	return pickListener(v.socks, q.Remote, found, mirror.v6)
+	inodes, err := pickListener(v.socks, q.Remote, found, mirror.v6)
+	return PeerSockets{Inodes: inodes, Listener: true}, err
 }
 
 // owns reports whether the namespace owns addr: a loopback address, or

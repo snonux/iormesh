@@ -181,7 +181,10 @@ func (s *session) exited(pid uint32, start uint64) {
 }
 
 // connection looks up the peer of the connection r reports, if r is the
-// first record that shows it established. It only queues the lookup.
+// first record that shows it established. It only queues the lookup. The
+// SSH port at either end excludes it: which end is the server's is a
+// guess for a connection open before the session (decision #35), and a
+// wrong one for a server that listens with MPTCP, as Go's do by default.
 func (s *session) connection(r *types.TcpStateEvent) {
 	start := s.live[r.Pid]
 	if s.local == nil || r.Pid == 0 || start == 0 {
@@ -189,11 +192,7 @@ func (s *session) connection(r *types.TcpStateEvent) {
 	}
 	inbound, ok := establishedPeer(r)
 	local, remote := correlate.Tuple(r)
-	server := remote
-	if inbound {
-		server = local
-	}
-	if !ok || !local.IsValid() || server.Port() == target.SSHPort {
+	if !ok || !local.IsValid() || local.Port() == target.SSHPort || remote.Port() == target.SSHPort {
 		return
 	}
 	s.local.finder.find(target.PeerQuery{PID: r.Pid, StartNS: start, Local: local, Remote: remote,
@@ -419,13 +418,10 @@ func (l *localFollow) name(s *session, key, format string, args ...any) {
 	_, _ = fmt.Fprintf(s.log, "iormesh: "+format+"\n", args...)
 }
 
-// connText names q's connection by its server: the address a process
-// connected to, or the one it was connected to at, and from where.
+// connText names q's connection by its two ends, the traced process's
+// first. It claims no role, which may be a guess (connection).
 func connText(q target.PeerQuery) string {
-	if q.Inbound {
-		return fmt.Sprintf("the client %s at %s", q.Remote, q.Local)
-	}
-	return fmt.Sprintf("the server %s", q.Remote)
+	return fmt.Sprintf("connection %s - %s", q.Local, q.Remote)
 }
 
 // bounded returns m, emptied if it holds limit entries.

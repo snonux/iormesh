@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"net/netip"
 	"sync"
 	"time"
 
@@ -47,7 +46,7 @@ type peerFinder struct {
 
 	mu      sync.Mutex
 	stopped bool
-	pending map[target.PeerQuery]*pendingPeer
+	pending map[target.PeerQuery]bool
 	results []target.PeerResult
 	lines   []string
 	// full says the current overflow was named; cleared when a round
@@ -55,13 +54,6 @@ type peerFinder struct {
 	full bool
 	// retries are the worker's alone.
 	retries []peerRetry
-}
-
-// pendingPeer is the waiting connections of one key (peerKey): the first
-// and the latest one. A server's connections all lead to its listener,
-// but one closed by now may prove less than another.
-type pendingPeer struct {
-	first, latest target.PeerQuery
 }
 
 // peerRetry is a connection to look up again at due, for the tries-th
@@ -77,7 +69,7 @@ func newPeerFinder(r peerResolver) *peerFinder {
 	f := &peerFinder{resolver: r, rest: peerRest, retryEvery: peerRetryEvery,
 		work: make(chan struct{}, 1), ready: make(chan struct{}, 1),
 		quit: make(chan struct{}), done: make(chan struct{}),
-		pending: map[target.PeerQuery]*pendingPeer{}}
+		pending: map[target.PeerQuery]bool{}}
 	go f.run()
 	return f
 }
@@ -87,17 +79,10 @@ func peerRest(took time.Duration) time.Duration {
 	return min(max(4*took, minPeerRest), maxPeerRest)
 }
 
-// peerKey is what q is deduplicated by: the connections of one process
-// to one server are one, whatever their local port, while each inbound
-// connection may come from another client.
-func peerKey(q target.PeerQuery) target.PeerQuery {
-	if !q.Inbound {
-		q.Local = netip.AddrPort{}
-	}
-	return q
-}
-
-// find queues the lookup of q's peer. It never blocks on a lookup. Past
+// find queues the lookup of q's peer. Every connection is looked up on
+// its own: two clients of a server are two processes, and two
+// connections to a server may be served by two. The resolver makes a
+// round of them cheap. It never blocks on a lookup. Past
 // maxPendingPeers q is dropped, which is named once per overflow; a
 // later connection of the same peer may still reveal it.
 func (f *peerFinder) find(q target.PeerQuery) {
@@ -109,9 +94,7 @@ func (f *peerFinder) find(q target.PeerQuery) {
 	if f.stopped {
 		return
 	}
-	key := peerKey(q)
-	if p, ok := f.pending[key]; ok {
-		p.latest = q
+	if f.pending[q] {
 		return
 	}
 	if len(f.pending) >= maxPendingPeers {
@@ -123,7 +106,7 @@ func (f *peerFinder) find(q target.PeerQuery) {
 		}
 		return
 	}
-	f.pending[key] = &pendingPeer{first: q, latest: q}
+	f.pending[q] = true
 	post(f.work)
 }
 
@@ -237,11 +220,8 @@ func (f *peerFinder) round() {
 func (f *peerFinder) take() ([]target.PeerQuery, map[target.PeerQuery]int) {
 	f.mu.Lock()
 	var qs []target.PeerQuery
-	for _, p := range f.pending {
-		qs = append(qs, p.first)
-		if p.latest != p.first {
-			qs = append(qs, p.latest)
-		}
+	for q := range f.pending {
+		qs = append(qs, q)
 	}
 	clear(f.pending)
 	f.full = false

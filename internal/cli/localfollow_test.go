@@ -39,7 +39,7 @@ func newFollowTest(t *testing.T, cfg runConfig) *followTest {
 	}
 	ft.s = newSession(ft.tr, ft.c, cfg)
 	ft.s.log = &ft.log
-	ft.s.local.finder = &peerFinder{pending: map[target.PeerQuery]*pendingPeer{},
+	ft.s.local.finder = &peerFinder{pending: map[target.PeerQuery]bool{},
 		ready: make(chan struct{}, 1), work: make(chan struct{}, 1)}
 	if err := ft.s.start([]uint32{10}); err != nil {
 		t.Fatal(err)
@@ -170,6 +170,9 @@ func TestFollowTriggers(t *testing.T) {
 		{"closing", tcpRecord(10, established, 4, 40000, 8080), ""},
 		{"to the SSH port", tcpRecord(10, synSent, established, 40000, 22), ""},
 		{"accepted on the SSH port", tcpRecord(10, types.TCP_STATE_SNAPSHOT, established, 22, 40000), ""},
+		// The role of a connection open before the session is a guess.
+		{"open on the SSH port, read as a client", tcpRecord(10, types.TCP_STATE_INITIAL_CLIENT, established, 22, 40000), ""},
+		{"open to the SSH port, read as a server", tcpRecord(10, types.TCP_STATE_INITIAL_SERVER, established, 40000, 22), ""},
 		{"no owner", tcpRecord(0, synSent, established, 40000, 8080), ""},
 		{"unknown process", tcpRecord(99, synSent, established, 40000, 8080), ""},
 	}
@@ -178,14 +181,14 @@ func TestFollowTriggers(t *testing.T) {
 			ft := newFollowTest(t, runConfig{})
 			ft.handle(c.rec)
 			got := ""
-			for _, p := range ft.s.local.finder.pending {
+			for q := range ft.s.local.finder.pending {
 				got = "out"
-				if p.first.Inbound {
+				if q.Inbound {
 					got = "in"
 				}
-				if p.first.PID != 10 || p.first.StartNS != 1 || p.first.Local.Port() != uint16(c.rec.Sport) ||
-					p.first.Remote.Port() != uint16(c.rec.Dport) {
-					t.Errorf("query %+v does not name the record's process and ports", p.first)
+				if q.PID != 10 || q.StartNS != 1 || q.Local.Port() != uint16(c.rec.Sport) ||
+					q.Remote.Port() != uint16(c.rec.Dport) {
+					t.Errorf("query %+v does not name the record's process and ports", q)
 				}
 			}
 			if got != c.want {

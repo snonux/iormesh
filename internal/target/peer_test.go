@@ -74,6 +74,7 @@ func peerHost(t *testing.T) fakeProc {
 	f.proc(10, 10, 1, 'S', 100, "/usr/bin/a")
 	f.proc(20, 20, 1, 'S', 200, "/usr/bin/b")
 	f.socket(20, 5, "111")
+	f.socket(20, 6, "113") // the accepted end of its live connections
 	f.net(10, "fib_trie", fibTrie("10.0.0.5"))
 	return f
 }
@@ -115,8 +116,48 @@ func TestLocalPeerOutboundLive(t *testing.T) {
 		f.table(10, "tcp",
 			sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0},
 			sockRow{src, dst, "01", "900", 0},
-			sockRow{dst, src, "01", "112", 0})
+			sockRow{dst, src, "01", "113", 0})
 		wantPeer(t, f, outbound(src, dst), 20)
+	}
+}
+
+// TestLocalPeerAccepted (review M1): while the connection lives, the
+// holder of its other end is the peer, not the listener's. Only one not
+// accepted yet, or closed, leads to the listener.
+func TestLocalPeerAccepted(t *testing.T) {
+	const src, dst = "127.0.0.1:40000", "127.0.0.1:8080"
+	cases := []struct {
+		name, state, inode string
+		holder             uint32 // of the accepted socket, 0 for none
+		want               []uint32
+		err                error
+	}{
+		{"a child forked for the connection", "01", "112", 21, []uint32{21}, nil},
+		{"an old instance beside the listening new one", "08", "112", 30, []uint32{30}, nil},
+		{"the listener itself", "01", "112", 20, []uint32{20}, nil},
+		{"not accepted yet", "01", "0", 0, []uint32{20}, nil},
+		{"handshake not done", "03", "0", 0, []uint32{20}, nil},
+		{"closed", "06", "0", 0, []uint32{20}, nil},
+		{"held by no process", "01", "112", 0, nil, ErrPeerGone},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := peerHost(t)
+			f.proc(21, 21, 20, 'S', 210, "/usr/bin/b")
+			f.proc(30, 30, 1, 'S', 150, "/usr/bin/b")
+			if c.holder != 0 {
+				f.socket(c.holder, 9, c.inode)
+			}
+			f.table(10, "tcp",
+				sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0},
+				sockRow{src, dst, "01", "900", 0},
+				sockRow{dst, src, c.state, c.inode, 0})
+			if c.err != nil {
+				wantNoPeer(t, f, outbound(src, dst), c.err)
+				return
+			}
+			wantPeer(t, f, outbound(src, dst), c.want...)
+		})
 	}
 }
 
@@ -149,7 +190,7 @@ func TestLocalPeerAddressMoves(t *testing.T) {
 	f.table(10, "tcp",
 		sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0},
 		sockRow{"10.0.0.5:40000", "10.0.0.77:8080", "01", "900", 0},
-		sockRow{"10.0.0.77:8080", "10.0.0.5:40000", "01", "112", 0})
+		sockRow{"10.0.0.77:8080", "10.0.0.5:40000", "01", "113", 0})
 	wantNoPeer(t, f, q, ErrPeerRemote)
 	f.net(10, "fib_trie", fibTrie("10.0.0.5", "10.0.0.77"))
 	wantPeer(t, f, q, 20)

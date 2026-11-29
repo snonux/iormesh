@@ -95,17 +95,19 @@ func TestPeerFinderFinds(t *testing.T) {
 	}
 }
 
-// TestPeerFinderDedup: while a round is blocked, find returns at once;
-// many connections to one server wait as its first and its latest one,
-// and every client of a server waits on its own.
+// TestPeerFinderDedup: while a round is blocked, find returns at once.
+// A connection handed over twice waits once, and every other one on its
+// own: each may lead to another process.
 func TestPeerFinderDedup(t *testing.T) {
 	f := &fakeResolver{answer: found, gate: make(chan struct{})}
 	p := testFinder(t, f)
 	p.find(connTo(1, 1, false))
 	waitFor(t, "the first round", func() bool { return len(f.asked()) == 1 })
-	for port := uint16(40000); port < 40100; port++ {
-		p.find(connTo(port, 8080, false))
-		p.find(connTo(9090, port, true))
+	for range 2 {
+		for port := uint16(40000); port < 40100; port++ {
+			p.find(connTo(port, 8080, false))
+			p.find(connTo(9090, port, true))
+		}
 	}
 	f.gate <- struct{}{}
 	waitFor(t, "the second round", func() bool { return len(f.asked()) == 2 })
@@ -117,9 +119,8 @@ func TestPeerFinderDedup(t *testing.T) {
 			out = append(out, q.Local.Port())
 		}
 	}
-	slices.Sort(out)
-	if !slices.Equal(out, []uint16{40000, 40099}) || len(in) != 100 {
-		t.Fatalf("second round: outbound from ports %v, %d clients; want 40000 and 40099, 100 clients", out, len(in))
+	if len(out) != 100 || len(in) != 100 {
+		t.Fatalf("second round: %d connects and %d clients, want 100 of each", len(out), len(in))
 	}
 }
 

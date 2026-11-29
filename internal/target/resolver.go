@@ -70,7 +70,7 @@ func NewPeerResolver(p ProcFS) *PeerResolver {
 
 // lookup is one query of a round: its sockets, and their holders.
 type lookup struct {
-	inodes  map[string]bool
+	socks   PeerSockets
 	holders []Holder
 	err     error
 }
@@ -82,9 +82,9 @@ func (r *PeerResolver) Resolve(qs []PeerQuery) []PeerResult {
 	missing := map[string]bool{}
 	for i, q := range qs {
 		l := &looks[i]
-		l.inodes, l.err = r.view(views, q).Sockets(q)
-		if l.err == nil && !r.known(l, q.Inbound) {
-			for ino := range l.inodes {
+		l.socks, l.err = r.view(views, q).Sockets(q)
+		if l.err == nil && !r.known(l) {
+			for ino := range l.socks.Inodes {
 				missing[ino] = true
 			}
 		}
@@ -95,7 +95,7 @@ func (r *PeerResolver) Resolve(qs []PeerQuery) []PeerResult {
 		l := &looks[i]
 		if l.err == nil && l.holders == nil {
 			if l.err = err; err == nil {
-				r.settle(l, found, q.Inbound)
+				r.settle(l, found)
 			}
 		}
 		res[i] = PeerResult{Query: q, Holders: l.holders, Err: l.err}
@@ -121,16 +121,16 @@ func (r *PeerResolver) view(views map[string]*NetView, q PeerQuery) *NetView {
 }
 
 // known answers l without a scan, if it can: from what it knows of the
-// sockets, or for a client's socket from a recent holder that has it.
-func (r *PeerResolver) known(l *lookup, inbound bool) bool {
-	for ino := range l.inodes {
+// sockets, or for a connection's own end from a recent holder of it.
+func (r *PeerResolver) known(l *lookup) bool {
+	for ino := range l.socks.Inodes {
 		if u, ok := r.unheld[ino]; ok && r.now().Before(u.until) {
 			l.err = u.err
 			return true
 		}
 		holders := r.listeners[ino]
-		if inbound {
-			holders = r.recentHolder(l.inodes)
+		if !l.socks.Listener {
+			holders = r.recentHolder(l.socks.Inodes)
 		}
 		if len(holders) == 0 || !r.hold(holders, ino) {
 			l.holders = nil
@@ -186,9 +186,9 @@ func (r *PeerResolver) scan(inodes map[string]bool) (map[string][]Holder, error)
 }
 
 // settle answers l from a scan's holders and remembers them.
-func (r *PeerResolver) settle(l *lookup, found map[string][]Holder, inbound bool) {
+func (r *PeerResolver) settle(l *lookup, found map[string][]Holder) {
 	managed := false
-	for ino := range l.inodes {
+	for ino := range l.socks.Inodes {
 		var apps []Holder
 		for _, h := range found[ino] {
 			if IsServiceManager(r.p.Exe(h.PID)) {
@@ -198,7 +198,7 @@ func (r *PeerResolver) settle(l *lookup, found map[string][]Holder, inbound bool
 			apps = append(apps, h)
 			bounded(r.recent, maxRecent)[h.PID] = h
 		}
-		if !inbound && len(apps) > 0 {
+		if l.socks.Listener && len(apps) > 0 {
 			bounded(r.listeners, maxRecent)[ino] = apps
 		}
 		l.holders = addHolders(l.holders, apps)
@@ -210,7 +210,7 @@ func (r *PeerResolver) settle(l *lookup, found map[string][]Holder, inbound bool
 	if managed {
 		l.err = fmt.Errorf("%w (its service is not running)", ErrManagerOnly)
 	}
-	for ino := range l.inodes {
+	for ino := range l.socks.Inodes {
 		bounded(r.unheld, maxUnheld)[ino] = unheld{until: r.now().Add(unheldFor), err: l.err}
 	}
 }
