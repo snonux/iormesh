@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"iormesh/internal/federate"
+	"iormesh/internal/target"
 )
 
 // Why a peer is not a candidate (Skip.Reason). Each one names a fact the
@@ -245,7 +246,7 @@ func (ev *evidence) fact(u federate.Unresolved, via string, registered bool,
 		return ReasonUnjoined, "merge: " + u.Reason + " (the far end may be traced)"
 	case u.Half.Role != federate.RoleClient:
 		return ReasonInbound, "the peer connected in; its port is ephemeral"
-	case u.Half.Peer.Port() == sshPort:
+	case u.Half.Peer.Port() == target.SSHPort:
 		return ReasonTransport, "port 22 is SSH, the controller's transport: never bound by a tracer"
 	case ev.transportProc(u.Half.Procs) != "":
 		return ReasonTransport, "revealed by " + ev.transportProc(u.Half.Procs) +

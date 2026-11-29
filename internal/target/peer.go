@@ -2,12 +2,11 @@ package target
 
 import (
 	"errors"
-	"fmt"
 	"net/netip"
 	"os"
 )
 
-// Why LocalPeer names no process. None is a failure of the session: the
+// Why a PeerResult names no process. None is a failure of the session: the
 // connection only stays unresolved (decision #45, never guess).
 var (
 	// ErrPeerRemote: the other end's address is not one the traced
@@ -67,17 +66,6 @@ func (p ProcFS) NetNS(pid uint32) string {
 		return ""
 	}
 	return ns
-}
-
-// LocalPeer returns the processes at the other end of q's connection when
-// that end is proven to be on this host: the holders (SocketHolders) of
-// the sockets a fresh view finds (NetView.Sockets).
-func (p ProcFS) LocalPeer(q PeerQuery) ([]Holder, error) {
-	inodes, err := p.NetView(q.PID, q.StartNS).Sockets(q)
-	if err != nil {
-		return nil, err
-	}
-	return p.SocketHolders(inodes)
 }
 
 // Sockets returns the inodes of the sockets at the other end of q's
@@ -172,30 +160,6 @@ func (v *NetView) closedHere(q PeerQuery) error {
 		return ErrPeerUnproven
 	}
 	return v.p.notTranslated(v.pid, q)
-}
-
-// SocketHolders returns the processes holding one of the sockets inodes,
-// each with its start time (Holder), never a service manager
-// (ErrManagerOnly when only one holds them). It reads every process's fd
-// table. What of them may be adopted is the session's decision.
-func (p ProcFS) SocketHolders(inodes map[string]bool) ([]Holder, error) {
-	holders, err := p.socketOwners(inodes)
-	if err != nil {
-		return nil, err
-	}
-	var apps []Holder
-	for _, h := range holders {
-		if !IsServiceManager(p.Exe(h.PID)) {
-			apps = append(apps, h)
-		}
-	}
-	switch {
-	case len(apps) > 0:
-		return apps, nil
-	case len(holders) > 0:
-		return nil, fmt.Errorf("%w (its service is not running)", ErrManagerOnly)
-	}
-	return nil, ErrPeerGone
 }
 
 // pickListener returns the sockets listening for dst that the kernel

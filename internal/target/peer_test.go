@@ -83,9 +83,15 @@ func outbound(local, remote string) PeerQuery {
 		Local: netip.MustParseAddrPort(local), Remote: netip.MustParseAddrPort(remote)}
 }
 
+// localPeer resolves q alone, with nothing remembered.
+func localPeer(f fakeProc, q PeerQuery) ([]Holder, error) {
+	res := NewPeerResolver(f.fs()).Resolve([]PeerQuery{q})[0]
+	return res.Holders, res.Err
+}
+
 func wantPeer(t *testing.T, f fakeProc, q PeerQuery, want ...uint32) {
 	t.Helper()
-	got, err := f.fs().LocalPeer(q)
+	got, err := localPeer(f, q)
 	if err != nil || !slices.Equal(holderPIDs(got), want) {
 		t.Fatalf("LocalPeer(%+v) = %v, %v; want pids %v", q, got, err, want)
 	}
@@ -93,7 +99,7 @@ func wantPeer(t *testing.T, f fakeProc, q PeerQuery, want ...uint32) {
 
 func wantNoPeer(t *testing.T, f fakeProc, q PeerQuery, want error) {
 	t.Helper()
-	got, err := f.fs().LocalPeer(q)
+	got, err := localPeer(f, q)
 	if !errors.Is(err, want) || len(got) != 0 {
 		t.Fatalf("LocalPeer(%+v) = %v, %v; want error %v", q, got, err, want)
 	}

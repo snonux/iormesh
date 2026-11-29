@@ -7,6 +7,7 @@ import (
 
 	"iormesh/internal/federate"
 	"iormesh/internal/schema"
+	"iormesh/internal/target"
 )
 
 // evidence is what the merge and the registry prove about addresses and
@@ -43,18 +44,14 @@ type evidence struct {
 // controller's own sessions, and the edge is the tool's, not the mesh's,
 // so neither the SSH port nor a transport tool's connection proposes a
 // peer. A service that really speaks SSH is added by hand.
-const sshPort = 22
-
-// transportComms are the controller's transport tools as the kernel
-// names their processes (sshd's per-session children included).
-var transportComms = map[string]bool{"ssh": true, "sshd": true, "sshd-session": true,
-	"rsync": true, "scp": true, "sftp-server": true}
+// The rule (target.SSHPort, target.IsTransport) is shared with a session
+// that follows its local peers (decision #45).
 
 // transportProc is the comm of the first of procs that is one of the
 // controller's transport tools, or "".
 func (ev *evidence) transportProc(procs []string) string {
 	for _, p := range procs {
-		if c := ev.comms[p]; transportComms[c] {
+		if c := ev.comms[p]; target.IsTransport(c) {
 			return c
 		}
 	}
