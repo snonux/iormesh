@@ -39,12 +39,17 @@ Nothing was pending on el9 for the root BPF gate until task cq4.
 
 **Pending on el9 (task cq4): the TCP records' network
 namespace.** The state-change handler and the accept exit now
-read `skc_net.net` and `ns.inum` (decision #45). No el9 kernel
-has loaded them yet, and `TestEl9RecordLayout` does not relocate
-those two handlers. The trimmed el9 BTFs lack the types and were
-not regenerated. With the read in the seeding iterators too, that
-test failed, so those leave the field 0. An el9 run of both root
-gates must come before any claim that this works there.
+read `skc_net.net` and `ns.inum` (decision #45). **No el9 kernel
+has loaded them yet**: an el9 run of both root gates must come
+before any claim that this works there. The trimmed el9 BTFs lack
+the types and were not regenerated, so relocating against them
+tests what a kernel without the fields gets, not what el9 gets.
+`TestNetnsFallback` does that: libbpf poisons the reads, and the
+compiled programs cannot reach them, so the verifier prunes them
+and the records carry namespace 0 (unknown). Its check follows the
+relocated instructions and takes a branch as decided only if the
+register is known to hold a constant; it is not the verifier. The
+seeding iterators do not read the fields.
 
 **Both root gates on el9 (task 2k4, 2026-11-26): 43 of 43 and
 54 of 54 pass.** On `iom1` (5.14.0-741.22.1.el9_9.x86_64), at

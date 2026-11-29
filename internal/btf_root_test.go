@@ -104,6 +104,46 @@ func TestEl9RecordLayout(t *testing.T) {
 	checkRelocatesClean(t, btf, seedPrograms)
 }
 
+// netnsPrograms read the socket's network namespace (sock.c,
+// iormesh_sock_netns), from fields the trimmed el9 BTF lacks, as a kernel
+// may. They are always attached.
+var netnsPrograms = []string{"handle_inet_sock_set_state", "handle_sys_exit_accept", "handle_sys_exit_accept4"}
+
+// TestNetnsFallback (phase 2 review of #45): relocated against a BTF
+// without the fields of the socket's network namespace, the programs that
+// read it cannot reach an instruction libbpf poisoned (reachablePoison).
+// The verifier then never sees it, as it does not check code behind a
+// branch it knows is not taken, and the programs report namespace 0.
+// libbpf leaves the poison in the guarded read, which is dead code, so
+// looking for poison alone (checkRelocatesClean) would not tell; the test
+// also wants it there, or it would not test the fallback. Against the
+// host's BTF, which has the fields, there is none. This tests the
+// fallback. That a real el9 kernel loads the programs, with the fields of
+// its full BTF, is not tested.
+func TestNetnsFallback(t *testing.T) {
+	requireRoot(t)
+	for _, c := range []struct {
+		name, btf string
+		poison    bool
+	}{{"el9", el9BTF(t), true}, {"host", "", false}} {
+		res, err := corereloc.Relocate(internal.EmbeddedBPFObject(), "iormesh.bpf.o", c.btf, netnsPrograms)
+		if err != nil {
+			t.Fatalf("relocate against the %s BTF: %v", c.name, err)
+		}
+		for _, prog := range netnsPrograms {
+			insns := res.Insns[prog]
+			at, found := poisonedInsn(insns)
+			if len(insns) == 0 || found != c.poison {
+				t.Errorf("%s BTF: %s (%d bytes) has poison: %v, want %v", c.name, prog, len(insns), found, c.poison)
+			}
+			if reached, ok := reachablePoison(insns); ok {
+				t.Errorf("%s BTF: %s can reach libbpf's poison call at instruction %d (the first is at %d)",
+					c.name, prog, reached, at)
+			}
+		}
+	}
+}
+
 // seedPrograms are the session-start seeding's task-file iterators
 // (internal/c/sock.c; decision #35, task cm4), which nothing attaches at
 // load and which read struct sock, socket, file, inode and tcp_sock

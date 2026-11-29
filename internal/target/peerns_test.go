@@ -88,6 +88,10 @@ func TestPeerSeededNamespace(t *testing.T) {
 	wantNoPeer(t, f, q, ErrPeerGone)
 	f.socket(10, 7, "900")
 	wantPeer(t, f, q, 20)
+	// Closed by now, as a new connection may be on a kernel that cannot
+	// say its namespace: nothing proves it, so its listener is no guess.
+	f.table(10, "tcp", sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0})
+	wantNoPeer(t, f, q, ErrPeerGone)
 }
 
 // TestPeerNamespaceMoves: a view read through a process that changes its

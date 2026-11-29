@@ -191,15 +191,35 @@ static __always_inline void iormesh_sock_register(struct sock *sk, __u32 pid, __
 }
 
 // iormesh_sock_netns is the inode of sk's network namespace (types.h,
-// tcp_state_event.netns), 0 when it cannot be read: a probe read of a NULL
-// net leaves 0. Only the state changes and the accept snapshot carry it.
-// The initial and final snapshots leave it 0: a seeded socket is live, so
-// userspace can prove its namespace from the descriptor that holds it, and
-// the trimmed el9 BTF the seeding iterators are relocated against in
-// TestEl9RecordLayout lacks these types (docs/testing/el9.md). That test
-// does not cover the two handlers that do read it.
+// tcp_state_event.netns). 0 means unknown, and userspace then does not
+// guess: a kernel or BTF without one of the fields (a kernel without
+// network namespaces has no skc_net.net), or a read that failed, which
+// leaves a NULL net and so 0.
+//
+// These programs are always attached, so a missing field must not cost
+// more than that. libbpf poisons the instruction of a field it cannot
+// find, and the verifier refuses a program that can reach one. Each field
+// read below is therefore behind its own existence check, which libbpf
+// turns into a constant 0 or 1; the verifier does not look behind the
+// branch not taken. But a field's offset is plain arithmetic on the
+// pointer, which clang may move in front of the branch. barrier_var makes
+// it depend on a value that only exists behind the branch, so it stays.
+// TestNetnsFallback checks the compiled programs (internal/btf_root_test.go).
+//
+// Only the state changes and the accept snapshot carry the namespace. The
+// initial and final snapshots leave it 0: a seeded socket is live, so
+// userspace can prove its namespace from the descriptor that holds it.
 static __always_inline __u32 iormesh_sock_netns(struct sock *sk) {
-    return BPF_CORE_READ(sk, __sk_common.skc_net.net, ns.inum);
+    struct net *net;
+
+    if (!bpf_core_field_exists(sk->__sk_common.skc_net.net))
+        return 0;
+    barrier_var(sk);
+    net = BPF_CORE_READ(sk, __sk_common.skc_net.net);
+    if (!bpf_core_field_exists(net->ns.inum))
+        return 0;
+    barrier_var(net);
+    return BPF_CORE_READ(net, ns.inum);
 }
 
 // iormesh_reserve_tcp_state reserves a zeroed tcp_state_event with its
