@@ -36,7 +36,10 @@ ior source and what changed:
   only: a bond, VLAN, bridge or dummy link would load a kernel
   module, and a bond would also create bond0 on the machine.
   Those links and a Java pair with the agent have no
-  end-to-end test yet.
+  end-to-end test yet. A following session's final drain waits
+  for a mark behind its targets' last records:
+  `TestDrainMarkAfterRecords` (`mage bpfRootTest`) checks on a
+  real ring that the mark comes after 50 opens' records, twice.
 - `parse.go` — `events.ndjson` + `graph.json`, read strictly.
 - `kernelloss.go` — parses the tracer's exit summary line; a run
   whose kernel lost records, or that had skipped program runs

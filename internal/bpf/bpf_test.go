@@ -128,8 +128,10 @@ func TestDrainMarkFollowsTheRing(t *testing.T) {
 		}
 	}
 	pos(&consumer, 128)
-	if marks() != 1 || marks() != 1 {
-		t.Fatalf("%d marks at its position, want one", len(tr.records))
+	for range 2 { // the second time must not add another
+		if n := marks(); n != 1 {
+			t.Fatalf("%d marks at its position, want one", n)
+		}
 	}
 	if batch := <-tr.records; len(batch) != 1 || batch[0] != (DrainMark{}) {
 		t.Fatalf("batch %v, want the mark alone", batch)
