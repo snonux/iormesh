@@ -434,6 +434,7 @@ the jar's resolved real path.
 |---|---|---|---|
 | 17.0.19 | works | none | — |
 | 21.0.12 | works | yes | refused, JVM runs on |
+| Amazon Corretto 21.0.13.1 | works | yes | refused, JVM runs on |
 | 25.0.4 | works | yes | refused, JVM runs on |
 | 27-ea+35 | works | yes | refused, JVM runs on |
 
@@ -442,3 +443,15 @@ the jar's resolved real path.
 [testing.md](testing/integration/m3.md#live-attach-task-ge4)); 21 and 27-ea
 through `IORMESH_ATTACH_JDKS`, 17 by hand (the workload needs
 21).
+
+Amazon Corretto 21 (21.0.13.1, x86-64, on the Fedora laptop, task
+bq4) ran as the `java` of all three suites: `mage agentTest`, all
+44 tests of `mage bpfRootTest` (the uprobes on libjava's natives
+included) and `mage integrationTest`, with live attach to a running
+JVM, at a session's start, to a late JVM, to another user's JVM and
+across mount namespaces. The two tests with a JVM run as `nobody`
+passed in a separate run, with the JDK where that user can read
+it, and `TestFileAttrs` passed once its golden allowed for JDK 21's
+`fchmod`. sudo's `secure_path` hides a `java` put first on `PATH`,
+so the JVMs were checked by their `/proc/<pid>/exe`. Not checked on
+Corretto: Rocky 9.9 (el9), arm64 and the Alpine (musl) build.

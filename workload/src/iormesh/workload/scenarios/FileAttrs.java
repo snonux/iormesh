@@ -34,6 +34,8 @@ import java.util.Set;
  *   chown(F, uid, -1); chown(F, -1, gid)   setAttribute unix:uid / unix:gid
  *   openat($tmp, O_RDONLY) = fd2; dup(fd2) = fd3     SecureDirectoryStream
  *   fchmodat(fd3, "file-attrs.dat", 0640)            its view's setPermissions
+ *     or, on JDK 21: openat(fd3, "file-attrs.dat", O_RDONLY) = fd;
+ *     fchmod(fd, 0640); close(fd)
  *   (getpwuid: /etc/passwd or the NSS daemon)        its view's getOwner
  *   openat(fd3, "file-attrs.dat", O_RDONLY) = fd4; fchown(fd4, uid, -1); close(fd4)
  *   close(fd2); close(fd3)
@@ -42,9 +44,12 @@ import java.util.Set;
  *   unlink(F)
  * </pre>
  *
- * There is no fchmod(2) the JDK reaches: the fd-relative permission
- * change it offers is fchmodat on a directory fd. fchown(2) does fire.
- * Every xattr op opens the file anew, so each gets its own fd instance.
+ * The fd-relative permission change is the JDK's choice (task bq4,
+ * seen with strace): JDK 25 and 27 call fchmodat on the directory fd,
+ * Corretto 21 opens the file relative to it and calls fchmod. Each form
+ * has its own golden, expect.json and expect-fchmod.json. fchown(2)
+ * fires on both. Every xattr op opens the file anew, so each gets its
+ * own fd instance.
  *
  * The M2 correlator resolves a dirfd-relative name against the
  * directory fd's path, so expect.json declares fchmodat on
@@ -98,8 +103,9 @@ public final class FileAttrs implements Scenario {
     /**
      * The fd-relative forms, through a SecureDirectoryStream's attribute
      * view (the race-free API the JDK offers): setPermissions is fchmodat
-     * on the stream's directory fd, setOwner opens the file relative to
-     * that fd and fchowns it. Opening the stream also dups its directory
+     * on the stream's directory fd, or fchmod on the file opened relative
+     * to it (JDK 21), setOwner opens the file relative to that fd and
+     * fchowns it. Opening the stream also dups its directory
      * fd, a second dup(2) for M2 to see.
      */
     private static void byFd(Path f) throws IOException {

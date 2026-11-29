@@ -47,27 +47,49 @@ func TestFileLinks(t *testing.T) {
 	})
 }
 
-// TestFileAttrs: chmod and chown by path, the dirfd-relative forms of a
-// SecureDirectoryStream (dup, fchmodat, fchown) and the four f*xattr calls
-// pass the file-attrs golden; fchmodat's relative name is declared
-// resolved against its directory fd.
+// TestFileAttrs: chmod and chown by path, the fd-relative forms of a
+// SecureDirectoryStream (dup, fchmodat or fchmod, fchown) and the four
+// f*xattr calls pass a file-attrs golden. The JDK picks the permission
+// call (task bq4): 25 and 27 use fchmodat, whose relative name is declared
+// resolved against its directory fd; Corretto 21 opens the file and uses
+// fchmod, declared with that fd's path. The trace's own fchmod event picks
+// the golden, not a version: the release that changed is not known, and
+// each golden requires its call, so losing either one still fails.
 func TestFileAttrs(t *testing.T) {
-	got, want := fileScenario(t, "file-attrs")
+	enableParallelIfRequested(t)
+	h := newHarness(t)
+	run := traceJudged(t, h, startScenario("file-attrs"))
+	assertOnlyTracedPIDs(t, run.Trace.Events, run.pids)
+	got := normalized(t, h, run, "file-attrs")
+	file, kind, other := "expect.json", schema.KindFchmodat, schema.KindFchmod
+	if slices.ContainsFunc(run.Trace.Events, func(e schema.Event) bool { return e.Event == schema.KindFchmod }) {
+		file, kind, other = "expect-fchmod.json", schema.KindFchmod, schema.KindFchmodat
+	}
+	want := expectationFile(t, "file-attrs", file)
+	assertGolden(t, got, want)
 	t.Run("wrong expectations are caught", func(t *testing.T) {
 		assertCaught(t, got, want, map[string]func(*normalize.Expectation){
-			"fchmodat path left relative": func(x *normalize.Expectation) {
-				setPath(x, schema.KindFchmodat, "file-attrs.dat")
+			kind + " path left relative": func(x *normalize.Expectation) {
+				setPath(x, kind, "file-attrs.dat")
+			},
+			other + " instead of " + kind: func(x *normalize.Expectation) {
+				setKind(x, kind, other)
 			},
 			"dup2 instead of dup": func(x *normalize.Expectation) {
-				x.Events = slices.Clone(x.Events)
-				for i, e := range x.Events {
-					if e.Event == schema.KindDup {
-						x.Events[i].Event = schema.KindDup2
-					}
-				}
+				setKind(x, schema.KindDup, schema.KindDup2)
 			},
 		})
 	})
+}
+
+// setKind renames every declared event of kind from to to. The events
+// slice must be a copy (assertCaught).
+func setKind(x *normalize.Expectation, from, to string) {
+	for i, e := range x.Events {
+		if e.Event == from {
+			x.Events[i].Event = to
+		}
+	}
 }
 
 // fileScenario traces one single-process file scenario and asserts that
