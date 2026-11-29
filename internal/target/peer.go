@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"os"
 )
 
 // Why LocalPeer names no process. None is a failure of the session: the
@@ -35,51 +36,86 @@ type PeerQuery struct {
 	Inbound bool
 }
 
+// NetView is one read of a network namespace's addresses and TCP sockets
+// through a traced process's /proc/<pid>/net. Many connections seen in
+// that namespace are answered from it (Sockets) at the cost of one read.
+// It is meant for one round of lookups and never kept: an address that
+// was added or moved away must count as it does now (decision #45).
+type NetView struct {
+	p       ProcFS
+	pid     uint32
+	startNS uint64
+	// addrs are the addresses the namespace owns, besides loopback ones;
+	// nil until the first lookup of one. ends indexes socks by both
+	// ends; nil until the sockets are first needed, which a remote
+	// peer's lookup never does.
+	addrs map[netip.Addr]bool
+	socks []tcpSocket
+	ends  map[[2]netip.AddrPort]tcpSocket
+}
+
+// NetView returns a view, read on demand, of the network namespace of pid
+// while it is the process that started at startNS.
+func (p ProcFS) NetView(pid uint32, startNS uint64) *NetView {
+	return &NetView{p: p, pid: pid, startNS: startNS}
+}
+
+// NetNS names pid's network namespace ("net:[inode]"), "" if unreadable.
+func (p ProcFS) NetNS(pid uint32) string {
+	ns, err := os.Readlink(p.path(pid, "ns/net"))
+	if err != nil {
+		return ""
+	}
+	return ns
+}
+
 // LocalPeer returns the processes at the other end of q's connection when
-// that end is proven to be on this host (decision #45): for an outbound
-// connection the holders of the listener that accepts it — so a closed
-// connection can still name its server — and for an inbound one the
-// holders of the client's live socket. Everything is read in the traced
-// process's network namespace, anew for each call, so an address that
-// was added or moved away counts as it does now. The holders come with
-// their start times (Holder), never a service manager (ErrManagerOnly
-// when only one holds the socket), and are not judged further: what may
-// be adopted is the session's decision.
+// that end is proven to be on this host: the holders (SocketHolders) of
+// the sockets a fresh view finds (NetView.Sockets).
 func (p ProcFS) LocalPeer(q PeerQuery) ([]Holder, error) {
+	inodes, err := p.NetView(q.PID, q.StartNS).Sockets(q)
+	if err != nil {
+		return nil, err
+	}
+	return p.SocketHolders(inodes)
+}
+
+// Sockets returns the inodes of the sockets at the other end of q's
+// connection, which must be one of v's namespace, when that end is
+// proven to be there (decision #45). For an outbound connection they are
+// the listener's that accepts it, so a closed connection can still name
+// its server; for an inbound one, the client's live socket's.
+func (v *NetView) Sockets(q PeerQuery) (map[string]bool, error) {
 	q.Local, q.Remote = unmapped(q.Local), unmapped(q.Remote)
 	if !q.Local.IsValid() || !q.Remote.IsValid() || q.Local == q.Remote {
 		return nil, ErrPeerGone // unknown, or a socket connected to itself
 	}
-	if !p.incarnation(q.PID, q.StartNS) {
+	if !v.p.incarnation(v.pid, v.startNS) {
 		return nil, ErrPeerGone
 	}
-	inodes, err := p.peerInodes(q)
-	if err != nil {
-		return nil, err
-	}
-	// The tables were read through q.PID: if it was reused meanwhile they
-	// may be another namespace's.
-	if !p.incarnation(q.PID, q.StartNS) {
+	inodes, err := v.find(q)
+	// What was read through v.pid may be another namespace's if the pid
+	// was reused meanwhile.
+	if !v.p.incarnation(v.pid, v.startNS) {
 		return nil, ErrPeerGone
 	}
-	return p.peerHolders(inodes)
+	return inodes, err
 }
 
-// peerInodes returns the inodes of the peer's socket, or of its listener.
-func (p ProcFS) peerInodes(q PeerQuery) (map[string]bool, error) {
+// find is Sockets without the incarnation checks.
+func (v *NetView) find(q PeerQuery) (map[string]bool, error) {
 	// First: most peers are remote, and this is the cheapest answer.
-	local, err := p.ownsAddr(q.PID, q.Remote.Addr())
+	local, err := v.owns(q.Remote.Addr())
 	if err != nil {
 		return nil, err
 	}
 	if !local {
 		return nil, ErrPeerRemote
 	}
-	socks, err := p.tcpSockets(q.PID)
-	if err != nil {
+	if err := v.loadSockets(); err != nil {
 		return nil, err
 	}
-	mirror, found := findSocket(socks, q.Remote, q.Local)
+	mirror, found := v.ends[[2]netip.AddrPort{q.Remote, q.Local}]
 	if q.Inbound {
 		// A closed client leaves at most a TIME_WAIT entry nobody holds.
 		if !found || mirror.inode == "0" {
@@ -88,27 +124,61 @@ func (p ProcFS) peerInodes(q PeerQuery) (map[string]bool, error) {
 		return map[string]bool{mirror.inode: true}, nil
 	}
 	if !found {
-		if err := p.closedHere(q, socks); err != nil {
+		if err := v.closedHere(q); err != nil {
 			return nil, err
 		}
 	}
-	return pickListener(socks, q.Remote, found, mirror.v6)
+	return pickListener(v.socks, q.Remote, found, mirror.v6)
 }
 
-// closedHere returns nil if q's connection, whose other end is not in
-// socks, was one that ended in this namespace and is closed by now. One
-// still established must have its other end somewhere else. A closed one
-// leaves no such trace, so NAT has to be ruled out instead.
-func (p ProcFS) closedHere(q PeerQuery, socks []tcpSocket) error {
-	if own, ok := findSocket(socks, q.Local, q.Remote); ok && own.state == tcpEstablishedState {
+// owns reports whether the namespace owns addr: a loopback address, or
+// one its kernel lists as its own.
+func (v *NetView) owns(addr netip.Addr) (bool, error) {
+	if addr.IsLoopback() {
+		return true, nil
+	}
+	if v.addrs == nil {
+		addrs, err := v.p.ownAddrs(v.pid)
+		if err != nil {
+			return false, err
+		}
+		v.addrs = addrs
+	}
+	return v.addrs[addr], nil
+}
+
+func (v *NetView) loadSockets() error {
+	if v.ends != nil {
+		return nil
+	}
+	socks, err := v.p.tcpSockets(v.pid)
+	if err != nil {
+		return err
+	}
+	v.socks, v.ends = socks, make(map[[2]netip.AddrPort]tcpSocket, len(socks))
+	for _, s := range socks {
+		v.ends[[2]netip.AddrPort{s.local, s.remote}] = s
+	}
+	return nil
+}
+
+// closedHere returns nil if q's connection, whose other end is not among
+// v's sockets, was one that ended in this namespace and is closed by now.
+// One still established must have its other end somewhere else. A closed
+// one leaves no such trace, so NAT has to be ruled out instead.
+func (v *NetView) closedHere(q PeerQuery) error {
+	own, ok := v.ends[[2]netip.AddrPort{q.Local, q.Remote}]
+	if ok && own.state == tcpEstablishedState {
 		return ErrPeerUnproven
 	}
-	return p.notTranslated(q)
+	return v.p.notTranslated(v.pid, q)
 }
 
-// peerHolders returns the processes holding one of inodes, without the
-// service managers.
-func (p ProcFS) peerHolders(inodes map[string]bool) ([]Holder, error) {
+// SocketHolders returns the processes holding one of the sockets inodes,
+// each with its start time (Holder), never a service manager
+// (ErrManagerOnly when only one holds them). It reads every process's fd
+// table. What of them may be adopted is the session's decision.
+func (p ProcFS) SocketHolders(inodes map[string]bool) ([]Holder, error) {
 	holders, err := p.socketOwners(inodes)
 	if err != nil {
 		return nil, err

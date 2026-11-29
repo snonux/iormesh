@@ -45,6 +45,43 @@ func (t *Tracer) AddTarget(pid uint32) error {
 	return updateTarget(m, pid)
 }
 
+// ErrTargetsFull: target_map has no room for another process. Those in it
+// stay traced.
+var ErrTargetsFull = errors.New("target_map is full")
+
+// AddNewTarget is AddTarget for a process the session found by itself, a
+// traced one's local peer (decision #45): it never replaces an entry.
+// added is false when pid has one already. Either the kernel followed
+// it into the trace and its fork record is still on its way, or, in a
+// pattern session, its exec awaits its verdict; the caller asks again
+// once those records were handled. So a process is taken on once. A
+// full map is ErrTargetsFull.
+func (t *Tracer) AddNewTarget(pid uint32) (added bool, err error) {
+	m, err := t.targetMap()
+	if err != nil {
+		return false, err
+	}
+	if err := t.setUserHint(pid); err != nil {
+		return false, err
+	}
+	return addNewTarget(m, pid)
+}
+
+// addNewTarget is AddNewTarget on m.
+func addNewTarget(m targetStore, pid uint32) (bool, error) {
+	v := targetValue{State: targetTraced}
+	err := m.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&v), bpf.MapFlagUpdateNoExist)
+	switch {
+	case errors.Is(err, syscall.EEXIST):
+		return false, nil
+	case errors.Is(err, syscall.E2BIG):
+		return false, fmt.Errorf("add target %d: %w", pid, ErrTargetsFull)
+	case err != nil:
+		return false, fmt.Errorf("add target %d: %w", pid, err)
+	}
+	return true, nil
+}
+
 // hintUserMapName is userspace's target hint bitmap (targethint.c), and
 // hintUserWords its size in 64-bit words: IORMESH_HINT_USER_WORDS.
 const (

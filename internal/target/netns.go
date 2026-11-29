@@ -103,88 +103,83 @@ func parseHexAddr(s string) (netip.AddrPort, bool) {
 	return unmapped(netip.AddrPortFrom(addr, uint16(n))), ok
 }
 
-// findSocket returns the socket of socks with exactly these two ends.
-func findSocket(socks []tcpSocket, local, remote netip.AddrPort) (tcpSocket, bool) {
-	for _, s := range socks {
-		if s.local == local && s.remote == remote {
-			return s, true
-		}
+// ownAddrs returns the addresses pid's network namespace owns, as its
+// kernel lists them, whatever interface they are on.
+func (p ProcFS) ownAddrs(pid uint32) (map[netip.Addr]bool, error) {
+	addrs := map[netip.Addr]bool{}
+	if err := p.ownIPv4(pid, addrs); err != nil {
+		return nil, err
 	}
-	return tcpSocket{}, false
+	return addrs, p.ownIPv6(pid, addrs)
 }
 
-// ownsAddr reports whether pid's network namespace owns addr, an unmapped
-// address: a loopback address, or one its kernel lists as its own.
-func (p ProcFS) ownsAddr(pid uint32, addr netip.Addr) (bool, error) {
-	switch {
-	case addr.IsLoopback():
-		return true, nil
-	case addr.Is4():
-		return p.ownsIPv4(pid, addr)
-	}
-	return p.ownsIPv6(pid, addr)
-}
-
-// ownsIPv4 looks for addr as a "/32 host LOCAL" entry of fib_trie's Main
-// or Local table: every address of every interface has one. A wider
-// local route (AnyIP) names no address, and another table's (a VRF's, a
-// TPROXY rule's) applies only to some of the traffic: neither is proof.
-// An entry follows the "|-- ADDR" line it belongs to.
-func (p ProcFS) ownsIPv4(pid uint32, addr netip.Addr) (bool, error) {
-	main, at, owned := false, false, false
-	want := addr.String()
-	err := p.eachLine(pid, "fib_trie", func(line string) bool {
+// ownIPv4 adds the "/32 host LOCAL" entries of fib_trie's Main and Local
+// tables: every address of every interface has one. A wider local route
+// (AnyIP) names no address, and another table's (a VRF's, a TPROXY
+// rule's) applies only to some of the traffic: neither is proof. An
+// entry follows the "|-- ADDR" line it belongs to.
+func (p ProcFS) ownIPv4(pid uint32, addrs map[netip.Addr]bool) error {
+	main, at := false, netip.Addr{}
+	return p.eachLine(pid, "fib_trie", func(line string) bool {
 		f := strings.Fields(line)
 		switch {
 		case line != "" && line[0] != ' ': // "Main:", "Local:", "Id 100:"
-			main, at = line == "Main:" || line == "Local:", false
+			main, at = line == "Main:" || line == "Local:", netip.Addr{}
 		case len(f) == 2 && f[0] == "|--":
-			at = f[1] == want
-		case main && at && len(f) == 3 && f[0] == "/32" && f[1] == "host" && f[2] == "LOCAL":
-			owned = true
+			at, _ = netip.ParseAddr(f[1])
+		case main && at.IsValid() && len(f) == 3 && f[0] == "/32" && f[1] == "host" && f[2] == "LOCAL":
+			addrs[at] = true
 		}
-		return !owned
+		return true
 	})
-	return owned, err
 }
 
-// ownsIPv6 looks for addr in if_inet6 ("ADDR ifindex plen scope flags
+// ownIPv6 adds if_inet6's addresses ("ADDR ifindex plen scope flags
 // name"). A link-local address means something only on its link, and the
 // connection's records carry no scope id: it counts only if exactly one
 // interface has it.
-func (p ProcFS) ownsIPv6(pid uint32, addr netip.Addr) (bool, error) {
-	raw := addr.As16()
-	want, links, owned := hex.EncodeToString(raw[:]), 0, false
+func (p ProcFS) ownIPv6(pid uint32, addrs map[netip.Addr]bool) error {
+	links := map[netip.Addr]int{}
 	err := p.eachLine(pid, "if_inet6", func(line string) bool {
 		f := strings.Fields(line)
-		switch {
-		case len(f) < 6 || f[0] != want:
-		case f[3] == linkLocalScope:
-			links++
-		default:
-			owned = true
+		if len(f) < 6 {
+			return true
 		}
-		return !owned
+		raw, err := hex.DecodeString(f[0])
+		addr, ok := netip.AddrFromSlice(raw)
+		switch {
+		case err != nil || !ok:
+		case f[3] == linkLocalScope:
+			links[addr]++
+		default:
+			addrs[addr] = true
+		}
+		return true
 	})
-	return owned || links == 1, err
+	for addr, n := range links {
+		if n == 1 {
+			addrs[addr] = true
+		}
+	}
+	return err
 }
 
-// notTranslated returns nil if no NAT can have redirected q's closed
-// outbound connection, else ErrPeerUnproven. netfilter's NAT needs a
+// notTranslated returns nil if no NAT in pid's network namespace can have
+// redirected q's closed outbound connection, else ErrPeerUnproven. netfilter's NAT needs a
 // conntrack entry, which outlives the connection by seconds, and IPVS
 // keeps its own state, so with IPVS there nothing is proven.
-func (p ProcFS) notTranslated(q PeerQuery) error {
-	if _, err := os.Stat(p.path(q.PID, "net/ip_vs")); err == nil {
+func (p ProcFS) notTranslated(pid uint32, q PeerQuery) error {
+	if _, err := os.Stat(p.path(pid, "net/ip_vs")); err == nil {
 		return ErrPeerUnproven
 	}
 	if _, err := os.Stat(filepath.Join(p.Root, "sys/net/netfilter/nf_conntrack_count")); os.IsNotExist(err) {
 		return nil // conntrack is not loaded at all
 	}
-	if _, err := os.Stat(p.path(q.PID, "net/nf_conntrack")); err != nil {
+	if _, err := os.Stat(p.path(pid, "net/nf_conntrack")); err != nil {
 		return fmt.Errorf("%w: conntrack's table is not readable", ErrPeerUnproven)
 	}
 	entries, plain, translated := 0, false, false
-	err := p.eachLine(q.PID, "nf_conntrack", func(line string) bool {
+	err := p.eachLine(pid, "nf_conntrack", func(line string) bool {
 		entries++
 		orig, reply, ok := conntrackTuples(line)
 		if ok && orig == [2]netip.AddrPort{q.Local, q.Remote} {

@@ -1,6 +1,7 @@
 package bpf
 
 import (
+	"errors"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -18,6 +19,8 @@ type fakeTargets struct {
 	after      func(*fakeTargets)
 	takeOutErr error
 	takeOuts   int
+	// full makes every insert of a new key fail as a full hash map's does.
+	full bool
 }
 
 func newFakeTargets() *fakeTargets { return &fakeTargets{m: map[uint32]targetValue{}} }
@@ -65,6 +68,8 @@ func (f *fakeTargets) UpdateValueFlags(key, value unsafe.Pointer, flags bpf.MapF
 		return syscall.ENOENT
 	case flags == bpf.MapFlagUpdateNoExist && ok:
 		return syscall.EEXIST
+	case !ok && f.full:
+		return syscall.E2BIG
 	}
 	f.m[pid] = *(*targetValue)(value)
 	return nil
@@ -187,5 +192,27 @@ func TestIgnoreExecExitedWhilePutBack(t *testing.T) {
 	}
 	if _, adopted, err := adoptExec(f, execPid); err != nil || adopted {
 		t.Fatalf("adoptExec of an exited process = %v, %v: want not adopted", adopted, err)
+	}
+}
+
+// TestAddNewTarget (decision #45): a followed peer's insert never replaces
+// an entry - a traced one was followed by the kernel already, a pending
+// one awaits its verdict - and a full map is an error of its own that
+// leaves the existing targets alone.
+func TestAddNewTarget(t *testing.T) {
+	f := newFakeTargets()
+	if added, err := addNewTarget(f, 1); !added || err != nil || f.m[1].State != targetTraced {
+		t.Fatalf("new pid: %v, %v, entry %+v", added, err, f.m[1])
+	}
+	f.m[2] = pending(7, 3)
+	for _, pid := range []uint32{1, 2} {
+		before := f.m[pid]
+		if added, err := addNewTarget(f, pid); added || err != nil || f.m[pid] != before {
+			t.Errorf("pid %d: %v, %v, entry %+v; want it untouched %+v", pid, added, err, f.m[pid], before)
+		}
+	}
+	f.full = true
+	if added, err := addNewTarget(f, 3); added || !errors.Is(err, ErrTargetsFull) || len(f.m) != 2 {
+		t.Errorf("full map: %v, %v, %d entries; want ErrTargetsFull and 2", added, err, len(f.m))
 	}
 }
