@@ -205,6 +205,35 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     before its fork record is handled. A connection open before
     the session names no namespace; the process's own counts if
     it holds the socket listed there for its end.
+  - **Owning an address is not enough (phase 1 review).** This
+    replaces what the text above says about link-local addresses
+    and closed connections. That the namespace owns the remote
+    address does not say the connection used it: a gateway can
+    have the same link-local address on another link, and a
+    device-bound socket, a VRF or a policy rule can send a packet
+    for any owned address elsewhere.
+    - A *live* connection needs its exact mirrored socket, and
+      only one. For IPv6 link-local addresses, both ends must also
+      belong to one and the same interface, and no other may have
+      either. The kernel lets a link-local source out only on the
+      link that has it, so that is the connection's link.
+    - A *closed* connection, without a mirrored socket, leads to
+      the listener only if its remote address is loopback or both
+      ends have the same address. A remote host would send its
+      replies for that address to itself. For a link-local address,
+      no listener is ever used, also while the connection is not
+      accepted yet. Short connections between two different
+      addresses of one host are missed.
+    - An IPv6 address counts unless duplicate detection failed
+      (`IFA_F_DADFAILED`), or it is tentative (`IFA_F_TENTATIVE`)
+      and not optimistic (`IFA_F_OPTIMISTIC`), as the kernel
+      judges (`__ipv6_chk_addr_and_flags`, Linux 5.14). A
+      deprecated address still counts. `if_inet6` shows these
+      flags.
+    - An empty conntrack table is proof against NAT only within
+      2 s of the connection's record, before an entry expires by
+      the kernel's defaults (10 s for a reset one). A site that
+      sets shorter timeouts is a documented limit.
   - **Lookup costs (phase 2).** Two ends seen within 5 s in one
     namespace, both of traced processes, are linked without a
     lookup. A connection an acceptor passed to an untraced process
