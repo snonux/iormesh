@@ -218,11 +218,13 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     the exiting one's. The fork record carries the *creator's*, not
     the child's: the classic hook has no certain way to the child's
     task, and nothing walks the kernel's children list. Each is read
-    from the current task, which is that process. Every TCP state
-    record carries the start of the socket's registered owner. It is
-    saved when the socket is registered, and never read from the task
-    that a state change happens to interrupt. Syscall records do not
-    carry a stamp, as they are the hot path (#25).
+    from the current task, which is that process. A TCP state record
+    carries the start of the process that registered the socket, or
+    0, within the limits below. An accept or initial snapshot has the
+    start just read for that. A state change and the final snapshot
+    have the one saved then, never the start of the task that a state
+    change happens to interrupt. Syscall records do not carry a
+    stamp, as they are the hot path (#25).
   - **0 means unknown**, never "equal" and never "different": whoever
     uses the stamps later has to treat 0 as it treats a missing start
     today. A record has 0 if the kernel or its BTF lacks a field the
@@ -231,14 +233,54 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     kernel still loads the programs. `real_start_time`, the name
     before Linux 5.5, is not read: the ring buffer and the seeding
     iterators need 5.8.
-  - **A socket owner's pid and start are one pair.** They are written
-    in one map update, with `start ^ pid` as a check. The map is an
-    LRU hash, so the kernel can reuse a replaced element while a
-    program still reads it. If the check does not hold, the stamp is
-    0. The seeding walk holds its task, but not that task's leader.
-    It uses the start only if the task still has its `sighand` after
-    the read. Releasing a task clears `sighand` before its leader can
-    be freed. No test can force that race.
+  - **A saved start must pass a check.** An owner's pid, start and
+    check are written in one map update. The map is an LRU hash: the
+    kernel can reuse a replaced element at once, with no grace period
+    and for any socket, while a program still reads it (v5.14
+    `hashtab.c`). That read can give another socket's whole owner, or
+    a mix of two. So the check also covers the socket's address, the
+    map's key: address + pid × `0x9E3779B97F4A7C15` + start ×
+    `0xC2B2AE3D27D4EB4F`, modulo 2^64. Connect, accept and the
+    seeding write it, and the state handler and the final snapshot
+    compare it, with the address they looked up. If it does not hold,
+    the start is 0. The rest stays as before this task: pid, fd and
+    inode as they were read, and the same records. So **the pid of
+    such a record can still be another owner's**, with start 0.
+    - *Why not a plain XOR:* two owners whose pids and addresses
+      differ in the same bits would cancel out, and so would starts
+      and addresses, or pids and starts. Here, the factors are odd,
+      so a change of only one value always fails the check. A change
+      of pid and address also fails, for pids up to 2^22 (the
+      kernel's limit) and addresses less than 2 TiB apart. For the
+      second, all pid differences up to 2^22 were tried out: the
+      addresses would have to be at least 2.12 TiB apart.
+    - *It is a check, not a proof.* Any other change of two values,
+      a mix of all three, or a torn word can match by chance. Then
+      the start can be another process's.
+    - *It does not tell one life of an address from the next.* If
+      `iormesh_sock_owner_stale` (`sock.c`) misses an earlier life's
+      entry, which is its accepted residual risk, or the final
+      snapshot does, the record has that owner's pid and start. They
+      belong together, but not to this socket.
+  - **Seeding reads another task's leader.** The walk holds its task,
+    but not that task's leader. It uses the start only if the task
+    still has its `sighand` after the read. Releasing a task clears
+    `sighand` before its leader can be freed. No test can force that
+    race.
+    *Open limit (arm64):* if a thread that is not the leader execs,
+    v5.14's `de_thread` (`exec.c`) copies the leader's
+    `start_boottime` to it, and later sets its `group_leader` to
+    itself. In between come `exchange_tids` (with
+    `rcu_assign_pointer` and `WRITE_ONCE`), `transfer_pid` (with
+    `hlist_replace_rcu`), both in `pid.c`, and list updates. No
+    explicit barrier is written there, and the headers that define
+    these calls were not read. Even if some are release stores, that
+    does not put the two writes in order for a reader that holds no
+    lock: a release store does not hold back later writes.
+    `de_thread` holds `tasklist_lock`, but the BPF read does not
+    take it. So on a weakly ordered CPU, a socket seeded during that
+    exec might get the thread's own start. That is not shown to
+    happen. x86 keeps writes in order.
   - **The owner is whoever registered the socket last:** the process
     that called connect or accept, or the one the seeding walk found
     holding it. Passing the descriptor on, dup, fork and exec do not
@@ -251,13 +293,32 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     these records is 8 bytes larger: exec 56 bytes, exit 40, fork 64,
     argv 1320, TCP state 128. A socket owner is 32 bytes instead of
     16, which is 1 MiB more for the map's 65536 entries. Each read of
-    a start adds up to three helper calls: in the exit handler, 22
-    instructions. The seeding adds one more read. A state change
-    makes no extra helper call. The object grew by 11,864 bytes of
-    11.8 MB, debug info included. Nothing was timed. A helper call
-    takes tens of nanoseconds, so we estimate about 0.1 µs for each
-    exec, exit, fork, connect and accept. Syscall records cost
-    nothing more.
+    a start makes up to three helper calls. The seeding makes one
+    more, for `sighand`. A state change makes no extra helper call.
+    The object grew by 13,568 bytes of 11.8 MB, debug info included.
+    Nothing was timed. A helper call takes tens of nanoseconds, so we
+    *estimate* about 0.1 µs for *one read of a start*. An exit, fork,
+    connect or accept makes one read. A traced exec makes two, one
+    for its exec record and one for its argv record, so about 0.2 µs.
+    An untraced exec in a pattern session makes one, for its argv
+    record, if it is reported. Syscall records cost nothing more.
+    *Static instruction slots* (8 bytes each, from `llvm-objdump`).
+    They are the added size of each program, not its cost, which
+    depends on the path a run takes. `verified_insns` was not
+    compared. Added since 3da630b, the commit before this task:
+
+    | program | at b08cb9c, before the check had the address | now |
+    | --- | --- | --- |
+    | state handler | 8 | 15 |
+    | final snapshot | 21 | 31 |
+    | exit | 22 | 22 |
+    | fork, classic | 24 | 24 |
+    | fork, namespace | 19 | 19 |
+    | connect | 25 | 31 |
+    | accept and accept4, each | 26 | 33 |
+    | seeding | 45 | 51 |
+    | exec, its three copies together | 74 | 74 |
+
     *Compared:* stamping only in sessions that follow would save the
     helper calls, but not the bytes, as a record has one layout. But
     #46's open bug is also in port sessions that do not follow, so

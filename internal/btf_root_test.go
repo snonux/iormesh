@@ -118,12 +118,15 @@ func TestEl9RecordLayout(t *testing.T) {
 // el9 BTF may lack them, as they came later, and libbpf then poisons those
 // reads. So poison is allowed at those instructions only, and only out of
 // reach. They are the ones poisoned against the host's BTF without exactly
-// these fields: a relocation changes no instruction's place. Any other
-// missing type or field still fails, as it does for the other programs.
+// these fields, but not against the whole one: a relocation changes no
+// instruction's place. Any other missing type or field still fails, as it
+// does for the other programs.
 func checkSeedSockPoison(t *testing.T, btfPath string) {
 	t.Helper()
 	const prog = "iormesh_seed_sock"
-	allowed := poisonSites(relocated(t, btfWithout(t, startFields...), prog).Insns[prog])
+	whole := poisonSites(relocated(t, "", prog).Insns[prog])
+	allowed := slices.DeleteFunc(poisonSites(relocated(t, btfWithout(t, startFields...), prog).Insns[prog]),
+		func(at int) bool { return slices.Contains(whole, at) })
 	if len(allowed) < len(startFields) {
 		t.Errorf("%s: %d poisoned reads without %v, want at least %d", prog, len(allowed), startFields, len(startFields))
 	}

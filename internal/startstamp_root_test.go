@@ -130,13 +130,18 @@ func checkStartStamps(tr *ibpf.Tracer) error {
 	}
 	defer w.stop()
 	r := &stampRun{tr: tr, w: w, ln: ln, pid: uint32(w.cmd.Process.Pid)}
-	// The other checks compare with the start that seeded finds. They all
-	// run, so that one that fails does not hide what the others find.
-	if err := r.seeded(); err != nil {
+	port, peer, err := r.connect()
+	if err != nil {
 		return err
 	}
-	return errors.Join(r.connected(), r.accepted(), r.threadExit(), r.inherited(),
-		r.registeredAgain(), r.execAndExit())
+	defer func() { _ = peer.Close() }()
+	// The other checks compare with the start that seeded finds. They all
+	// run, so that one that fails does not hide what the others find.
+	if err := r.seeded(port); err != nil {
+		return err
+	}
+	return errors.Join(r.peerClosed("seeded socket", port, peer), r.connected(), r.accepted(),
+		r.threadExit(), r.inherited(), r.registeredAgain(), r.execAndExit())
 }
 
 // do runs one command of the process and returns its answer.
@@ -242,21 +247,27 @@ const (
 	stampEstablished = 1
 	stampSynSent     = 2
 	stampFinWait1    = 4
+	stampCloseWait   = 8
 )
 
-// seeded: a socket connected before the process became a target gets its
-// start from the seeding walk.
-func (r *stampRun) seeded() error {
+// peerClosed closes the peer of the socket with that local port. The state
+// change in the socket has the start saved when it was registered, where a
+// snapshot has the one just read.
+func (r *stampRun) peerClosed(what string, port uint32, peer *net.TCPConn) error {
+	if err := peer.Close(); err != nil {
+		return err
+	}
+	return r.state(what+", peer closed", port, stampEstablished, stampCloseWait)
+}
+
+// seeded: the socket with that local port, connected before the process
+// becomes a target, gets its start from the seeding walk.
+func (r *stampRun) seeded(port uint32) error {
 	st, err := tspec.HostProcFS().Stat(r.pid)
 	if err != nil {
 		return err
 	}
 	r.proc = st.StartNS
-	port, peer, err := r.connect()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = peer.Close() }()
 	if err := r.tr.AddTarget(r.pid); err != nil {
 		return err
 	}
@@ -289,8 +300,8 @@ func (r *stampRun) connected() error {
 	return r.state("connect", port, stampSynSent, stampEstablished)
 }
 
-// accepted: an accepted socket's snapshot has the start of the process that
-// accepted it.
+// accepted: an accepted socket's snapshot and its next state change have
+// the start of the process that accepted it.
 func (r *stampRun) accepted() error {
 	answer, err := r.do("listen")
 	if err != nil {
@@ -308,7 +319,8 @@ func (r *stampRun) accepted() error {
 	if _, err := r.do("accept"); err != nil {
 		return err
 	}
-	return r.state("accept", port, types.TCP_STATE_SNAPSHOT, stampEstablished)
+	return errors.Join(r.state("accept", port, types.TCP_STATE_SNAPSHOT, stampEstablished),
+		r.peerClosed("accept", port, c))
 }
 
 // threadExit: a thread's exit record has the process's start, not the
@@ -363,19 +375,20 @@ func (r *stampRun) inherited() error {
 	if err != nil {
 		return err
 	}
-	if err := r.state("inherited socket", port, stampEstablished, stampFinWait1); err != nil {
-		return err
-	}
+	return errors.Join(r.state("inherited socket", port, stampEstablished, stampFinWait1),
+		r.forked(child), r.childStart(child, start))
+}
+
+// forked checks the fork record of a child. A thread that is not the leader
+// made the child.
+func (r *stampRun) forked(child uint32) error {
 	fork, err := findStamped(r, "fork", func(ev *types.TaskNewtaskEvent) bool {
 		return ev.Pid == child && ev.CreatorPid == r.pid
 	})
 	if err != nil {
 		return err
 	}
-	if err := r.own("fork", fork.CreatorStart); err != nil {
-		return err
-	}
-	return r.childStart(child, start)
+	return r.own("fork", fork.CreatorStart)
 }
 
 // childStart checks the exec, argv and exit records of a child.
@@ -446,23 +459,23 @@ func (r *stampRun) execAndExit() error {
 	if tid != fmt.Sprint(r.pid) {
 		return fmt.Errorf("the thread that called exec has tid %s, want the leader's, %d", tid, r.pid)
 	}
-	if err := r.execStamps(); err != nil {
-		return err
-	}
+	stamps := r.execStamps()
 	r.w.stop()
 	if !r.w.cmd.ProcessState.Success() {
-		return fmt.Errorf("the process ended with %s", r.w.cmd.ProcessState)
+		return errors.Join(stamps, fmt.Errorf("the process ended with %s", r.w.cmd.ProcessState))
 	}
+	return errors.Join(stamps, r.exited(), r.afterExit(port, peer))
+}
+
+// exited checks the exit record of the process.
+func (r *stampRun) exited() error {
 	exit, err := findStamped(r, "exit", func(ev *types.ProcessExitEvent) bool {
 		return ev.Pid == r.pid && ev.GroupDead == 1
 	})
 	if err != nil {
 		return err
 	}
-	if err := r.own("exit", exit.LeaderStart); err != nil {
-		return err
-	}
-	return r.afterExit(port, peer)
+	return r.own("exit", exit.LeaderStart)
 }
 
 // execStamps checks the records of the exec by a thread that is not the
@@ -475,14 +488,11 @@ func (r *stampRun) execStamps() error {
 	if ex.OldTid == ex.Pid {
 		return fmt.Errorf("the leader called exec itself: this proves nothing")
 	}
-	if err := r.own("exec", ex.LeaderStart); err != nil {
-		return err
-	}
 	argv, err := findStamped(r, "argv", func(ev *types.ExecArgvEvent) bool { return ev.Pid == r.pid })
 	if err != nil {
 		return err
 	}
-	return r.own("argv", argv.LeaderStart)
+	return errors.Join(r.own("exec", ex.LeaderStart), r.own("argv", argv.LeaderStart))
 }
 
 // afterExit reads all that the exited process had sent to peer, and checks

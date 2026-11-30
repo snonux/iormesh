@@ -1103,8 +1103,11 @@ struct syscall_restart_event {
 // not part of the trace. reserved completes the 8-byte alignment.
 // owner_start (schema version 4, decision #47) is the exact start of the
 // process pid names, the socket's registered owner, as saved when it was
-// registered (sock.c, struct sock_owner) - never the current task's, which in
-// softirq is any process. 0 = unknown. It is not part of the trace either.
+// registered (sock.c, struct sock_owner) - never the current task's at a
+// state change, which in softirq is any process. 0 = unknown, also if the
+// saved pid, start and socket do not pass their check, which can match by
+// chance (iormesh_owner_check); pid can then still be another owner's. It
+// is not part of the trace either.
 // No implicit padding, 128 bytes.
 #define TCP_STATE_SNAPSHOT 0
 #define TCP_STATE_FINAL 256

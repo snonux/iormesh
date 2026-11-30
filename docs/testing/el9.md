@@ -65,8 +65,11 @@ the el9 case of `TestStartFallback` still passed.
 in a copy of the host's BTF. The programs must then have libbpf's
 poison and must not be able to reach it, and the host's verifier must
 load them. `TestEl9RecordLayout` allows poison in `iormesh_seed_sock`,
-but only at those reads and only out of reach. Any other missing type
-or field still fails it.
+but only at those reads and only out of reach. Those are the places
+that have poison against the host's BTF without the three fields, but
+not against the whole one. Any other missing type or field still fails
+it. A guarded read of a field that no kernel has failed it, and passed
+before the places the whole BTF has were left out.
 
 **Both root gates on el9 (task 2k4, 2026-11-26): 43 of 43 and
 54 of 54 pass.** On `iom1` (5.14.0-741.22.1.el9_9.x86_64), at

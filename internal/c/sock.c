@@ -74,7 +74,7 @@
 //
 // start (decision #47) is the exact start of the process pid names
 // (procstart.c), 0 if unknown. The owner is whoever registered the socket
-// last, and pid and start are always its own:
+// last, and both are its own when the entry is written:
 //   - connect and accept: the calling process. They replace any entry, so
 //     another process that connects the same socket again is its new owner;
 //   - seeding: the process whose descriptor the walk visits
@@ -88,13 +88,15 @@
 //   - an evicted entry gives no more records. Only a new connect, accept or
 //     seeding registers the socket again, with its own process;
 //   - an earlier life's entry at a reused address is dropped, with its
-//     start (iormesh_sock_owner_stale).
+//     start, if it is found to be one (iormesh_sock_owner_stale). If not,
+//     it gives its own pid and start: check says nothing about that.
 //
-// check is start ^ pid (iormesh_owner_check). sock_owner_map is an LRU hash:
-// an update puts a new element in the place of the old one, and the kernel
-// may reuse the old one at once, while a program still reads it. Without the
-// check, that read could take pid from one owner and start from another
-// (iormesh_owner_read).
+// check covers pid, start and the socket's address, the map's key
+// (iormesh_owner_check). sock_owner_map is an LRU hash: an update puts a new
+// element in the place of the old one, and the kernel may reuse the old one
+// at once, with any key, while a program still reads it. That read can give
+// another socket's owner or a mix of two, and iormesh_owner_read then takes
+// start as unknown.
 struct sock_owner {
     __u32 pid;
     __s32 fd;
@@ -103,16 +105,28 @@ struct sock_owner {
     __u64 check;
 };
 
-// iormesh_owner_check is the check of an owner's pid and start.
-static __always_inline __u64 iormesh_owner_check(__u32 pid, __u64 start) {
-    return start ^ pid;
+// The two odd factors of iormesh_owner_check: 2^64 divided by the golden
+// ratio, and a prime of xxHash.
+#define IORMESH_OWNER_PID_MUL 0x9E3779B97F4A7C15ULL
+#define IORMESH_OWNER_START_MUL 0xC2B2AE3D27D4EB4FULL
+
+// iormesh_owner_check is the check of the owner of the socket at sk. A plain
+// XOR would not do: two owners whose pids and addresses differ in the same
+// bits would cancel out. Here, a change of one value always shows, as the
+// factors are odd. A change of pid and sk does too, for pids up to 2^22
+// (the kernel's limit) and addresses less than 2 TiB apart. It is a check
+// and no proof: any other mix, or a torn word, can match by chance.
+static __always_inline __u64 iormesh_owner_check(__u64 sk, __u32 pid, __u64 start) {
+    return sk + pid * IORMESH_OWNER_PID_MUL + start * IORMESH_OWNER_START_MUL;
 }
 
-// iormesh_owner_read copies an owner from sock_owner_map, each field read
-// exactly once (volatile). If the check does not hold, pid and start may be
-// of two owners, so start becomes 0, unknown. pid, fd and ino stay as they
-// were read, as before there was a start.
-static __always_inline void iormesh_owner_read(struct sock_owner *to, const struct sock_owner *from) {
+// iormesh_owner_read copies the owner of the socket at sk from
+// sock_owner_map, each field read exactly once (volatile). If the check does
+// not hold, start may be of another process than the one that registered
+// sk, so it becomes 0, unknown. pid, fd and ino stay as they were read, as
+// before there was a start, so they can still be another owner's.
+static __always_inline void
+iormesh_owner_read(struct sock_owner *to, const struct sock_owner *from, __u64 sk) {
     const volatile struct sock_owner *src = from;
 
     to->pid = src->pid;
@@ -120,7 +134,7 @@ static __always_inline void iormesh_owner_read(struct sock_owner *to, const stru
     to->ino = src->ino;
     to->start = src->start;
     to->check = src->check;
-    if (to->check != iormesh_owner_check(to->pid, to->start))
+    if (to->check != iormesh_owner_check(sk, to->pid, to->start))
         to->start = 0;
 }
 
@@ -236,7 +250,7 @@ static __always_inline void
 iormesh_sock_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino, __u64 start) {
     __u64 key = (__u64)sk;
     struct sock_owner owner = {.pid = pid, .fd = fd, .ino = ino, .start = start,
-                               .check = iormesh_owner_check(pid, start)};
+                               .check = iormesh_owner_check(key, pid, start)};
 
     bpf_map_update_elem(&sock_owner_map, &key, &owner, BPF_ANY);
 }
@@ -563,8 +577,8 @@ static __always_inline int iormesh_sock_owner_stale(struct trace_event_raw_inet_
 // attribution come from sock_owner_map alone, after the entry has been
 // checked to belong to this life of the socket (iormesh_sock_owner_stale) -
 // a stale one is dropped, and with it the record, which is another
-// process's socket or one the tracer never registered. The start is the
-// owner's too, from the same copy of the entry (iormesh_owner_read).
+// process's socket or one the tracer never registered. The start is from
+// the same copy of the entry, or 0 (iormesh_owner_read).
 SEC("tracepoint/sock/inet_sock_set_state")
 int handle_inet_sock_set_state(struct trace_event_raw_inet_sock_set_state *ctx) {
     __u64 sk = (__u64)ctx->skaddr;
@@ -577,7 +591,7 @@ int handle_inet_sock_set_state(struct trace_event_raw_inet_sock_set_state *ctx) 
     entry = bpf_map_lookup_elem(&sock_owner_map, &sk);
     if (!entry)
         return 0;
-    iormesh_owner_read(&owner, entry);
+    iormesh_owner_read(&owner, entry, sk);
     if (iormesh_sock_owner_stale(ctx, &owner, sk)) {
         bpf_map_delete_elem(&sock_owner_map, &sk);
         return 0;
@@ -661,7 +675,7 @@ int iormesh_sock_final(struct bpf_raw_tracepoint_args *ctx) {
     entry = bpf_map_lookup_elem(&sock_owner_map, &key);
     if (!ev || !entry || !iormesh_sock_is_tcp(sk))
         return 0;
-    iormesh_owner_read(&owner, entry);
+    iormesh_owner_read(&owner, entry, key);
     state = iormesh_sock_state(sk);
     if (state == TCP_CLOSE)
         return 0;
@@ -808,6 +822,12 @@ static __always_inline __s32 iormesh_seed_role(struct sock *sk, int state) {
 // threads. The walk runs each program under RCU, and a released leader is
 // freed only after a grace period, so it was not freed before the read. A
 // missing field gives 0, as in iormesh_leader_start (procstart.c).
+//
+// Open limit: at an exec by task, if it is not the leader, de_thread (v5.14)
+// copies the leader's start to task and then makes task its own leader.
+// Nothing read in between (exec.c, pid.c) is shown to keep these two writes
+// in order for a reader without a lock. On a weakly ordered CPU (arm64),
+// this might give task's own, later start. x86 keeps writes in order.
 static __always_inline __u64 iormesh_seed_start(struct task_struct *task) {
     __u64 start = iormesh_leader_start(task);
 
@@ -833,7 +853,7 @@ static __always_inline int
 iormesh_seed_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino, __u64 start) {
     __u64 key = (__u64)sk;
     struct sock_owner owner = {.pid = pid, .fd = fd, .ino = ino, .start = start,
-                               .check = iormesh_owner_check(pid, start)};
+                               .check = iormesh_owner_check(key, pid, start)};
     struct sock_owner *old = bpf_map_lookup_elem(&sock_owner_map, &key);
 
     if (old && old->ino == ino)
