@@ -92,7 +92,7 @@ PATH=/opt/corretto21/bin:…`, because sudo's `secure_path` hides a
 form it used, and `/proc/<pid>/exe` of every `java` process was sampled
 about once a second. All 827 samples were `/opt/corretto21/bin/java`,
 239 of them from the attaches by hand and 299 from the diagnostic
-below. The samples miss JVMs that run for about a second or less, so
+below. The samples can miss JVMs that run for a second or less, so
 they prove less than the logged versions and this: that was the only
 `java` executable on the guest's root file system. There were no
 SELinux denials. Everything ran one at a time, once, except the last row's
@@ -150,18 +150,19 @@ data file before the attach began were `none`, as expected. With `run
 -agent`, the 6 opens between the tracer's start and the first event
 with a Java method were, too.
 
-After that first event, 2948 of 6143 events (`run -agent`) and 2401 of
-4959 (`attach`) stayed `none`, about 48% in both:
+From that first event on, 2948 of 6143 events (`run -agent`) and 2401
+of 4959 (`attach`) were `none`, about 48% in both:
 
-| Unattributed after the first `java` event | `run -agent` | `attach` |
+| Unattributed from the first `java` event on | `run -agent` | `attach` |
 |---|---|---|
 | One of the two `fstat`s per file read | 207 | 166 |
-| `fcntl`s on the connection, and 8-byte reads and writes on two other descriptors | 2724 | 2162 |
-| Others (with `attach`, 13 reads of `/proc/meminfo`, for example) | 17 | 73 |
+| `fcntl`s on the server's end of the connection (one descriptor) | 828 | 664 |
+| 8-byte reads and writes on two other descriptors | 1896 | 1498 |
+| Others (52 of the 73 are on `/proc/meminfo`) | 17 | 73 |
 
 `hooks-jdk21.tsv` has no `FileInputStream.length`. Whether that is why
-the `fstat` is not attributed, and what the 8-byte calls are for, was
-not checked.
+the `fstat` is not attributed, why the `fcntl`s are not, and what the
+8-byte calls are for was not checked.
 
 **Not covered**:
 
@@ -169,10 +170,11 @@ not checked.
   hardware;
 - performance: neither the attach's pause nor the agent's overhead was
   measured, and a VM's timing says nothing about a real server;
-- live attach by hand to a systemd service, or to a JVM in a confined
-  SELinux domain: a root script started these JVMs through `setpriv`,
-  and their domain was not recorded, so no denials here do not show
-  that a confined service works;
+- live attach to a JVM that runs as a systemd service or in a confined
+  SELinux domain, by hand or in a test (`TestSystemdUnit` traces a
+  `sleep`, not a JVM): a root script started the JVMs attached to by
+  hand, through `setpriv`, and no JVM's domain was recorded. So no
+  denials here do not show that a confined service works;
 - the full integration gate in one passing run;
 - a comparison with stock OpenJDK 21 on el9 (no failure pointed at the
   JDK, so no other JDK ran in the guest).

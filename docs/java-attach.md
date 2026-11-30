@@ -471,20 +471,23 @@ JVMs that had already run for 70 s and 80 s, one with `run -agent` and
 one with `run` and then `iormesh attach`, kept the pid and the program
 running. After them, the test program's opens, reads and closes of its
 file and both ends of its HTTP requests carried their Java methods.
-Opens of that file before the attach were unattributed, as expected.
+Opens of that file before the first event with a Java method were
+unattributed, as expected.
 
 **Not everything after the attach is attributed.** In those two runs,
-about 48% of all the JVM's events after the first one with a Java
-method were not: one of the two `fstat`s per file read, `fcntl`s on
-the connection, 8-byte reads and writes on two other descriptors, and
-a few others. The causes were not checked; el9.md has the counts.
+about 48% of all the JVM's events from the first one with a Java
+method on were not: one of the two `fstat`s per file read, `fcntl`s
+on the server's end of the connection, 8-byte reads and writes on two
+other descriptors, and a few others. The causes were not checked;
+el9.md has the counts.
 
 Not checked on Corretto:
 
 - arm64, the Alpine (musl) build, other Corretto versions, and el9 on
   real hardware;
 - performance: the attach's pause and the agent's overhead;
-- live attach by hand to a systemd service, or to a JVM in a confined
-  SELinux domain. The two JVMs were started by a script, and their
-  SELinux domain was not recorded. So the run without SELinux denials
-  does not show that a confined service works.
+- live attach to a JVM that runs as a systemd service or in a confined
+  SELinux domain, by hand or in a test (`TestSystemdUnit` traces a
+  `sleep`, not a JVM). A script started the two JVMs attached to by
+  hand, and no JVM's SELinux domain was recorded. So the run without
+  SELinux denials does not show that a confined service works.
