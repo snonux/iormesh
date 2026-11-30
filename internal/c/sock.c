@@ -71,11 +71,58 @@
 // numbers come from get_next_ino(), one per socket file, so a new socket
 // reusing the struct sock has a new one even when the slab also hands it
 // the old struct socket.
+//
+// start (decision #47) is the exact start of the process pid names
+// (procstart.c), 0 if unknown. The owner is whoever registered the socket
+// last, and pid and start are always its own:
+//   - connect and accept: the calling process. They replace any entry, so
+//     another process that connects the same socket again is its new owner;
+//   - seeding: the process whose descriptor the walk visits
+//     (iormesh_seed_start), unless the socket is registered already with
+//     the same inode. That entry stays as it is, also if a connect or
+//     accept on another CPU comes first. If the connect or accept comes
+//     after the seeding, it replaces the seeded entry;
+//   - passing the descriptor on (SCM_RIGHTS, pidfd_getfd), dup, fork and
+//     exec do not register the socket, nor does its use by another process.
+//     The entry stays, also after its owner has exited;
+//   - an evicted entry gives no more records. Only a new connect, accept or
+//     seeding registers the socket again, with its own process;
+//   - an earlier life's entry at a reused address is dropped, with its
+//     start (iormesh_sock_owner_stale).
+//
+// check is start ^ pid (iormesh_owner_check). sock_owner_map is an LRU hash:
+// an update puts a new element in the place of the old one, and the kernel
+// may reuse the old one at once, while a program still reads it. Without the
+// check, that read could take pid from one owner and start from another
+// (iormesh_owner_read).
 struct sock_owner {
     __u32 pid;
     __s32 fd;
     __u64 ino;
+    __u64 start;
+    __u64 check;
 };
+
+// iormesh_owner_check is the check of an owner's pid and start.
+static __always_inline __u64 iormesh_owner_check(__u32 pid, __u64 start) {
+    return start ^ pid;
+}
+
+// iormesh_owner_read copies an owner from sock_owner_map, each field read
+// exactly once (volatile). If the check does not hold, pid and start may be
+// of two owners, so start becomes 0, unknown. pid, fd and ino stay as they
+// were read, as before there was a start.
+static __always_inline void iormesh_owner_read(struct sock_owner *to, const struct sock_owner *from) {
+    const volatile struct sock_owner *src = from;
+
+    to->pid = src->pid;
+    to->fd = src->fd;
+    to->ino = src->ino;
+    to->start = src->start;
+    to->check = src->check;
+    if (to->check != iormesh_owner_check(to->pid, to->start))
+        to->start = 0;
+}
 
 // sock_owner_map: struct sock address -> owner. An entry must not outlive
 // its socket: once the struct sock is freed, the slab can hand its address
@@ -181,11 +228,15 @@ static __always_inline struct sock *iormesh_tcp_sock_of_fd(__s32 fd, __u64 *ino)
 }
 
 // iormesh_sock_register records pid/fd, with the socket file's inode
-// number ino, as the owner of sk. A failed update (an LRU map evicts rather
-// than fills, so practically never) loses only this socket's state records.
-static __always_inline void iormesh_sock_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino) {
+// number ino and the process's start, as the owner of sk, in one update. A
+// failed update (an LRU map evicts rather than fills, so practically never)
+// loses only this socket's state records, or leaves its earlier owner with
+// that owner's own start.
+static __always_inline void
+iormesh_sock_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino, __u64 start) {
     __u64 key = (__u64)sk;
-    struct sock_owner owner = {.pid = pid, .fd = fd, .ino = ino};
+    struct sock_owner owner = {.pid = pid, .fd = fd, .ino = ino, .start = start,
+                               .check = iormesh_owner_check(pid, start)};
 
     bpf_map_update_elem(&sock_owner_map, &key, &owner, BPF_ANY);
 }
@@ -227,7 +278,7 @@ static __always_inline __u32 iormesh_sock_netns(struct sock *sk) {
 // Zeroed, because ring-buffer memory holds earlier records' bytes and an
 // IPv4 record leaves 12 address bytes unwritten.
 static __always_inline struct tcp_state_event *
-iormesh_reserve_tcp_state(__u64 sk, __u32 pid, __s32 fd) {
+iormesh_reserve_tcp_state(__u64 sk, __u32 pid, __s32 fd, __u64 start) {
     struct tcp_state_event *ev = bpf_ringbuf_reserve(&event_map, sizeof(*ev), 0);
 
     if (!ev) {
@@ -241,6 +292,7 @@ iormesh_reserve_tcp_state(__u64 sk, __u32 pid, __s32 fd) {
     ev->sk = sk;
     ev->pid = pid;
     ev->fd = fd;
+    ev->owner_start = start;
     return ev;
 }
 
@@ -356,7 +408,7 @@ static __always_inline void iormesh_sock_on_connect(__u32 pid, __u32 tid, __s32 
 
     if (!sk)
         return;
-    iormesh_sock_register(sk, pid, fd, ino);
+    iormesh_sock_register(sk, pid, fd, ino, iormesh_current_start());
     bpf_map_update_elem(&connect_sock_map, &tid, &key, BPF_ANY);
 }
 
@@ -390,7 +442,7 @@ static __always_inline void iormesh_sock_on_connect_exit(__u32 tid) {
 static __always_inline void iormesh_sock_on_accept(__u32 pid, __s64 ret) {
     struct tcp_state_event *ev;
     struct sock *sk;
-    __u64 ino = 0;
+    __u64 ino = 0, start;
     int state;
 
     if (ret < 0 || ret > 0x7fffffff)
@@ -399,12 +451,13 @@ static __always_inline void iormesh_sock_on_accept(__u32 pid, __s64 ret) {
     if (!sk)
         return;
     state = iormesh_sock_state(sk);
+    start = iormesh_current_start();
     // Reserved - and so timestamped - before the socket is registered:
     // every state-change record of it is then later than its snapshot,
     // which is how the merge tells the snapshot apart (half.go).
-    ev = iormesh_reserve_tcp_state((__u64)sk, pid, (__s32)ret);
+    ev = iormesh_reserve_tcp_state((__u64)sk, pid, (__s32)ret, start);
     if (state != TCP_CLOSE)
-        iormesh_sock_register(sk, pid, (__s32)ret, ino);
+        iormesh_sock_register(sk, pid, (__s32)ret, ino, start);
     if (!ev)
         return;
     ev->oldstate = TCP_STATE_SNAPSHOT;
@@ -510,24 +563,26 @@ static __always_inline int iormesh_sock_owner_stale(struct trace_event_raw_inet_
 // attribution come from sock_owner_map alone, after the entry has been
 // checked to belong to this life of the socket (iormesh_sock_owner_stale) -
 // a stale one is dropped, and with it the record, which is another
-// process's socket or one the tracer never registered.
+// process's socket or one the tracer never registered. The start is the
+// owner's too, from the same copy of the entry (iormesh_owner_read).
 SEC("tracepoint/sock/inet_sock_set_state")
 int handle_inet_sock_set_state(struct trace_event_raw_inet_sock_set_state *ctx) {
     __u64 sk = (__u64)ctx->skaddr;
-    struct sock_owner *owner;
+    struct sock_owner *entry, owner;
     struct tcp_state_event *ev;
     int newstate = ctx->newstate;
 
     if (ctx->protocol != IPPROTO_TCP)
         return 0;
-    owner = bpf_map_lookup_elem(&sock_owner_map, &sk);
-    if (!owner)
+    entry = bpf_map_lookup_elem(&sock_owner_map, &sk);
+    if (!entry)
         return 0;
-    if (iormesh_sock_owner_stale(ctx, owner, sk)) {
+    iormesh_owner_read(&owner, entry);
+    if (iormesh_sock_owner_stale(ctx, &owner, sk)) {
         bpf_map_delete_elem(&sock_owner_map, &sk);
         return 0;
     }
-    ev = iormesh_reserve_tcp_state(sk, owner->pid, owner->fd);
+    ev = iormesh_reserve_tcp_state(sk, owner.pid, owner.fd, owner.start);
     if (ev) {
         ev->oldstate = ctx->oldstate;
         ev->newstate = newstate;
@@ -596,29 +651,31 @@ SEC("raw_tp")
 int iormesh_sock_final(struct bpf_raw_tracepoint_args *ctx) {
     __u64 key = ctx->args[0];
     struct sock *sk = (struct sock *)key;
-    struct sock_owner *owner;
+    struct sock_owner *entry, owner;
     struct tcp_state_event *ev;
     struct socket *sock;
     __u32 zero = 0;
     int state;
 
     ev = bpf_map_lookup_elem(&sock_final_map, &zero);
-    owner = bpf_map_lookup_elem(&sock_owner_map, &key);
-    if (!ev || !owner || !iormesh_sock_is_tcp(sk))
+    entry = bpf_map_lookup_elem(&sock_owner_map, &key);
+    if (!ev || !entry || !iormesh_sock_is_tcp(sk))
         return 0;
+    iormesh_owner_read(&owner, entry);
     state = iormesh_sock_state(sk);
     if (state == TCP_CLOSE)
         return 0;
     sock = BPF_CORE_READ(sk, sk_socket);
-    if (sock && BPF_CORE_READ(sock, file, f_inode, i_ino) != owner->ino)
+    if (sock && BPF_CORE_READ(sock, file, f_inode, i_ino) != owner.ino)
         return 0;
     __builtin_memset(ev, 0, sizeof(*ev));
     ev->event_type = TCP_STATE_EVENT;
     ev->schema_version = TCP_STATE_EVENT_SCHEMA_VERSION;
     ev->time = bpf_ktime_get_boot_ns();
     ev->sk = key;
-    ev->pid = owner->pid;
-    ev->fd = owner->fd;
+    ev->pid = owner.pid;
+    ev->fd = owner.fd;
+    ev->owner_start = owner.start;
     ev->oldstate = TCP_STATE_FINAL;
     ev->newstate = state;
     iormesh_read_sk_tuple(ev, sk);
@@ -742,18 +799,41 @@ static __always_inline __s32 iormesh_seed_role(struct sock *sk, int state) {
     return TCP_STATE_INITIAL_CLIENT;
 }
 
-// iormesh_seed_register registers sk to pid's descriptor fd, as a connect
-// would, and reports whether it did. A socket registered already - by an
-// earlier seeding, or by a connect or accept that ran first - keeps its
-// entry and is not seeded again: the update is BPF_NOEXIST. The other
+// iormesh_seed_start is the exact start of the process of task, which the
+// walk visits and which need not be the current one, or 0 if it is not
+// certain. The walk holds task but not its leader: if task is a thread that
+// has been released, the leader may be gone, and its memory another
+// process's. So task must still have its sighand after the read: releasing
+// it clears sighand first, and the leader is released only after all other
+// threads. The walk runs each program under RCU, and a released leader is
+// freed only after a grace period, so it was not freed before the read. A
+// missing field gives 0, as in iormesh_leader_start (procstart.c).
+static __always_inline __u64 iormesh_seed_start(struct task_struct *task) {
+    __u64 start = iormesh_leader_start(task);
+
+    if (!bpf_core_field_exists(task->sighand))
+        return 0;
+    barrier_var(task);
+    if (!BPF_CORE_READ(task, sighand))
+        return 0;
+    return start;
+}
+
+// iormesh_seed_register registers sk to pid's descriptor fd, with that
+// process's start, as a connect would, and reports whether it did. A
+// socket registered already - by an earlier seeding, or by a connect or
+// accept that ran first - keeps its entry, start included, and is not
+// seeded again: the update is BPF_NOEXIST. The other
 // order is possible too: an accept whose exit runs after the walk seeded
 // its socket emits its accept snapshot all the same, a second snapshot of
 // one socket, which the correlator binds to the same fd and role - harmless.
 // An entry of another inode is an earlier life's whose TCP_CLOSE run was
 // lost (sock_owner_map): it is dropped first.
-static __always_inline int iormesh_seed_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino) {
+static __always_inline int
+iormesh_seed_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino, __u64 start) {
     __u64 key = (__u64)sk;
-    struct sock_owner owner = {.pid = pid, .fd = fd, .ino = ino};
+    struct sock_owner owner = {.pid = pid, .fd = fd, .ino = ino, .start = start,
+                               .check = iormesh_owner_check(pid, start)};
     struct sock_owner *old = bpf_map_lookup_elem(&sock_owner_map, &key);
 
     if (old && old->ino == ino)
@@ -780,7 +860,7 @@ int iormesh_seed_sock(void *ctx) {
     struct iormesh_iter_task_file it;
     struct tcp_state_event *ev;
     struct sock *sk;
-    __u64 ino = 0;
+    __u64 ino = 0, start;
     __u32 pid;
     int state;
 
@@ -795,8 +875,10 @@ int iormesh_seed_sock(void *ctx) {
     state = iormesh_sock_state(sk);
     if (state == TCP_CLOSE || state == TCP_LISTEN)
         return 0;
-    ev = iormesh_reserve_tcp_state((__u64)sk, pid, (__s32)it.fd);
-    if (!iormesh_seed_register(sk, pid, (__s32)it.fd, ino)) {
+    // pid's own start: both are of the task the walk visits.
+    start = iormesh_seed_start((struct task_struct *)it.task);
+    ev = iormesh_reserve_tcp_state((__u64)sk, pid, (__s32)it.fd, start);
+    if (!iormesh_seed_register(sk, pid, (__s32)it.fd, ino, start)) {
         if (ev)
             bpf_ringbuf_discard(ev, 0);
         return 0;

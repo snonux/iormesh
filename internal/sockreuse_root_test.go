@@ -23,11 +23,15 @@ import (
 // under the stale owner, and the entry is dropped. Root only, like
 // sock_root_test.go, whose tracer they reuse.
 
-// sockOwnerValue mirrors struct sock_owner (sock.c): 16 bytes, no padding.
+// sockOwnerValue mirrors struct sock_owner (sock.c): 32 bytes, no padding.
+// Start and Check, which is Start ^ Pid, are 0 where a test is not about
+// the start: the tracer then reads start 0, unknown.
 type sockOwnerValue struct {
-	Pid uint32
-	Fd  int32
-	Ino uint64
+	Pid   uint32
+	Fd    int32
+	Ino   uint64
+	Start uint64
+	Check uint64
 }
 
 // plantOwner writes owner as sk's sock_owner_map entry, as a registration
@@ -168,6 +172,57 @@ func churnLoopback(t *testing.T, n int) {
 	t.Helper()
 	for range n {
 		dialLoopback(t).close()
+	}
+}
+
+// TestSockOwnerStartPair (decision #47): a state change and the final
+// snapshot carry an owner's start only if it goes with the owner's pid. A
+// pair whose check does not hold, as a read across the reuse of a map
+// element can give, has start 0, unknown, with the rest of the record as
+// before. A pair whose check holds is the control.
+func TestSockOwnerStartPair(t *testing.T) {
+	requireRoot(t)
+	tr := newSockTracer(t)
+	tr.setTarget(t, uint32(os.Getpid()), true)
+	const pid, start = 4242, uint64(123456789012345678)
+	for _, c := range []struct {
+		name              string
+		check, wantsStart uint64
+	}{
+		{"own start", start ^ pid, start},
+		{"start of another owner", (start + 1) ^ pid, 0},
+		{"pid of another owner", start ^ (pid + 1), 0},
+		{"check of an owner without a start", pid, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			p := dialLoopback(t)
+			defer p.close()
+			client := tr.waitTCPState(5*time.Second, func(ev *types.TcpStateEvent) bool {
+				return ev.Newstate == tcpEstablished && ev.Sport == p.clientPort && ev.Dport == p.serverPort
+			})
+			if client == nil {
+				t.Fatalf("no ESTABLISHED record for 127.0.0.1:%d -> :%d", p.clientPort, p.serverPort)
+			}
+			tr.plantOwner(t, client.Sk, sockOwnerValue{Pid: pid, Fd: 99, Ino: socketIno(t, p.client),
+				Start: start, Check: c.check})
+			final, ok := tr.finalSnapshot(t, client.Sk)
+			if !ok {
+				t.Fatal("no final snapshot")
+			}
+			_ = p.client.Close()
+			closing := tr.waitTCPState(5*time.Second, func(ev *types.TcpStateEvent) bool {
+				return ev.Sk == client.Sk && ev.Oldstate == tcpEstablished
+			})
+			if closing == nil {
+				t.Fatal("no state change at the close")
+			}
+			for name, ev := range map[string]*types.TcpStateEvent{"final snapshot": final, "state change": closing} {
+				if ev.OwnerStart != c.wantsStart || ev.Pid != pid || ev.Fd != 99 {
+					t.Errorf("%s: pid %d, fd %d, start %d, want pid %d, fd 99, start %d",
+						name, ev.Pid, ev.Fd, ev.OwnerStart, pid, c.wantsStart)
+				}
+			}
+		})
 	}
 }
 

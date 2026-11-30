@@ -12,7 +12,9 @@
 // the root test that runs both of its paths (task nf4); the restart fold's
 // ior_restart_forget is gone with restart.c (task pf4); task_rename's comments
 // say how iormesh attaches and consumes it (task 0g4); comments that cited
-// ior's Go files and tests name them as ior's or iormesh's own (task gj4).
+// ior's Go files and tests name them as ior's or iormesh's own (task gj4);
+// exec, exit, fork and argv records carry an exact process start
+// (procstart.c, task iq4).
 
 //+build ignore
 
@@ -40,7 +42,7 @@
  * single goroutine, so the update is always applied before any post-exec
  * syscall event of that task is turned into a row.
  *
- * Cost: one small (48-byte) record per successful execve, versus the
+ * Cost: one small (56-byte) record per successful execve, versus the
  * alternative of stamping bpf_get_current_comm() onto every single syscall
  * event, which would add 16 bytes to every ring-buffer record on a path where
  * ring-buffer pressure is already a tracked concern (ringbuf_drop_map).
@@ -215,6 +217,8 @@ iormesh_emit_argv(void *ctx, __u32 fname_off, __u32 pid, __u32 tid, __u32 type, 
                                   (void *)((unsigned long)ctx + fname_off)) < 0)
         ev->exe[0] = 0;
     iormesh_read_argv(ev);
+    // The exec'ing process is the current one, traced or not.
+    ev->leader_start = iormesh_current_start();
     bpf_ringbuf_submit(ev, 0);
     return 0;
 }
@@ -269,6 +273,9 @@ ior_emit_process_exec(__u32 pid, __u32 tid, __u32 old_tid, __u32 exit_untraced) 
     bpf_get_current_comm(&ev->comm, sizeof(ev->comm));
     ev->old_tid = old_tid;
     ev->exit_untraced = exit_untraced;
+    // After de_thread, so a thread that exec'd is the leader by now, with
+    // the old leader's start.
+    ev->leader_start = iormesh_current_start();
 
     bpf_ringbuf_submit(ev, 0);
 }
@@ -349,7 +356,7 @@ int handle_sched_process_exec(struct trace_event_raw_sched_process_exec *ctx) {
 // process-lifetime signal later consumers (e.g. the stats engine's PID-reuse
 // handling) can forward.
 //
-// Cost: one 32-byte record per task exit, comparable to the per-exec record
+// Cost: one 40-byte record per task exit, comparable to the per-exec record
 // above, on the same ring buffer.
 
 // trace_event_raw_sched_process_exit___ior is a CO-RE "flavor" of the kernel's
@@ -573,6 +580,9 @@ ior_emit_process_exit(__u32 pid, __u32 tid, __u32 group_dead) {
     // Always written (0 or the flag), so no stale ring-buffer bytes reach
     // userspace through the former tail pad.
     ev->exit_flags = ior_exit_tid_inherited(pid, tid);
+    // The leader may have exited, but it cannot be released before this
+    // thread, which has not been yet.
+    ev->leader_start = iormesh_current_start();
 
     bpf_ringbuf_submit(ev, 0);
 }
@@ -675,7 +685,7 @@ int handle_sched_process_exit(void *ctx) {
 // noticing; the record lets userspace stop trusting that table. It is the only
 // record an out-of-scope task produces.
 //
-// Cost: one 56-byte record per created task, the same order as the per-exec and
+// Cost: one 64-byte record per created task, the same order as the per-exec and
 // per-exit records, on the same ring buffer.
 
 // IOR_CLONE_THREAD is CLONE_THREAD from include/uapi/linux/sched.h: the new
@@ -793,6 +803,9 @@ ior_emit_task_newtask(__u32 child_pid, __u32 child_tid, __u64 clone_flags,
     // Ring-buffer memory is not zeroed, so scope_flags must always be written.
     ev->creator_pid = creator_pid;
     ev->scope_flags = scope_flags;
+    // The creator's, which is the current process for both hooks. Not the
+    // child's: the classic hook has no certain way to its task.
+    ev->creator_start = iormesh_current_start();
 
     bpf_ringbuf_submit(ev, 0);
 }

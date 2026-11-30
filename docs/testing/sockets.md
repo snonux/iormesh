@@ -169,3 +169,44 @@ programs write none; `drainIter` ended there. It now reads on,
 and the walk resumes. `TestDrainIter`'s EAGAIN case failed first
 (`resource temporarily unavailable after 1 reads`). The listener
 map is emptied after the walk too.
+
+## Exact process starts (task iq4, 2026-11-30)
+
+These tests check only the stamps of decision #47. Nothing uses the
+stamps yet. All of them are in `mage bpfRootTest`.
+
+`TestStartStamps` and, in a PID namespace of its own,
+`TestStartStampsPidNS` (`internal/startstamp_root_test.go`) trace a
+child of the test binary. It runs every command on a thread that
+started in a later clock tick than its process, so a thread's start
+never passes for the leader's. Rounded down to a clock tick, each
+start must be field 22 of `/proc/<pid>/stat`, and all of one process's
+must be equal to the nanosecond:
+
+- a socket connected before the session, a connect and an accept;
+- the fork record: the creator's start, where the child's is in
+  another clock tick;
+- the exec, argv and exit records of the child, and the exit record of
+  a thread;
+- an exec by a thread that is not the leader, and the exit after it;
+- a child that shuts down its parent's socket: still the parent's pid
+  and start. If it calls connect on the socket first, they are the
+  child's;
+- a state change after the owner has exited and been reaped. The peer
+  had not read, so the socket could send its FIN only once the test
+  process, which does not own it, read the rest.
+
+`TestStartStampExecWatch` checks the exec record of an untraced
+process. `TestSockOwnerStartPair` writes owners into the map: the
+state change and the final snapshot must have start 0 if the pid and
+the start do not go together. `TestStartFallback` is described in
+[the el9 runbook](el9.md#el9-runbook-and-runs). The decoder tests are
+in `internal/types/startstamp_test.go`.
+
+Each of these changes was made alone, and a test failed every time: a
+thread's start, the current task's in a state change, the first
+owner's after a second registration, the child's in the fork record,
+the wrong offset in the exec decoder, no check of pid and start
+together, and each of the three existence checks left out. Nothing
+forces the seeding walk onto a released thread, so no test covers the
+`sighand` check itself.

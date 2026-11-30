@@ -236,8 +236,9 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     LRU hash, so the kernel can reuse a replaced element while a
     program still reads it. If the check does not hold, the stamp is
     0. The seeding walk holds its task, but not that task's leader.
-    It uses the start only if the task is still linked to its pid
-    after the read: then the leader cannot have been freed.
+    It uses the start only if the task still has its `sighand` after
+    the read. Releasing a task clears `sighand` before its leader can
+    be freed. No test can force that race.
   - **The owner is whoever registered the socket last:** the process
     that called connect or accept, or the one the seeding walk found
     holding it. Passing the descriptor on, dup, fork and exec do not
@@ -246,6 +247,25 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   - **`pid_incarnation` keeps its `/proc` value.** In a time
     namespace, `/proc` shows a shifted start, but the kernel's value
     is not shifted. Neither is ever converted into the other.
+  - **Cost (#25).** Sessions that do not follow pay it, too. Each of
+    these records is 8 bytes larger: exec 56 bytes, exit 40, fork 64,
+    argv 1320, TCP state 128. A socket owner is 32 bytes instead of
+    16, which is 1 MiB more for the map's 65536 entries. Each read of
+    a start adds up to three helper calls: in the exit handler, 22
+    instructions. The seeding adds one more read. A state change
+    makes no extra helper call. The object grew by 11,864 bytes of
+    11.8 MB, debug info included. Nothing was timed. A helper call
+    takes tens of nanoseconds, so we estimate about 0.1 µs for each
+    exec, exit, fork, connect and accept. Syscall records cost
+    nothing more.
+    *Compared:* stamping only in sessions that follow would save the
+    helper calls, but not the bytes, as a record has one layout. But
+    #46's open bug is also in port sessions that do not follow, so
+    kq4 needs the stamps there. A direct load through the BTF-typed
+    current task would save two of the three calls, but would need a
+    second read path, with guards of its own, for kernels without
+    that helper. Neither was built or timed.
   - **Not proven on el9.** No el9 kernel has loaded these programs.
-    The trimmed el9 BTFs hold only the fields that older programs
-    read, so they cannot show what el9 gets.
+    The trimmed el9 BTF lacks `group_leader` and `sighand`, so it
+    only tests that fallback. Whether the full el9 BTF has the fields
+    has not been checked ([el9](../../testing/el9.md)).

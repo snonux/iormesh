@@ -15,7 +15,9 @@
 // MMSG_BYTES_PARTIAL and struct mmsg_event added (mmsg.c, task oh4);
 // fd_size_event's flags carry recvmmsg's too (task ok4);
 // TCP_STATE_INITIAL_CLIENT and TCP_STATE_INITIAL_SERVER added (sock.c,
-// task cm4).
+// task cm4); leader_start added to process_exec_event and
+// process_exit_event, creator_start to task_newtask_event (exec.c, task
+// iq4).
 
 //+build ignore
 
@@ -862,8 +864,11 @@ struct perf_open_event {
 // (ior_exec_into_compat in exec.c). Userspace then
 // completes the parked execve enter from this record
 // (eventLoop.completeUntracedExec). The word occupies what used to be an
-// explicit tail pad, so the layout stays 48 bytes with no implicit padding
-// and kernel and binary.Write payloads share one size.
+// explicit tail pad.
+//
+// leader_start (iormesh, decision #47) is the exact start of the exec'ing
+// process (iormesh_leader_start, procstart.c), 0 = unknown. No implicit
+// padding, 56 bytes: kernel and binary.Write payloads share one size.
 struct process_exec_event {
     __u32 event_type;
     __u32 trace_id;
@@ -873,6 +878,7 @@ struct process_exec_event {
     char comm[MAX_PROGNAME_LENGTH];
     __u32 old_tid;
     __u32 exit_untraced;
+    __u64 leader_start;
 };
 
 // process_exit_event is not a syscall tracepoint event: it is emitted by the
@@ -883,8 +889,11 @@ struct process_exec_event {
 // group_dead is set, i.e. when the last thread of the group has exited - a
 // sibling thread's exit must not discard descriptors the process still holds.
 // group_dead is a __u32 (0 or 1) because the Go type generator maps only
-// 32/64-bit integers; the explicit exit_flags word keeps the layout at 32 bytes
-// with no implicit padding, so kernel and binary.Write payloads share one size.
+// 32/64-bit integers. leader_start (iormesh, decision #47) is the exact start
+// of the exiting process, also for a thread's exit (iormesh_leader_start,
+// procstart.c), 0 = unknown. The explicit exit_flags word before it leaves no
+// implicit padding in the 40 bytes, so kernel and binary.Write payloads share
+// one size.
 // exit_flags bit 0 (IOR_EXIT_TID_INHERITED, exec.c) marks the exit of a
 // thread-group leader that another thread's execve killed in de_thread(): the
 // exec'ing thread takes over the leader's tid (and start time), so the tid
@@ -900,6 +909,7 @@ struct process_exit_event {
     __u32 tid;
     __u32 group_dead;
     __u32 exit_flags;
+    __u64 leader_start;
 };
 
 // task_newtask_event is not a syscall tracepoint event: it is emitted by the
@@ -925,9 +935,12 @@ struct process_exit_event {
 // context): the process whose descriptor table a fork()ed child starts from,
 // which the child's pid/tid alone cannot name. A record of a pre-creator_pid
 // IOR_BPF_OBJECT is 48 bytes long and decodes with creator_pid 0 ("unknown").
+// creator_start (iormesh, decision #47) is the exact start of that creator,
+// not of the child (iormesh_leader_start, procstart.c), 0 = unknown.
 // The layout has no implicit padding (clone_flags starts at offset 40 and the
-// explicit scope_flags word completes the trailing 8-byte alignment), so the
-// kernel record and a binary.Write payload share one size, 56 bytes.
+// explicit scope_flags word completes the 8-byte alignment before
+// creator_start), so the kernel record and a binary.Write payload share one
+// size, 64 bytes.
 // scope_flags bit 0 (IOR_NEWTASK_CHILD_OUT_OF_SCOPE) marks the one record
 // emitted for a child the PID/TID filter excludes: a CLONE_FILES process child
 // of an in-scope creator, whose invisible descriptor-table writes change the
@@ -943,6 +956,7 @@ struct task_newtask_event {
     __u64 clone_flags;
     __u32 creator_pid;
     __u32 scope_flags;
+    __u64 creator_start;
 };
 
 // task_rename_event is a control record, not a syscall event: the hand-written
@@ -1087,7 +1101,11 @@ struct syscall_restart_event {
 // socket elsewhere, or moved since. Userspace looks a connection's local
 // peer up in exactly that namespace or not at all (internal/target). It is
 // not part of the trace. reserved completes the 8-byte alignment.
-// No implicit padding, 120 bytes.
+// owner_start (schema version 4, decision #47) is the exact start of the
+// process pid names, the socket's registered owner, as saved when it was
+// registered (sock.c, struct sock_owner) - never the current task's, which in
+// softirq is any process. 0 = unknown. It is not part of the trace either.
+// No implicit padding, 128 bytes.
 #define TCP_STATE_SNAPSHOT 0
 #define TCP_STATE_FINAL 256
 #define TCP_STATE_INITIAL_CLIENT 257
@@ -1097,7 +1115,7 @@ struct syscall_restart_event {
 #define TCP_SEQ_TORN 1
 // An address field holds an IPv6 address; IPv4 uses its first 4 bytes.
 #define TCP_ADDR_LEN 16
-#define TCP_STATE_EVENT_SCHEMA_VERSION 3
+#define TCP_STATE_EVENT_SCHEMA_VERSION 4
 struct tcp_state_event {
     __u32 event_type;
     __u32 schema_version;
@@ -1119,6 +1137,7 @@ struct tcp_state_event {
     __u64 bytes_received;
     __u32 netns;
     __u32 reserved;
+    __u64 owner_start;
 };
 
 // exec_argv_event (iormesh, exec.c) reports an exec of a process that is not
@@ -1136,7 +1155,10 @@ struct tcp_state_event {
 // a class path that can be long, which is why the block is 1 KiB and the
 // fallback exists. A traced process's exec needs no verdict; it is sent
 // as PROCESS_ARGV_EVENT instead, in every session, so the trace can record
-// its argv (redacted in userspace, decision #9). No implicit padding.
+// its argv (redacted in userspace, decision #9). leader_start (decision #47)
+// is the exact start of the exec'ing process in both kinds
+// (iormesh_leader_start, procstart.c), 0 = unknown. No implicit padding,
+// 1320 bytes.
 #define MAX_ARGV_LENGTH 1024
 struct exec_argv_event {
     __u32 event_type;
@@ -1148,6 +1170,7 @@ struct exec_argv_event {
     __u32 argv_total;
     char exe[MAX_FILENAME_LENGTH];
     char argv[MAX_ARGV_LENGTH];
+    __u64 leader_start;
 };
 
 // sock_addr_event (iormesh, sockaddr.c, M2 step 7) carries what the syscall

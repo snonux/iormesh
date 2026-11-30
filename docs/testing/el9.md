@@ -51,6 +51,23 @@ relocated instructions and takes a branch as decided only if the
 register is known to hold a constant; it is not the verifier. The
 seeding iterators do not read the fields.
 
+**Pending on el9 (task iq4): the exact process starts.** The exec,
+exit, fork, connect and accept programs and the seeding read
+`group_leader` and `start_boottime` (decision #47), the seeding
+`sighand` too. **No el9 kernel has loaded them yet**, and the trimmed
+el9 BTFs were not regenerated. The x86_64 one lacks `group_leader` and
+`sighand`, so it only tests what a kernel without them gets: start 0.
+It cannot test the check on `start_boottime`, which is behind the one
+on `group_leader`. With that check removed, `TestEl9RecordLayout` and
+the el9 case of `TestStartFallback` still passed.
+
+`TestStartFallback` therefore also changes one field name at a time
+in a copy of the host's BTF. The programs must then have libbpf's
+poison and must not be able to reach it, and the host's verifier must
+load them. `TestEl9RecordLayout` allows poison in `iormesh_seed_sock`,
+but only at those reads and only out of reach. Any other missing type
+or field still fails it.
+
 **Both root gates on el9 (task 2k4, 2026-11-26): 43 of 43 and
 54 of 54 pass.** On `iom1` (5.14.0-741.22.1.el9_9.x86_64), at
 6597008, with no test or subtest skipped. The first integration
