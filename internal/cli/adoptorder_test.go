@@ -33,11 +33,14 @@ type orderTest struct {
 	s   *session
 	c   *correlate.Correlator
 	dir string
+	// now is the correlator's clock. Like a real one, it is far ahead of
+	// the small times of the records, unless a test sets it.
+	now uint64
 }
 
 func newOrderTest(t *testing.T, follow bool) *orderTest {
 	t.Helper()
-	ot := &orderTest{fakePort: newFakePort(t), t: t, tr: newFakeTracer(), dir: t.TempDir()}
+	ot := &orderTest{fakePort: newFakePort(t), t: t, tr: newFakeTracer(), dir: t.TempDir(), now: 1 << 40}
 	ot.live[10], ot.live[30] = true, true
 	out, err := os.Create(filepath.Join(ot.dir, EventsFile))
 	if err != nil {
@@ -45,6 +48,7 @@ func newOrderTest(t *testing.T, follow bool) *orderTest {
 	}
 	ot.c = correlate.New(correlate.Config{Host: correlate.Host{ID: "h", Project: "p"},
 		Sink:     schema.NewNDJSONSink(out),
+		Clock:    func() uint64 { return ot.now },
 		ProcInfo: func(pid uint32) (string, uint64) { return "x", ot.start(pid) }})
 	if err := ot.c.Session(schema.Session{BootID: "b", FQDN: "h.example", Kernel: "6", Arch: "x86_64"}); err != nil {
 		t.Fatal(err)
@@ -185,14 +189,15 @@ func TestForkRecordClearsEarlierFile(t *testing.T) {
 
 // TestForkRecordClearsEarlierSocket: what is queued of P1 is the snapshot
 // of a socket it had open, and perhaps its exit record. P2's fork record
-// must drop that socket too. P1 makes the snapshot in the clock tick in
-// which P2 starts, but before P2 does. /proc shows only the tick, so the
-// snapshot's time cannot say whether the socket is P1's or was seeded for
-// P2. So a fix cannot keep just the sockets, not even only those recorded
-// at or after P2's start.
+// must drop that socket too. The snapshot is made in the clock tick in
+// which P2 starts, but before P2 does, and /proc shows only the tick. So
+// a fix cannot keep all sockets, nor all those recorded at or after P2's
+// start. (TestForkRecordClearsTakenSocket is for a fix that goes by when
+// the process was taken on.)
 //
-// On a real host, P1's socket must not be registered before that
-// snapshot. It can be one that was passed to P1, for example.
+// On a real host, the pid must be reused within 10 ms, and P1's socket
+// must not be registered before that snapshot. It can be one that was
+// passed to P1, for example.
 func TestForkRecordClearsEarlierSocket(t *testing.T) {
 	for _, lost := range []bool{false, true} {
 		t.Run(fmt.Sprintf("exit record of P1 lost %v", lost), func(t *testing.T) {
@@ -208,6 +213,33 @@ func TestForkRecordClearsEarlierSocket(t *testing.T) {
 			}
 			ot.handle(forkAt(10, 30, start+4))
 			ot.handle(readOf(30, 5, start+6)...)
+			ot.wantRead(30, start, 0)
+		})
+	}
+}
+
+// TestForkRecordClearsTakenSocket: P1 is the process taken on here, and a
+// socket is seeded for it after that. It exits, and a traced process forks
+// P2 under its pid, all in one clock tick. P2's fork record must drop P1's
+// socket. If P1's exit record is lost, the session sees just what it sees
+// if P2 was taken on before its own fork record and the socket is its own.
+// So a fix that keeps sockets recorded since the process was taken on
+// gives P2 a socket of P1's.
+func TestForkRecordClearsTakenSocket(t *testing.T) {
+	for _, lost := range []bool{false, true} {
+		t.Run(fmt.Sprintf("exit record of P1 lost %v", lost), func(t *testing.T) {
+			ot, start := newOwnerTest(t), 5*startTick // P1's and P2's
+			ot.starts[30] = start
+			ot.now = start + 1 // P1 is taken on before the snapshot
+			ot.takeOwner(30, true)
+			seeded := tcpRecord(30, types.TCP_STATE_INITIAL_CLIENT, tcpEstablishedRec, 40000, 8080)
+			seeded.Time = start + 2
+			ot.handle(seeded)
+			if !lost {
+				ot.handle(exitAt(30, start+3))
+			}
+			ot.handle(forkAt(10, 30, start+5))
+			ot.handle(readOf(30, 5, start+7)...)
 			ot.wantRead(30, start, 0)
 		})
 	}

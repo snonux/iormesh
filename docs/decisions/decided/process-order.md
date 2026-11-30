@@ -107,7 +107,9 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     the clock tick of that start, and P1's socket can be recorded in
     the same tick. P1 can also be the process taken on, and the fork
     record that of P2, when both start in one clock tick
-    (`TestForkRecordWithinTick`). If a fork record from an
+    (`TestForkRecordWithinTick`). Then even keeping only the sockets
+    recorded since the process was taken on gives P2 one of P1's
+    (`TestForkRecordClearsTakenSocket`). If a fork record from an
     unknown parent also leaves the hop as it is, a session can end
     while a target's descendant runs
     (`TestLostParentForkKeepsTarget`). The matching change to the
@@ -165,6 +167,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
       for example with the class in the fork record (#45; planned,
       not proven). kq4 has to add that fact to both tests. Without
       it, the child must count as a target, as today.
+    - *So does its socket.* If P1's exit record is lost,
+      `TestForkRecordClearsTakenSocket` gives the session what it
+      gets here, too, but there the socket is P1's and must go.
+      Only the exact start of each process tells them apart. kq4 has
+      to add it to both tests. Without it, the socket must go, as
+      today.
   - *With pid reuse*, all taken on as a port's owner, and all with
     and without following unless it says otherwise:
     - `TestEarlierForkRecord` (2ad331c) and `TestLateForkLostExit`
