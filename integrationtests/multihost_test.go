@@ -72,11 +72,28 @@ func (m meshRun) sessions() []Run { return []Run{m.client.Run, m.server.Run} }
 // inside its namespace, so the machine's own network is never touched.
 func newMeshRig(t *testing.T) meshRig {
 	t.Helper()
+	requireRigTools(t)
+	r := newRigNamespaces(t)
+	r.connect(t)
+	return r
+}
+
+// requireRigTools skips the test on a machine without the rig's tools.
+func requireRigTools(t *testing.T) {
+	t.Helper()
 	for _, tool := range []string{"ip", "nft", "nsenter", "unshare"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("the mesh rig needs %s: %v", tool, err)
 		}
 	}
+}
+
+// newRigNamespaces makes the rig's three namespaces, not yet connected:
+// TestRigLinkNames watches them while connect makes the links. They are
+// deleted when the test ends, however far the rig got, and their links
+// go with them.
+func newRigNamespaces(t *testing.T) meshRig {
+	t.Helper()
 	sweepStaleRigs(t)
 	n := fmt.Sprintf("iorm%d-%d", os.Getpid(), rigSeq.Add(1))
 	r := meshRig{client: n + "-a", server: n + "-b", container: n + "-c"}
@@ -89,12 +106,18 @@ func newMeshRig(t *testing.T) meshRig {
 		rigCmd(t, "ip", "netns", "add", ns)
 		rigCmd(t, "ip", "-n", ns, "link", "set", "lo", "up")
 	}
+	return r
+}
+
+// connect links the rig's namespaces, routes between them and publishes
+// the container's port.
+func (r meshRig) connect(t *testing.T) {
+	t.Helper()
 	r.link(t, r.client, "eth0", rigClientAddr, r.server, "eth0", rigServerAddr)
 	r.link(t, r.server, "veth0", rigBridgeAddr, r.container, "eth0", rigContainerAddr)
 	rigCmd(t, "ip", "-n", r.container, "route", "add", "default", "via", rigBridgeAddr)
 	rigCmd(t, "ip", "netns", "exec", r.server, "sysctl", "-qw", "net.ipv4.ip_forward=1")
 	r.publish(t)
-	return r
 }
 
 // staleRig matches a rig namespace's name and captures the PID of the
@@ -127,16 +150,35 @@ func sweepStaleRigs(t *testing.T) {
 	}
 }
 
+// rigLinkSeq numbers the link ends one test binary creates (rigLinkName).
+var rigLinkSeq atomic.Int32
+
+// rigLinkName is the name a link end is created under before it gets its
+// own: the test binary's PID and a number, so no other end, of this
+// binary or of another running one, has it, and the caller's network
+// namespace has no such link. It stays within the kernel's 15 characters:
+// a PID has at most 7 digits, which leaves 5 for the number.
+func rigLinkName() string {
+	return fmt.Sprintf("ir%d-%d", os.Getpid(), rigLinkSeq.Add(1))
+}
+
 // link joins two namespaces with a veth pair, ifA in nsA and ifB in nsB,
 // one /24 address per end. Interface names are per namespace, so every
-// rig can use the same ones.
+// rig can use the same ones, but the pair is created under rigLinkNames
+// and each end renamed in its own namespace: el9's kernel (5.14) refused
+// `ip link add eth0 netns A ...` with "File exists" when the caller's
+// namespace, where no link is made, had an eth0 (task ir4).
 func (r meshRig) link(t *testing.T, nsA, ifA, addrA, nsB, ifB, addrB string) {
 	t.Helper()
-	rigCmd(t, "ip", "link", "add", ifA, "netns", nsA, "type", "veth",
-		"peer", "name", ifB, "netns", nsB)
-	for _, end := range [][3]string{{nsA, ifA, addrA}, {nsB, ifB, addrB}} {
-		rigCmd(t, "ip", "-n", end[0], "addr", "add", end[2]+"/24", "dev", end[1])
-		rigCmd(t, "ip", "-n", end[0], "link", "set", end[1], "up")
+	newA, newB := rigLinkName(), rigLinkName()
+	rigCmd(t, "ip", "link", "add", newA, "netns", nsA, "type", "veth",
+		"peer", "name", newB, "netns", nsB)
+	for _, end := range []struct{ ns, created, name, addr string }{
+		{nsA, newA, ifA, addrA}, {nsB, newB, ifB, addrB},
+	} {
+		rigCmd(t, "ip", "-n", end.ns, "link", "set", end.created, "name", end.name)
+		rigCmd(t, "ip", "-n", end.ns, "addr", "add", end.addr+"/24", "dev", end.name)
+		rigCmd(t, "ip", "-n", end.ns, "link", "set", end.name, "up")
 	}
 }
 
