@@ -191,6 +191,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     present one, whether the session follows or not. A child whose
     parent is not known, because its fork record was lost, still
     counts as a target's; only the kernel's class can say otherwise.
+    *Corrected after the third review:* these rules are only about
+    what the session keeps itself: hops, classes, lookups and which
+    processes live. The trace can still mix the two processes. A
+    late fork record of a followed peer can also reset its state
+    and make it a target. Both are open until the kernel gives the
+    order (#46).
   - **One guard for every adoption.** Every way into the session
     (start, pattern, port, followed) checks the incarnation
     first. Making a process it traces already a target never

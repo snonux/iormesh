@@ -222,7 +222,9 @@ func TestForkRecordWithinTick(t *testing.T) {
 // lost. 99 forks 30, which the session takes on as a local peer before it
 // handles 30's fork record. 30 descends from a target, so it is one and
 // keeps the session going. If a fork record from an unknown parent leaves
-// the process taken on at its hop, the session ends while 30 runs.
+// the process taken on at its hop, the session ends while 30 runs. If 99
+// were untraced, hop 1 would be right, but the records would be the same.
+// Only the kernel could tell the two apart (decision #46).
 func TestLostParentForkKeepsTarget(t *testing.T) {
 	ot, start := newOrderTest(t, true), 5*startTick
 	ot.starts[30] = start
