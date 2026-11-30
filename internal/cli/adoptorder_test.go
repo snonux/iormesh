@@ -144,6 +144,12 @@ func calls(evs []schema.Event) []string {
 // not help: it is an earlier process's, so nothing clears P1's file. It
 // can also be missing without a loss: an earlier try to take on P1 failed
 // and removed its entry, so it exited untraced.
+//
+// A port session looks for an owner only once over() finds no target
+// left, so on a real host P2's parent has ended by then or looks so,
+// because its leader has exited. After a failed try, something must still
+// be able to fork P2, and the records must stay queued until a later
+// lookup.
 func TestForkRecordClearsEarlierFile(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -177,20 +183,34 @@ func TestForkRecordClearsEarlierFile(t *testing.T) {
 	}
 }
 
-// TestForkRecordClearsEarlierSocket: what is queued of P1 is only the
-// snapshot of a socket it had open, and its exit record is lost. P2's fork
-// record must drop that socket too. So a fix cannot keep just the sockets:
-// nothing in a snapshot says whether it is P1's or was seeded for P2.
+// TestForkRecordClearsEarlierSocket: what is queued of P1 is the snapshot
+// of a socket it had open, and perhaps its exit record. P2's fork record
+// must drop that socket too. P1 makes the snapshot in the clock tick in
+// which P2 starts, but before P2 does. /proc shows only the tick, so the
+// snapshot's time cannot say whether the socket is P1's or was seeded for
+// P2. So a fix cannot keep just the sockets, not even only those recorded
+// at or after P2's start.
+//
+// On a real host, P1's socket must not be registered before that
+// snapshot. It can be one that was passed to P1, for example.
 func TestForkRecordClearsEarlierSocket(t *testing.T) {
-	ot, start := newOwnerTest(t), 5*startTick // P2's
-	ot.handle(forkAt(10, 30, 1))
-	ot.starts[30] = start
-	ot.takeOwner(30, true)
-	old := tcpRecord(30, types.TCP_STATE_INITIAL_CLIENT, tcpEstablishedRec, 40000, 8080)
-	old.Time = 3 * startTick
-	ot.handle(old, forkAt(10, 30, start+2))
-	ot.handle(readOf(30, 5, start+4)...)
-	ot.wantRead(30, start, 0)
+	for _, lost := range []bool{false, true} {
+		t.Run(fmt.Sprintf("exit record of P1 lost %v", lost), func(t *testing.T) {
+			ot, start := newOwnerTest(t), 5*startTick // P2's, rounded down to its tick
+			ot.handle(forkAt(10, 30, 1))
+			ot.starts[30] = start
+			ot.takeOwner(30, true)
+			old := tcpRecord(30, types.TCP_STATE_INITIAL_CLIENT, tcpEstablishedRec, 40000, 8080)
+			old.Time = start + 1
+			ot.handle(old)
+			if !lost {
+				ot.handle(exitAt(30, start+2))
+			}
+			ot.handle(forkAt(10, 30, start+4))
+			ot.handle(readOf(30, 5, start+6)...)
+			ot.wantRead(30, start, 0)
+		})
+	}
 }
 
 // TestForkRecordWithinTick: P1 is the process taken on here. It opens a
@@ -199,7 +219,9 @@ func TestForkRecordClearsEarlierSocket(t *testing.T) {
 // say whose a fork record is. P2 runs when P1's exit record is handled, so
 // that counts as an earlier process's; the other case loses it. A fork
 // record whose start is that of the process taken on must still reset the
-// state, or P2's read is of P1's file.
+// state, or P2's read is of P1's file. On a real host, the pid must be
+// reused within 10 ms. A peer that is followed is a likelier P1 than the
+// port's owner here.
 func TestForkRecordWithinTick(t *testing.T) {
 	for _, lost := range []bool{false, true} {
 		t.Run(fmt.Sprintf("exit record lost %v", lost), func(t *testing.T) {
@@ -219,8 +241,10 @@ func TestForkRecordWithinTick(t *testing.T) {
 }
 
 // TestLostParentForkKeepsTarget: target 10 forked 99, whose fork record is
-// lost. 99 forks 30, which the session takes on as a local peer before it
-// handles 30's fork record. 30 descends from a target, so it is one and
+// lost. 99 forks 30, which the session takes on as a local peer between
+// its first sight in /proc and the kernel's fork hook: after the hook, it
+// has an entry, and a peer with one is not taken on. 30's fork record
+// comes after that. 30 descends from a target, so it is one and
 // keeps the session going. If a fork record from an unknown parent leaves
 // the process taken on at its hop, the session ends while 30 runs. If 99
 // were untraced, hop 1 would be right, but the records would be the same.
@@ -252,7 +276,9 @@ func TestLostParentForkKeepsTarget(t *testing.T) {
 // parent. So a failed check must not end the pid's process at such a mark.
 // The time of that fork record does not say whether the mark may end the
 // process: it was made before the try. Nor does the missing entry. P2's
-// start can still be read while it is a zombie, or no more (gone).
+// start can still be read while it is a zombie, or no more (gone). If
+// not, its incarnation is unknown today. That is a limit, not a rule: a
+// fix that knows the start may write it.
 //
 // Today the session asks for no mark there. The sequence has one at the
 // same place, as the drain's marks come, which nobody waits for.
@@ -266,15 +292,18 @@ func TestFailedAdoptionKeepsFollowedChild(t *testing.T) {
 				if added, err := ot.s.addRunning(30, start); added || err != nil || !slices.Equal(ot.tr.removed, []uint32{30}) {
 					t.Fatalf("added %v, %v, removed %v; want a failed check", added, err, ot.tr.removed)
 				}
-				inc := start
 				if gone {
-					ot.starts[30], inc = 0, 0
+					ot.starts[30] = 0
 				}
 				ot.handle(forkAt(10, 30, start+2), bpf.DrainMark{})
 				ot.handle(append(readOf(30, 3, start+4), exitAt(30, start+6))...)
+				evs, inc := ot.events(30), start
+				if gone && len(evs) > 0 && evs[0].PIDInc == 0 {
+					inc = 0 // today's limit
+				}
 				want := []string{fmt.Sprintf("fork of %d, generation 0", inc),
 					fmt.Sprintf("read of %d, generation 1", inc)}
-				if got := calls(ot.events(30)); !slices.Equal(got, want) {
+				if got := calls(evs); !slices.Equal(got, want) {
 					t.Errorf("pid 30's events are %q, want %q", got, want)
 				}
 			})
@@ -322,7 +351,9 @@ func TestPortOwnerWithEntry(t *testing.T) {
 // P2's fork record was lost, or nothing was lost and an earlier try to
 // take P2 on failed its check, because its leader was exiting while
 // another thread exec'd. That exec keeps the pid and the start time. The
-// pid may have had a traced process before (reused).
+// open then falls between that try's insert and its removal, for example
+// by another thread; the fake tracer does not model that window. The pid
+// may have had a traced process before (reused).
 //
 // Today the session asks for no mark there. The sequence has one for each
 // try at the same place, as the drain's marks come, which nobody waits

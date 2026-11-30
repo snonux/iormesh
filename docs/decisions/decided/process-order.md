@@ -11,8 +11,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   they handle those older records after the switch. Below, P2 is the
   process taken on, and P1 is an earlier process of its pid.
 
-  **Status.** The bug is **open**, in every session, also in one that
-  does not follow. How often it happens was not measured. Nothing is
+  **Status.** The bug is **open** in every session that takes on
+  processes like that: a port session, also if it does not follow,
+  and every session that follows. A start target is read and set up
+  after its insert, so a similar gap may exist there. That comes
+  from reading the code only. How often any of this happens was not
+  measured. Nothing is
   built for it: the code stays as it was before this decision, until
   task kq4 finds the order in the kernel. Every userspace fix that was
   tried turned out worse than that code in some sequence. This entry
@@ -48,9 +52,11 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     Every start target waited for its mark, so its attach event was
     written later.
     - At first, the Java join read a start JVM's ring only after
-      the ready file. On real tracers, the probes came 54 to 203 ms
-      after it, and calls before that were not attributed
-      (`TestJavaMethodFlow` failed 15 of 15 times).
+      the ready file, so calls before that were not attributed. In
+      one series on real tracers, the join, or a failed try to probe
+      a JVM that had gone, came 54 to 203 ms after the ready file,
+      and `TestJavaMethodFlow` failed 14 of 15 times. In all three
+      series on that commit (7297261), it failed 43 of 45 times.
     - PID and port targets went into `target_map` only after all
       probes were attached, so their calls and new children in
       between were missed. Later versions joined before the ready
@@ -96,9 +102,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     it counts as an earlier process's and clears nothing. So no
     record has to be lost for this
     (`TestForkRecordClearsEarlierFile`,
-    `TestForkRecordClearsEarlierSocket`). P1 can be the process taken
-    on, and the fork record that of P2, when both start in one clock
-    tick (`TestForkRecordWithinTick`). If a fork record from an
+    `TestForkRecordClearsEarlierSocket`). Keeping only the sockets
+    recorded at or after P2's start fails as well: `/proc` shows only
+    the clock tick of that start, and P1's socket can be recorded in
+    the same tick. P1 can also be the process taken on, and the fork
+    record that of P2, when both start in one clock tick
+    (`TestForkRecordWithinTick`). If a fork record from an
     unknown parent also leaves the hop as it is, a session can end
     while a target's descendant runs
     (`TestLostParentForkKeepsTarget`). The matching change to the
