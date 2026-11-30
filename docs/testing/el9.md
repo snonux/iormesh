@@ -82,17 +82,20 @@ was updated; only `nftables` (with `libnftnl`) was installed.
 
 The binaries were built on the laptop as in 2k4, the jars with its JDK
 25, and only Corretto ran in the guest: staged under `/opt/bq4` with
-the files listed above plus `agent/build` and
-`internal/redact/testdata` for the agent's tests, every binary's and
+the files listed above plus `integrationtests/doc.go`, and
+`agent/build`, `agent/core/resources` and `internal/redact/testdata`
+for the agent's tests, every binary's and
 jar's hash and the BTF's checked there, Corretto under
 `/opt/corretto21`. Root runs used `sudo env
 PATH=/opt/corretto21/bin:…`, because sudo's `secure_path` hides a
 `java` put first on `PATH`. Each run logged `java -version` in the
 form it used, and `/proc/<pid>/exe` of every `java` process was sampled
-once a second. All 827 samples were `/opt/corretto21/bin/java`, the
-only `java` executable on the guest's root file system. JVMs that ran
-for less than a second may have been missed. There were no SELinux
-denials. Everything ran one at a time, once, except the last row's
+about once a second. All 827 samples were `/opt/corretto21/bin/java`,
+239 of them from the attaches by hand and 299 from the diagnostic
+below. The samples miss JVMs that run for about a second or less, so
+they prove less than the logged versions and this: that was the only
+`java` executable on the guest's root file system. There were no
+SELinux denials. Everything ran one at a time, once, except the last row's
 tests, five times each:
 
 | What ran on Corretto 21 | Result |
@@ -122,8 +125,9 @@ namespace without one; a reproduction with `ip` alone shows all three,
 without iormesh or Java. In a separate diagnostic, the same seven
 tests, unchanged, passed (7 of 7, Corretto only) inside `unshare
 --net` with only `lo`. That shows the cause but does not turn the gate
-into a pass. The rig is unchanged: on el9, a root network namespace
-with an `eth0` breaks these tests.
+into a pass. The rig was not changed for this run: on this kernel
+(5.14.0-741.22.1.el9_9), the only one it was tried on, an `eth0` in
+the caller's network namespace breaks these tests (task ir4).
 
 **By hand**, a small program (a file read and a request to its own
 HTTP server every 200 ms) ran as an ordinary user, with a fresh JVM
@@ -141,20 +145,37 @@ the tracer or from `iormesh attach`, and the tracer reported `joined,
 stayed the same, and the program kept going until its SIGTERM after
 the session; the ring was then gone. The reads went to
 `LiveApp#readFile`, the requests to `LiveApp#request` and the server's
-end to `LiveApp#answer`. Before the first event with a Java method,
-every event was `none`, as expected, including opens of the same data
-file. After it, one of the two `fstat`s per file read stays `none`.
-`hooks-jdk21.tsv` has no `FileInputStream.length`; whether that is the
-cause was not checked. Most of the other unattributed events are
-`fcntl`s on the connection and 8-byte reads and writes on two other
-descriptors, whose purpose was not checked.
+end to `LiveApp#answer`. With `iormesh attach`, all 45 opens of the
+data file before the attach began were `none`, as expected. With `run
+-agent`, the 6 opens between the tracer's start and the first event
+with a Java method were, too.
 
-**Not covered**: arm64, the Alpine (musl) build, other Corretto
-versions, real hardware (a VM's timing says nothing about a real
-server), the full integration gate in one passing run, and a
-comparison with stock OpenJDK 21 on el9 (no failure pointed at the
-JDK, so no other JDK ran in the guest).
+After that first event, 2948 of 6143 events (`run -agent`) and 2401 of
+4959 (`attach`) stayed `none`, about 48% in both:
 
+| Unattributed after the first `java` event | `run -agent` | `attach` |
+|---|---|---|
+| One of the two `fstat`s per file read | 207 | 166 |
+| `fcntl`s on the connection, and 8-byte reads and writes on two other descriptors | 2724 | 2162 |
+| Others (with `attach`, 13 reads of `/proc/meminfo`, for example) | 17 | 73 |
+
+`hooks-jdk21.tsv` has no `FileInputStream.length`. Whether that is why
+the `fstat` is not attributed, and what the 8-byte calls are for, was
+not checked.
+
+**Not covered**:
+
+- arm64, the Alpine (musl) build, other Corretto versions, and real
+  hardware;
+- performance: neither the attach's pause nor the agent's overhead was
+  measured, and a VM's timing says nothing about a real server;
+- live attach by hand to a systemd service, or to a JVM in a confined
+  SELinux domain: a root script started these JVMs through `setpriv`,
+  and their domain was not recorded, so no denials here do not show
+  that a confined service works;
+- the full integration gate in one passing run;
+- a comparison with stock OpenJDK 21 on el9 (no failure pointed at the
+  JDK, so no other JDK ran in the guest).
 
 ## el9 record layout (task of4)
 
