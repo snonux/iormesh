@@ -484,5 +484,38 @@ it, and `TestFileAttrs` passed once it had a golden for Corretto
 21's `fchmod`. sudo's `secure_path` hides a `java` put first on
 `PATH`, so root got its own `PATH`, and the `/proc/<pid>/exe` of
 the running JVMs was sampled once a second in `bpfRootTest` and the
-main `integrationTest` run: only Corretto. Not checked on Corretto:
-Rocky 9.9 (el9), arm64 and the Alpine (musl) build.
+main `integrationTest` run: only Corretto.
+
+The same build ran on Rocky 9.9 (5.14.0-741.22.1.el9_9.x86_64, SELinux
+enforcing) in a temporary QEMU/KVM guest on that laptop, 2026-11-30
+([el9.md](testing/el9.md#corretto-21-on-el9-task-bq4-2026-11-30) has
+every count and what the run leaves out). The five live attach tests
+passed five times each, `nobody`'s JVM included. All 44 root BPF tests
+passed, in one run. The integration gate did **not** pass: 47 of 54.
+The other seven stopped in the mesh rig's setup, before any tracer or
+JVM. On this kernel, that setup fails if the caller's network
+namespace has an `eth0`, as this guest's does. Two attaches by hand to
+JVMs that had already run for 70 s and 80 s, one with `run -agent` and
+one with `run` and then `iormesh attach`, kept the pid and the program
+running. After them, the test program's opens, reads and closes of its
+file and both ends of its HTTP requests carried their Java methods.
+Opens of that file before the first event with a Java method were
+unattributed, as expected.
+
+**Not everything after the attach is attributed.** In those two runs,
+about 48% of all the JVM's events from the first one with a Java
+method on were not: one of the two `fstat`s per file read, `fcntl`s
+on the server's end of the connection, 8-byte reads and writes on two
+other descriptors, and a few others. The causes were not checked;
+el9.md has the counts.
+
+Not checked on Corretto:
+
+- arm64, the Alpine (musl) build, other Corretto versions, and el9 on
+  real hardware;
+- performance: the attach's pause and the agent's overhead;
+- live attach to a JVM that runs as a systemd service or in a confined
+  SELinux domain, by hand or in a test (`TestSystemdUnit` traces a
+  `sleep`, not a JVM). A script started the two JVMs attached to by
+  hand, and no JVM's SELinux domain was recorded. So the run without
+  SELinux denials does not show that a confined service works.
