@@ -1106,8 +1106,9 @@ struct syscall_restart_event {
 // registered (sock.c, struct sock_owner) - never the current task's at a
 // state change, which in softirq is any process. 0 = unknown, also if the
 // saved pid, start and socket do not pass their check, which can match by
-// chance (iormesh_owner_check); pid can then still be another owner's. It
-// is not part of the trace either.
+// chance (iormesh_owner_check); pid can then still be another owner's. If
+// an earlier life's entry is missed (decision #47's limit), pid and start
+// are both that owner's. owner_start is not part of the trace either.
 // No implicit padding, 128 bytes.
 #define TCP_STATE_SNAPSHOT 0
 #define TCP_STATE_FINAL 256

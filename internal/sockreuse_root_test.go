@@ -233,8 +233,9 @@ func ownerPairCases() []ownerPairCase {
 // snapshot carry an owner's start only if its check holds for the owner's
 // pid and start and for this socket's address. A read across the reuse of
 // a map element can give another socket's owner, or a mix of two owners
-// (ownerPairCases). The start is then 0, unknown, and the rest of the
-// record stays as it was read, so its pid can still be wrong.
+// (ownerPairCases). If the check does not hold, as in these cases, the
+// start is 0, unknown, and the rest of the record stays as it was read, so
+// its pid can still be wrong. Other mixes can pass the check by chance.
 func TestSockOwnerStartPair(t *testing.T) {
 	requireRoot(t)
 	tr := newSockTracer(t)

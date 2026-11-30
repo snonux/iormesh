@@ -95,8 +95,8 @@
 // (iormesh_owner_check). sock_owner_map is an LRU hash: an update puts a new
 // element in the place of the old one, and the kernel may reuse the old one
 // at once, with any key, while a program still reads it. That read can give
-// another socket's owner or a mix of two, and iormesh_owner_read then takes
-// start as unknown.
+// another socket's owner or a mix of two. iormesh_owner_read takes start as
+// unknown if the check does not hold, but a mix can match it by chance.
 struct sock_owner {
     __u32 pid;
     __s32 fd;
