@@ -201,3 +201,51 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
 
   If kq4 keeps any state at a fork record, the live graph and the
   rebuild must do so alike (33a5548 is a reference).
+
+- **#47 The kernel stamps internal records with an exact process
+  start** — task iq4, 2026-11-30. It is the first thing #46 asks for:
+  an exact identity. The stamp is the `start_boottime` of the
+  thread-group leader, in nanoseconds. All threads of a process share
+  it, and an exec by another thread than the leader keeps it.
+
+  **Nothing uses it yet.** Identities, adoptions, hops and the trace
+  are as before. A stamp says only *whose* a record is. It does not
+  say where in the ring a pid switches from one process to the next:
+  that needs kq4's activation record.
+
+  - **Which records, and whose start.** The exec record and both
+    argv records carry the exec'ing process's start, the exit record
+    the exiting one's. The fork record carries the *creator's*, not
+    the child's: the classic hook has no certain way to the child's
+    task, and nothing walks the kernel's children list. Each is read
+    from the current task, which is that process. Every TCP state
+    record carries the start of the socket's registered owner. It is
+    saved when the socket is registered, and never read from the task
+    that a state change happens to interrupt. Syscall records do not
+    carry a stamp, as they are the hot path (#25).
+  - **0 means unknown**, never "equal" and never "different": whoever
+    uses the stamps later has to treat 0 as it treats a missing start
+    today. A record has 0 if the kernel or its BTF lacks a field the
+    read needs, if a read failed, or if the tracer cannot be sure of
+    the process. Each field has its own existence check, so such a
+    kernel still loads the programs. `real_start_time`, the name
+    before Linux 5.5, is not read: the ring buffer and the seeding
+    iterators need 5.8.
+  - **A socket owner's pid and start are one pair.** They are written
+    in one map update, with `start ^ pid` as a check. The map is an
+    LRU hash, so the kernel can reuse a replaced element while a
+    program still reads it. If the check does not hold, the stamp is
+    0. The seeding walk holds its task, but not that task's leader.
+    It uses the start only if the task is still linked to its pid
+    after the read: then the leader cannot have been freed.
+  - **The owner is whoever registered the socket last:** the process
+    that called connect or accept, or the one the seeding walk found
+    holding it. Passing the descriptor on, dup, fork and exec do not
+    register it again. So a child or a receiver that uses the socket
+    does not change the stamp, also if the owner has exited.
+  - **`pid_incarnation` keeps its `/proc` value.** In a time
+    namespace, `/proc` shows a shifted start, but the kernel's value
+    is not shifted. Neither is ever converted into the other.
+  - **Not proven on el9.** No el9 kernel has loaded these programs.
+    The trimmed el9 BTFs hold only the fields that older programs
+    read, so they cannot show what el9 gets.

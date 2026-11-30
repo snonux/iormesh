@@ -41,7 +41,7 @@ then open only the part you need.
   - [Redaction](decisions/decided/redaction.md) — #44.
   - [Following local peers](decisions/decided/following.md) — #45.
   - [Which process a queued record belongs
-    to](decisions/decided/process-order.md) — #46.
+    to](decisions/decided/process-order.md) — #46, #47.
 - [Open — built on the default](decisions/open.md) — open questions raised for
   M2, M3 and M4, each with the default built.
   - [Open — raised for M2 (built on the
@@ -57,7 +57,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #47.
+next free number is #48.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -133,3 +133,5 @@ next free number is #47.
   peers](decisions/decided/following.md) — decided
 - **#46** [No userspace fix for records queued at an
   adoption](decisions/decided/process-order.md) — decided
+- **#47** [The kernel stamps internal records with an exact process
+  start](decisions/decided/process-order.md) — decided

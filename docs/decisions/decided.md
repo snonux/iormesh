@@ -41,4 +41,5 @@ Each part is its own file; open only the one you need.
 - [Which process a queued record belongs to](decided/process-order.md)
   — #46 no userspace fix for the records queued when a running
   process is taken on: the open bug, the rejected fixes and what the
-  kernel has to provide.
+  kernel has to provide; #47 the kernel stamps internal records with
+  an exact process start, which nothing uses yet.
