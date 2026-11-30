@@ -68,6 +68,93 @@ reports 993 and 992 instructions for the sendmmsg and recvmmsg
 enter handlers and 42,659 and 42,684 for their exits (rj4:
 1,002 and 42,078), still far below the 1M limit.
 
+## Corretto 21 on el9 (task bq4, 2026-11-30)
+
+Amazon Corretto 21.0.13.1 (21.0.13.1+2-LTS, the x86-64 archive also
+used on the laptop, checksum checked again), at 1c57dd3, in a
+temporary QEMU/KVM guest on the Fedora laptop instead of iom1: 2 CPUs,
+3 GiB, QEMU user-mode networking, SELinux enforcing. The image was
+`Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2`, SHA-256
+`4f88f420…6d50e`. It matched Rocky's CHECKSUM file, which is signed
+by the Rocky release key `21CB 256A … 350D 275D`. The kernel was the
+image's own, 5.14.0-741.22.1.el9_9.x86_64, the same as iom1's. Nothing
+was updated; only `nftables` (with `libnftnl`) was installed.
+
+The binaries were built on the laptop as in 2k4, the jars with its JDK
+25, and only Corretto ran in the guest: staged under `/opt/bq4` with
+the files listed above plus `agent/build` and
+`internal/redact/testdata` for the agent's tests, every binary's and
+jar's hash and the BTF's checked there, Corretto under
+`/opt/corretto21`. Root runs used `sudo env
+PATH=/opt/corretto21/bin:…`, because sudo's `secure_path` hides a
+`java` put first on `PATH`. Each run logged `java -version` in the
+form it used, and `/proc/<pid>/exe` of every `java` process was sampled
+once a second. All 827 samples were `/opt/corretto21/bin/java`, the
+only `java` executable on the guest's root file system. JVMs that ran
+for less than a second may have been missed. There were no SELinux
+denials. Everything ran one at a time, once, except the last row's
+tests, five times each:
+
+| What ran on Corretto 21 | Result |
+|---|---|
+| Agent unit tests, with `AgentTest`'s java command line | 103 of 103 pass, none skipped |
+| `AgentSmoke` and file-basic under the agent, with a shell version of mage's checks | pass |
+| agentspool's `TestJava*` | 5 of 5 pass |
+| Root BPF (`gatecmd.RootBPFTests`) | 44 of 44 pass |
+| Integration (`gatecmd.IntegrationTests`, serial, no `-test.failfast`) | **47 of 54 pass, 7 fail**, none skipped |
+| `TestJavaLiveAttach`, `TestJavaLiveAttachAtStart`, `TestJavaLateAttach`, `TestJavaAttachMountNS`, `TestJavaAttachDynamicLoading` (all four subtests) | each 5 of 5 |
+
+`TestFileAttrs` passes (its golden on Corretto 21 is
+`expect-fchmod.json`), as does `TestEl9RecordLayout`. The verifier
+counts are 2k4's. `AgentTest`'s reproducible-build check needs mage
+and did not run, and its other compile steps ran on the laptop.
+
+**The 7 failures** are `TestClockSkewRecovered`,
+`TestClockSkewBeyondWindow`, `TestMeshExpansion`,
+`TestViewsAcceptance`, `TestMicroservicesAcrossHosts`,
+`TestTwoHostsTwoProjects` and `TestNATPair`. Each stopped in the mesh
+rig's setup, before a tracer or JVM started: `ip link add eth0 netns A
+type veth peer name eth0 netns B` gave `RTNETLINK answers: File
+exists`. The image boots with `net.ifnames=0`, so the guest's own card
+is `eth0`. On this kernel, the command fails when the caller's
+namespace has an `eth0`. It works with another name, or from a
+namespace without one; a reproduction with `ip` alone shows all three,
+without iormesh or Java. In a separate diagnostic, the same seven
+tests, unchanged, passed (7 of 7, Corretto only) inside `unshare
+--net` with only `lo`. That shows the cause but does not turn the gate
+into a pass. The rig is unchanged: on el9, a root network namespace
+with an `eth0` breaks these tests.
+
+**By hand**, a small program (a file read and a request to its own
+HTTP server every 200 ms) ran as an ordinary user, with a fresh JVM
+for each case. The jar was root's, under root-owned `/opt`:
+
+| | `run -agent` | `run`, then `iormesh attach` |
+|---|---|---|
+| JVM's age | 70 s at `run` | 80 s at `attach` |
+| HTTP events, all `java`, server / client | 208 / 208 | 167 / 167 |
+| Data file's opens, reads, closes after the first `java` event, all `java` | 207, 414, 207 | 166, 332, 166 |
+
+In both, the JVM printed JEP 451's warning, `agent loaded` came from
+the tracer or from `iormesh attach`, and the tracer reported `joined,
+37 natives probed` and lost no records. The pid and its start time
+stayed the same, and the program kept going until its SIGTERM after
+the session; the ring was then gone. The reads went to
+`LiveApp#readFile`, the requests to `LiveApp#request` and the server's
+end to `LiveApp#answer`. Before the first event with a Java method,
+every event was `none`, as expected, including opens of the same data
+file. After it, one of the two `fstat`s per file read stays `none`.
+`hooks-jdk21.tsv` has no `FileInputStream.length`; whether that is the
+cause was not checked. Most of the other unattributed events are
+`fcntl`s on the connection and 8-byte reads and writes on two other
+descriptors, whose purpose was not checked.
+
+**Not covered**: arm64, the Alpine (musl) build, other Corretto
+versions, real hardware (a VM's timing says nothing about a real
+server), the full integration gate in one passing run, and a
+comparison with stock OpenJDK 21 on el9 (no failure pointed at the
+JDK, so no other JDK ran in the guest).
+
 
 ## el9 record layout (task of4)
 
