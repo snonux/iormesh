@@ -39,7 +39,8 @@ then open only the part you need.
     agents](decisions/decided/tracing-docs-agents.md) — #34–#37,
     #41, #42.
   - [Redaction](decisions/decided/redaction.md) — #44.
-  - [Following local peers](decisions/decided/following.md) — #45.
+  - [Following local peers](decisions/decided/following.md) — #45,
+    #48.
   - [Which process a queued record belongs
     to](decisions/decided/process-order.md) — #46, #47.
 - [Open — built on the default](decisions/open.md) — open questions raised for
@@ -135,3 +136,5 @@ next free number is #48.
   adoption](decisions/decided/process-order.md) — decided
 - **#47** [The kernel stamps internal records with an exact process
   start](decisions/decided/process-order.md) — decided
+- **#48** [The kernel gives each process its
+  class](decisions/decided/following.md) — decided

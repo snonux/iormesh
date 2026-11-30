@@ -37,7 +37,8 @@ Each part is its own file; open only the one you need.
 - [Redaction](decided/redaction.md) — #44 positional secrets are
   masked by per-program rules (under open #9 and #22).
 - [Following local peers](decided/following.md) — #45 a session
-  follows its targets' local peers.
+  follows its targets' local peers; #48 the kernel gives each
+  process its class, target or followed, and followed ones a budget.
 - [Which process a queued record belongs to](decided/process-order.md)
   — #46 no userspace fix for the records queued when a running
   process is taken on: the open bug, the rejected fixes and what the

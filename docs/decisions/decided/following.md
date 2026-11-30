@@ -1,6 +1,7 @@
 # Decided — following local peers
 
 Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
+#48 (at the end) builds #45's classes and their budget.
 
 - **#45 A session follows its targets' local peers** — task cq4,
   2026-11-29. A session traced only its targets and their forked
@@ -191,6 +192,7 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     present one, whether the session follows or not. A child whose
     parent is not known, because its fork record was lost, still
     counts as a target's; only the kernel's class can say otherwise.
+    *Amended by #48:* the kernel's class says it now, not the parent.
     *Corrected after the third review:* these rules are only about
     what the session keeps itself: hops, classes, lookups and which
     processes live. The trace can still mix the two processes. A
@@ -417,3 +419,152 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   process; pid files as claims — they go stale after a
   `kill -9`; abstract unix sockets as claims — any user can bind
   one first and block a session.
+
+- **#48 The kernel gives each process its class** — task jq4,
+  2026-11-30. It builds #45's "Room for explicit targets", and the
+  class that #46 asks for. The session used to work out a child's
+  class from its parent, which fails if the parent's records are
+  lost or its pid is reused.
+
+  - **Two maps are the class.** `target_map` holds the targets and
+    the execs that wait for a verdict, with its 16384 entries, as
+    before. `follow_map` holds the followed processes, and its 8192
+    entries are their budget. `target_map` wins if a pid is in both,
+    so nothing can lower a target to followed. Explicit targets and
+    pattern matches go into `target_map`, followed peers into
+    `follow_map`. An insert into one map never uses room of the
+    other. If the session does not follow, a load-time constant
+    removes the `follow_map` code, and the map has one entry.
+  - **What the records say.** Bits 8 to 15 of the fork record's
+    `scope_flags` and the exit record's `exit_flags`: 0 unknown, 1
+    none, 2 target, 3 followed. Any other value, and an older
+    record, means unknown. No record grows. An exit record has the
+    class of the process's entry, or unknown if it has none by then.
+    A fork record has the class of this table. One that only says
+    that the creator's fd table is shared has unknown, as its child
+    has no class.
+
+    | the creator's entry | what it proves | what the hook does | class |
+    | --- | --- | --- | --- |
+    | target | the child is a target's, unless the entry is stale | puts the child into `target_map` | target |
+    | only in `follow_map` | it is a followed one's, with the same limit | puts the child into `follow_map`, but keeps one that is a target | followed, or the target class kept |
+    | a pending verdict | nothing, it may become a target | raises a followed child to a target, adds no other | unknown |
+    | none, hint bit set | it may have been removed, refused, or not fitted | the same | unknown |
+    | none, no hint bit, pid above 1 | it had no entry since the bit was last cleared, but it can still descend from a target (below) | the same | unknown |
+    | none, no hint bit, pid 1 | the namespace's first process has no parent in it, and it had no entry itself | leaves the child as it is | none |
+
+    A creator outside the tracer's PID namespace makes no record, as
+    before. `none` says nothing about the child, which keeps the
+    class the session gave it. Unknown counts as a target, as today,
+    in the session and, if the child has an entry, in the kernel.
+  - **Why only pid 1 gives `none`.** The kernel can skip the fork
+    hook, for example if a task was preempted in a `bpf()` map call
+    on that CPU ([dispatch.c](../../../internal/c/dispatch.c)). A
+    target's child then has neither an entry nor a bit. If it forks
+    a peer that the session has just taken on, `none` would leave
+    that peer followed, and the session could end while it runs. No
+    skip is needed if the budget refuses R and R forks S: S has no
+    bit either. The kernel also has no count of skipped runs that
+    is there on every version. Telling the rest apart needs a start
+    bound (kq4).
+  - **A child that already has an entry.** Before its fork hook, only
+    the session can have added one for the new child, as it has not
+    run yet. Anything else is the pid's earlier process's.
+    - *Target creator:* the child is in `target_map` afterwards, and
+      any followed entry goes. If `target_map` is full, the followed
+      entry goes as well: the child is lost, counted like today. A
+      wrong class would last.
+    - *Followed creator, pending child:* a child that has not run
+      cannot have exec'd, so the verdict is stale. The child becomes
+      followed, then the pending entry is removed. A verdict that
+      races with that can be for a target, but it was the earlier
+      process's. (It can still be applied to the wrong process if it
+      comes first, as before: kq4.)
+    - *Followed creator, target child:* the entry can be new
+      (explicit) or stale. The kernel cannot tell, so it stays, and
+      the record says target. A stale entry decides the class here.
+      So does one if the creator has no entry. **Open until kq4's
+      start bounds.**
+  - **Races.** Each map operation is atomic, and each order below has
+    no moment without an entry.
+    - *Explicit target or verdict against followed:* `target_map`
+      first, then remove from `follow_map`. A reader looks in
+      `target_map`, `follow_map`, and `target_map` again. On a
+      weakly ordered CPU, those loads have no barrier between them,
+      so this is shown only for x86.
+    - *Session adds a peer:* it looks in `target_map`, inserts into
+      `follow_map` only if there is no entry, and looks in
+      `target_map` again. If a target entry appeared, its own insert
+      is undone, and the peer waits for its records. If it appears
+      later, it wins.
+    - *Exec watch:* a pending entry does not stop a followed process
+      from being traced. A match makes it a target, a dismissal
+      leaves it followed.
+    - *Exit:* both entries go. The hint bit is cleared by the thread
+      that removed the `target_map` entry, or the `follow_map` one if
+      there was no other. Two threads that both see the process dead
+      clear it once. A session insert between their checks can still
+      make both clear it. Today's code has that gap, too.
+  - **Order.** The fork hook reserves its record, reads the creator's
+    class, inserts the child, and then submits. Trial fq4 proved this
+    with a promotion that changes the class before it reserves its
+    own record, as long as neither record is lost. oq4 has to keep
+    that order. A first look skips the reserve if neither creator nor
+    child has an entry, as that would cost each fork on the host
+    space in the ring. So a process that gets its first entry after
+    that look does not pass it on for this fork, as today. If the
+    ring is full, the child still gets its entry, and a record that
+    was due is counted as lost.
+  - **Why a second map.** v5.14's `hashtab.c` gives a preallocated
+    hash exactly `max_entries` elements, and an insert takes one
+    under its bucket's lock or fails with `E2BIG`. Replacing an
+    element takes none, and a delete gives one back at once, only
+    once. So there is no count that could drift. Followed entries
+    that a lost exit run leaves behind use up the budget until
+    their pid is used again, but never a target's room.
+    *Rejected:* one map and a counter. A delete does not return the
+    value it removed, so a read first can free the wrong class if the
+    session promotes the process in between. The check and the add
+    need one atomic step, which has no form in the object's oldest
+    feature set (a fetching add needs 5.12). Userspace cannot change
+    the map and the counter together. A spin lock would do all that,
+    but is not allowed in these programs (fq4). A followed entry with
+    a second entry as its token has the same gap.
+  - **The limit** is 8192. It was the number of traced processes at
+    which a session stopped following. Now only followed processes
+    count, so many targets no longer stop it. The map needs 8192 x 64
+    bytes for elements and 8192 x 16 for buckets, 640 KiB, plus one
+    spare element per CPU (from v5.14's structures). A session that
+    does not follow has one entry.
+  - **Cost (#25).** The hint is still first, so an untraced process
+    without a bit costs what it did. In a session that follows, a
+    target still costs one lookup and a followed process two. One
+    with a bit but no entry costs three. Nothing was timed (uq4).
+  - **A refused child** is a `follow_limit` drop, with a counter of
+    its own: a line on stderr and a count in the summary. Only
+    `E2BIG` from `follow_map` counts, once per direct child, as its
+    own children are unknown to the kernel. It never was a traced
+    process, so it is not a lost record. It is *not in the trace*:
+    an older strict reader rejects an unknown `drop_reason`
+    (`validateDropReason`), and a plain drop would say that records
+    were lost. The accepted design said "a plain drop plus stderr".
+    jq4's task allows the trace only if both rules hold, and they
+    cannot. If the session itself finds no room for a peer, it
+    names that on stderr, and nothing else changes.
+  - **What the session does.** The class comes from the record, and
+    the parent only gives the hop and the link used for lookups. A
+    followed child has its parent's hop, as before. If that is
+    unknown, its hop is too. It counts as past every hop limit, so
+    with a limit its peers are not followed until a shorter path is
+    found. Which of a pid's processes made a fork record within one
+    clock tick is decided among those of the record's class only.
+    A followed process that the session makes a target (a port's
+    owner, or an exec that matches) keeps its kernel class until
+    oq4. Until then, its children stay targets, as today, though
+    their records say followed.
+  - **Left to others.** kq4: stale entries, `none` for other creators,
+    so #46's `TestAdoptedBeforeItsForkRecord` unless pid 1 made the
+    child, and both tests' sockets. oq4: promotion with descendants
+    and its record. nq4: the drain still removes followed processes
+    one by one. **Not proven on el9:** nothing here was loaded or run
+    there. The v5.14 source above is upstream's, not el9's.
