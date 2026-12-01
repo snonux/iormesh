@@ -45,6 +45,12 @@ type fakeTracer struct {
 	// what it fails with.
 	entries map[uint32]bool
 	addErr  error
+	// targeted are those of added that came from AddTarget, so those that
+	// are targets in the kernel. AddTarget fails with targetErr, or calls
+	// inserted after its insert, if set. RemoveTarget returns removeErr.
+	targeted             []uint32
+	targetErr, removeErr error
+	inserted             func(pid uint32)
 	// marks counts MarkDrain's calls. With sendMarks each mark follows the
 	// records already in the channel, else the test sends it itself.
 	marks     int
@@ -82,7 +88,14 @@ func (f *fakeTracer) Losses() (bpf.Losses, error) {
 func (f *fakeTracer) AddTarget(pid uint32) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.targetErr != nil {
+		return f.targetErr
+	}
 	f.added = append(f.added, pid)
+	f.targeted = append(f.targeted, pid)
+	if f.inserted != nil {
+		f.inserted(pid)
+	}
 	return nil
 }
 
@@ -101,7 +114,7 @@ func (f *fakeTracer) RemoveTarget(pid uint32) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removed = append(f.removed, pid)
-	return nil
+	return f.removeErr
 }
 
 // AdoptExec adopts unless the test marked pid exited before its verdict.

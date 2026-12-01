@@ -487,6 +487,14 @@ const (
 func TestExitStorm(t *testing.T) {
 	tg, peer := newClassWorker(t), newClassWorker(t)
 	tr := openTracerWith(t, ibpf.Config{Followed: 2 * stormProcesses})
+	defer func() {
+		// A skipped exit hook leaves an entry and a hint bit. Missed is how
+		// often the kernel skipped a program, for any process on the host.
+		if t.Failed() {
+			l, err := tr.Losses()
+			t.Logf("runs the kernel skipped (Missed): %d, all losses: %+v (%v)", l.Missed, l, err)
+		}
+	}()
 	if err := errors.Join(addEntry(tr, tg.pid, types.ClassTarget), addEntry(tr, peer.pid, types.ClassFollowed)); err != nil {
 		t.Fatal(err)
 	}

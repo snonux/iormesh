@@ -3,17 +3,22 @@ package internal_test
 // Root test of decision #48's table on the real object, in a private PID
 // namespace with the tracer, its loader and every process of the test. Only
 // there may a test ask for a child's pid (clone3's set_tid), so that it has
-// entries before its fork hook. Listed in gatecmd.RootBPFTests; `mage
-// bpfRootTest` runs it.
+// entries before its fork hook. A second test checks that nothing of such a
+// namespace is left after a time limit. Listed in gatecmd.RootBPFTests;
+// `mage bpfRootTest` runs them.
 
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime"
+	"syscall"
 	"testing"
+	"time"
 	"unsafe"
 
 	bpf "github.com/aquasecurity/libbpfgo"
@@ -31,13 +36,85 @@ func TestForkClassPidNS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("unshare", "--pid", "--fork", "--kill-child", "--mount-proc", self, "-test.run=^$")
-	cmd.Env = append(os.Environ(), classRoleEnv+"="+classInit)
-	out, err := cmd.CombinedOutput()
+	out, err := runInPidNS(t, classNSLimit, []string{classRoleEnv + "=" + classInit}, self, "-test.run=^$")
 	if err != nil {
 		t.Fatalf("namespace tracer: %v\n%s", err, out)
 	}
 	t.Logf("namespace tracer: %s", bytes.TrimSpace(out))
+}
+
+// classNSLimit is how long TestForkClassPidNS may take in its namespace.
+const classNSLimit = 2 * time.Minute
+
+// nsEndLimit is how long an ended namespace may take until no process of
+// it is left.
+const nsEndLimit = 5 * time.Second
+
+// runInPidNS runs argv as pid 1 of a PID namespace of its own, with env
+// added, for at most limit, and returns its output. It fails t if a
+// process of the namespace is left then. If the command is killed, at the
+// limit or with this test, unshare's --kill-child kills pid 1 and the
+// kernel all others. Before pid 1 has ended, it waits for all of them
+// (zap_pid_ns_processes), so its pidfd says when they are gone.
+func runInPidNS(t *testing.T, limit time.Duration, env []string, argv ...string) ([]byte, error) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "unshare",
+		append([]string{"--pid", "--fork", "--kill-child", "--mount-proc"}, argv...)...)
+	var out bytes.Buffer
+	cmd.Env, cmd.Stdout, cmd.Stderr = append(os.Environ(), env...), &out, &out
+	cmd.WaitDelay = nsEndLimit
+	// Pdeathsig is about the thread that starts the command.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	first, fd, pidErr := openFirstChild(cmd.Process.Pid)
+	if pidErr != nil {
+		cancel()
+		return nil, errors.Join(pidErr, cmd.Wait())
+	}
+	defer func() { _ = unix.Close(fd) }()
+	err := cmd.Wait()
+	if ended, pollErr := pidfdEnded(fd, nsEndLimit); !ended {
+		t.Errorf("pid %d, pid 1 of the namespace, has not ended (%v)", first, pollErr)
+	}
+	return out.Bytes(), errors.Join(err, ctx.Err())
+}
+
+// pidfdEnded waits until the process of the pidfd fd has ended, at most
+// for limit, also if signals (Go's own) interrupt the wait.
+func pidfdEnded(fd int, limit time.Duration) (bool, error) {
+	for end := time.Now().Add(limit); ; {
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		n, err := unix.Poll(fds, int(max(time.Until(end).Milliseconds(), 0)))
+		if !errors.Is(err, unix.EINTR) {
+			return n == 1, err
+		}
+	}
+}
+
+// openFirstChild returns the first child of pid and a pidfd of it.
+func openFirstChild(pid int) (child uint32, pidfd int, err error) {
+	if child, err = childPid(pid); err != nil {
+		return 0, 0, err
+	}
+	pidfd, err = unix.PidfdOpen(int(child), 0)
+	return child, pidfd, err
+}
+
+// TestPidNSLimit: a command that reaches runInPidNS's limit is killed, and
+// so is a child of its, which ignores everything that can be ignored.
+func TestPidNSLimit(t *testing.T) {
+	requireRoot(t)
+	out, err := runInPidNS(t, 2*time.Second, nil, "bash", "-c",
+		"(trap '' TERM HUP INT PIPE; echo child; while :; do sleep 60; done) & wait")
+	if !errors.Is(err, context.DeadlineExceeded) || string(out) != "child\n" {
+		t.Errorf("%v, output %q; want the limit and a child that ran", err, out)
+	}
 }
 
 // runClassTracer is the role classTracer. Fds 3 and 4 are for pid 1's

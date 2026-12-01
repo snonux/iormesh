@@ -258,7 +258,11 @@ func (s *session) earlierExit(r *types.ProcessExitEvent) bool {
 }
 
 // execTraced makes a traced process whose exec matches the session's
-// pattern a target: it may have been followed until now.
+// pattern a target: it may have been followed until now. The kernel still
+// follows it then, so its new children can be refused by the followed
+// ones' budget or get the followed class. The record may be old, so
+// AddTarget could add the pid's next process here. oq4 has to fix that
+// with an exact identity (decision #48).
 func (s *session) execTraced(r *types.ExecArgvEvent, argv []string) error {
 	if s.local == nil || s.pattern == "" || !s.match.Match(types.StringValue(r.Exe[:]), argv) {
 		return nil
@@ -360,6 +364,11 @@ func (s *session) isTracer(pid uint32, exe string) bool {
 // exec record may both report it. id seeds the correlator
 // (correlate.Seed), which may meet the process's records only after it
 // is gone.
+//
+// A new one is set with setTarget, not movedTarget. One with a pending
+// entry of its own was never followed, so a followed fork record that names
+// its pid is another process's. After a stale match of a process that was,
+// its earlier children have an unknown hop (decision #48, kq4).
 func (s *session) adopt(pid uint32, id correlate.Identity, gap uint64) error {
 	if seen, ok := s.live[pid]; ok && seen == id.StartNS {
 		// It can be a followed process whose exec was reported before

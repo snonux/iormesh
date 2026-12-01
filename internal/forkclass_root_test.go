@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	ibpf "iormesh/internal/bpf"
 	"iormesh/internal/types"
 )
@@ -140,6 +142,31 @@ func TestFollowBudget(t *testing.T) {
 		t.Fatalf("fork records %v; want a target's child %d", forks, child)
 	}
 	wantRefused(t, tr, 3)
+}
+
+// TestFullTargetMapKeepsFollowed: a followed process cannot become a
+// target, as target_map is full. It stays followed, and so are its new
+// children: AddTarget removes the followed entry only after its insert.
+func TestFullTargetMapKeepsFollowed(t *testing.T) {
+	peer := startScript(t, "bash", "-c", forkingScript)
+	tr := openTracerWith(t, ibpf.Config{Followed: 2})
+	if err := addEntry(tr, peer.pid(), types.ClassFollowed); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fillTargets(tr); err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.AddTarget(peer.pid()); !errors.Is(err, unix.E2BIG) {
+		t.Fatalf("AddTarget with a full target_map: %v, want %v", err, unix.E2BIG)
+	}
+	if got, err := rawEntries(tr, peer.pid()); err != nil || got != "-F" {
+		t.Errorf("its entries are %s (%v), want -F", got, err)
+	}
+	child := pokeChild(t, peer)
+	if forks, _ := classRecords(tr, child); forks[child] != types.ClassFollowed {
+		t.Errorf("fork records %v; want a followed child %d", forks, child)
+	}
+	wantRefused(t, tr, 0)
 }
 
 // TestFollowOffHasNoRoom: without room for followed processes there is no

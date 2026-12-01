@@ -1,7 +1,7 @@
 // Adapted from ior internal/gatecmd/gatecmd.go @ b21afc50328c.
 // Changes: no unsafeptr exemption (iormesh has no ioworkload), so vet is one
 // pass over ./...; ior's RootLinkTests trio became
-// RootBPFTests/Args/NotPassed for the BPF root tests of ./internal
+// RootTestBinaries, for the root tests of ./internal and ./internal/cli
 // (rootbpf.go); the integration-test argv, gate and skip summary of `mage
 // integrationTest` are in integration.go (M1 step 11).
 

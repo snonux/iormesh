@@ -52,7 +52,8 @@ Every build output lands in `bin/` (gitignored; decisions.md
 Go peers `echopeer` and `edgepeer`, the four jars
 (`workload.jar`, `workload-otel.jar`, `workload-libs.jar`,
 `iormesh-agent.jar`) and the gates' test binaries
-(`integrationtests.test`, `iormesh-internal.test`). The jars and
+(`integrationtests.test`, and `iormesh-internal.test` and
+`iormesh-cli.test` of `mage bpfRootTest`). The jars and
 `echopeer` share the directory on purpose: the non-java-peer
 scenario finds `echopeer` beside `workload.jar`, and the module
 jars' manifest `Class-Path` names `workload.jar` beside them and

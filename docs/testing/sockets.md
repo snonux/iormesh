@@ -263,8 +263,11 @@ These kinds of tests cover decision #48:
   a target before each of the hook's map calls in turn. In another,
   it does so before the first or second map call of the class lookup
   and of `filter()`'s test, which then need their second look in
-  `target_map`. Each of 13 regressions must fail the case named for
-  it. The harness of the
+  `target_map`. The whole hook also runs with a full ring buffer, so
+  its reserve fails: the child still gets its entry, with one drop if
+  a record was due and none if not. Each of 16 regressions must fail
+  the case named for it. One of them is a hook that returns when the
+  reserve fails, before the class and the insert. The harness of the
   hint bits does the same for two threads that exit at once: one
   thread's exit runs before each map call of the other, for an entry
   in either map or in both. Other interleavings are not covered.
@@ -280,7 +283,9 @@ These kinds of tests cover decision #48:
   records have the child's class, also after its exec. With room for
   one child, 20 followed children that run one after the other are
   all traced. A refused child is counted, and targets still have
-  room. A followed process that becomes a target frees its room.
+  room. A followed process that becomes a target frees its room. If
+  `target_map` is full, it stays followed, and so do its new children
+  (`TestFullTargetMapKeepsFollowed`).
 - **The real object, with other forks**, on the host and, with the
   other fork handler, in a private PID namespace
   (`checkForkKinds`, `internal/forkkinds_root_test.go`), for a target
@@ -298,7 +303,11 @@ These kinds of tests cover decision #48:
   counter and the fork and exit records. As the loader cannot make
   `target_map` smaller, entries of pids that cannot exist fill it at
   its real size. Entries of an earlier process are put there by the
-  test. No pid was reused after a skipped exit.
+  test. No pid was reused after a skipped exit. The command in the
+  namespace has a time limit and ends with the test. Afterwards the
+  namespace's pid 1 must have ended, which it does only after all its
+  other processes. `TestPidNSLimit` checks this for a command that is
+  killed at its limit, with a child that ignores signals.
 - **Others on the real object** (`internal/forkkinds_root_test.go`,
   on the host): with room for none or one of a followed process's
   child and grandchild, the first one without room is counted. The
@@ -312,21 +321,34 @@ These kinds of tests cover decision #48:
   host here.
 - **The session**, with fake records (`internal/cli`,
   `kernelclass_test.go`). `TestFollowLimitSummary` checks the last
-  line of a session (`followlimit_test.go`).
-- **The real count in a real session** (`TestFollowLimitRealCounter`,
-  the same file): with the real tracer and room for one followed
-  process, which a Go variable gives this test only, the kernel's
-  count of three refused children reaches the message and the
-  summary. The test puts that process there itself. It needs root,
-  and no mage target runs it. Run it by hand, after `mage bpfBuild`
-  and with the cgo environment of `mage test`:
-  `go test -c ./internal/cli -o bin/cli.test`, then
-  `env -C internal/cli sudo -n -E ../../bin/cli.test -test.v
-  -test.run '^TestFollowLimitRealCounter$'`.
+  line of a session (`followlimit_test.go`). `portowner_test.go` and
+  `TestFollowPortRestart` have a followed process that becomes its
+  port's new owner: it is added as a target, and what following it
+  has done is not repeated. Its children are targets and linked to
+  it, whether their records say followed or target
+  (`TestPortOwnerChildren`). It also exits before and after the
+  insert, the insert or the undo fails, and its pid is reused. If its
+  child's fork record is lost, its grandchild is still a target and
+  keeps the session going. The test gives that fork record the class
+  that the owner's entry has in the fake tracer.
+- **Real sessions with the real tracer** and room for one followed
+  process, which a Go variable gives these tests only. `mage
+  bpfRootTest` runs them in a test binary of their own, the one of
+  `./internal/cli` (`gatecmd.RootCLITests`):
+  - `TestFollowLimitRealCounter`: the kernel's count of three refused
+    children reaches the message and the summary. The test puts the
+    followed process there itself.
+  - `TestPortOwnerBudget`, in a network namespace of its own: the
+    session follows the client of a port's owner, which takes all the
+    room. The owner exits, the client takes the port, and the session
+    makes it the new owner. The child it then forks is a target, and
+    none is refused.
 - **End to end** (`TestFollowLocalSessionEnd`): a followed server
-  forks a child per connection. They are traced at the server's hop,
-  and one that still serves a connection does not keep the session
-  going when its only target ends.
+  forks a child per connection. One that still serves a connection
+  is traced and does not keep the session going when its only target
+  ends. The hop was shown only for another child, which had exited:
+  the peer it had connected to is at hop 2, so the child had the
+  server's hop, 1.
 
 **Static cost** (read from the source, not time): what `filter()`
 looks up for one syscall record. A hint check reads the kernel's
@@ -370,6 +392,10 @@ this loader cannot load its object. Opening a tracer took 1.8 s twice
 without following, and 1.9 s and 1.5 s with it. That includes
 attaching, and four values say nothing more.
 
+stderr names refused children (`follow_limit`) at the session's
+regular look at the losses. A first refusal after the last look is
+only in the summary.
+
 Not tested: the limit itself, 8192, which no test reaches in a real
-session; a promotion (oq4); a skipped fork or exit hook; weakly
+session; a promotion with its descendants (oq4); a skipped fork or exit hook; weakly
 ordered CPUs; and el9.

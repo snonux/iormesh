@@ -442,25 +442,35 @@ func TestFollowSessionEnd(t *testing.T) {
 	mustEnded(t, ft.s, true, "only followed processes are left")
 }
 
-// TestFollowPortRestart: a followed process does not hold up a port
-// session's wait for a new owner, and one that turns out to be the new
-// owner becomes a target without a second attach.
-func TestFollowPortRestart(t *testing.T) {
+// newFollowPortTest is a -listen-port session that follows, with the
+// port's owner 10 as its target. Pid 20 runs the same program.
+func newFollowPortTest(t *testing.T) *followTest {
+	t.Helper()
 	f := newFakePort(t)
 	app := target.Owner{Exe: "/usr/bin/app", UID: 1000}
 	f.live[10], f.owners[10], f.holders = true, app, []uint32{10}
-	tr := newFakeTracer()
-	s := newSession(tr, testCorrelator(t, t.TempDir()), runConfig{spec: target.Spec{ListenPort: 8080},
+	ft := &followTest{fakePort: f, t: t, tr: newFakeTracer(), dir: t.TempDir()}
+	ft.c = testCorrelator(t, ft.dir)
+	ft.s = newSession(ft.tr, ft.c, runConfig{spec: target.Spec{ListenPort: 8080},
 		project: "p", listenGrace: time.Minute, followLocal: true})
-	s.local.finder = &peerFinder{}
-	s.follow.now = func() time.Time { return f.now }
-	ft := &followTest{fakePort: f, t: t, tr: tr, s: s}
-	s.log = &ft.log
-	if err := s.start([]uint32{10}); err != nil {
+	ft.s.local.finder = &peerFinder{}
+	ft.s.follow.now = func() time.Time { return f.now }
+	ft.s.log = &ft.log
+	if err := ft.s.start([]uint32{10}); err != nil {
 		t.Fatal(err)
 	}
 	ft.up(20)
 	ft.owners[20] = app
+	return ft
+}
+
+// TestFollowPortRestart: a followed process does not hold up a port
+// session's wait for a new owner, and one that turns out to be the new
+// owner becomes a target, in the kernel too, without a second attach.
+// (portowner_test.go has the cases in which that fails.)
+func TestFollowPortRestart(t *testing.T) {
+	ft := newFollowPortTest(t)
+	f, s := ft.fakePort, ft.s
 	ft.reveal(10, 20)
 	ft.wantAdded(20) // followed, before it owns the port
 	ft.wantLog(1, "following pid 20 (hop 1)")
@@ -473,7 +483,10 @@ func TestFollowPortRestart(t *testing.T) {
 	f.now = f.now.Add(2 * time.Second)
 	f.holders = []uint32{20}
 	mustEnded(t, s, false, "the followed process owns the port")
-	ft.wantAdded(20)
+	ft.wantAdded(20, 20) // once as followed, then as a target
+	if !slices.Equal(ft.tr.targeted, []uint32{20}) || len(ft.tr.removed) != 0 {
+		t.Fatalf("targets added %v, entries removed %v; want 20 and none", ft.tr.targeted, ft.tr.removed)
+	}
 	if h, _ := s.local.graph.traced(incarnation{20, 1}); h != 0 || !s.follow.since.IsZero() {
 		t.Fatalf("the new owner is at hop %d, grace since %v; want a target", h, s.follow.since)
 	}

@@ -275,12 +275,11 @@ func (s *session) refuseHolder(pid uint32, why string) {
 // liveness re-check, into the live set, a stderr line naming it as what,
 // an -agent late attach (task lh4), the correlator's attach event of
 // this incarnation, and the seeding of its open sockets (task cm4). It
-// reports whether pid is traced now. A holder the session followed as a
-// local peer already only becomes a target.
+// reports whether pid is a target now. A holder the session follows as a
+// local peer already is only moved (moveHolder).
 func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (bool, error) {
 	if s.local != nil && s.live[pid] == id.StartNS {
-		_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d\n", s.follow.port, what, pid)
-		return true, s.setTarget(pid, id.StartNS)
+		return s.moveHolder(pid, id.StartNS, what)
 	}
 	added, err := s.addRunning(pid, id.StartNS)
 	if err != nil || !added {
@@ -295,6 +294,37 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 	// seeding like the start targets' (decision #35).
 	s.seedSockets()
 	return true, nil
+}
+
+// moveHolder makes pid, which the session traces since start, a target in
+// the kernel too, so that its new children are targets and have their room
+// (decision #48). What following it has done is not repeated: the seeding,
+// the attach event and the agent's load. It reports whether pid is a
+// target now.
+//
+// If pid has exited, it is no new owner. Before the insert, nothing is
+// touched. This first check only narrows the race in which pid exits and
+// its number gets a new process whose entry addRunning then takes away
+// (kq4). If AddTarget fails, the followed entry is still there, but the
+// session ends, as with an owner it did not follow. Otherwise its new
+// children would be followed.
+func (s *session) moveHolder(pid uint32, start uint64, what string) (bool, error) {
+	if !processAlive(pid, start) {
+		return false, nil
+	}
+	added, err := s.addRunning(pid, start)
+	switch {
+	case err != nil && !processAlive(pid, start):
+		return false, fmt.Errorf("port %d: the followed pid %d, its %s, exited while it was moved to the targets: %w",
+			s.follow.port, pid, what, err)
+	case err != nil:
+		return false, fmt.Errorf("port %d: the followed pid %d, its %s, could not be moved to the targets and "+
+			"stays in the followed ones only until the session ends, which is now: %w", s.follow.port, pid, what, err)
+	case !added:
+		return false, nil
+	}
+	_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d\n", s.follow.port, what, pid)
+	return true, s.movedTarget(pid, start)
 }
 
 // takeOn makes pid, which ran before the session added it to target_map

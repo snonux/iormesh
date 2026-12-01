@@ -148,14 +148,20 @@ func refusedText(cfg runConfig, l bpf.Losses) string {
 
 // nameRefused says on stderr, once, that children of followed processes
 // had no room. The summary has their number (refusedText). They are not in
-// the trace: they were never traced, so none of their records was lost.
+// the trace: they were never traced, so none of their records was lost. A
+// process whose exec matched the pattern is still followed in the kernel
+// (execTraced), so its children can be among them.
 func (s *session) nameRefused(l bpf.Losses) {
 	if s.local == nil || l.Refused == 0 || s.local.saidRefused {
 		return
 	}
 	s.local.saidRefused = true
+	more := ""
+	if s.pattern != "" {
+		more = "; they can include children of followed processes that have since matched -pattern"
+	}
 	_, _ = fmt.Fprintf(s.log, "iormesh: follow_limit: %d children of followed processes are not traced, nor are "+
-		"their own children: %v\n", l.Refused, bpf.ErrFollowedFull)
+		"their own children: %v%s\n", l.Refused, bpf.ErrFollowedFull, more)
 }
 
 // startFollowing starts the lookups.
@@ -192,7 +198,8 @@ func (s *session) setTarget(pid uint32, start uint64) error {
 }
 
 // movedTarget is setTarget for a process that ran already when the session
-// put it into target_map. The kernel may have followed it before.
+// put it into target_map. The kernel may have followed it before. A new
+// port owner is one, also if the session followed it (moveHolder).
 func (s *session) movedTarget(pid uint32, start uint64) error {
 	err := s.setTarget(pid, start)
 	if s.local != nil {

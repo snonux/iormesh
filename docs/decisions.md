@@ -40,7 +40,7 @@ then open only the part you need.
     #41, #42.
   - [Redaction](decisions/decided/redaction.md) — #44.
   - [Following local peers](decisions/decided/following.md) — #45,
-    #48.
+    #48; an index of its own.
   - [Which process a queued record belongs
     to](decisions/decided/process-order.md) — #46, #47.
 - [Open — built on the default](decisions/open.md) — open questions raised for
@@ -131,10 +131,10 @@ next free number is #49.
 - **#44** [Positional secrets: per-program
   rules](decisions/decided/redaction.md) — decided
 - **#45** [A session follows its targets' local
-  peers](decisions/decided/following.md) — decided
+  peers](decisions/decided/following/local-peers.md) — decided
 - **#46** [No userspace fix for records queued at an
   adoption](decisions/decided/process-order.md) — decided
 - **#47** [The kernel stamps internal records with an exact process
   start](decisions/decided/process-order.md) — decided
 - **#48** [The kernel gives each process its
-  class](decisions/decided/following.md) — decided
+  class](decisions/decided/following/process-class.md) — decided

@@ -71,8 +71,9 @@ type followNode struct {
 	// traced process's children can have: its class in the kernel
 	// (decision #48), or both if the session has moved it to target_map
 	// since. At hop 0 with givesFollowed, the session itself has made it a
-	// target. Its children are targets as well, although their records
-	// say followed, until the kernel can promote it with them (oq4).
+	// target. A child whose record says followed is then a target in the
+	// session, but followed in the kernel. With both, it was forked before
+	// the move. Otherwise (execTraced) new children are, too (oq4).
 	givesFollowed, givesTarget bool
 
 	links    map[incarnation]bool

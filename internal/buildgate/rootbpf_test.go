@@ -79,6 +79,66 @@ func TestRootBPFTestsAreTheTestsOfTheFile(t *testing.T) {
 	}
 }
 
+// TestRootCLITestsAreTheTestsOfTheFiles: the same for ./internal/cli. Its
+// root tests are those in its *_root_test.go files.
+func TestRootCLITestsAreTheTestsOfTheFiles(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(repoRoot(t), "internal", "cli", "*_root_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared []string
+	for _, f := range files {
+		declared = append(declared, testFunctionsIn(t, filepath.Join("internal", "cli", filepath.Base(f)))...)
+	}
+	listed := gatecmd.RootCLITests()
+	slices.Sort(listed)
+	slices.Sort(declared)
+	if len(declared) == 0 || !slices.Equal(listed, declared) {
+		t.Errorf("gatecmd.RootCLITests() = %v, but %v declare %v: the two must name the same tests",
+			listed, files, declared)
+	}
+}
+
+// TestRootTestBinaries: `mage bpfRootTest` runs both lists, each in its
+// package and from its own file in bin/, and just the listed tests.
+func TestRootTestBinaries(t *testing.T) {
+	want := map[string][]string{"internal": gatecmd.RootBPFTests(), "internal/cli": gatecmd.RootCLITests()}
+	outputs := map[string]bool{}
+	for _, b := range gatecmd.RootTestBinaries() {
+		if len(b.Tests) == 0 || !slices.Equal(b.Tests, want[b.Dir]) {
+			t.Errorf("the binary of %s runs %v, want %v", b.Dir, b.Tests, want[b.Dir])
+		}
+		delete(want, b.Dir)
+		if !strings.HasPrefix(b.Output, "bin/") || outputs[b.Output] {
+			t.Errorf("the binary of %s is %s, want a file of its own in bin/", b.Dir, b.Output)
+		}
+		outputs[b.Output] = true
+		assertArgvAllowed(t, b.Output, b.Args(), []string{"-test.run", "^(" + strings.Join(b.Tests, "|") + ")$",
+			"-test.timeout=5m", "-test.count=1", "-test.v"})
+	}
+	if len(want) != 0 {
+		t.Errorf("no binary for the root tests %v", want)
+	}
+}
+
+// TestRootTestBinaryVerdict: each test must have passed, and neither it
+// nor a subtest may have been skipped.
+func TestRootTestBinaryVerdict(t *testing.T) {
+	b := gatecmd.RootTestBinary{Output: "bin/x.test", Tests: []string{"TestA", "TestB"}}
+	const passed = "--- PASS: TestA (1s)\n--- PASS: TestB (1s)\n"
+	for output, ok := range map[string]bool{
+		passed + "PASS\n":                     true,
+		"--- PASS: TestA (1s)\nPASS\n":        false, // TestB was renamed
+		"--- SKIP: TestB (0s)\n" + passed:     false,
+		passed + "    --- SKIP: TestB/x (0s)": false,
+		"testing: warning: no tests to run\n": false,
+	} {
+		if err := b.Verdict(output); (err == nil) != ok {
+			t.Errorf("Verdict(%q) = %v, want it to pass: %v", output, err, ok)
+		}
+	}
+}
+
 // TestRootBPFTestsNotPassed: only a top-level "--- PASS" counts; a skip, a
 // subtest's indented pass or a missing verdict leaves the test missing.
 func TestRootBPFTestsNotPassed(t *testing.T) {

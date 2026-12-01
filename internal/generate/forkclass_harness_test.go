@@ -12,7 +12,7 @@ import (
 
 // The class of a new process (decision #48) comes from iormesh_inherit and
 // its helpers in exec.c, which read the maps with filter.c's
-// iormesh_entry_class. As in targethint_harness_test.go, the real functions
+// iormesh_entry_class. iormesh_on_newtask calls it and makes the record. As in targethint_harness_test.go, the real functions
 // are compiled with the host C compiler against simulated maps, and each
 // regression below must fail a scenario. That also covers what a root test
 // cannot force: userspace acting between two of the hook's map calls.
@@ -33,7 +33,8 @@ import (
 // makes the child a target, as AddTarget does. The child is pid 200.
 //
 // With the arguments "filter" or "class" and a number, it runs sim_read
-// instead.
+// instead. With the argument "hook", it runs sim_hook on such a line, whose
+// last number then says whether the ring buffer is full.
 const forkClassHarnessTemplate = `#include <stdio.h>
 #include <string.h>
 
@@ -61,6 +62,40 @@ static struct iormesh_target sim_target[256];
 static __u32 sim_followed[256], sim_hint[256];
 static __u64 sim_refused;
 static int sim_drops, sim_at, sim_calls, sim_had, sim_gap;
+
+// What iormesh_on_newtask needs besides the maps. The ring buffer gives one
+// record, or none if it is full.
+struct task_newtask_event {
+    __u32 pid;
+};
+static const __u32 IOR_PID_FILTER = -1, TID_FILTER = -1;
+static struct task_newtask_event sim_event;
+static int event_map, sim_full, sim_emitted, sim_discarded;
+static __u32 sim_creator;
+
+static __u64 iormesh_current_pid_tgid(void) {
+    return (__u64)sim_creator << 32 | sim_creator;
+}
+
+static void iormesh_rw_flush(__u32 tid) {
+    (void)tid;
+}
+
+static void *bpf_ringbuf_reserve(void *map, __u64 size, __u64 flags) {
+    (void)map, (void)size, (void)flags;
+    return sim_full ? NULL : &sim_event;
+}
+
+static void bpf_ringbuf_discard(void *ev, __u64 flags) {
+    (void)ev, (void)flags;
+    sim_discarded++;
+}
+
+static void ior_emit_task_newtask(__u32 child_pid, __u32 child_tid, __u64 clone_flags, __u32 creator_pid,
+                                  __u32 scope_flags, struct task_newtask_event *ev) {
+    (void)child_pid, (void)child_tid, (void)clone_flags, (void)creator_pid, (void)scope_flags, (void)ev;
+    sim_emitted++;
+}
 
 static int sim_traced(__u32 pid) {
     return sim_target[pid].state == IORMESH_TARGET_TRACED || sim_followed[pid];
@@ -160,15 +195,27 @@ static int sim_read(int filter, int at) {
     return 0;
 }
 
+// sim_hook runs the whole hook for a new process, and prints the child's
+// entries, the drops, the refused children, and how many records were
+// submitted and discarded.
+static int sim_hook(__u32 creator, int full) {
+    sim_creator = creator;
+    sim_full = full;
+    iormesh_on_newtask(0, CHILD);
+    printf("%%c%%c %%d %%llu %%d %%d\n", "-TP"[sim_target[CHILD].state], sim_followed[CHILD] ? 'F' : '-',
+           sim_drops, sim_refused, sim_emitted, sim_discarded);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     char creator_entry, child_entry, targets, followed;
     const char *names = "-PT";
     __u32 creator, cls, child;
-    int gap;
+    int gap, last;
 
     if (argc == 3)
         return sim_read(argv[1][0] == 'f', argv[2][0] - '0');
-    if (scanf("%%u %%c %%c %%c%%c %%d", &creator, &creator_entry, &child_entry, &targets, &followed, &sim_at) != 6)
+    if (scanf("%%u %%c %%c %%c%%c %%d", &creator, &creator_entry, &child_entry, &targets, &followed, &last) != 6)
         return 1;
     sim_put(creator, creator_entry);
     sim_put(CHILD, child_entry);
@@ -176,6 +223,9 @@ int main(int argc, char **argv) {
         sim_put(220 + i, 't');
     for (int i = 0; i < followed - '0'; i++)
         sim_put(240 + i, 'f');
+    if (argc == 2)
+        return sim_hook(creator, last);
+    sim_at = last;
     sim_had = sim_traced(CHILD);
     cls = iormesh_inherit(creator, CHILD);
     gap = sim_gap;
@@ -225,6 +275,22 @@ var forkClassScenarios = []forkClassScenario{
 	{"pid 1, a target", "1 t f 00 0", "2 T- 2 0 0 0"},
 }
 
+// forkHookScenarios run the whole hook (sim_hook), mostly with a full ring
+// buffer, so that its reserve fails. The child still gets its entry. There
+// is one drop if a record was due, and none if not. With a full target_map
+// no record is due, and the one drop is the failed insert's.
+var forkHookScenarios = []forkClassScenario{
+	{"reserve fails, target creator", "100 t n 00 1", "T- 1 0 0 0"},
+	{"reserve fails, followed creator", "100 f n 00 1", "-F 1 0 0 0"},
+	{"reserve fails, unknown creator, followed child", "100 N f 00 1", "T- 1 0 0 0"},
+	{"reserve fails, pid 1, followed child", "1 n f 00 1", "-F 1 0 0 0"},
+	{"reserve fails, refused child", "100 f n 01 1", "-- 0 1 0 0"},
+	{"reserve fails, full target_map", "100 t n 10 1", "-- 1 0 0 0"},
+	{"full ring, no entries", "100 n n 00 1", "-- 0 0 0 0"},
+	{"reserve works", "100 t n 00 0", "T- 0 0 1 0"},
+	{"reserve works, refused child", "100 f n 01 0", "-- 0 1 0 1"},
+}
+
 // forkClassRace is a followed creator's child that userspace makes a target
 // at each map call of the hook, so also between its look and its insert.
 // The child is a target in the end and leaves no followed entry, which
@@ -271,26 +337,44 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 	"no second target_map read in the class": {"    t = bpf_map_lookup_elem(&target_map, &tgid);\n" +
 		"    return t && t->state == IORMESH_TARGET_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;",
 		"    return IORMESH_CLASS_UNKNOWN;", "class"},
+	"a failed reserve returns before the class and the insert": {
+		"    if (clone_flags & IOR_CLONE_THREAD)\n        cls = iormesh_entry_class(creator_pid);",
+		"    if (!ev) {\n        ior_count_ringbuf_drop();\n        return;\n    }\n" +
+			"    if (clone_flags & IOR_CLONE_THREAD)\n        cls = iormesh_entry_class(creator_pid);",
+		"reserve fails, followed creator"},
+	"a failed reserve is no drop": {"        if (scope_flags != IORMESH_NEWTASK_SILENT)\n            ior_count_ringbuf_drop();",
+		"", "reserve fails, target creator"},
+	"a failed reserve is a drop also without a record due": {
+		"        if (scope_flags != IORMESH_NEWTASK_SILENT)\n            ior_count_ringbuf_drop();",
+		"        ior_count_ringbuf_drop();", "reserve fails, refused child"},
 	"no second target_map read in the filter": {"        t = bpf_map_lookup_elem(&target_map, &tgid);\n" +
 		"        if (t && t->state == IORMESH_TARGET_TRACED)\n            return 1;\n    }", "    }", "filter"},
 }
 
+var (
+	// forkClassHead is the start of a function whose name is on the next
+	// line, which extractCFunction does not find.
+	forkClassHead    = regexp.MustCompile(`(?m)^(static __always_inline \w+)\n`)
+	forkClassDefines = regexp.MustCompile(`(?m)^#define (IORMESH_(CLASS|TARGET)_[A-Z]+|IOR_CLONE_(THREAD|FILES)|` +
+		`IOR_NEWTASK_CHILD_OUT_OF_SCOPE|IORMESH_NEWTASK_SILENT) \w+$`)
+)
+
 // forkClassSource cuts the functions out of filter.c and exec.c, and the
-// defines they need out of filter.c and maps.h.
+// defines they need out of these and maps.h.
 func forkClassSource(mapsH, filterC, execC string) (string, error) {
 	var functions []string
 	for _, f := range []struct{ code, name string }{
-		{filterC, "iormesh_entry_class"}, {filterC, "iormesh_filter_tgid"}, {execC, "iormesh_make_target"},
-		{execC, "iormesh_make_followed"}, {execC, "iormesh_inherit"},
+		{filterC, "iormesh_entry_class"}, {filterC, "iormesh_pid_targeted"}, {filterC, "iormesh_filter_tgid"},
+		{execC, "ior_task_in_scope"}, {execC, "iormesh_make_target"}, {execC, "iormesh_make_followed"},
+		{execC, "iormesh_inherit"}, {execC, "iormesh_newtask_scope"}, {execC, "iormesh_on_newtask"},
 	} {
-		fn := extractCFunction(stripCComments(f.code), f.name)
+		fn := extractCFunction(forkClassHead.ReplaceAllString(stripCComments(f.code), "$1 "), f.name)
 		if fn == "" {
 			return "", fmt.Errorf("function %s not found", f.name)
 		}
 		functions = append(functions, fn)
 	}
-	defines := regexp.MustCompile(`(?m)^#define IORMESH_(CLASS|TARGET)_[A-Z]+ \d+$`).
-		FindAllString(mapsH+"\n"+filterC, -1)
+	defines := forkClassDefines.FindAllString(mapsH+"\n"+filterC+"\n"+execC, -1)
 	return fmt.Sprintf(forkClassHarnessTemplate, strings.Join(defines, "\n"), strings.Join(functions, "\n\n")), nil
 }
 
@@ -343,13 +427,18 @@ func runForkClass(binary, in string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// forkClassProblems runs every scenario and both races, and returns what
+// forkClassProblems runs every scenario, of the hook too, and both races, and returns what
 // failed, by name ("race" for forkClassRace, the reader for forkReadRace).
 func forkClassProblems(binary string) map[string]string {
 	problems := map[string]string{}
 	for _, sc := range forkClassScenarios {
 		if got := runForkClass(binary, sc.in); got != sc.want {
 			problems[sc.name] = fmt.Sprintf("%q printed %q, want %q", sc.in, got, sc.want)
+		}
+	}
+	for _, sc := range forkHookScenarios {
+		if got := runForkClass(binary, sc.in, "hook"); got != sc.want {
+			problems[sc.name] = fmt.Sprintf("the hook on %q printed %q, want %q", sc.in, got, sc.want)
 		}
 	}
 	for at := 1; at <= forkClassRace.calls; at++ {

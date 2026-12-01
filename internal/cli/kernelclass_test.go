@@ -185,6 +185,21 @@ func TestFollowLimitNamed(t *testing.T) {
 	}
 }
 
+// TestFollowLimitPattern: only in a pattern session can refused children
+// also be those of a process that the session has made a target, as its
+// exec matched (until oq4). Only there does the message say so.
+func TestFollowLimitPattern(t *testing.T) {
+	for pattern, n := range map[string]int{"": 0, "*app*": 1} {
+		ft := newFollowTest(t, runConfig{spec: target.Spec{Pattern: pattern}})
+		ft.tr.setLosses(bpf.Losses{Refused: 3}, nil)
+		if err := ft.s.poll(); err != nil {
+			t.Fatal(err)
+		}
+		ft.wantLog(1, "follow_limit: 3 children of followed processes are not traced")
+		ft.wantLog(n, "they can include children of followed processes that have since matched -pattern")
+	}
+}
+
 // TestFollowedRoom: only a session that follows gives followed processes
 // room in the kernel.
 func TestFollowedRoom(t *testing.T) {
