@@ -43,6 +43,7 @@ then open only the part you need.
     #48; an index of its own.
   - [Which process a queued record belongs
     to](decisions/decided/process-order.md) — #46, #47.
+  - [Rows of a peer lookup](decisions/decided/peer-lookup.md) — #49.
 - [Open — built on the default](decisions/open.md) — open questions raised for
   M2, M3 and M4, each with the default built.
   - [Open — raised for M2 (built on the
@@ -58,7 +59,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #49.
+next free number is #50.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -138,3 +139,5 @@ next free number is #49.
   start](decisions/decided/process-order.md) — decided
 - **#48** [The kernel gives each process its
   class](decisions/decided/following/process-class.md) — decided
+- **#49** [A socket listed twice is one
+  socket](decisions/decided/peer-lookup.md) — decided
