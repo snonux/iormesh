@@ -589,7 +589,10 @@ func TestFollowLocalOtherUser(t *testing.T) {
 func TestFollowLocalSessionEnd(t *testing.T) {
 	const fork, outbound = "127.0.0.1:7003", "127.0.0.1:7009"
 	f := newFollowRig(t, "-follow-local")
-	a, b, c, d := f.local(), f.local(), f.local(), f.local()
+	// c comes before b, as a failed test kills them in this order: b's
+	// child has b's stderr until c's connection ends, and the harness
+	// waits for that.
+	a, c, b, d := f.local(), f.local(), f.local(), f.local()
 	b.do("listen 127.0.0.1:" + followPort)
 	b.do("forklisten " + fork)
 	d.do("listen " + outbound)

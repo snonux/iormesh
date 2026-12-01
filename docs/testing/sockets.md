@@ -328,6 +328,48 @@ These kinds of tests cover decision #48:
   and one that still serves a connection does not keep the session
   going when its only target ends.
 
+**Static cost** (read from the source, not time): what `filter()`
+looks up for one syscall record. A hint check reads the kernel's
+bitmap, and userspace's only if the kernel's bit is clear.
+
+| process | not following | following |
+| --- | --- | --- |
+| no hint bit | hint only | hint only |
+| target | `target_map` | `target_map` |
+| followed | – | `target_map`, `follow_map` |
+| hint bit without an entry, or pending | `target_map` | `target_map`, `follow_map`, `target_map` |
+
+The compiled object has 316179 instruction slots (8 bytes each)
+against 297615 at 7606bfe, 6.2 % more, in 748 functions each. Of
+those, 738 differ, by 25 on average. Most gained one `target_map`
+and one `follow_map` lookup and no hint check: the inlined
+`filter()` test. The fork handlers grew from 391 to 980 (host) and
+403 to 1013 (PID namespace), the exit handler from 434 to 556 and
+the exec handler from 833 to 865. The two dispatchers show no change.
+
+**Not following** (`IORMESH_FOLLOWED` 0): in six loaded programs
+(openat's two, read's enter, and the host's fork, exit and exec
+handlers), bpftool's dump of the translated code has no reference to
+`follow_map`. With following it has one to 13 of them, and 18 to 532
+more slots. That was a one-off test on this host, and no other
+program was looked at. The object and its maps differ from 7606bfe
+also without following:
+
+- each exit record of a traced thread costs one more hint check and
+  `target_map` lookup, for its class. Bits 8 to 15 of fork and exit
+  records are set;
+- the fork hook looks up a traced creator once more for a new process
+  and twice more for a new thread. A new thread of an untraced
+  process costs one more hint check. The record is reserved before it
+  is known to be due, and may be discarded;
+- `follow_map` with one entry and `follow_refused_map` exist, and the
+  object is 557312 bytes larger, with its debug info.
+
+Translated sizes and load times were not compared with 7606bfe, as
+this loader cannot load its object. Opening a tracer took 1.8 s twice
+without following, and 1.9 s and 1.5 s with it. That includes
+attaching, and four values say nothing more.
+
 Not tested: the limit itself, 8192, which no test reaches in a real
 session; a promotion (oq4); a skipped fork or exit hook; weakly
 ordered CPUs; and el9.
