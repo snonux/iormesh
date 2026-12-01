@@ -252,7 +252,7 @@ two sessions.
 | Events from the first `java` event on | 6866 | 6945 | 6880 | 6959 | 6955 |
 | … `java` | 3969 | 3996 | 3942 | 4000 | 4029 |
 | … `none` | 2897 | 2949 | 2938 | 2959 | 2926 |
-| `none`: reads and writes | 1874 | 1920 | 1920 | 1930 | 1884 |
+| `none`: `read` and `write` | 1874 | 1920 | 1920 | 1930 | 1884 |
 | `none`: `fcntl` | 808 | 812 | 804 | 812 | 832 |
 | `none`: one of three `fstat`s per round | 202 | 203 | 201 | 203 | 208 |
 | `none`: others | 13 | 14 | 13 | 14 | 2 |
@@ -269,21 +269,23 @@ session, the JVM logged `already installed, resyncing its ring`, and
 the tracer counted one unpaired exit, whose cause is not known.
 
 42.1% to 42.7% of the events counted in the table have no Java method.
-About 65% of those are reads and writes, and about 28% are `fcntl`s.
+About 65% of those are `read`s and `write`s, about 28% `fcntl`s.
 The causes were not checked (task jr4).
 
 **A bug, not fixed (task yr4)**: the trace of a's second session has
-4854 HTTP events from before that session started at 20:58:12 UTC. They
+4854 HTTP events from before its command started at 20:58:12 UTC. They
 date from 20:49:59 to 20:58:11, all are `none`, and all come before the
 table's events. The first session had ended, and no session was tracing
-that JVM. The other four traces have no such events. The cause is not
-known.
+that JVM. The other four traces have no such events. The likely cause,
+found by reading the code, is in
+[java-attach.md](../java-attach.md#second-sessions).
 
 **Left on the host while the JVMs ran** (what is left after a JVM with
 the agent exits was not checked):
 
 - each JVM's `.java_pid<pid>` socket, in the `/tmp` that it sees;
 - the project spool directories, and a's ring in its spool;
+- the sessions' segments, as always, in `/opt/iormesh/traces`;
 - deleted files that the JVMs still held: the agent's bridge jar in all
   four, mapped and open, and in b to d also the staged ring (mapped)
   and the staged agent jar (open).

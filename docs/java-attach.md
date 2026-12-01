@@ -132,17 +132,19 @@ confined (unless `/opt/iormesh/bin/iormesh` is a symlink). It takes
 `-out` and any spool, and it can load the agent later:
 
 ```
-# -spool creates only its last directory, so make the one above it
+# -spool creates only its last directory, so make the one above it.
+# Only root may write to it, as -out must not be in a directory that
+# other users can write to: root would follow their symlinks there
 sudo install -d -m 755 /var/lib/iormesh
 
 # load the agent into the JVMs the session starts with
-sudo bin/iormesh run -pid 4242 -project shop -out /var/tmp/trace \
+sudo bin/iormesh run -pid 4242 -project shop -out /var/lib/iormesh/trace \
     -spool /var/lib/iormesh/spool -agent /opt/iormesh/lib/iormesh-agent.jar
 
 # or load it later, into a JVM a `run -spool` is already tracing;
 # -spool is that run's spool
 sudo bin/iormesh attach -pid 4242 -agent /opt/iormesh/lib/iormesh-agent.jar \
-    -spool /var/lib/iormesh/spool [-timeout 10s]
+    -spool /var/lib/iormesh/spool
 ```
 
 Run by root without sudo (no `SUDO_UID` in its environment), the
@@ -223,7 +225,11 @@ the JVM's own socket: the tracer still listens on nothing.
 
 **Known problem (task yr4, not fixed):** a later session's trace can
 contain HTTP events from before that session started. This is a bug.
-Its cause is not known
+By reading the code, not yet shown by a test: the agent also records
+while no session traces the JVM, and the next one turns what is left
+in the ring into events without checking their time. DNS events are
+affected the same way, and so is the first session of a JVM that was
+started with `-javaagent` earlier
 ([el9.md](testing/el9.md#corretto-21-on-el9-full-gate-and-services-task-bq4-2026-12-01)
 has the run that showed it).
 
@@ -498,8 +504,8 @@ every count and what the run leaves out). The five live attach tests
 passed five times each, `nobody`'s JVM included. All 44 root BPF tests
 passed, in one run. The integration gate did **not** pass: 47 of 54.
 The other seven stopped in the mesh rig's setup, before any tracer or
-JVM. On this kernel, that setup fails if the caller's network
-namespace has an `eth0`, as this guest's does. Two attaches by hand to
+JVM. On this kernel, that setup failed if the caller's network
+namespace had an `eth0`, as this guest's did. Two attaches by hand to
 JVMs that had already run for 70 s and 80 s, one with `run -agent` and
 one with `run` and then `iormesh attach`, kept the pid and the program
 running. After them, the test program's opens, reads and closes of its
