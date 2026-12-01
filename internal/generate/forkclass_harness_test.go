@@ -31,6 +31,9 @@ import (
 // others is how many other entries there are in each map, as two digits.
 // Userspace acts before the hook's map call number at (0: never): "t"
 // makes the child a target, as AddTarget does. The child is pid 200.
+//
+// With the arguments "filter" or "class" and a number, it runs sim_read
+// instead.
 const forkClassHarnessTemplate = `#include <stdio.h>
 #include <string.h>
 
@@ -143,12 +146,28 @@ static void sim_put(__u32 pid, char entry) {
         sim_followed[pid] = 1;
 }
 
-int main(void) {
+// sim_read reads a followed process that userspace makes a target before
+// the reader's map call number at, and prints the result and the gap.
+static int sim_read(int filter, int at) {
+    __u32 got;
+
+    sim_put(CHILD, 'f');
+    sim_at = at;
+    got = filter ? iormesh_filter_tgid(CHILD) : iormesh_entry_class(CHILD);
+    if (sim_at > sim_calls)
+        printf("userspace did not act in the reader's %%d map calls: ", sim_calls);
+    printf("%%u %%u\n", got, sim_target[CHILD].gap);
+    return 0;
+}
+
+int main(int argc, char **argv) {
     char creator_entry, child_entry, targets, followed;
     const char *names = "-PT";
     __u32 creator, cls, child;
     int gap;
 
+    if (argc == 3)
+        return sim_read(argv[1][0] == 'f', argv[2][0] - '0');
     if (scanf("%%u %%c %%c %%c%%c %%d", &creator, &creator_entry, &child_entry, &targets, &followed, &sim_at) != 6)
         return 1;
     sim_put(creator, creator_entry);
@@ -215,7 +234,15 @@ var forkClassRace = struct {
 	calls int
 }{"100 f n 00 %d", 5}
 
-// forkClassMutations are regressions, each with what must catch it.
+// forkReadRace is a followed process that userspace makes a target before
+// the first or the second map call of a reader, so also between its first
+// two lookups, which then both find nothing. iormesh_entry_class still
+// finds a target (2), and iormesh_filter_tgid a traced process (1) without
+// a gap. A followed process found at once ends the reader after two calls.
+var forkReadRace = map[string]string{"class": "2 0", "filter": "1 0"}
+
+// forkClassMutations are regressions of exec.c or filter.c, each with what
+// must catch it.
 var forkClassMutations = map[string]struct{ from, to, catch string }{
 	"nothing is inherited": {"        iormesh_make_target(child);\n        return cls;", "        return cls;",
 		"target creator"},
@@ -241,6 +268,11 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 	"no second look": {"    if (iormesh_entry_class(child) == IORMESH_CLASS_TARGET) {\n" +
 		"        bpf_map_delete_elem(&follow_map, &child);\n        return IORMESH_CLASS_TARGET;\n    }",
 		"", "race"},
+	"no second target_map read in the class": {"    t = bpf_map_lookup_elem(&target_map, &tgid);\n" +
+		"    return t && t->state == IORMESH_TARGET_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;",
+		"    return IORMESH_CLASS_UNKNOWN;", "class"},
+	"no second target_map read in the filter": {"        t = bpf_map_lookup_elem(&target_map, &tgid);\n" +
+		"        if (t && t->state == IORMESH_TARGET_TRACED)\n            return 1;\n    }", "    }", "filter"},
 }
 
 // forkClassSource cuts the functions out of filter.c and exec.c, and the
@@ -248,7 +280,7 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 func forkClassSource(mapsH, filterC, execC string) (string, error) {
 	var functions []string
 	for _, f := range []struct{ code, name string }{
-		{filterC, "iormesh_entry_class"}, {execC, "iormesh_make_target"},
+		{filterC, "iormesh_entry_class"}, {filterC, "iormesh_filter_tgid"}, {execC, "iormesh_make_target"},
 		{execC, "iormesh_make_followed"}, {execC, "iormesh_inherit"},
 	} {
 		fn := extractCFunction(stripCComments(f.code), f.name)
@@ -262,18 +294,28 @@ func forkClassSource(mapsH, filterC, execC string) (string, error) {
 	return fmt.Sprintf(forkClassHarnessTemplate, strings.Join(defines, "\n"), strings.Join(functions, "\n\n")), nil
 }
 
-// compileForkClass compiles the harness on the sources, execC in place of
-// exec.c.
-func compileForkClass(t *testing.T, execC string) string {
+// forkClassFiles returns exec.c and filter.c.
+func forkClassFiles(t *testing.T) (execC, filterC string) {
+	t.Helper()
+	execC, err1 := readCSource("exec.c")
+	filterC, err2 := readCSource("filter.c")
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	return execC, filterC
+}
+
+// compileForkClass compiles the harness on the sources, execC and filterC
+// in place of exec.c and filter.c.
+func compileForkClass(t *testing.T, execC, filterC string) string {
 	t.Helper()
 	cc, err := exec.LookPath("cc")
 	if err != nil {
 		t.Skip("no host C compiler (cc) available")
 	}
-	mapsH, err1 := readCSource("maps.h")
-	filterC, err2 := readCSource("filter.c")
-	if err1 != nil || err2 != nil {
-		t.Fatal(err1, err2)
+	mapsH, err := readCSource("maps.h")
+	if err != nil {
+		t.Fatal(err)
 	}
 	src, err := forkClassSource(mapsH, filterC, execC)
 	if err != nil {
@@ -290,9 +332,9 @@ func compileForkClass(t *testing.T, execC string) string {
 	return binary
 }
 
-// runForkClass returns the harness's output for in.
-func runForkClass(binary, in string) string {
-	cmd := exec.Command(binary)
+// runForkClass returns the harness's output for in and args.
+func runForkClass(binary, in string, args ...string) string {
+	cmd := exec.Command(binary, args...)
 	cmd.Stdin = strings.NewReader(in + "\n")
 	out, err := cmd.Output()
 	if err != nil {
@@ -301,8 +343,8 @@ func runForkClass(binary, in string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// forkClassProblems runs every scenario and the race, and returns what
-// failed, by name ("race" for the race).
+// forkClassProblems runs every scenario and both races, and returns what
+// failed, by name ("race" for forkClassRace, the reader for forkReadRace).
 func forkClassProblems(binary string) map[string]string {
 	problems := map[string]string{}
 	for _, sc := range forkClassScenarios {
@@ -317,15 +359,19 @@ func forkClassProblems(binary string) map[string]string {
 			problems["race"] += fmt.Sprintf("%q printed %q, want a target without a followed entry; ", in, got)
 		}
 	}
+	for reader, want := range forkReadRace {
+		for _, at := range []string{"1", "2"} {
+			if got := runForkClass(binary, "", reader, at); got != want {
+				problems[reader] += fmt.Sprintf("before map call %s it printed %q, want %q; ", at, got, want)
+			}
+		}
+	}
 	return problems
 }
 
 func TestForkClassScenarios(t *testing.T) {
-	execC, err := readCSource("exec.c")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, problem := range forkClassProblems(compileForkClass(t, execC)) {
+	execC, filterC := forkClassFiles(t)
+	for name, problem := range forkClassProblems(compileForkClass(t, execC, filterC)) {
 		t.Errorf("%s: %s", name, problem)
 	}
 }
@@ -333,16 +379,14 @@ func TestForkClassScenarios(t *testing.T) {
 // TestForkClassScenariosCatchRegressions compiles each mutation and
 // requires the scenario it names to fail.
 func TestForkClassScenariosCatchRegressions(t *testing.T) {
-	execC, err := readCSource("exec.c")
-	if err != nil {
-		t.Fatal(err)
-	}
+	execC, filterC := forkClassFiles(t)
 	for name, m := range forkClassMutations {
 		t.Run(name, func(t *testing.T) {
-			if n := strings.Count(execC, m.from); n != 1 {
-				t.Fatalf("mutation anchor occurs %d times in exec.c, want once: %q", n, m.from)
+			if n := strings.Count(execC, m.from) + strings.Count(filterC, m.from); n != 1 {
+				t.Fatalf("mutation anchor occurs %d times in exec.c and filter.c, want once: %q", n, m.from)
 			}
-			problems := forkClassProblems(compileForkClass(t, strings.Replace(execC, m.from, m.to, 1)))
+			problems := forkClassProblems(compileForkClass(t, strings.Replace(execC, m.from, m.to, 1),
+				strings.Replace(filterC, m.from, m.to, 1)))
 			if problems[m.catch] == "" {
 				t.Fatalf("%q did not catch it; what did: %v", m.catch, problems)
 			}

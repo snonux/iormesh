@@ -260,8 +260,11 @@ These kinds of tests cover decision #48:
   maps (`internal/generate/forkclass_harness_test.go`): every row of
   the decision's table, full maps, and a child that has an entry.
   In one case, a followed creator's child, userspace makes the child
-  a target before each of the hook's map calls in turn. Each of 11
-  regressions must fail the case named for it. The harness of the
+  a target before each of the hook's map calls in turn. In another,
+  it does so before the first or second map call of the class lookup
+  and of `filter()`'s test, which then need their second look in
+  `target_map`. Each of 13 regressions must fail the case named for
+  it. The harness of the
   hint bits does the same for two threads that exit at once: one
   thread's exit runs before each map call of the other, for an entry
   in either map or in both. Other interleavings are not covered.
