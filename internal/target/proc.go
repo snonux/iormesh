@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 )
 
 // clockTicks is USER_HZ, the unit of /proc/<pid>/stat's starttime: 100
@@ -32,6 +33,10 @@ type Stat struct {
 	// Flags is field 9, the task's PF_* flags; PF_EXITING marks a task
 	// already in do_exit.
 	Flags uint64
+	// Threads is field 20: how many threads the group still has, zombies
+	// not reaped yet included. 0 says the task was released while the
+	// line was made, so it tells nothing (Ended).
+	Threads uint64
 	// StartNS is field 22, starttime, on the boot clock in ns: the pid
 	// incarnation, which tells a reused PID from its predecessor.
 	StartNS uint64
@@ -58,8 +63,8 @@ func ParseStat(line []byte) (Stat, error) {
 		return Stat{}, ErrStat
 	}
 	// fields[0] is field 3 (state), so ppid (4) is fields[1], flags (9)
-	// is fields[6], starttime (22) is fields[19] and arg_start (48)
-	// fields[45].
+	// is fields[6], num_threads (20) is fields[17], starttime (22) is
+	// fields[19] and arg_start (48) fields[45].
 	fields := strings.Fields(string(line[i+1:]))
 	if len(fields) < 20 || len(fields[0]) != 1 {
 		return Stat{}, ErrStat
@@ -67,11 +72,12 @@ func ParseStat(line []byte) (Stat, error) {
 	ppid, err1 := strconv.ParseUint(fields[1], 10, 32)
 	flags, err2 := strconv.ParseUint(fields[6], 10, 64)
 	ticks, err3 := strconv.ParseUint(fields[19], 10, 64)
-	if err1 != nil || err2 != nil || err3 != nil {
+	threads, err4 := strconv.ParseUint(fields[17], 10, 64)
+	if err1 != nil || err2 != nil || err3 != nil || err4 != nil {
 		return Stat{}, ErrStat
 	}
 	st := Stat{Comm: string(line[open+1 : i]), State: fields[0][0], PPID: uint32(ppid), Flags: flags,
-		StartNS: ticks * (1_000_000_000 / clockTicks)}
+		Threads: threads, StartNS: ticks * (1_000_000_000 / clockTicks)}
 	if len(fields) > 45 {
 		st.ArgStart, _ = strconv.ParseUint(fields[45], 10, 64)
 	}
@@ -309,6 +315,37 @@ func (p ProcFS) Alive(pid uint32, startNS uint64) bool {
 	}
 	tgid, err := p.Tgid(pid)
 	return err == nil && tgid == pid
+}
+
+// Ended reports whether the process pid, started at startNS, can make no
+// more records of its own: no thread of its group will run its code, pass
+// the exit tracepoint or close its files again. Alive says too little
+// for that: it turns false at PF_EXITING, before the exit tracepoint and
+// the files' close, and when only the leader has exited. What it does not
+// say: a TCP socket the process closed may change state for minutes
+// still, without any of its threads.
+//
+// A process that is gone, or whose pid is another's now, has ended: only
+// then is its leader released. Otherwise its leader must be a zombie and
+// its only thread. The zombie state comes last in do_exit (exit_notify),
+// after the exit tracepoint, exit_files and exit_task_work, where the
+// files close (Linux 6.16, kernel/exit.c). And nobody is left who could
+// start a thread. Both facts come from one read, the state first and the
+// count under the group's siglock (Linux 5.14, fs/proc/array.c,
+// do_task_stat). So if the leader is a zombie because another thread
+// exec's, which takes over its pid, the count is 2 or more until the
+// leader is released and 0 if it was by then: never 1. A thread that a
+// debugger keeps as a zombie only makes the answer late. The same goes
+// for a pid reused within the clock tick of startNS.
+func (p ProcFS) Ended(pid uint32, startNS uint64) bool {
+	st, err := p.Stat(pid)
+	if err != nil {
+		return errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH)
+	}
+	if st.StartNS != startNS {
+		return true
+	}
+	return st.Threads == 1 && (st.State == 'Z' || st.State == 'X' || st.State == 'x')
 }
 
 // PIDs lists the processes in the tree (the numeric entries of Root).

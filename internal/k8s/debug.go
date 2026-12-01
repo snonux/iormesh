@@ -285,7 +285,7 @@ func customSpec(p Profile, seType, seLevel string) map[string]any {
 		}
 	}
 	return map[string]any{
-		"env":             downwardEnv(),
+		"env":             tracerEnv(),
 		"securityContext": sc,
 		"volumeMounts": []map[string]any{
 			{"name": TracefsVolume, "mountPath": TracefsPath, "readOnly": true},

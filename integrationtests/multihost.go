@@ -170,7 +170,8 @@ func (h *Harness) startHostTracer(host Host, out string) (*process, error) {
 	// the host's own spool: the opt-in families, native stacks, a live
 	// attach and a pattern are not passed on, so a test setting them
 	// would check what never ran.
-	if h.Families != "" || h.NativeStacks || h.AttachAgent != "" || h.Pattern != "" {
+	if h.Families != "" || h.NativeStacks || h.AttachAgent != "" || h.Pattern != "" ||
+		len(h.TracerArgs) > 0 {
 		return nil, fmt.Errorf("host %s: emulated hosts take no tracer options but -spool yet",
 			host.Name)
 	}

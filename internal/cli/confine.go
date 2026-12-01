@@ -139,12 +139,31 @@ func (k confinement) check(cfg runConfig) error {
 		return refuse("-trace-dir "+cfg.traceDir, "segments go to "+k.traceRoot+" only")
 	case cfg.spool != "" && filepath.Clean(cfg.spool) != k.spool(cfg.project):
 		return refuse("-spool "+cfg.spool, "the project's spool is "+k.spool(cfg.project))
+	case cfg.followLocal && (cfg.followLocalSet || cfg.followHops > 0 || cfg.followMax > 0):
+		return refuse("-follow-local", "it traces processes the sudoers rule may not let you name")
 	case cfg.agent != "" && !k.isAgent(cfg.agent):
 		return refuse("-agent "+cfg.agent, "only the installed, signature-checked "+k.agent+" (iormesh upgrade)")
 	case k.sudoOwner != "" && cfg.readyOwner != nil && owner(cfg.readyOwner) != k.sudoOwner:
 		return refuse("-ready-owner "+owner(cfg.readyOwner), "ready/ goes to the sudo caller, "+k.sudoOwner)
 	}
 	return nil
+}
+
+// followOffConfined is why a confined session does not follow local peers.
+const followOffConfined = "a session under start or sudo never does"
+
+// apply checks cfg and returns it as a confined session runs it: without
+// following local peers, whatever the default (decision #45). A site may
+// have narrowed the sudoers rule to one target, which following would
+// reach past, and the tracer cannot tell which rule let it run.
+func (k confinement) apply(cfg runConfig) (runConfig, error) {
+	if err := k.check(cfg); err != nil {
+		return cfg, err
+	}
+	if !cfg.followLocalSet {
+		cfg.followLocal, cfg.followOff = false, followOffConfined
+	}
+	return cfg, nil
 }
 
 // isAgent reports whether path, the run's -agent as trustedAgent resolved
@@ -180,18 +199,19 @@ func owner(o *segment.Owner) string {
 	return strconv.Itoa(o.UID) + ":" + strconv.Itoa(o.GID)
 }
 
-// confineRun applies runConfinement to a parsed run.
-func confineRun(cfg runConfig) error {
+// confineRun applies runConfinement to a parsed run and returns the run as
+// it may go on (apply).
+func confineRun(cfg runConfig) (runConfig, error) {
 	self, err := os.Executable()
 	if err != nil {
-		return fmt.Errorf("own binary: %w", err)
+		return cfg, fmt.Errorf("own binary: %w", err)
 	}
 	k, ok := runConfinement(self, os.Getenv)
 	if !ok {
-		return nil
+		return cfg, nil
 	}
-	if err := k.check(cfg); err != nil {
-		return err
+	if cfg, err = k.apply(cfg); err != nil {
+		return cfg, err
 	}
-	return k.prepare(cfg)
+	return cfg, k.prepare(cfg)
 }

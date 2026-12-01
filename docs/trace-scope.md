@@ -127,6 +127,161 @@ to another host stays unresolved. A signal one traced process sends
 another is a `signaled` edge; a kernel-raised one (timer, SIGCHLD)
 has no sender.
 
+## Following local peers
+
+A session traces its targets and their forked children. With
+`iormesh run -follow-local` it also follows the processes of the
+same server that its traced processes talk to over TCP, and
+theirs in turn (decision #45). It is off unless asked for: the
+decision wants it on by default, but only once sessions on one
+host keep out of each other's way. `-follow-local=false` turns
+it off in any case, for the whole session; the session's start
+line says which it is. `iormeshctl expand` is another feature:
+it proposes peers on other hosts.
+
+- **Both directions.** A live connection leads to the process
+  that holds its other end, also when that is a child the server
+  forked for it, or an old instance beside the one that listens
+  now. A connection a traced process made that is closed, or not
+  accepted yet, leads to the listener. A client that is gone
+  before the lookup is not guessed. Connections open before the
+  session, or before a process was followed, count too.
+- **Who.** Any program of any user, and its children from then
+  on. *A shared database, proxy or resolver pulls in its other
+  local clients and, through them, possibly most of the server.*
+  `-follow-local-hops N` follows at most N connections away from
+  a target, by the shortest path. A shorter path found later
+  counts for the peers the limit refused, if they still run; one
+  that exited meanwhile is missed. Only 4096 peers that are not
+  followed are remembered. Past that, which stderr says once, an
+  earlier one is forgotten until another connection reveals it,
+  and what is followed then depends on the order of connections.
+  `-follow-local-max N` follows at most N processes, not counting
+  their children, first come, first served; when one exits, only
+  the same app on the same port takes its place. 0,
+  the default of both, is no limit. Each process is taken on
+  once, however many connections, loops or directions reveal it.
+- **What is local.** An address the traced process's own network
+  namespace owns, on whatever interface: loopback, eth0, bond0, a
+  VLAN, bridge or tunnel, a secondary address or a VIP. The
+  kernel's tables decide: a VIP that moved away stops counting at
+  once, and an added address counts at once, or within 1 s if a
+  connection just found it remote. The kernel names the
+  connection's namespace, so a short-lived child that has gone is
+  looked up through a traced ancestor in that namespace, or not
+  at all. An IPv6 address still under duplicate detection (unless
+  optimistic), or one that failed it, does not count. IPv6
+  link-local addresses count only if one interface alone has
+  both, and only while the connection is accepted and open.
+  Not proof, so not followed: a wider local route (AnyIP), and an
+  address only in another routing table, as a VRF's may be.
+- **Never guessed.** The other end must be proven to be there. A
+  live connection whose other end is not in that namespace's
+  socket table (NAT, a container proxy, another namespace) is not
+  followed. One that closed already is followed only over
+  loopback or if both its ends have one address, since otherwise
+  it may have left the host (a device-bound socket, a VRF, a
+  policy rule), and only if conntrack and IPVS rule NAT out. An
+  empty conntrack table does so for 2 s; if a site lets entries
+  expire sooner, it proves nothing. Nor is it followed if
+  listeners of two
+  users could own it. stderr names each such case once. A
+  redirect by TPROXY, `sk_lookup` or tc cannot be seen from these
+  tables and is not detected. If traced processes have both ends,
+  nothing is looked up, so an untraced worker that was passed the
+  accepted socket (SCM_RIGHTS) is missed.
+- **Never followed.** systemd and other tracers; ssh, sshd,
+  rsync, scp and sftp-server, their connections and those of the
+  SSH port, the controller's transport (following sshd would
+  trace every login); sockets only the kernel holds. A listener
+  only systemd holds is looked up for 10 s, so the service the
+  connection starts is found.
+- **How long.** Followed processes do not keep a `-pid` or
+  `-listen-port` session going: it ends, or starts its grace, when
+  its own targets are gone. It first waits, at most 30 s, until
+  every thread of every target has ended and all the records they
+  made themselves were read. Then it stops tracing the followed
+  ones and reads, again at most 30 s, what those did until then.
+  Last, at most 2 s, it waits until the targets' TCP sockets have
+  changed no state for 300 ms. A limit that is reached, so that
+  records may be missing, is said on stderr and in the trace (a
+  drop event). A closed socket can wait much longer for its other
+  end. It then has only its last state in the trace, not its close,
+  and stderr says how many sockets that concerns. Records the
+  kernel drops stay lost and are counted where it can. So nothing
+  promises that a trace is complete. A pattern session keeps its
+  followed processes until it ends. A followed process that
+  restarts is found at its next connection with a traced one.
+- **Bounds.** Lookups run beside the trace, on a thread of their
+  own that rests four times as long as the CPU time it used, also
+  within a long lookup, after each 100 ms. So over time it uses at
+  most a fifth of a CPU, and on a host with many processes or
+  sockets a peer waits longer. Reading one process's fd table or
+  one namespace's tables is never interrupted, so one burst may be
+  longer, and its rest too. The garbage collector's work is not
+  counted. A round takes up to 256 connections; up to 4096 wait.
+  The kernel traces at most 8192 followed processes, their
+  children included, apart from the targets, which keep their own
+  room. Past that, the session follows no more processes, and
+  stderr says so once. New children of followed processes are then
+  not traced. stderr names that once (`follow_limit`), unless the
+  first one is refused just before the end. The summary at the end
+  has their number, but not that of their own children. They were
+  never traced, so they count as no lost records and are not in the
+  trace. None of these limits ends the session.
+- **A followed process that becomes a target.** If it becomes the
+  new owner of a `-listen-port` session's port, its new children are
+  targets and have the targets' room. If it cannot be made one, for
+  example because the room for targets is full, the session ends at
+  once, with an error that names it. Until that end, it stays
+  followed. Children it forked before it became the owner keep the
+  class they got in the kernel. So they can have children that are
+  refused, or that count as followed after a lost fork record. If
+  its pid gets a new process while the session does this, that
+  process can stop being traced without a report, as with an owner
+  that was not followed (decisions.md #48). If its exec matches the
+  `-pattern`, it counts as a target in the session, but not yet for
+  its children in the kernel. *This is a known defect of following*:
+  those children, and theirs, can count as followed ones or be
+  refused at the limit of 8192, without a drop event, counted as
+  `follow_limit`. After a lost fork record, a descendant can count as
+  followed, and the session can end while it still runs. It has to be
+  fixed before following is released (decisions.md #48).
+
+stderr names each followed process with its pid, hop and the
+connection that revealed it, never its command line. Only TCP is
+followed: not UDP, and not unix sockets or pipes, which are not
+network traffic. A connection to a followed process is fused if
+the process is followed within the 5 s fuse window; what it did
+before that is not in the trace. Sessions do not know of each
+other: two that follow into the same process both record it. With
+the agent, only one session reads a JVM's ring at a time, and the
+agent keeps the spool it was first loaded with. So a session that
+follows a JVM can keep Java stacks from another session that
+targets it, even after it has ended if their spools differ. Until
+that is solved, do not follow on a host where another session
+runs.
+
+Deployed sessions never follow. On a server, `iormesh start`, and
+`run` through the sudoers rule, refuse `-follow-local` and accept
+`-follow-local=false` ([security/sudoers.md](security/sudoers.md)).
+In a pod, `iormeshctl` refuses the same flags for an entry. The
+containers it starts, `deploy/sidecar-patch.yaml` and
+`deploy/debug-profile.json` also set `IORMESH_FOLLOW_LOCAL=false`,
+which keeps following off even if a later release turns it on by
+default. It is a variable because an image is not tied to a
+version, and one older than the flag would refuse it and not
+start. Any value but a true one (`true`, `1`, …) turns the default
+off, and no value turns following on. A run with any of
+`POD_NAME`, `POD_NAMESPACE` and `POD_UID` set does not follow by
+default either. All containers made from the files in `deploy/`
+have those, so a sidecar from before the new variable stays off
+when only its image is updated. A session you start by hand in
+such a container cannot be told from a deployed one. It follows
+only with the flag `-follow-local`, which overrides all of this.
+A container you wrote yourself without any of these variables
+counts as a host.
+
 ## Not traced as built
 
 The inventory is the target. Not traced as built (2026-11-22;

@@ -289,6 +289,9 @@ options; see [SELinux](#selinux).
      into the next session;
    - `level:` under `seLinuxOptions`, if the pod pins its MCS
      level ([SELinux](#selinux)).
+   Keep `IORMESH_FOLLOW_LOCAL=false`: with it the sidecar never
+   follows local peers by default
+   ([trace-scope.md](trace-scope.md#following-local-peers)).
 2. The workload owner applies it:
    `kubectl patch deployment <name> --patch-file <copy>`.
 3. Register the pod entry with `mode: sidecar`. The sidecar's

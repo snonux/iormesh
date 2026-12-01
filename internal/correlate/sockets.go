@@ -255,6 +255,11 @@ func hashID(s string) string {
 	return hex.EncodeToString(sum[:])[:16]
 }
 
+// Tuple returns the local and the remote endpoint of a TCP state record
+// as its event names them, for a session that looks up the peer
+// (decision #45).
+func Tuple(r *types.TcpStateEvent) (local, remote netip.AddrPort) { return tuple(r) }
+
 // tuple decodes a record's local and remote endpoint. Unknown families
 // yield invalid AddrPorts, which leave the socket's tuple unchanged.
 func tuple(r *types.TcpStateEvent) (local, remote netip.AddrPort) {

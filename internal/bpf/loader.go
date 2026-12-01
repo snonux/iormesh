@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 
 	bpf "github.com/aquasecurity/libbpfgo"
 
@@ -30,6 +31,11 @@ type Config struct {
 	// caller decides with AdoptExec or IgnoreExec. Off, an untraced
 	// process's exec costs nothing.
 	ExecWatch bool
+	// Followed is how many processes, their children included, the
+	// session may trace because it follows its targets' local peers
+	// (AddFollowed, decision #48): DefaultFollowed, or fewer in tests. 0
+	// follows none, and the kernel side does without follow_map.
+	Followed uint32
 	// NoAggregation sends every read and write as its own enter and exit
 	// records instead of folding hot loops in the kernel (rwagg.c, M2
 	// step 11): a debugging switch (iormesh run -aggregate=false), which
@@ -81,6 +87,8 @@ type Tracer struct {
 	skipped []Probe
 	ring    *ringReader
 	records chan []any
+	// mark is the ring position MarkDrain asked for, plus one; 0 is none.
+	mark atomic.Uint64
 	// spent carries handled batches back to the reader (Release); free is
 	// the reader's own stock of empty batches, touched by it alone.
 	spent   chan []any
@@ -92,6 +100,8 @@ type Tracer struct {
 	// pidNS is the inode of the tracer's PID namespace, 0 on the host
 	// (pidns.go): every pid of the session is numbered there.
 	pidNS uint32
+	// follows says whether follow_map is in use (Config.Followed).
+	follows bool
 	// hintMu orders AddTarget's updates of the target hint (targets.go).
 	hintMu sync.Mutex
 	// seedMu keeps two seedings (seedsock.go) from emptying and filling
@@ -162,6 +172,9 @@ func (t *Tracer) load(cfg Config) error {
 	}
 	if err := t.module.InitGlobalVariable("IORMESH_RW_AGGREGATE", aggregate); err != nil {
 		return fmt.Errorf("set IORMESH_RW_AGGREGATE: %w", err)
+	}
+	if err := t.setFollowed(cfg.Followed); err != nil {
+		return err
 	}
 	if err := t.setNativeStacks(cfg.NativeStacks); err != nil {
 		return err
@@ -239,6 +252,9 @@ func (t *Tracer) Losses() (Losses, error) {
 		return l, fmt.Errorf("get %s: %w", ringbufDropMapName, err)
 	}
 	if l.Kernel, err = readKernelDrops(m); err != nil {
+		return l, err
+	}
+	if l.Refused, err = t.readRefused(); err != nil {
 		return l, err
 	}
 	l.Missed, err = readProgMisses(t.progFDs, progMisses)

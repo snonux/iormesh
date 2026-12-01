@@ -5,11 +5,17 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"iormesh/internal/bpf"
 	"iormesh/internal/correlate"
 	"iormesh/internal/target"
 	"iormesh/internal/types"
 )
+
+// startTick is the resolution of /proc's start times, which are rounded
+// down to it (target.Stat.StartNS).
+const startTick = uint64(10 * time.Millisecond)
 
 // cloneThread is CLONE_THREAD: a task_newtask record with it is a new
 // thread, not a new process.
@@ -47,6 +53,11 @@ type session struct {
 	// follow is a -listen-port session's wait for a restarted owner
 	// (decision #23, task mh4); nil for a PID or pattern session.
 	follow *portFollow
+	// local follows the targets' local peers (decision #45); nil when
+	// the session does not. isSelf reports whether a process is this
+	// session or another tracer, a field for tests.
+	local  *localFollow
+	isSelf func(pid uint32) bool
 	// late loads the agent into JVMs that appear while a -agent session
 	// runs (lateattach.go, task lh4); nil without -agent.
 	late *lateAttacher
@@ -57,7 +68,12 @@ type session struct {
 }
 
 func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
-	s := &session{tr: tr, c: c, spec: cfg.spec, live: map[uint32]uint64{}, log: io.Discard}
+	s := &session{tr: tr, c: c, spec: cfg.spec, live: map[uint32]uint64{}, log: io.Discard,
+		local: newLocalFollow(cfg)}
+	s.isSelf = s.tracerProcess
+	if s.local != nil || cfg.spec.Mode() == target.ModePattern {
+		s.selfExe = target.HostProcFS().Exe(uint32(os.Getpid()))
+	}
 	if cfg.spec.Mode() == target.ModeListenPort {
 		s.follow = newPortFollow(cfg)
 	}
@@ -65,7 +81,6 @@ func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 		s.pattern = cfg.spec.Pattern
 		// The spec was validated, so the pattern compiles.
 		s.match, _ = cfg.spec.Matcher()
-		s.selfExe = target.HostProcFS().Exe(uint32(os.Getpid()))
 	}
 	return s
 }
@@ -97,6 +112,9 @@ func (s *session) start(pids []uint32) error {
 		if err := s.c.Seed(pid, id); err != nil {
 			return err
 		}
+		if err := s.setTarget(pid, id.StartNS); err != nil {
+			return err
+		}
 	}
 	if s.pattern != "" {
 		found, err := s.spec.Resolve(target.HostProcFS(), uint32(os.Getpid()))
@@ -118,9 +136,9 @@ func (s *session) start(pids []uint32) error {
 // task cm4): a connection opened before the session — a keep-alive
 // client, a pool — otherwise names no connection until it reconnects.
 // It runs once the start targets are in and again for every running
-// process adopted later (traceHolder); sockets seeded or registered
-// before are left alone. A failure costs only those connections, so it
-// is reported on stderr and the session goes on.
+// process adopted later (traceHolder, takePeers); sockets seeded or
+// registered before are left alone. A failure costs only those
+// connections, so it is reported on stderr and the session goes on.
 func (s *session) seedSockets() {
 	if err := s.tr.SeedSockets(); err != nil {
 		_, _ = fmt.Fprintf(s.log, "iormesh: connections opened before the session stay unseen: %v\n", err)
@@ -183,20 +201,37 @@ func (s *session) handle(rec any) error {
 	switch r := rec.(type) {
 	case *types.ExecArgvEvent:
 		if r.EventType == types.PROCESS_ARGV_EVENT {
-			s.late.execBoot(r.Pid, r.Time)
 			argv, cut := execArgv(r)
+			if err := s.execTraced(r, argv); err != nil {
+				return err
+			}
+			s.lateExec(r.Pid, r.Time)
 			return s.c.Exec(execInfo(r, argv, cut))
 		}
 		return s.judgeExec(r)
 	case *types.TaskNewtaskEvent:
-		if r.CloneFlags&cloneThread == 0 && r.ScopeFlags == 0 {
-			s.live[r.Pid] = childStart(r)
+		if r.CloneFlags&cloneThread == 0 && !r.ChildOutOfScope() {
+			if err := s.forked(r, childStart(r)); err != nil {
+				return err
+			}
+		}
+	case *types.TcpStateEvent:
+		if err := s.connection(r); err != nil {
+			return err
 		}
 	case *types.ProcessExitEvent:
 		if r.GroupDead != 0 {
-			delete(s.live, r.Pid)
 			s.java.exited(r.Pid, r.Time)
+			earlier := s.earlierExit(r)
+			s.exitRecord(r.Pid, r.Time, earlier)
+			if earlier {
+				return nil
+			}
+			delete(s.live, r.Pid)
 		}
+	case bpf.DrainMark:
+		s.markCame()
+		return nil
 	case *types.JavaMarkEvent:
 		// The Java join's, not the correlator's: it pairs the mark with
 		// the event the correlator makes of the enter that follows.
@@ -204,6 +239,35 @@ func (s *session) handle(rec any) error {
 		return nil
 	}
 	return s.c.Handle(rec)
+}
+
+// earlierExit reports whether r is the exit of an earlier process of its
+// pid than the one the session traces: one that was found running and
+// taken on (a port's new owner, a followed peer) before this record was
+// handled. Then neither the live set nor the correlator may take it for
+// that process's exit. A start time after the exit says so. /proc rounds
+// start times down, so one within a tick before it proves nothing, and
+// the process is asked: it counts as alive only while that record cannot
+// be its own (target.ProcFS.Alive, PF_EXITING).
+func (s *session) earlierExit(r *types.ProcessExitEvent) bool {
+	start := s.live[r.Pid]
+	if start == 0 || start+startTick <= r.Time {
+		return false
+	}
+	return start > r.Time || processAlive(r.Pid, start)
+}
+
+// execTraced makes a traced process whose exec matches the session's
+// pattern a target: it may have been followed until now. The kernel still
+// follows it then, so its new children can be refused by the followed
+// ones' budget or get the followed class. The record may be old, so
+// AddTarget could add the pid's next process here. oq4 has to fix that
+// with an exact identity (decision #48).
+func (s *session) execTraced(r *types.ExecArgvEvent, argv []string) error {
+	if s.local == nil || s.pattern == "" || !s.match.Match(types.StringValue(r.Exe[:]), argv) {
+		return nil
+	}
+	return s.setTarget(r.Pid, s.live[r.Pid])
 }
 
 // judgeExec matches an untraced process's exec against the pattern
@@ -300,11 +364,24 @@ func (s *session) isTracer(pid uint32, exe string) bool {
 // exec record may both report it. id seeds the correlator
 // (correlate.Seed), which may meet the process's records only after it
 // is gone.
+//
+// A new one is set with setTarget, not movedTarget. One with a pending
+// entry of its own was never followed, so a followed fork record that names
+// its pid is another process's. After a stale match of a process that was,
+// its earlier children have an unknown hop (decision #48, kq4).
 func (s *session) adopt(pid uint32, id correlate.Identity, gap uint64) error {
 	if seen, ok := s.live[pid]; ok && seen == id.StartNS {
-		return nil
+		// It can be a followed process whose exec was reported before
+		// the session took it on. The verdict made it a target.
+		if s.isTarget(pid, seen) {
+			return nil
+		}
+		return s.movedTarget(pid, seen)
 	}
-	s.live[pid] = id.StartNS
+	s.setLive(pid, id.StartNS)
+	if err := s.setTarget(pid, id.StartNS); err != nil {
+		return err
+	}
 	return s.c.Incarnation(s.pattern, pid, id, gap)
 }
 
@@ -325,24 +402,29 @@ func childStart(r *types.TaskNewtaskEvent) uint64 {
 }
 
 // over reports whether a PID or port session has nothing left to trace:
-// every target and followed child exited. Exit records remove most of
-// them; this also drops those whose exit record was lost, by asking /proc
-// whether that incarnation still lives (a reused PID, a zombie, a thread
-// id or an unknown start time does not). A pattern session is never
-// over: it waits for the app to re-appear (decision #23) until its
-// duration or a stop. A port session that is over may still go on: it
-// waits for a restarted owner (ended, followPort).
+// every target and child of one exited; the local peers it follows
+// (isTarget) do not count. Exit records remove most processes; this also
+// drops those whose exit record was lost, by asking /proc whether that
+// incarnation still lives (a reused PID, a zombie, a thread id or an
+// unknown start time does not). A pattern session is never over: it
+// waits for the app to re-appear (decision #23) until its duration or a
+// stop. A port session that is over may still go on: it waits for a
+// restarted owner (ended, followPort).
 func (s *session) over() bool {
 	if s.pattern != "" {
 		return false
 	}
+	over := true
 	for pid, start := range s.live {
 		// An unknown start time could not tell the target from a
 		// process that reused its PID: the read failed because the
 		// target was gone, so it counts as gone.
 		if start == 0 || !processAlive(pid, start) {
+			s.exited(pid, start)
 			delete(s.live, pid)
+		} else if s.isTarget(pid, start) {
+			over = false
 		}
 	}
-	return len(s.live) == 0
+	return over
 }

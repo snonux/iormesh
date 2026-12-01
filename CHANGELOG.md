@@ -63,6 +63,22 @@ then the features and changes of the latest round.
   per-path counts ([output-contract.md](docs/output-contract.md)).
 - `-listen-port` sessions follow the port to a restarted owner
   within `-listen-grace` ([trace-scope.md](docs/trace-scope.md)).
+- `iormesh run -follow-local`: also trace the local processes the
+  targets talk to over TCP, in both directions, with
+  `-follow-local-hops` and `-follow-local-max` as optional
+  limits. Off by default for now, and never in sessions
+  `iormeshctl` deploys, on hosts or in pods, whose containers set
+  `IORMESH_FOLLOW_LOCAL=false`
+  ([trace-scope.md](docs/trace-scope.md#following-local-peers),
+  decisions.md #45). At most 8192 followed processes are traced,
+  and they never take the targets' room (#48). A followed process
+  that becomes the new owner of a `-listen-port` session's port is
+  a target, and so are its new children. Known defect, to be fixed
+  before this is released: the children of a followed process whose
+  exec matches `-pattern`, and theirs, can count as followed or be
+  refused at that limit (`follow_limit`, no drop event). After a
+  lost fork record, such a descendant can count as followed, and the
+  session can end while it still runs.
 - Late Java attach: a JVM started after the session gets the
   agent ([java-attach.md](docs/java-attach.md)).
 - `sendmsg`, `recvmsg`, `sendmmsg` and `recvmmsg` tracing
@@ -112,6 +128,12 @@ then the features and changes of the latest round.
 
 ### Fixed
 
+- Two sessions on one spool that trace the same JVM no longer read
+  its ring at the same time, each losing the records the other
+  took: the second waits until the first has ended. A session that
+  does not trace a JVM leaves its ring alone, and no longer makes
+  the agent resend its tables
+  ([java-attach.md](docs/java-attach.md#second-sessions)).
 - Unix-socket accepts of a reused socket no longer fuse into one
   connection ([schema.md](docs/schema.md)).
 - Start-time and late attach never send one JVM a second SIGQUIT

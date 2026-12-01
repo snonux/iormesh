@@ -8,8 +8,8 @@
 // package instead of a binary, since cmd/iormesh lands in M1 step 10, and
 // links the tracer and the cgo-free controller into bin/ (decision #30;
 // ior links ./ior at the root);
-// BpfRootTest is ior's runRootLinkTests/runRootTestBinary, reduced to the BPF
-// root tests of ./internal; GOARCH, the cgo cross compiler and the BPF
+// BpfRootTest is ior's runRootLinkTests/runRootTestBinary, for the root
+// tests of ./internal and ./internal/cli (task jq4); GOARCH, the cgo cross compiler and the BPF
 // __TARGET_ARCH follow $IORMESH_TARGET_ARCH for the arm64 release build
 // (magefile_container.go replaces ior's docker targets); the default
 // libbpfgo path is ../libbpfgo next to the main checkout, also from a linked
@@ -50,7 +50,6 @@ const (
 	typesHeaderPath      = "internal/c/types.h"
 	vmlinuxPath          = "internal/c/vmlinux.h"
 	forceGenerateEnv     = "IORMESH_FORCE_GENERATE"
-	rootTestBinary       = buildDir + "/iormesh-internal.test"
 	binaryName           = buildDir + "/iormesh"
 	ctlBinaryName        = buildDir + "/iormeshctl"
 )
@@ -120,28 +119,34 @@ func TestRace() error {
 	return run(gatecmd.TestRace(pkgs))
 }
 
-// BpfRootTest runs the BPF root tests of ./internal (gatecmd.RootBPFTests)
-// as root: their test binary is built with the cgo environment, run through
-// `sudo -n -E` unless mage already is root, and removed again however the
-// run ends. The exit status alone is not believed - skipped or unmatched
-// tests exit 0 too - so every listed test must be reported as passed.
-func BpfRootTest() (err error) {
+// BpfRootTest runs the root tests that load the BPF object, one test
+// binary after the other (gatecmd.RootTestBinaries).
+func BpfRootTest() error {
 	mg.Deps(BpfBuild)
+	for _, b := range gatecmd.RootTestBinaries() {
+		if err := bpfRootTest(b); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// bpfRootTest runs b's tests as root: the binary is built with the cgo
+// environment, run through `sudo -n -E` unless mage already is root, and
+// removed again however the run ends. The exit status alone is not
+// believed - skipped or unmatched tests exit 0 too (Verdict).
+func bpfRootTest(b gatecmd.RootTestBinary) (err error) {
 	defer func() {
-		err = errors.Join(err, removeFilesByPath(rootTestBinary))
+		err = errors.Join(err, removeFilesByPath(b.Output))
 	}()
-	if err := sh.RunWithV(goEnv(), "go", "test", "-c", "./internal/", "-o", rootTestBinary); err != nil {
+	if err := sh.RunWithV(goEnv(), "go", "test", "-c", "./"+b.Dir, "-o", b.Output); err != nil {
 		return err
 	}
 	var output bytes.Buffer
-	if err := runRootTestBinary(rootTestBinary, "internal", io.MultiWriter(os.Stdout, &output), gatecmd.RootBPFTestArgs()...); err != nil {
+	if err := runRootTestBinary(b.Output, b.Dir, io.MultiWriter(os.Stdout, &output), b.Args()...); err != nil {
 		return err
 	}
-	if missing := gatecmd.RootBPFTestsNotPassed(output.String()); len(missing) != 0 {
-		return fmt.Errorf("the test binary exited 0 but did not report these tests as passed: %s",
-			strings.Join(missing, ", "))
-	}
-	return nil
+	return b.Verdict(output.String())
 }
 
 // runRootTestBinary execs the test binary at binary (relative to the repo

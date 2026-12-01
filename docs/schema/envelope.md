@@ -299,8 +299,11 @@ says nothing about the individual calls' sizes or gaps.
 child's inherited fds, and the `app` node with its
 `incarnation` edges rest on, so the controller's rebuild from the
 events (decision #3) has them too. Each is one event per
-process. A child's `fork` is its first event; a pattern
-incarnation's `attach` comes before its `attach_gap` drop.
+process, and a child's `fork` is its first event, unless the
+session took the process on before it handled its fork record.
+Then it can have both, the `attach` first (the open bug in
+decision #46). A pattern incarnation's `attach` comes before its
+`attach_gap` drop.
 
 A followed child's exec is one, and so is the exec through which a
 `-pattern` session found its app (after that process's

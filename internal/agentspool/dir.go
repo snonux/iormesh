@@ -99,7 +99,8 @@ func setSpoolMode(fd int, path string) error {
 	return nil
 }
 
-// Scan opens the ring files that appeared since the last scan. A ring
+// Scan opens the ring files that appeared since the last scan, without
+// taking them (Ring.Take): they may be another session's to read. A ring
 // still being set up (ErrNotReady) is tried again at the next scan; a
 // file that fails otherwise — not a ring, a header it cannot trust, an
 // owner other than its JVM's, a pid that does not match its name — is

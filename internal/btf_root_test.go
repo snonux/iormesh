@@ -1,12 +1,14 @@
 package internal_test
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -101,16 +103,199 @@ func TestEl9RecordLayout(t *testing.T) {
 	}
 	t.Logf("record loads with el9 BTF %v, with host BTF %v", el9, host)
 	checkRelocatesClean(t, btf, seqDataPrograms)
-	checkRelocatesClean(t, btf, seedPrograms)
+	// The session-start seeding's task-file iterators (internal/c/sock.c;
+	// decision #35, task cm4), which nothing attaches at load and which read
+	// struct sock, socket, file, inode and tcp_sock fields and, in pod mode,
+	// the PID-namespace walk through CO-RE relocations. Their context is a
+	// struct of sock.c's own, not vmlinux.h's, so it carries no relocation
+	// the trimmed BTF would have to hold.
+	checkRelocatesClean(t, btf, []string{"iormesh_seed_listen"})
+	checkSeedSockPoison(t, btf)
 }
 
-// seedPrograms are the session-start seeding's task-file iterators
-// (internal/c/sock.c; decision #35, task cm4), which nothing attaches at
-// load and which read struct sock, socket, file, inode and tcp_sock
-// fields and, in pod mode, the PID-namespace walk through CO-RE
-// relocations. Their context is a struct of sock.c's own, not vmlinux.h's,
-// so it carries no relocation the trimmed BTF would have to hold.
-var seedPrograms = []string{"iormesh_seed_listen", "iormesh_seed_sock"}
+// checkSeedSockPoison is checkRelocatesClean for iormesh_seed_sock, which
+// since decision #47 also reads the fields of a process's start. The trimmed
+// el9 BTF may lack them, as they came later, and libbpf then poisons those
+// reads. So poison is allowed at those instructions only, and only out of
+// reach. They are the ones poisoned against the host's BTF without exactly
+// these fields, but not against the whole one: a relocation changes no
+// instruction's place. Any other missing type or field still fails, as it
+// does for the other programs.
+func checkSeedSockPoison(t *testing.T, btfPath string) {
+	t.Helper()
+	const prog = "iormesh_seed_sock"
+	whole := poisonSites(relocated(t, "", prog).Insns[prog])
+	allowed := slices.DeleteFunc(poisonSites(relocated(t, btfWithout(t, startFields...), prog).Insns[prog]),
+		func(at int) bool { return slices.Contains(whole, at) })
+	if len(allowed) < len(startFields) {
+		t.Errorf("%s: %d poisoned reads without %v, want at least %d", prog, len(allowed), startFields, len(startFields))
+	}
+	insns := relocated(t, btfPath, prog).Insns[prog]
+	for _, at := range poisonSites(insns) {
+		if !slices.Contains(allowed, at) {
+			t.Errorf("BTF %q: %s instruction %d is libbpf's poison call, and no read of %v. Regenerate the "+
+				"trimmed el9 BTF (docs/testing.md, \"el9 record layout\")", btfPath, prog, at, startFields)
+		}
+	}
+	if at, ok := reachablePoison(insns); ok {
+		t.Errorf("BTF %q: %s can reach libbpf's poison call at instruction %d", btfPath, prog, at)
+	}
+}
+
+// startFields are the fields that the reads of a process's start need
+// (procstart.c; the last one only iormesh_seed_start, sock.c).
+var startFields = []string{"group_leader", "start_boottime", "sighand"}
+
+// startPrograms read a process's start, and startFieldPrograms says which
+// of them read each field. They are always attached, or run at the start of
+// every session (the seeding).
+var (
+	startPrograms = []string{"handle_sched_process_exec", "handle_sched_process_exit", "handle_task_newtask",
+		"handle_task_newtask_ns", "handle_sys_enter_connect", "handle_sys_exit_accept",
+		"handle_sys_exit_accept4", "iormesh_seed_sock"}
+	startFieldPrograms = map[string][]string{"group_leader": startPrograms, "start_boottime": startPrograms,
+		"sighand": {"iormesh_seed_sock"}}
+)
+
+// TestStartFallback (decision #47): each field that the start needs has its
+// own check, so that a kernel without it still loads every program, and
+// records start 0. Against the host's BTF without just that field, the
+// programs that read it must have libbpf's poison at more instructions than
+// against the whole one, or this would test nothing, and the others must
+// not. They must not be able to reach any (reachablePoison). And this
+// kernel's verifier must load all of them, as every other offset is its
+// own. Against the host's whole BTF, only the exit handler has poison, on
+// its read of signal_struct's group_exit_task, the older name of
+// group_exec_task (exec.c), behind that read's own check. The trimmed el9
+// BTF is checked for reach only: it may lack other fields, and the host's
+// kernel may refuse its offsets. No el9 kernel has loaded the programs.
+func TestStartFallback(t *testing.T) {
+	requireRoot(t)
+	host := relocated(t, "", startPrograms...)
+	if host.LoadErr != nil {
+		t.Errorf("the kernel refuses the programs: %v", host.LoadErr)
+	}
+	checkPoisonOutOfReach(t, host)
+	for _, field := range startFields {
+		t.Run("without "+field, func(t *testing.T) {
+			res := relocated(t, btfWithout(t, field), startPrograms...)
+			if res.LoadErr != nil {
+				t.Errorf("the kernel refuses the programs: %v", res.LoadErr)
+			}
+			for _, prog := range startPrograms {
+				more := len(poisonSites(res.Insns[prog])) - len(poisonSites(host.Insns[prog]))
+				if reads := slices.Contains(startFieldPrograms[field], prog); (more > 0) != reads {
+					t.Errorf("%s has %d more poisoned instructions, reads the field: %v", prog, more, reads)
+				}
+			}
+			checkPoisonOutOfReach(t, res)
+		})
+	}
+	t.Run("el9", func(t *testing.T) { checkPoisonOutOfReach(t, relocated(t, el9BTF(t), startPrograms...)) })
+}
+
+// checkPoisonOutOfReach checks that no program of startPrograms in res can
+// reach an instruction that libbpf poisoned.
+func checkPoisonOutOfReach(t *testing.T, res corereloc.Result) {
+	t.Helper()
+	for _, prog := range startPrograms {
+		if len(res.Insns[prog]) == 0 {
+			t.Errorf("no instructions for %s", prog)
+		}
+		if at, ok := reachablePoison(res.Insns[prog]); ok {
+			t.Errorf("%s can reach libbpf's poison call at instruction %d", prog, at)
+		}
+	}
+}
+
+// relocated relocates progs in the embedded object against btfPath ("" = the
+// host's BTF).
+func relocated(t *testing.T, btfPath string, progs ...string) corereloc.Result {
+	t.Helper()
+	res, err := corereloc.Relocate(internal.EmbeddedBPFObject(), "iormesh.bpf.o", btfPath, progs)
+	if err != nil {
+		t.Fatalf("relocate against BTF %q: %v", btfPath, err)
+	}
+	return res
+}
+
+// btfWithout writes a copy of the host's BTF without fields of these names,
+// and returns its path. In its string table, which has each name once, it
+// changes their first letter. libbpf then finds no such field, while all
+// other offsets stay those of the running kernel.
+func btfWithout(t *testing.T, names ...string) string {
+	t.Helper()
+	raw, err := os.ReadFile("/sys/kernel/btf/vmlinux")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		entry := []byte("\x00" + name + "\x00")
+		if n := bytes.Count(raw, entry); n != 1 {
+			t.Fatalf("the host's BTF has the name %s %d times, want once", name, n)
+		}
+		raw[bytes.Index(raw, entry)+1] = 'X'
+	}
+	path := filepath.Join(t.TempDir(), "without.btf")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// poisonSites are the indexes of all instructions libbpf poisoned.
+func poisonSites(insns []byte) []int {
+	var sites []int
+	for from := 0; ; {
+		at, ok := poisonedInsn(insns[from*8:])
+		if !ok {
+			return sites
+		}
+		from += at
+		sites = append(sites, from)
+		from++
+	}
+}
+
+// netnsPrograms read the socket's network namespace (sock.c,
+// iormesh_sock_netns), from fields the trimmed el9 BTF lacks, as a kernel
+// may. They are always attached.
+var netnsPrograms = []string{"handle_inet_sock_set_state", "handle_sys_exit_accept", "handle_sys_exit_accept4"}
+
+// TestNetnsFallback (phase 2 review of #45): relocated against a BTF
+// without the fields of the socket's network namespace, the programs that
+// read it cannot reach an instruction libbpf poisoned (reachablePoison).
+// The verifier then never sees it, as it does not check code behind a
+// branch it knows is not taken, and the programs report namespace 0.
+// libbpf leaves the poison in the guarded read, which is dead code, so
+// looking for poison alone (checkRelocatesClean) would not tell; the test
+// also wants it there, or it would not test the fallback. Against the
+// host's BTF, which has the fields, there is none. This tests the
+// fallback. That a real el9 kernel loads the programs, with the fields of
+// its full BTF, is not tested.
+func TestNetnsFallback(t *testing.T) {
+	requireRoot(t)
+	for _, c := range []struct {
+		name, btf string
+		poison    bool
+	}{{"el9", el9BTF(t), true}, {"host", "", false}} {
+		res, err := corereloc.Relocate(internal.EmbeddedBPFObject(), "iormesh.bpf.o", c.btf, netnsPrograms)
+		if err != nil {
+			t.Fatalf("relocate against the %s BTF: %v", c.name, err)
+		}
+		for _, prog := range netnsPrograms {
+			insns := res.Insns[prog]
+			at, found := poisonedInsn(insns)
+			if len(insns) == 0 || found != c.poison {
+				t.Errorf("%s BTF: %s (%d bytes) has poison: %v, want %v", c.name, prog, len(insns), found, c.poison)
+			}
+			if reached, ok := reachablePoison(insns); ok {
+				t.Errorf("%s BTF: %s can reach libbpf's poison call at instruction %d (the first is at %d)",
+					c.name, prog, reached, at)
+			}
+		}
+	}
+}
 
 // seqDataPrograms are tail-call targets that read tcp_sock fields through
 // CO-RE relocations (internal/c/tcpseq.c, tasks xe4 and wi4), so

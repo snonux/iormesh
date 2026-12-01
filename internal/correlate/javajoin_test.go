@@ -28,8 +28,12 @@ type fakeRing struct {
 	err     error
 	closed  bool
 	removed bool
+	// takeErr is what Take returns, takes how often it was called.
+	takeErr error
+	takes   int
 }
 
+func (r *fakeRing) Take() error               { r.takes++; return r.takeErr }
 func (r *fakeRing) Header() agentspool.Header { return r.hdr }
 
 func (r *fakeRing) DrainTo(v agentspool.Visitor) (int, error) {

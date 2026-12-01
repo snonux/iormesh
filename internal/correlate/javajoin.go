@@ -115,8 +115,9 @@ type JavaJoin struct {
 }
 
 // AgentRing is what the joiner reads of one agent ring; *agentspool.Ring
-// implements it, tests fake it.
+// implements it, tests fake it. Take comes before the first DrainTo.
 type AgentRing interface {
+	Take() error
 	Header() agentspool.Header
 	DrainTo(v agentspool.Visitor) (int, error)
 	Losses() agentspool.Losses
@@ -357,6 +358,8 @@ func (j *JavaJoin) poll(now uint64) error {
 		j.found = max(j.found, now)
 	}
 	j.scanned = max(j.scanned, now)
+	// A traced process's ring only waits while another session reads it.
+	j.adoptWaiting()
 	for _, v := range j.jvms {
 		if err := j.drain(v); err != nil {
 			return err
@@ -400,26 +403,40 @@ func (j *JavaJoin) addRing(r AgentRing) {
 	// The comm from /proc until a joined event brings the traced one: an
 	// http event may come before any of its JVM's syscall events.
 	v.comm = comm
-	if j.isTraced(v) {
-		j.accept(v)
-		return
+	if !j.isTraced(v) || !j.accept(v) {
+		j.hold(v)
 	}
-	j.hold(v)
 }
 
-// accept registers a traced process's ring under its JVM's pid, to be
-// drained from the next poll on. A ring of the same pid accepted later (a
-// reused pid, a restarted JVM; for two found in one scan, the later in
+// accept takes a traced process's ring and registers it under its JVM's
+// pid, to be drained from the next poll on. A ring another session reads
+// (agentspool.ErrBusy) is named once and must wait: accept returns false,
+// and poll tries it again. Any other failure is a ring that is not to be
+// trusted; it is closed and named. A ring of the same pid accepted later
+// (a reused pid, a restarted JVM; for two found in one scan, the later in
 // name order, see hold) replaces the earlier, which is closed and counted
 // at once (task 2j4): no event looks at it any more — pending asks the
 // pid's current ring, which no longer owns the old process's events —
 // and its process, another incarnation, is dead, so its file goes too.
-func (j *JavaJoin) accept(v *jvm) {
+func (j *JavaJoin) accept(v *jvm) bool {
+	err := v.ring.Take()
+	if errors.Is(err, agentspool.ErrBusy) {
+		if !v.busy {
+			v.busy = true
+			j.warn(fmt.Errorf("java ring, pid %d (tried again at each poll): %w", v.pid, err))
+		}
+		return false
+	}
+	if err != nil {
+		j.warn(fmt.Errorf("java ring, pid %d: not read: %w", v.pid, errors.Join(err, v.ring.Close())))
+		return true
+	}
 	if old := j.jvms[v.pid]; old != nil {
 		j.closeRing(old, old.start != v.start)
 	}
 	j.jvms[v.pid] = v
 	j.stats.Rings++
+	return true
 }
 
 // release emits held events from the head while each is decidable, with

@@ -219,17 +219,39 @@ func (p ProcFS) socketOwners(inodes map[string]bool) ([]Holder, error) {
 
 // holdsSocket reports whether pid has an fd on one of the socket inodes.
 func (p ProcFS) holdsSocket(pid uint32, inodes map[string]bool) bool {
+	found := false
+	p.eachSocket(pid, func(ino string) bool {
+		found = inodes[ino]
+		return !found
+	})
+	return found
+}
+
+// heldSockets returns those of the socket inodes that pid has an fd on.
+func (p ProcFS) heldSockets(pid uint32, inodes map[string]bool) map[string]bool {
+	held := map[string]bool{}
+	p.eachSocket(pid, func(ino string) bool {
+		if inodes[ino] {
+			held[ino] = true
+		}
+		return len(held) < len(inodes)
+	})
+	return held
+}
+
+// eachSocket calls fn with the inode of each socket among pid's fds until
+// it returns false. An fd table that cannot be read has none.
+func (p ProcFS) eachSocket(pid uint32, fn func(ino string) bool) {
 	dir := filepath.Join(p.Root, strconv.FormatUint(uint64(pid), 10), "fd")
 	fds, err := os.ReadDir(dir)
 	if err != nil {
-		return false
+		return
 	}
 	for _, fd := range fds {
 		link, err := os.Readlink(filepath.Join(dir, fd.Name()))
 		ino, ok := strings.CutPrefix(link, "socket:[")
-		if err == nil && ok && inodes[strings.TrimSuffix(ino, "]")] {
-			return true
+		if err == nil && ok && !fn(strings.TrimSuffix(ino, "]")) {
+			return
 		}
 	}
-	return false
 }

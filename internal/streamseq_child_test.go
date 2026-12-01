@@ -103,9 +103,24 @@ type seqCall struct{ Buf, Off, N int }
 // the namespace side of TestPidNSConnectEstablished
 // (pidnsconnect_root_test.go), the self-renaming child of
 // TestRenameReflected (rename_root_test.go), the fstat(-1) pair of
-// TestNegativeFdAcrossExec (badfd_root_test.go) and the pre-opened
-// connection of TestSeedPreopenedConnection (preopen_root_test.go).
+// TestNegativeFdAcrossExec (badfd_root_test.go), the pre-opened
+// connection of TestSeedPreopenedConnection (preopen_root_test.go), the
+// two processes of TestDrainMarkAfterEnd (drainchild_test.go), and the
+// namespace side and the traced processes of TestStartStamps
+// (startstamp_root_test.go, startstamp_child_test.go). Those processes come
+// first: they inherit the environment of the namespace side. The processes
+// of the class tests (forkclass_child_test.go) have one variable for all.
 func TestMain(m *testing.M) {
+	drainProcess()
+	if role := os.Getenv(classRoleEnv); role != "" {
+		os.Exit(classMain(role))
+	}
+	if role := os.Getenv(startChildEnv); role != "" {
+		os.Exit(startChildMain(role))
+	}
+	if os.Getenv(startPidNSEnv) != "" {
+		os.Exit(startPidNSMain())
+	}
 	if host := os.Getenv(pidnsChildEnv); host != "" {
 		os.Exit(pidnsChildMain(host))
 	}
