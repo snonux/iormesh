@@ -157,7 +157,9 @@ process that is no JVM is noted and traced without Java
 attribution. A JVM that appears later in the session gets the
 agent too (late attach, task lh4): a pattern match exec'd later,
 a traced process — a child forked later included — that execs a
-JVM, a restarted `-listen-port` owner the session adopts. Such a
+JVM, a restarted `-listen-port` owner the session adopts, and
+with `-follow-local` every followed JVM, whoever runs it
+([trace-scope.md](trace-scope.md#following-local-peers)). Such a
 JVM is still starting at its exec, so the tracer tries it every
 250 ms from its exec until the load succeeds, for at most 30 s:
 a process that still maps no `libjvm.so` 5 s after its exec is
@@ -186,7 +188,12 @@ and its checks of the JVM's uid and namespaces, the same trusted (in a confined
 session pinned) jar, a stage inside a foreign root removed when
 the session ends. The attaches run beside the trace, never in
 its loop: at most 2 handshakes at a time and 64 processes
-waiting. A process exec'd while 64 wait gets nothing; the first
+waiting. JVMs the session only follows have bounds of their own
+and take none of that: 1 handshake, 16 processes being tried and
+1024 waiting for their turn, each checked by its start time
+before the load, so a reused pid never gets the agent. A process
+past those 1024 gets none, which is named. A followed JVM that
+becomes a target moves to the targets' bounds. A process exec'd while 64 wait gets nothing; the first
 one of each such overflow is named on stderr (`… pid N gets no
 agent, nor does any other process exec'd before one of them is
 done`), and once a waiting attach ends, processes exec'd after
@@ -255,6 +262,27 @@ the tracer never probes a partly resent table; it holds the JVM's
 syscalls meanwhile, up to its join timeout. Brackets read before
 the resent table stay unattributed until their thread and stack
 show up again.
+
+A ring has one reader at a time (decisions.md #45). A session
+finds every ring of its spool, also those of JVMs it does not
+trace: those it only maps and checks, without a lock or any
+change, so a session that does trace the JVM can read it. Once
+the trace names the ring's process, the session takes an
+exclusive lock (`flock`) on the file it opened and checks it
+again: one link at most, and the owner, size and header it found.
+Only then does it bump the reader epoch and read. It holds the
+lock until it closes the ring; the kernel drops it when the
+tracer dies, `kill -9` included. A ring whose name is gone or
+replaced by then is still read through the open file, since its
+JVM deletes it as it exits. If another session reads the ring, it
+is left as it is, named once on stderr, and tried again at every
+poll (every 50 ms while events come, else at the 200 ms tick), so
+the session takes over once the other one ends. Until then its
+events of that JVM stay unattributed. Before this lock both sessions read the ring and
+each lost what the other took; a tracer older than the lock does
+not take it and still does. The JVM's own user can hold the lock
+too and so keep their own JVM unattributed, which they can do
+anyway, by truncating the ring.
 
 The resync costs the application what its first brackets cost (a
 THREAD per thread, a stack walk's description and a CLASS per

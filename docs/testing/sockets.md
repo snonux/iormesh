@@ -169,3 +169,233 @@ programs write none; `drainIter` ended there. It now reads on,
 and the walk resumes. `TestDrainIter`'s EAGAIN case failed first
 (`resource temporarily unavailable after 1 reads`). The listener
 map is emptied after the walk too.
+
+## Exact process starts (task iq4, 2026-11-30)
+
+These tests check only the stamps of decision #47. Nothing uses the
+stamps yet. All of them are in `mage bpfRootTest`.
+
+`TestStartStamps` and, in a PID namespace of its own,
+`TestStartStampsPidNS` (`internal/startstamp_root_test.go`) trace a
+child of the test binary. It runs every command on a thread that
+started in a later clock tick than its process, so a thread's start
+never passes for the leader's. Rounded down to a clock tick, each
+start must be field 22 of `/proc/<pid>/stat`, and all of one process's
+must be equal to the nanosecond:
+
+- a socket connected before the session, a connect and an accept. For
+  the first and the last, also the next state change, which has the
+  start saved in the map;
+- the fork record: the creator's start, where the child's is in
+  another clock tick;
+- the exec, argv and exit records of the child, and the exit record of
+  a thread;
+- an exec by a thread that is not the leader, and the exit after it;
+- a child that shuts down its parent's socket: still the parent's pid
+  and start. If it calls connect on the socket first, they are the
+  child's;
+- a state change after the owner has exited and been reaped. The peer
+  had not read, so the socket could send its FIN only once the test
+  process, which does not own it, read the rest.
+
+`TestStartStampExecWatch` checks the exec record of an untraced
+process. `TestSockOwnerStartPair` writes owners into its own map. The
+state change and the final snapshot must have start 0, and the pid
+and fd as written, if the check does not hold for the pid, the start
+and this socket's address:
+
+- another socket's whole owner, for a socket that has no file: it was
+  closed while its peer did not read, so nothing compares the inode;
+- the same pid with a later process's start and that process's check
+  for another socket;
+- mixes of two owners. In three of them, the two values that differ
+  from the check's cancel out under a plain XOR: pid and address,
+  start and address, or pid and start.
+
+Two owners of this very socket, one with a file and one without, must
+keep their exact start. The test writes the entries itself: it does
+not make the kernel reuse an element while a program reads it.
+`TestStartFallback` is described in
+[the el9 runbook](el9.md#el9-runbook-and-runs). The decoder tests are
+in `internal/types/startstamp_test.go`.
+
+Each of these changes was made alone, and a test failed every time: a
+thread's start, the current task's in a state change, the first
+owner's after a second registration, the child's in the fork record,
+the wrong offset in the exec decoder, no check at all, and each of the
+three existence checks left out. Nothing forces the seeding walk onto
+a released thread, so no test covers the `sighand` check itself.
+
+The check with the address (review of iq4): on b08cb9c, whose check
+was `start ^ pid`, the first two cases above and "pid and start"
+failed in both readers. Then each of these failed, made alone:
+
+- the address left out where it is read, or on both sides in C: the
+  two controls. Where it is read, real sockets fail as well;
+- left out for connect and accept: real sockets in `TestStartStamps`
+  and `TestStartStampsPidNS`. Left out for the seeding: only the
+  seeded socket's state change in these two, as its snapshot does not
+  use the map;
+- left out in C and in the test's copy of the check: exactly the first
+  two cases above;
+- a plain XOR of all three, in C and in the test's copy: exactly the
+  three that cancel out;
+- no check in the final snapshot, or none in the state handler: all
+  eight cases that must have start 0, only in that record.
+
+With a thread's start instead of the leader's, these fail in both
+tests now that all checks run: connect, accept and its state change,
+the inherited socket, the fork by a thread, a thread's exit, the
+child's exec and argv against its exit, the process's exit, and the
+state change after it. Not affected are the seeded socket (the walk
+visits the leader there), the socket registered again (its child
+calls connect on the leader), and the exec and argv records of the
+exec by a thread, as that exec copies the start.
+
+## Classes of processes (task jq4, 2026-12-01)
+
+These kinds of tests cover decision #48:
+
+- **The fork hook's C code**, compiled for the host with simulated
+  maps (`internal/generate/forkclass_harness_test.go`): every row of
+  the decision's table, full maps, and a child that has an entry.
+  In one case, a followed creator's child, userspace makes the child
+  a target before each of the hook's map calls in turn. In another,
+  it does so before the first or second map call of the class lookup
+  and of `filter()`'s test, which then need their second look in
+  `target_map`. The whole hook also runs with a full ring buffer, so
+  its reserve fails: the child still gets its entry, with one drop if
+  a record was due and none if not. Each of 16 regressions must fail
+  the case named for it. One of them is a hook that returns when the
+  reserve fails, before the class and the insert. The harness of the
+  hint bits does the same for two threads that exit at once: one
+  thread's exit runs before each map call of the other, for an entry
+  in either map or in both. Other interleavings are not covered.
+- **The order in the fork hook**: `TestForkClassOrder` checks it in
+  the source. `TestForkOrderObject` (`internal/forkorder_test.go`)
+  walks every path of both compiled handlers: each insert of a child
+  comes after a reserve and a later class lookup, and before the
+  submit. It does not see whose class a lookup is for. Neither test
+  races a promotion, which does not exist yet (oq4).
+- **The real object, with ordinary forks** on the host
+  (`internal/forkclass_root_test.go`): bash targets and followed
+  processes fork children with `fork` that exec. The fork and exit
+  records have the child's class, also after its exec. With room for
+  one child, 20 followed children that run one after the other are
+  all traced. A refused child is counted, and targets still have
+  room. A followed process that becomes a target frees its room. If
+  `target_map` is full, it stays followed, and so do its new children
+  (`TestFullTargetMapKeepsFollowed`).
+- **The real object, with other forks**, on the host and, with the
+  other fork handler, in a private PID namespace
+  (`checkForkKinds`, `internal/forkkinds_root_test.go`), for a target
+  and a followed process: `clone3` from the leader and from another
+  thread, each with a grandchild, `vfork` with an exec, an exec of
+  the process itself and a fork after it, and its new threads. The
+  record shows `vfork` by its clone flags, but not `clone3`, which
+  the test process calls itself.
+- **The decision's table on the real object**
+  (`internal/forkrows_root_test.go`), only in that namespace, with
+  the tracer, its loader and every process in it: `clone3` gives the
+  child a pid (`set_tid`) that has an entry already. 32 forks cover
+  the creator's and the child's entries, pid 1 as the creator, and a
+  full `target_map`. Each checks both maps, the hint bit, the drop
+  counter and the fork and exit records. As the loader cannot make
+  `target_map` smaller, entries of pids that cannot exist fill it at
+  its real size. Entries of an earlier process are put there by the
+  test. No pid was reused after a skipped exit. The command in the
+  namespace has a time limit and ends with the test. Afterwards the
+  namespace's pid 1 must have ended, which it does only after all its
+  other processes. `TestPidNSLimit` checks this for a command that is
+  killed at its limit, with a child that ignores signals.
+- **Others on the real object** (`internal/forkkinds_root_test.go`,
+  on the host): with room for none or one of a followed process's
+  child and grandchild, the first one without room is counted. The
+  child of a refused child is not counted. A pending entry on a
+  followed process (put there by the test), dismissed and matched.
+  200 processes with 32 threads each, half of them followed, exit
+  while up to seven others run: afterwards both maps have just the
+  two parents, and the kernel's hint bitmap is empty. Two threads
+  that both take their process for dead cannot be forced, and cannot
+  happen on a kernel with the tracepoint's `group_dead`, as on the
+  host here.
+- **The session**, with fake records (`internal/cli`,
+  `kernelclass_test.go`). `TestFollowLimitSummary` checks the last
+  line of a session (`followlimit_test.go`). `portowner_test.go` and
+  `TestFollowPortRestart` have a followed process that becomes its
+  port's new owner: it is added as a target, and what following it
+  has done is not repeated. Its children are targets and linked to
+  it, whether their records say followed or target
+  (`TestPortOwnerChildren`). It also exits before and after the
+  insert, the insert or the undo fails, and its pid is reused. If its
+  child's fork record is lost, its grandchild is still a target and
+  keeps the session going. The test gives that fork record the class
+  that the owner's entry has in the fake tracer.
+- **Real sessions with the real tracer** and room for one followed
+  process, which a Go variable gives these tests only. `mage
+  bpfRootTest` runs them in a test binary of their own, the one of
+  `./internal/cli` (`gatecmd.RootCLITests`):
+  - `TestFollowLimitRealCounter`: the kernel's count of three refused
+    children reaches the message and the summary. The test puts the
+    followed process there itself.
+  - `TestPortOwnerBudget`, in a network namespace of its own: the
+    session follows the client of a port's owner, which takes all the
+    room. The owner exits, the client takes the port, and the session
+    makes it the new owner. The child it then forks is a target, and
+    none is refused.
+- **End to end** (`TestFollowLocalSessionEnd`): a followed server
+  forks a child per connection. One that still serves a connection
+  is traced and does not keep the session going when its only target
+  ends. The hop was shown only for another child, which had exited:
+  the peer it had connected to is at hop 2, so the child had the
+  server's hop, 1.
+
+**Static cost** (read from the source, not time): what `filter()`
+looks up for one syscall record. A hint check reads the kernel's
+bitmap, and userspace's only if the kernel's bit is clear.
+
+| process | not following | following |
+| --- | --- | --- |
+| no hint bit | hint only | hint only |
+| target | `target_map` | `target_map` |
+| followed | – | `target_map`, `follow_map` |
+| hint bit without an entry, or pending | `target_map` | `target_map`, `follow_map`, `target_map` |
+
+The compiled object has 316179 instruction slots (8 bytes each)
+against 297615 at 7606bfe, 6.2 % more, in 748 functions each. Of
+those, 738 differ, by 25 on average. Most gained one `target_map`
+and one `follow_map` lookup and no hint check: the inlined
+`filter()` test. The fork handlers grew from 391 to 980 (host) and
+403 to 1013 (PID namespace), the exit handler from 434 to 556 and
+the exec handler from 833 to 865. The two dispatchers show no change.
+
+**Not following** (`IORMESH_FOLLOWED` 0): in six loaded programs
+(openat's two, read's enter, and the host's fork, exit and exec
+handlers), bpftool's dump of the translated code has no reference to
+`follow_map`. With following it has one to 13 of them, and 18 to 532
+more slots. That was a one-off test on this host, and no other
+program was looked at. The object and its maps differ from 7606bfe
+also without following:
+
+- each exit record of a traced thread costs one more hint check and
+  `target_map` lookup, for its class. Bits 8 to 15 of fork and exit
+  records are set;
+- the fork hook looks up a traced creator once more for a new process
+  and twice more for a new thread. A new thread of an untraced
+  process costs one more hint check. The record is reserved before it
+  is known to be due, and may be discarded;
+- `follow_map` with one entry and `follow_refused_map` exist, and the
+  object is 557312 bytes larger, with its debug info.
+
+Translated sizes and load times were not compared with 7606bfe, as
+this loader cannot load its object. Opening a tracer took 1.8 s twice
+without following, and 1.9 s and 1.5 s with it. That includes
+attaching, and four values say nothing more.
+
+stderr names refused children (`follow_limit`) at the session's
+regular look at the losses. A first refusal after the last look is
+only in the summary.
+
+Not tested: the limit itself, 8192, which no test reaches in a real
+session; a promotion with its descendants (oq4); a skipped fork or exit hook; weakly
+ordered CPUs; and el9.

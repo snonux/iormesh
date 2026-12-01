@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -69,6 +71,111 @@ func TestDirScan(t *testing.T) {
 	}
 	if rings, _ := scanOnce(t, d); len(rings) != 1 {
 		t.Errorf("new ring under a known name: %d rings", len(rings))
+	}
+}
+
+// mustRead returns the file's bytes.
+func mustRead(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// TestDirScanTakesNothing: a ring the scan found, which may never be
+// read, has no lock and is unchanged, its reader epoch too; another
+// session reads it. Taking it then fails as busy and changes nothing, and
+// works once that session has closed it, reading on from its tail.
+func TestDirScanTakesNothing(t *testing.T) {
+	path, w := newTestRing(t, testCap)
+	d := NewDir(filepath.Dir(path))
+	d.owner = func(uint64) (uint32, bool) { return uint32(os.Getuid()), true }
+	w.watermark(Watermark{Mono: 1})
+	before := mustRead(t, path)
+	rings, skipped := scanOnce(t, d)
+	if len(rings) != 1 || len(skipped) != 0 {
+		t.Fatalf("rings %d, skipped %v", len(rings), skipped)
+	}
+	if !slices.Equal(before, mustRead(t, path)) {
+		t.Fatal("the scan changed a ring it did not take")
+	}
+	if _, err := rings[0].Drain(func(Record) {}); !errors.Is(err, ErrNotTaken) {
+		t.Fatalf("drain of a ring not taken: %v, want ErrNotTaken", err)
+	}
+	other := openRing(t, path)
+	if got := drainAll(t, other); len(got) != 1 {
+		t.Fatalf("the other session read %d records, want 1", len(got))
+	}
+	w.watermark(Watermark{Mono: 2})
+	before = mustRead(t, path)
+	if err := rings[0].Take(); !errors.Is(err, ErrBusy) {
+		t.Fatalf("take of a busy ring: %v, want ErrBusy", err)
+	}
+	if !slices.Equal(before, mustRead(t, path)) {
+		t.Fatal("the refused reader changed the ring")
+	}
+	if err := other.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := rings[0].Take(); err != nil {
+		t.Fatal(err)
+	}
+	if got := rings[0].word(offEpoch); got != 2 {
+		t.Errorf("epoch %d after two readers, want 2", got)
+	}
+	if got := drainAll(t, rings[0]); !reflect.DeepEqual(got, []Record{Watermark{Mono: 2}}) {
+		t.Fatalf("read %+v, want the record written since", got)
+	}
+}
+
+// TestTakeChecksAgain: a ring that waited is checked again when it is
+// taken, on the descriptor opened at the scan. One that got another link,
+// header or size meanwhile is refused and unchanged. One whose name was
+// removed or replaced is still the file that was checked: its JVM may
+// have exited and deleted it while the trace had yet to name the process.
+func TestTakeChecksAgain(t *testing.T) {
+	cases := map[string]struct {
+		edit func(path string, mem []byte) error
+		want error
+	}{
+		"linked":     {func(p string, _ []byte) error { return os.Link(p, p+".x") }, ErrNotRing},
+		"other pid":  {func(_ string, m []byte) error { le.PutUint64(m[offPID:], 4243); return nil }, ErrNotRing},
+		"re-created": {func(_ string, m []byte) error { le.PutUint64(m[offCreated:], 78); return nil }, ErrNotRing},
+		"truncated":  {func(p string, _ []byte) error { return os.Truncate(p, headerSize) }, ErrTruncated},
+		"unlinked":   {func(p string, _ []byte) error { return os.Remove(p) }, nil},
+		"replaced": {func(p string, m []byte) error {
+			return errors.Join(os.Remove(p), os.WriteFile(p, m[:headerSize], 0o600))
+		}, nil},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			path, w := newTestRing(t, testCap)
+			w.watermark(Watermark{Mono: 1})
+			d := NewDir(filepath.Dir(path))
+			d.owner = func(uint64) (uint32, bool) { return uint32(os.Getuid()), true }
+			rings, _ := scanOnce(t, d)
+			if len(rings) != 1 {
+				t.Fatalf("%d rings", len(rings))
+			}
+			if err := c.edit(path, w.mem); err != nil {
+				t.Fatal(err)
+			}
+			epoch := le.Uint64(w.mem[offEpoch:])
+			if err := rings[0].Take(); !errors.Is(err, c.want) {
+				t.Fatalf("Take: %v, want %v", err, c.want)
+			}
+			if c.want == nil {
+				if got := drainAll(t, rings[0]); len(got) != 1 {
+					t.Fatalf("read %d records, want 1", len(got))
+				}
+				return
+			}
+			if got := le.Uint64(w.mem[offEpoch:]); got != epoch {
+				t.Errorf("the refused ring's epoch went from %d to %d", epoch, got)
+			}
+		})
 	}
 }
 

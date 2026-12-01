@@ -40,6 +40,11 @@ type Losses struct {
 	// and only bounds the target records lost from above (task vd4). Hence it is not in Total; it reaches
 	// the trace as its own skipped_runs drop.
 	Missed uint64
+	// Refused is how many children of followed processes were not traced,
+	// because follow_map had no room (follow_limit, decision #48). No
+	// record of theirs was ever wanted, so it is not in Total. Their own
+	// children are not counted: the kernel does not know them.
+	Refused uint64
 	// Unknown, Malformed and Short are records that arrived but could not be
 	// decoded: an event type without decoder, a decoder that rejected the
 	// record's length, or a record too short to carry its type.
@@ -48,7 +53,8 @@ type Losses struct {
 
 // Total is every record known lost, kernel- and userspace-side: failed
 // ring reservations and undecodable records, all of them the trace's own.
-// Skipped program runs (Missed) are not in it.
+// Skipped program runs (Missed) and refused children (Refused) are not in
+// it.
 func (l Losses) Total() uint64 {
 	return l.Kernel + l.Unknown + l.Malformed + l.Short
 }

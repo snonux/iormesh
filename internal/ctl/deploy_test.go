@@ -434,6 +434,15 @@ func TestDeployRefusedFlags(t *testing.T) {
 		"-agent=/opt/iormesh/lib/../bin/iormesh":                                   "may only use /opt/iormesh/lib/iormesh-agent.jar",
 		"-spool /run/iormesh/spool/shop -agent /opt/iormesh/lib/iormesh-agent.jar": "",
 		"-trace-dir /opt/iormesh/traces -spool=/run/iormesh/spool/shop/":           "",
+		// Decision #45: a confined session never follows; only the
+		// opt-out may be passed on.
+		"-follow-local=false":  "",
+		"--follow-local=0":     "",
+		"-follow-local":        "only -follow-local=false",
+		"-follow-local=true":   "only -follow-local=false",
+		"-follow-local=maybe":  "only -follow-local=false",
+		"-follow-local-hops 1": "only -follow-local=false",
+		"--follow-local-max=8": "only -follow-local=false",
 	} {
 		f := newDeployFixture(t)
 		// Written by hand: add refuses the entry-owned flags itself.

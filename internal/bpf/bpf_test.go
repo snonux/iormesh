@@ -98,6 +98,46 @@ func TestConsumeRing(t *testing.T) {
 	}
 }
 
+// TestDrainMarkFollowsTheRing: the mark is delivered once, only after
+// everything that was in the ring when it was asked for, a record still
+// being written included, and not after what came later.
+func TestDrainMarkFollowsTheRing(t *testing.T) {
+	var consumer, producer [8]byte
+	pos := func(b *[8]byte, v uint64) { binary.NativeEndian.PutUint64(b[:], v) }
+	tr := &Tracer{ring: &ringReader{consumerPage: consumer[:], producerPage: producer[:]},
+		records: make(chan []any, 4), done: make(chan struct{})}
+	marks := func() int {
+		if !tr.sendMark() {
+			t.Fatal("the reader was told to stop")
+		}
+		return len(tr.records)
+	}
+	pos(&consumer, 64)
+	pos(&producer, 128)
+	if marks() != 0 {
+		t.Fatal("a mark nobody asked for")
+	}
+	if err := tr.MarkDrain(); err != nil {
+		t.Fatal(err)
+	}
+	pos(&producer, 4096) // records reserved later
+	for _, at := range []uint64{64, 112} {
+		pos(&consumer, at)
+		if marks() != 0 {
+			t.Fatalf("the mark came with the reader at %d, before 128", at)
+		}
+	}
+	pos(&consumer, 128)
+	for range 2 { // the second time must not add another
+		if n := marks(); n != 1 {
+			t.Fatalf("%d marks at its position, want one", n)
+		}
+	}
+	if batch := <-tr.records; len(batch) != 1 || batch[0] != (DrainMark{}) {
+		t.Fatalf("batch %v, want the mark alone", batch)
+	}
+}
+
 func TestDecodeRejects(t *testing.T) {
 	typeOnly := func(et types.EventType) []byte {
 		return binary.LittleEndian.AppendUint32(nil, uint32(et))

@@ -108,25 +108,29 @@ const (
 	perfOpenEventSize          = 56
 	// process_exec_event is not a syscall event; it is the control record
 	// emitted by sched:sched_process_exec. 4+4+8+4+4+16+4(old_tid)+
-	// 4(exit_untraced) = 48 bytes; exit_untraced fills what used to be an
-	// explicit tail pad, so there is no trailing padding and kernel and
+	// 4(exit_untraced)+8(leader_start) = 56 bytes; exit_untraced fills what
+	// used to be an explicit tail pad, so there is no padding and kernel and
 	// binary.Write payloads share one size. The legacy 40-byte record
-	// (4+4+8+4+4+16) predates old_tid and exit_untraced.
-	processExecEventSize       = 48
+	// (4+4+8+4+4+16) predates old_tid and exit_untraced. The 48-byte one
+	// without leader_start (decision #47) is refused.
+	processExecEventSize       = 56
 	processExecEventLegacySize = 40
 	// process_exit_event is the sibling control record emitted by
-	// sched:sched_process_exit. 4+4+8+4+4+4(group_dead)+4(reserved) = 32
-	// bytes; the explicit reserved word leaves no trailing padding, so kernel
-	// and binary.Write payloads share one size. The legacy 24-byte record
-	// (4+4+8+4+4) predates group_dead.
-	processExitEventSize       = 32
+	// sched:sched_process_exit. 4+4+8+4+4+4(group_dead)+4(exit_flags)+
+	// 8(leader_start) = 40 bytes; the exit_flags word leaves no padding, so
+	// kernel and binary.Write payloads share one size. The legacy 24-byte
+	// record (4+4+8+4+4) predates group_dead. The 32-byte one without
+	// leader_start (decision #47) is refused.
+	processExitEventSize       = 40
 	processExitEventLegacySize = 24
 	// task_newtask_event is the control record emitted by task:task_newtask.
-	// 4+4+8+4+4+16(comm)+8(clone_flags)+4(creator_pid)+4(reserved) = 56 bytes;
-	// clone_flags is naturally aligned at offset 40 and the explicit reserved
-	// word leaves no trailing padding, so kernel and binary.Write payloads share
-	// one size. The legacy 48-byte record (task fr2) predates creator_pid.
-	taskNewtaskEventSize       = 56
+	// 4+4+8+4+4+16(comm)+8(clone_flags)+4(creator_pid)+4(scope_flags)+
+	// 8(creator_start) = 64 bytes; clone_flags is naturally aligned at offset
+	// 40 and the scope_flags word leaves no padding, so kernel and
+	// binary.Write payloads share one size. The legacy 48-byte record (task
+	// fr2) predates creator_pid. The 56-byte one without creator_start
+	// (decision #47) is refused.
+	taskNewtaskEventSize       = 64
 	taskNewtaskEventLegacySize = 48
 	// task_rename_event is the control record emitted by task:task_rename.
 	// 4+4+8+4+4+16(comm) = 40 bytes with no padding, so kernel and
@@ -1178,13 +1182,15 @@ func NewPerfOpenEventFast(raw []byte) *PerfOpenEvent {
 }
 
 // NewProcessExecEventFast decodes the sched:sched_process_exec control record
-// carrying the post-exec task comm, the caller's pre-exec tid (OldTid) and
-// whether the execve's exit is untraced (ExitUntraced, -tid <non-leader>).
+// carrying the post-exec task comm, the caller's pre-exec tid (OldTid),
+// whether the execve's exit is untraced (ExitUntraced, -tid <non-leader>) and
+// the process's exact start (LeaderStart, 0 = unknown).
 //
-// Accepted sizes: the current 48-byte layout, and anything longer (its
+// Accepted sizes: the current 56-byte layout, and anything longer (its
 // prefix is decoded, so a newer object that appends fields stays readable);
 // and exactly the legacy 40-byte record of a pre-old_tid IOR_BPF_OBJECT
-// override. That one is decoded with OldTid 0 and ExitUntraced 0, i.e. "tid
+// override. That one is decoded with LeaderStart 0, OldTid 0 and
+// ExitUntraced 0, the last two meaning "tid
 // kept, exit still coming": rekeyExecCaller skips OldTid 0, and an old object
 // neither re-keyed a non-leader exec's enter nor suppressed an execve exit,
 // so this is exactly what that userspace assumed. Every other size fails
@@ -1203,9 +1209,11 @@ func NewProcessExecEventFast(raw []byte) *ProcessExecEvent {
 	copy(p.Comm[:], raw[24:40])
 	p.OldTid = 0
 	p.ExitUntraced = 0
+	p.LeaderStart = 0
 	if !legacy {
 		p.OldTid = binary.LittleEndian.Uint32(raw[40:44])
 		p.ExitUntraced = binary.LittleEndian.Uint32(raw[44:48])
+		p.LeaderStart = binary.LittleEndian.Uint64(raw[48:56])
 	}
 	return p
 }
@@ -1227,12 +1235,13 @@ func (t *TaskNewtaskEvent) ChildOutOfScope() bool {
 
 // NewTaskNewtaskEventFast decodes the task:task_newtask control record: the
 // child's tgid (Pid) and tid, the comm it inherited, the raw clone flags, the
-// creator's tgid (CreatorPid) and the scope flags.
+// creator's tgid (CreatorPid), the scope flags and the creator's, not the
+// child's, exact start (CreatorStart, 0 = unknown).
 //
-// Accepted sizes: the current 56-byte layout, anything longer (its prefix is
+// Accepted sizes: the current 64-byte layout, anything longer (its prefix is
 // decoded, so a newer object that appends fields stays readable) and exactly
 // the legacy 48-byte record of a pre-creator_pid IOR_BPF_OBJECT override,
-// which decodes with CreatorPid 0: "creator unknown", so the fd-table
+// which decodes with CreatorStart and CreatorPid 0: "creator unknown", so the fd-table
 // inheritance it feeds is skipped (a tgid is never 0 for a userspace task).
 // Every other size fails closed with nil rather than decoding fields at wrong
 // offsets.
@@ -1249,13 +1258,16 @@ func NewTaskNewtaskEventFast(raw []byte) *TaskNewtaskEvent {
 	p.Tid = binary.LittleEndian.Uint32(raw[20:24])
 	copy(p.Comm[:], raw[24:40])
 	p.CloneFlags = binary.LittleEndian.Uint64(raw[40:48])
-	// Every pooled decode assigns both fields, so a recycled event never leaks
-	// the previous record's creator or scope flags into a legacy one.
+	// Every pooled decode assigns all three fields, so a recycled event never
+	// leaks the previous record's creator, its start or scope flags into a
+	// legacy one.
 	p.CreatorPid = 0
 	p.ScopeFlags = 0
+	p.CreatorStart = 0
 	if !legacy {
 		p.CreatorPid = binary.LittleEndian.Uint32(raw[48:52])
 		p.ScopeFlags = binary.LittleEndian.Uint32(raw[52:56])
+		p.CreatorStart = binary.LittleEndian.Uint64(raw[56:64])
 	}
 	return p
 }
@@ -1316,14 +1328,16 @@ func NewSyscallRestartEventFast(raw []byte) *SyscallRestartEvent {
 const processExitGroupDeadUnknown = ^uint32(0)
 
 // NewProcessExitEventFast decodes the sched:sched_process_exit control record
-// identifying the exited task and, via GroupDead, whether its whole process
-// (tgid) died so userspace may evict the process's fd-table entries.
+// identifying the exited task, via GroupDead whether its whole process
+// (tgid) died so userspace may evict the process's fd-table entries, and
+// that process's exact start (LeaderStart, 0 = unknown).
 //
-// Accepted sizes: the current 32-byte layout, and anything longer (its
+// Accepted sizes: the current 40-byte layout, and anything longer (its
 // prefix is decoded, so a newer object that appends fields stays readable);
 // and exactly the legacy 24-byte record of a pre-group_dead IOR_BPF_OBJECT
 // override. That record cannot tell a thread exit from a process exit, so it
-// is decoded as "group-dead unknown" (IsGroupDeadKnown false, ExitFlags 0);
+// is decoded as "group-dead unknown" (IsGroupDeadKnown false, ExitFlags and
+// LeaderStart 0);
 // see handleProcessExitEvent for how that is consumed. Every other size fails
 // closed with nil rather than decoding fields at wrong offsets.
 func NewProcessExitEventFast(raw []byte) *ProcessExitEvent {
@@ -1339,9 +1353,11 @@ func NewProcessExitEventFast(raw []byte) *ProcessExitEvent {
 	p.Tid = binary.LittleEndian.Uint32(raw[20:24])
 	p.GroupDead = processExitGroupDeadUnknown
 	p.ExitFlags = 0
+	p.LeaderStart = 0
 	if !legacy {
 		p.GroupDead = binary.LittleEndian.Uint32(raw[24:28])
 		p.ExitFlags = binary.LittleEndian.Uint32(raw[28:32])
+		p.LeaderStart = binary.LittleEndian.Uint64(raw[32:40])
 	}
 	return p
 }

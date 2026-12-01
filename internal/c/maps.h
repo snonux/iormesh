@@ -7,7 +7,8 @@
 // removed with restart.c (task pf4); event_map's and the sampling map's
 // comments say what iormesh's userspace does with them (task gj4);
 // iormesh_index_mask added (verifier-safe slot index, task il4);
-// iormesh_index_clamp added (non-power-of-two bounds, task ll4).
+// iormesh_index_clamp added (non-power-of-two bounds, task ll4);
+// follow_map and follow_refused_map added (task jq4).
 
 //+build ignore
 
@@ -34,8 +35,9 @@ struct iormesh_target {
     __u64 since;
 };
 
-// target_map is the set of TGIDs being traced or, in a pattern session,
-// waiting for userspace's verdict (struct iormesh_target above). The
+// target_map is the set of TGIDs being traced as targets or, in a pattern
+// session, waiting for userspace's verdict (struct iormesh_target above).
+// The followed processes are in follow_map below. The
 // sched_process_exit handler removes a process's entry once its whole thread
 // group is dead, so a reused PID never inherits it. 16384 entries leave room
 // for process trees and for the pending entries of a burst of host-wide execs
@@ -47,6 +49,32 @@ struct {
     __type(key, __u32);
     __type(value, struct iormesh_target);
 } target_map SEC(".maps");
+
+// follow_map is the set of TGIDs that are traced because a target's local
+// peers are followed: those peers and their children (decision #48).
+// Which map a process is in is its class. target_map wins if it is in both
+// (iormesh_entry_class, filter.c). max_entries is the budget of the
+// followed processes: the kernel gives a preallocated hash exactly that
+// many elements, so nothing counts them, and they never take target_map's
+// room. Only the key means anything. Userspace shrinks the map to one entry
+// if the session does not follow (internal/bpf, Config.Followed).
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 8192);
+    __type(key, __u32);
+    __type(value, __u32);
+} follow_map SEC(".maps");
+
+// follow_refused_map counts the children of followed processes that
+// follow_map had no room for (follow_limit, decision #48). They were never
+// traced, so this is not part of ringbuf_drop_map's count. Per CPU, as
+// that one is.
+struct {
+    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, __u64);
+} follow_refused_map SEC(".maps");
 
 // event_map is the ring buffer carrying every event to userspace. max_entries
 // is its size in BYTES, and iormesh loads it as written here: its loader

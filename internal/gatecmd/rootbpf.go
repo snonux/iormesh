@@ -1,6 +1,9 @@
 package gatecmd
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // RootBPFTests are the tests of internal/sock_root_test.go,
 // internal/sockseq_root_test.go, internal/loader_root_test.go,
@@ -11,7 +14,8 @@ import "strings"
 // internal/badfd_root_test.go, internal/sockclose_root_test.go,
 // internal/sockfinal_root_test.go, internal/btf_root_test.go,
 // internal/rename_root_test.go, internal/msgcalls_root_test.go,
-// internal/peek_root_test.go and internal/preopen_root_test.go: they
+// internal/peek_root_test.go, internal/preopen_root_test.go,
+// internal/drainmark_root_test.go and internal/startstamp_root_test.go: they
 // load the real BPF object, attach the TCP programs or the loader's default
 // probe set, and read the ring buffer (M1 steps 4 and 5; process-tree
 // following and the exec watch, M2 steps 1–2; every event family, M2 step
@@ -37,7 +41,13 @@ import "strings"
 // marked and counted once, task ok4; the msghdr calls' peers with and
 // without msg_name, an mmsg batch from two senders and an AF_UNIX
 // datagram path, task hl4; a connection opened before the session
-// seeded with its role and key, task cm4). They
+// seeded with its role and key, task cm4; a drain's mark after the
+// records it waits for, those of a target that exits with open files and
+// sockets included, and the TCP records' namespace read out of reach on a
+// BTF without its fields, task cq4; the exact process start on the exec,
+// exit, fork and TCP state records, in a PID namespace too, its owner's pair
+// of pid and start, and its reads out of reach without their fields, task
+// iq4; the class of processes and the followed ones' budget, task jq4). They
 // skip for anybody but root, so `mage test` passes them by, and `mage
 // bpfRootTest` is the one place that runs them. The names are listed
 // rather than matched by a pattern so that a renamed test fails a gate
@@ -89,19 +99,78 @@ func RootBPFTests() []string {
 		"TestMsgCallsPeers",
 		"TestMmsgVerifierHeadroom",
 		"TestPeekCountedOnce",
+		"TestDrainMarkAfterRecords",
+		"TestDrainMarkAfterEnd",
+		"TestNetnsFallback",
+		"TestStartStamps",
+		"TestStartStampsPidNS",
+		"TestStartStampExecWatch",
+		"TestStartFallback",
+		"TestSockOwnerStartPair",
+		"TestForkClassInherited",
+		"TestFollowBudget",
+		"TestFullTargetMapKeepsFollowed",
+		"TestFollowOffHasNoRoom",
+		"TestForkClassKinds",
+		"TestFollowBudgetGrandchildren",
+		"TestPendingOnFollowed",
+		"TestExitStorm",
+		"TestForkClassPidNS",
+		"TestPidNSLimit",
 	}
 }
 
-// RootBPFTestArgs are the arguments the test binary of ./internal gets to
-// run RootBPFTests, and nothing else, as root. -test.v is not for the reader
-// alone: RootBPFTestsNotPassed reads the verdicts it prints.
-func RootBPFTestArgs() []string {
+// RootCLITests are the root tests of ./internal/cli (its *_root_test.go):
+// a real session with the real tracer and room for one followed process,
+// which only a test of that package can ask for (openTracer, task jq4).
+// They are listed for the same reason as RootBPFTests.
+func RootCLITests() []string {
 	return []string{
-		"-test.run", "^(" + strings.Join(RootBPFTests(), "|") + ")$",
+		"TestFollowLimitRealCounter",
+		"TestPortOwnerBudget",
+	}
+}
+
+// RootTestBinary is a test binary `mage bpfRootTest` builds and runs as
+// root: the one of the package in Dir, where it also runs, as with `go
+// test`. It is built to Output and runs Tests, and nothing else.
+type RootTestBinary struct {
+	Dir, Output string
+	Tests       []string
+}
+
+// RootTestBinaries are all of them, so that none can be left out of the
+// gate unnoticed (internal/buildgate). Their outputs are in bin/ (decision
+// #30).
+func RootTestBinaries() []RootTestBinary {
+	return []RootTestBinary{
+		{Dir: "internal", Output: "bin/iormesh-internal.test", Tests: RootBPFTests()},
+		{Dir: "internal/cli", Output: "bin/iormesh-cli.test", Tests: RootCLITests()},
+	}
+}
+
+// Args are b's arguments. -test.v is not for the reader alone: Verdict
+// reads the verdicts it prints.
+func (b RootTestBinary) Args() []string {
+	return []string{
+		"-test.run", "^(" + strings.Join(b.Tests, "|") + ")$",
 		"-test.timeout=5m",
 		"-test.count=1",
 		"-test.v",
 	}
+}
+
+// Verdict is the error for output, b's -test.v output after it exited 0,
+// unless each of its tests passed and no test or subtest was skipped.
+func (b RootTestBinary) Verdict(output string) error {
+	if missing := notPassed(output, b.Tests); len(missing) != 0 {
+		return fmt.Errorf("%s exited 0 but did not report these tests as passed: %s",
+			b.Output, strings.Join(missing, ", "))
+	}
+	if skipped := SkippedTests(output); len(skipped) != 0 {
+		return fmt.Errorf("%s exited 0 but skipped: %s", b.Output, strings.Join(skipped, ", "))
+	}
+	return nil
 }
 
 // RootBPFTestsNotPassed returns the tests of RootBPFTests that output, the

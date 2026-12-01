@@ -28,7 +28,8 @@ What ran:
   builder image (`go test -c -tags netgo,osusergo -ldflags
   '-extldflags -static'` with `IORMESH_TARGET_ARCH=arm64`'s
   environment), run as root from a copy of `internal/` with
-  `testdata/btf` beside it, with `gatecmd.RootBPFTestArgs`.
+  `testdata/btf` beside it, with `mage bpfRootTest`'s arguments
+  (now `Args` of `gatecmd.RootTestBinaries`' first).
 - `iormesh run -project arm64 -pid <shell>` on a shell that
   runs two `dd`s (4 MiB to a file, then back) and a Python
   loopback TCP exchange (4096 bytes one way, 2 back).

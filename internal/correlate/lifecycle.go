@@ -31,7 +31,7 @@ const maxCommLen = 15
 // here, after every event of the parent the child's copy reflects.
 func (c *Correlator) newTask(r *types.TaskNewtaskEvent) {
 	c.advance(r.Time)
-	if r.CloneFlags&cloneThread != 0 || r.ScopeFlags != 0 {
+	if r.CloneFlags&cloneThread != 0 || r.ChildOutOfScope() {
 		return
 	}
 	child := c.seed(r.Pid, c.childIdentity(r))

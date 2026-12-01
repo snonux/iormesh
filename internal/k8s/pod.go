@@ -19,15 +19,27 @@ const (
 	EnvPodUID       = "POD_UID"
 )
 
-// downwardEnv is the tracer container's env: each variable from the pod's
-// own metadata (fieldRef), never a literal a patch author could get wrong.
-func downwardEnv() []map[string]any {
+// EnvFollowLocal, set to anything but true, makes a run not follow local
+// peers by default (decision #45), as the pod's variables above do on
+// their own. It never turns following on, and a -follow-local flag wins
+// over it. Every container these specs start has
+// it: a debug tracer, the sidecar, and one kubectl debug starts with
+// deploy/'s profile. A variable and not a flag, because the image is
+// whatever digest the pod names and nothing tells its version: one older
+// than the flag refuses it and never starts, and ignores the variable.
+const EnvFollowLocal = "IORMESH_FOLLOW_LOCAL"
+
+// tracerEnv is the tracer container's env: the pod's identity, each
+// variable from the pod's own metadata (fieldRef), never a literal a
+// patch author could get wrong, and EnvFollowLocal.
+func tracerEnv() []map[string]any {
 	field := func(name, path string) map[string]any {
 		return map[string]any{"name": name, "valueFrom": map[string]any{
 			"fieldRef": map[string]any{"fieldPath": path}}}
 	}
 	return []map[string]any{field(EnvPodName, "metadata.name"),
-		field(EnvPodNamespace, "metadata.namespace"), field(EnvPodUID, "metadata.uid")}
+		field(EnvPodNamespace, "metadata.namespace"), field(EnvPodUID, "metadata.uid"),
+		{"name": EnvFollowLocal, "value": "false"}}
 }
 
 // PodRef is the pod a tracer runs in, as the downward API names it.

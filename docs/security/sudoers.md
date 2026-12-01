@@ -274,6 +274,13 @@ Part of [Security & scope](../security.md).
     never signed. Since `start` is always confined, root's own
     `start` too takes only the installed jar; a jar of root's
     choice goes through `run` directly.
+  - following local peers (`-follow-local`, its limits and its
+    default, decision #45) is off: turning it on is refused, and
+    `-follow-local=false` is accepted, since it only restricts.
+    The rule above lets its user name any target anyway, but a
+    site may have narrowed it, say to one `-pattern`, and
+    following would reach past that; the binary cannot tell which
+    rule let it run. `start` says that following is off and why.
   - the test-only clock skew `IORMESH_TEST_CLOCK_SKEW`
     ([testing.md](../testing.md)) is refused, by `start` always —
     so a sudoer cannot have a root session record falsified

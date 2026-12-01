@@ -35,7 +35,45 @@ relocated against the el9 BTF:
 - `TestEl9RecordLayout` passes against the host's own BTF as
   well as the trimmed one (both give the same record offsets).
 
-Nothing is pending on el9 for the root BPF gate.
+Nothing was pending on el9 for the root BPF gate until task cq4.
+
+**Pending on el9 (task cq4): the TCP records' network
+namespace.** The state-change handler and the accept exit now
+read `skc_net.net` and `ns.inum` (decision #45). **No el9 kernel
+has loaded them yet**: an el9 run of both root gates must come
+before any claim that this works there. The trimmed el9 BTFs lack
+the types and were not regenerated, so relocating against them
+tests what a kernel without the fields gets, not what el9 gets.
+`TestNetnsFallback` does that: libbpf poisons the reads, and the
+compiled programs cannot reach them, so the verifier prunes them
+and the records carry namespace 0 (unknown). Its check follows the
+relocated instructions and takes a branch as decided only if the
+register is known to hold a constant; it is not the verifier. The
+seeding iterators do not read the fields.
+
+**Pending on el9 (task jq4): classes and the followed processes'
+budget.** No el9 kernel has loaded or run any of decision #48. Its
+reasoning about the map's room is from upstream's v5.14 source.
+
+**Pending on el9 (task iq4): the exact process starts.** The exec,
+exit, fork, connect and accept programs and the seeding read
+`group_leader` and `start_boottime` (decision #47), the seeding
+`sighand` too. **No el9 kernel has loaded them yet**, and the trimmed
+el9 BTFs were not regenerated. The x86_64 one lacks `group_leader` and
+`sighand`, so it only tests what a kernel without them gets: start 0.
+It cannot test the check on `start_boottime`, which is behind the one
+on `group_leader`. With that check removed, `TestEl9RecordLayout` and
+the el9 case of `TestStartFallback` still passed.
+
+`TestStartFallback` therefore also changes one field name at a time
+in a copy of the host's BTF. The programs must then have libbpf's
+poison and must not be able to reach it, and the host's verifier must
+load them. `TestEl9RecordLayout` allows poison in `iormesh_seed_sock`,
+but only at those reads and only out of reach. Those are the places
+that have poison against the host's BTF without the three fields, but
+not against the whole one. Any other missing type or field still fails
+it. A guarded read of a field that no kernel has failed it, and passed
+before the places the whole BTF has were left out.
 
 **Both root gates on el9 (task 2k4, 2026-11-26): 43 of 43 and
 54 of 54 pass.** On `iom1` (5.14.0-741.22.1.el9_9.x86_64), at

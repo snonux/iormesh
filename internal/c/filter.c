@@ -7,7 +7,9 @@
 // the target-set tests ask the target hint first (targethint.c, task 9f4);
 // the restart fold's hooks are gone with restart.c (task pf4); comments that
 // cited ior's userspace name it as ior's (task gj4); the histogram bucket
-// index goes through iormesh_index_mask (task ll4).
+// index goes through iormesh_index_mask (task ll4); the target-set tests
+// also accept followed processes, and iormesh_entry_class gives a process's
+// class (task jq4).
 
 //+build ignore
 
@@ -829,6 +831,38 @@ static __always_inline void ior_emit_second_name_fixup(__u32 tid, __u32 enter_tr
     ior_emit_name_fixup(tid, enter_trace_id, filename_ptr, OPEN_NAME_FIXUP_SLOT_SECOND);
 }
 
+// The class of a process (decision #48), in bits 8 to 15 of the fork
+// record's scope_flags and the exit record's exit_flags. UNKNOWN counts as
+// a target. NONE, "its creator was certainly not traced", is only for fork
+// records (iormesh_inherit, exec.c). internal/types has copies of these.
+#define IORMESH_CLASS_UNKNOWN 0
+#define IORMESH_CLASS_NONE 1
+#define IORMESH_CLASS_TARGET 2
+#define IORMESH_CLASS_FOLLOWED 3
+#define IORMESH_CLASS_SHIFT 8
+
+// iormesh_entry_class is the class of tgid's entry, TARGET or FOLLOWED, or
+// UNKNOWN if it has none that is traced. The target hint (targethint.c)
+// rules most tgids out before the lookups. A process moves from follow_map
+// to target_map without a moment in neither, so target_map is read again:
+// a move between the first two lookups would otherwise look like no entry.
+// (Not shown for weakly ordered CPUs, which may reorder these reads.)
+static __always_inline __u32 iormesh_entry_class(__u32 tgid) {
+    struct iormesh_target *t;
+
+    if (!iormesh_target_hint(tgid))
+        return IORMESH_CLASS_UNKNOWN;
+    t = bpf_map_lookup_elem(&target_map, &tgid);
+    if (t && t->state == IORMESH_TARGET_TRACED)
+        return IORMESH_CLASS_TARGET;
+    if (!IORMESH_FOLLOWED)
+        return IORMESH_CLASS_UNKNOWN;
+    if (bpf_map_lookup_elem(&follow_map, &tgid))
+        return IORMESH_CLASS_FOLLOWED;
+    t = bpf_map_lookup_elem(&target_map, &tgid);
+    return t && t->state == IORMESH_TARGET_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;
+}
+
 // iormesh_pid_targeted reports whether tgid is one of the traced processes.
 // ior gated on a single TGID baked into rodata (PID_FILTER, -1 meaning
 // trace-all); iormesh traces several processes per session and their
@@ -839,14 +873,9 @@ static __always_inline void ior_emit_second_name_fixup(__u32 tid, __u32 enter_tr
 // PENDING entry (pattern sessions, waiting for userspace's verdict) is not
 // traced yet.
 //
-// The target hint (targethint.c) rules most tgids out before the lookup.
+// A followed process is traced, too, by its entry in follow_map.
 static __always_inline int iormesh_pid_targeted(__u32 tgid) {
-    struct iormesh_target *t;
-
-    if (!iormesh_target_hint(tgid))
-        return 0;
-    t = bpf_map_lookup_elem(&target_map, &tgid);
-    return t && t->state == IORMESH_TARGET_TRACED;
+    return iormesh_entry_class(tgid) != IORMESH_CLASS_UNKNOWN;
 }
 
 // iormesh_filter_tgid is filter()'s target-set test. Unlike
@@ -856,17 +885,27 @@ static __always_inline int iormesh_pid_targeted(__u32 tgid) {
 // the gap is never silent. Only filter() counts, so each record is counted
 // once; it runs once per enter or exit handler, which emits one record each.
 // A tgid the target hint (targethint.c) rules out costs one array access
-// instead of the hash lookup: that is nearly every call filter() sees.
+// instead of the hash lookup: that is nearly every call filter() sees. A
+// followed process is traced also while it has a pending entry, so it
+// loses nothing to a verdict. target_map is read first, as targets make
+// most records, and again for the reason iormesh_entry_class gives.
 static __always_inline int iormesh_filter_tgid(__u32 tgid) {
     struct iormesh_target *t;
 
     if (!iormesh_target_hint(tgid))
         return 0;
     t = bpf_map_lookup_elem(&target_map, &tgid);
+    if (t && t->state == IORMESH_TARGET_TRACED)
+        return 1;
+    if (IORMESH_FOLLOWED) {
+        if (bpf_map_lookup_elem(&follow_map, &tgid))
+            return 1;
+        t = bpf_map_lookup_elem(&target_map, &tgid);
+        if (t && t->state == IORMESH_TARGET_TRACED)
+            return 1;
+    }
     if (!t)
         return 0;
-    if (t->state == IORMESH_TARGET_TRACED)
-        return 1;
     __sync_fetch_and_add(&t->gap, 1);
     return 0;
 }

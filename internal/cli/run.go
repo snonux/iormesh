@@ -39,7 +39,7 @@ func runCommand(args []string, stderr io.Writer) error {
 	}
 	// The installed binary run through sudo is confined (confine.go): the
 	// sudoers rule must not be a way to write files as root.
-	if err := confineRun(cfg); err != nil {
+	if cfg, err = confineRun(cfg); err != nil {
 		return err
 	}
 	if cfg.clockSkew, err = runClockSkew(); err != nil {
@@ -83,6 +83,7 @@ type tracer interface {
 	Release(batch []any)
 	Losses() (bpf.Losses, error)
 	AddTarget(pid uint32) error
+	AddFollowed(pid uint32) (added bool, err error)
 	RemoveTarget(pid uint32) error
 	AdoptExec(pid uint32) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error
@@ -93,6 +94,7 @@ type tracer interface {
 	StackTrace(id uint32) ([]uint64, error)
 	AttachJavaMarks(pid uint32, natives []bpf.JavaNative) ([]string, error)
 	DetachJavaMarks(pid uint32) error
+	MarkDrain() error
 	Skipped() []bpf.Probe
 	PidNS() uint32
 	Close() error
@@ -121,7 +123,7 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	}
 	tr, err := openTracer(bpf.Config{Pids: pids, ExecWatch: cfg.spec.Mode() == target.ModePattern,
 		Probes: bpf.ProbesFor(cfg.families), NoAggregation: cfg.noAggregation,
-		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != ""})
+		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg)})
 	if err != nil {
 		return err
 	}
@@ -136,9 +138,12 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	s := newSession(tr, c, cfg)
 	s.java, s.seg, s.log = out.java, out.seg, stderr
 	s.awaitService(act)
-	// end stops the late attaches (task lh4) before finish closes the
-	// Java join, so their stages are removed with the session's.
+	s.startFollowing()
+	// end stops the peer lookups, then the late attaches (task lh4)
+	// before finish closes the Java join, so their stages are removed
+	// with the session's.
 	end := func(reason string, err error) error {
+		s.stopFollowing()
 		s.stopLate()
 		return errors.Join(err, finish(cfg, tr, c, out, reason, stderr))
 	}
@@ -147,6 +152,7 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	}
 	_, _ = fmt.Fprintf(stderr, "iormesh: attached, tracing %s (%d tracepoints missing on this kernel)\n",
 		describe(cfg.spec, pids), len(tr.Skipped()))
+	_, _ = fmt.Fprintf(stderr, "iormesh: %s\n", followText(cfg))
 	announcePidNS(tr.PidNS(), stderr)
 	if err := s.startJava(ctx, cfg, stderr); err != nil {
 		return end(schema.EndError, err)
@@ -282,7 +288,7 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	stderr io.Writer) error {
 	aggErr := drainAggregates(tr, c)
 	if aggErr == nil {
-		aggErr = finalSockets(tr, c, stderr)
+		aggErr = finalSockets(tr, c, cfg.followLocal, stderr)
 	}
 	losses, lossErr := pollLosses(tr, c)
 	if lossErr != nil || aggErr != nil {
@@ -305,9 +311,9 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	// Skipped runs are host-wide possible loss, reported beside the lost
 	// records and never in them (bpf.Losses.Missed, task vd4).
 	_, _ = fmt.Fprintf(stderr, "iormesh: stopped (%s); lost records %d (kernel %d), skipped runs %d, "+
-		"unpaired exits %d, unreadable paths %d, unattributed aggregates %d%s\n",
+		"unpaired exits %d, unreadable paths %d, unattributed aggregates %d%s%s\n",
 		reason, losses.Total(), losses.Kernel, losses.Missed, c.Unpaired(), c.NoPath(), c.Unattributed(),
-		out.summary())
+		refusedText(cfg, losses), out.summary())
 	return errors.Join(aggErr, lossErr, closeErr, endErr, sinkErr, graphErr, stateErr, tablesErr)
 }
 
@@ -344,16 +350,25 @@ func drainAggregates(tr tracer, c *correlate.Correlator) error {
 // said on stderr and does not fail the trace: the app's records are all
 // there, and the merge only proves fewer messages without it — the
 // stream check still covers them where it holds. A correlator error is
-// the trace's, as for any record.
-func finalSockets(tr tracer, c *correlate.Correlator, stderr io.Writer) error {
+// the trace's, as for any record. A session that follows also says how
+// many of those sockets were closing (socketClosing).
+func finalSockets(tr tracer, c *correlate.Correlator, follows bool, stderr io.Writer) error {
 	recs, err := tr.FinalSockets()
+	closing := 0
 	for _, rec := range recs {
+		if socketClosing(rec.Newstate) {
+			closing++
+		}
 		if herr := c.Handle(rec); herr != nil {
 			return herr
 		}
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "iormesh: warning: final socket snapshot: %v\n", err)
+	}
+	if follows && closing > 0 {
+		_, _ = fmt.Fprintf(stderr, "iormesh: %d TCP sockets were still closing at the end; "+
+			"the trace has their state then, but not their close\n", closing)
 	}
 	return nil
 }
@@ -460,13 +475,19 @@ func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 			if err := s.handleAll(batch); err != nil {
 				return schema.EndError, err
 			}
+		case <-s.peersFound():
+			// Not only at the tick: the sooner a peer is followed, the
+			// more of it is seen.
+			if err := s.followPeers(); err != nil {
+				return schema.EndError, err
+			}
 		case <-ctx.Done():
 			return ctxReason(ctx), errors.Join(s.tr.StopAggregation(), drainStopped(s))
 		case <-tick.C:
 			if err := s.poll(); err != nil {
 				return endReason(err)
 			}
-			done, err := s.ended()
+			done, err := s.finished()
 			if err != nil {
 				return schema.EndError, err
 			}
@@ -480,11 +501,32 @@ func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 	}
 }
 
+// finished does the following's periodic work and reports whether the
+// session is done (ended) and, if it follows, has its targets' own
+// records too or gave up on them (readyToDrain). It traces on until then,
+// since a record still queued may reveal a live target.
+func (s *session) finished() (bool, error) {
+	if err := s.retryPeers(); err != nil {
+		return false, err
+	}
+	done, err := s.ended()
+	if err != nil {
+		return false, err
+	}
+	if !done {
+		s.resumed()
+		return false, nil
+	}
+	return s.readyToDrain()
+}
+
 // drainQuiet handles records until none arrives for quietFor and
 // returns targets_exited — unless the duration or a signal ends the run
 // first, which then is the reason, since the drain was cut short. It
 // keeps polling the loss counters, so a gap in the targets' last records
-// still gets its drop event within a poll interval.
+// still gets its drop event within a poll interval. For a session that
+// follows local peers, quiet counts only after the parts that wait for
+// marks, and only its targets' sockets break it (followdrain.go).
 func drainQuiet(ctx context.Context, s *session) (string, error) {
 	tick := time.NewTicker(liveCheckEvery)
 	defer tick.Stop()
@@ -498,16 +540,28 @@ func drainQuiet(ctx context.Context, s *session) (string, error) {
 			if !ok {
 				return schema.EndError, errors.New("record stream closed unexpectedly")
 			}
+			more := s.keepsDraining(batch)
 			if err := s.handleAll(batch); err != nil {
 				return schema.EndError, err
 			}
-			quiet.Reset(quietFor)
+			if more {
+				quiet.Reset(quietFor)
+			}
 		case <-tick.C:
 			if err := s.poll(); err != nil {
 				return endReason(err)
 			}
+			waited := s.waitsForQuiet()
+			if cut, err := s.drainStep(); cut || err != nil {
+				return drainEnd(err)
+			}
+			if s.waitsForQuiet() && !waited {
+				quiet.Reset(quietFor)
+			}
 		case <-quiet.C:
-			return schema.EndTargetsExited, nil
+			if s.waitsForQuiet() {
+				return schema.EndTargetsExited, nil
+			}
 		}
 	}
 }
@@ -549,9 +603,11 @@ func drainStopped(s *session) error {
 // watchdog, whose trip ends the run as disk_limit (endReason). The correlator ticks only while no batch is
 // waiting: with a backlog the records, not the clock, are behind.
 func (s *session) poll() error {
-	if _, err := pollLosses(s.tr, s.c); err != nil {
+	losses, err := pollLosses(s.tr, s.c)
+	if err != nil {
 		return err
 	}
+	s.nameRefused(losses)
 	if len(s.tr.Records()) == 0 {
 		if err := s.c.Tick(); err != nil {
 			return err

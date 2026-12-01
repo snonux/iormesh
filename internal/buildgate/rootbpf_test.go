@@ -23,8 +23,11 @@ import (
 // record layout relocated on any kernel (task of4), the final socket
 // snapshot (task sf4), a prctl rename reflected in the comm (task
 // 0g4), the msghdr data calls (task oh4), the MSG_PEEK receives
-// counted once (task ok4) and the seeding of a connection opened before
-// the session (task cm4), all in the one test binary of ./internal.
+// counted once (task ok4), the seeding of a connection opened before
+// the session (task cm4), a drain's mark after the records it waits for
+// (task cq4), the exact process starts (task iq4) and the classes of
+// processes with the followed ones' budget (task jq4), all in the one test
+// binary of ./internal.
 var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_root_test.go",
 	"internal/loader_root_test.go", "internal/follow_root_test.go",
 	"internal/javamark_root_test.go", "internal/dispatch_root_test.go",
@@ -34,7 +37,9 @@ var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_
 	"internal/sockclose_root_test.go", "internal/sockfinal_root_test.go",
 	"internal/btf_root_test.go", "internal/rename_root_test.go",
 	"internal/msgcalls_root_test.go", "internal/peek_root_test.go",
-	"internal/preopen_root_test.go"}
+	"internal/preopen_root_test.go", "internal/drainmark_root_test.go",
+	"internal/startstamp_root_test.go", "internal/forkclass_root_test.go",
+	"internal/forkkinds_root_test.go", "internal/forkrows_root_test.go"}
 
 // testFunctionsIn returns the names of the top-level Test functions of the Go
 // file at the repository path rel. Adapted from ior
@@ -71,6 +76,66 @@ func TestRootBPFTestsAreTheTestsOfTheFile(t *testing.T) {
 	if len(declared) == 0 || !slices.Equal(listed, declared) {
 		t.Errorf("gatecmd.RootBPFTests() = %v, but %v declare %v: the two must name the same tests",
 			listed, rootBPFTestFiles, declared)
+	}
+}
+
+// TestRootCLITestsAreTheTestsOfTheFiles: the same for ./internal/cli. Its
+// root tests are those in its *_root_test.go files.
+func TestRootCLITestsAreTheTestsOfTheFiles(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join(repoRoot(t), "internal", "cli", "*_root_test.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared []string
+	for _, f := range files {
+		declared = append(declared, testFunctionsIn(t, filepath.Join("internal", "cli", filepath.Base(f)))...)
+	}
+	listed := gatecmd.RootCLITests()
+	slices.Sort(listed)
+	slices.Sort(declared)
+	if len(declared) == 0 || !slices.Equal(listed, declared) {
+		t.Errorf("gatecmd.RootCLITests() = %v, but %v declare %v: the two must name the same tests",
+			listed, files, declared)
+	}
+}
+
+// TestRootTestBinaries: `mage bpfRootTest` runs both lists, each in its
+// package and from its own file in bin/, and just the listed tests.
+func TestRootTestBinaries(t *testing.T) {
+	want := map[string][]string{"internal": gatecmd.RootBPFTests(), "internal/cli": gatecmd.RootCLITests()}
+	outputs := map[string]bool{}
+	for _, b := range gatecmd.RootTestBinaries() {
+		if len(b.Tests) == 0 || !slices.Equal(b.Tests, want[b.Dir]) {
+			t.Errorf("the binary of %s runs %v, want %v", b.Dir, b.Tests, want[b.Dir])
+		}
+		delete(want, b.Dir)
+		if !strings.HasPrefix(b.Output, "bin/") || outputs[b.Output] {
+			t.Errorf("the binary of %s is %s, want a file of its own in bin/", b.Dir, b.Output)
+		}
+		outputs[b.Output] = true
+		assertArgvAllowed(t, b.Output, b.Args(), []string{"-test.run", "^(" + strings.Join(b.Tests, "|") + ")$",
+			"-test.timeout=5m", "-test.count=1", "-test.v"})
+	}
+	if len(want) != 0 {
+		t.Errorf("no binary for the root tests %v", want)
+	}
+}
+
+// TestRootTestBinaryVerdict: each test must have passed, and neither it
+// nor a subtest may have been skipped.
+func TestRootTestBinaryVerdict(t *testing.T) {
+	b := gatecmd.RootTestBinary{Output: "bin/x.test", Tests: []string{"TestA", "TestB"}}
+	const passed = "--- PASS: TestA (1s)\n--- PASS: TestB (1s)\n"
+	for output, ok := range map[string]bool{
+		passed + "PASS\n":                     true,
+		"--- PASS: TestA (1s)\nPASS\n":        false, // TestB was renamed
+		"--- SKIP: TestB (0s)\n" + passed:     false,
+		passed + "    --- SKIP: TestB/x (0s)": false,
+		"testing: warning: no tests to run\n": false,
+	} {
+		if err := b.Verdict(output); (err == nil) != ok {
+			t.Errorf("Verdict(%q) = %v, want it to pass: %v", output, err, ok)
+		}
 	}
 }
 

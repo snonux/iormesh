@@ -25,6 +25,10 @@
 //     prints "worked" and holds the port until stdin reaches EOF: one
 //     incarnation of an app a -listen-port session follows across a
 //     restart (task mh4).
+//   - mesh-node: one process of a local mesh that listens, connects and
+//     writes files as its stdin says (meshnode.go, decision #45). It is
+//     not gated: it runs before the tracer too. Its children are
+//     mesh-serve and mesh-dial, which only it starts.
 //
 // The gated roles (pid-target, pid-keeper, sock-races, port-owner) follow the Java
 // workload's harness protocol (workload Main.java): the PID is the first
@@ -102,6 +106,9 @@ func roles(dir string, pid, port int) map[string]func() error {
 		"pid-reuse":  func() error { return pidReuse(pid, dir) },
 		"pid-squat":  func() error { return pidSquat(dir) },
 		"sock-races": func() error { return gated(sockRaces) },
+		"mesh-node":  meshNode,
+		"mesh-serve": meshServe,
+		"mesh-dial":  meshDial,
 	}
 }
 
@@ -111,7 +118,7 @@ func needsDir(role string) bool {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: edgepeer pid-target -dir D | pid-keeper | "+
-		"pid-reuse -pid N -dir D | pid-squat -dir D | sock-races | port-owner -port P -dir D")
+		"pid-reuse -pid N -dir D | pid-squat -dir D | sock-races | port-owner -port P -dir D | mesh-node")
 	os.Exit(2)
 }
 

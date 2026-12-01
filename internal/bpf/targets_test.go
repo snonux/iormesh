@@ -1,6 +1,7 @@
 package bpf
 
 import (
+	"errors"
 	"syscall"
 	"testing"
 	"unsafe"
@@ -18,6 +19,8 @@ type fakeTargets struct {
 	after      func(*fakeTargets)
 	takeOutErr error
 	takeOuts   int
+	// full makes every insert of a new key fail as a full hash map's does.
+	full bool
 }
 
 func newFakeTargets() *fakeTargets { return &fakeTargets{m: map[uint32]targetValue{}} }
@@ -65,6 +68,8 @@ func (f *fakeTargets) UpdateValueFlags(key, value unsafe.Pointer, flags bpf.MapF
 		return syscall.ENOENT
 	case flags == bpf.MapFlagUpdateNoExist && ok:
 		return syscall.EEXIST
+	case !ok && f.full:
+		return syscall.E2BIG
 	}
 	f.m[pid] = *(*targetValue)(value)
 	return nil
@@ -187,5 +192,78 @@ func TestIgnoreExecExitedWhilePutBack(t *testing.T) {
 	}
 	if _, adopted, err := adoptExec(f, execPid); err != nil || adopted {
 		t.Fatalf("adoptExec of an exited process = %v, %v: want not adopted", adopted, err)
+	}
+}
+
+// fakeFollowed is a follow_map in memory. Its values are 4 bytes, so it
+// has its own insert.
+type fakeFollowed struct{ fakeTargets }
+
+func (f *fakeFollowed) UpdateValueFlags(key, _ unsafe.Pointer, flags bpf.MapFlag) error {
+	v := targetValue{}
+	return f.fakeTargets.UpdateValueFlags(key, unsafe.Pointer(&v), flags)
+}
+
+// TestAddFollowed (decisions #45, #48): a followed peer's insert goes into
+// follow_map and never replaces an entry of either map - the kernel added
+// a traced one already, and a pending one awaits its verdict. A full
+// follow_map is an error of its own and leaves both maps alone; a full
+// target_map does not matter.
+func TestAddFollowed(t *testing.T) {
+	m, f := newFakeTargets(), &fakeFollowed{*newFakeTargets()}
+	m.full = true
+	if added, err := addFollowed(m, f, 1); !added || err != nil || len(f.m) != 1 || len(m.m) != 0 {
+		t.Fatalf("new pid: %v, %v, followed %v, targets %v", added, err, f.m, m.m)
+	}
+	m.m[2], m.m[3] = pending(7, 3), targetValue{State: targetTraced}
+	for _, pid := range []uint32{1, 2, 3} {
+		before := m.m[pid]
+		if added, err := addFollowed(m, f, pid); added || err != nil || m.m[pid] != before || len(f.m) != 1 {
+			t.Errorf("pid %d: %v, %v, target %+v, followed %v; want nothing changed", pid, added, err, m.m[pid], f.m)
+		}
+	}
+	f.full = true
+	if added, err := addFollowed(m, f, 4); added || !errors.Is(err, ErrFollowedFull) || len(f.m) != 1 || len(m.m) != 2 {
+		t.Errorf("full map: %v, %v, followed %v, targets %v; want ErrFollowedFull and both as before",
+			added, err, f.m, m.m)
+	}
+}
+
+// TestAdoptFollowedGap (decision #48): a followed process is traced, so the
+// gap in its pending entry is that of the pid's earlier process, whose
+// exit hook was skipped. The match makes it a target without that gap.
+// Without following, and for a process that is not followed, the gap stays.
+func TestAdoptFollowedGap(t *testing.T) {
+	for _, c := range []struct {
+		followed, off bool
+		gap           uint64
+	}{{followed: true}, {gap: 7}, {off: true, gap: 7}} {
+		m, f := newFakeTargets(), &fakeFollowed{*newFakeTargets()}
+		m.m[execPid] = pending(1, 7)
+		if c.followed {
+			f.m[execPid] = targetValue{}
+		}
+		var follow targetStore
+		if !c.off {
+			follow = f
+		}
+		gap, adopted, err := adoptEntries(m, follow, execPid)
+		if err != nil || !adopted || gap != c.gap || m.m[execPid].State != targetTraced || len(f.m) != 0 {
+			t.Errorf("%+v: gap %d, adopted %v (%v), target %+v, followed %v; want gap %d and a target alone",
+				c, gap, adopted, err, m.m[execPid], f.m, c.gap)
+		}
+	}
+}
+
+// TestAddFollowedRace: the kernel adds a target_map entry, a target's child
+// or a pending exec, between the first look and the insert. That entry
+// decides, so the insert is taken back, and its room is free again.
+func TestAddFollowedRace(t *testing.T) {
+	for _, v := range []targetValue{{State: targetTraced}, pending(7, 0)} {
+		m, f := newFakeTargets(), &fakeFollowed{*newFakeTargets()}
+		m.after = func(m *fakeTargets) { m.m[1] = v }
+		if added, err := addFollowed(m, f, 1); added || err != nil || m.m[1] != v || len(f.m) != 0 {
+			t.Errorf("entry %+v: %v, %v, target %+v, followed %v; want the entry alone", v, added, err, m.m[1], f.m)
+		}
 	}
 }

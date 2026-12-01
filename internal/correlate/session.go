@@ -70,6 +70,16 @@ func (c *Correlator) RecordSkips(total uint64) error {
 	return c.recordGrowth(total, &c.skipped, &reason)
 }
 
+// RecordCutOff queues a drop of 1 for records that may still have been to
+// come when the session stopped waiting for them. Nothing counts them, so
+// 1 stands for a possible loss of unknown size: it is not a lower bound.
+// They are apart from the cumulative counts, whose growth is still
+// reported in full.
+func (c *Correlator) RecordCutOff() error {
+	var seen uint64
+	return c.recordGrowth(1, &seen, nil)
+}
+
 // recordGrowth queues a host-level drop (reason nil for plain loss) for
 // the growth of a cumulative counter over *seen, the part already
 // reported. A lower value than before (impossible unless the caller

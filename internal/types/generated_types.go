@@ -212,7 +212,7 @@ const TCP_STATE_INITIAL_SERVER = 258
 const TCP_SEQ_OK = 0
 const TCP_SEQ_TORN = 1
 const TCP_ADDR_LEN = 16
-const TCP_STATE_EVENT_SCHEMA_VERSION = 2
+const TCP_STATE_EVENT_SCHEMA_VERSION = 4
 const MAX_ARGV_LENGTH = 1024
 const SOCK_ADDR_PATH_NONE = 0
 const SOCK_ADDR_PATH_NAMED = 1
@@ -3657,10 +3657,11 @@ type ProcessExecEvent struct {
 	Comm         [MAX_PROGNAME_LENGTH]byte
 	OldTid       uint32
 	ExitUntraced uint32
+	LeaderStart  uint64
 }
 
 func (p ProcessExecEvent) String() string {
-	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Comm:%v OldTid:%v ExitUntraced:%v", p.EventType, p.TraceId, p.Time, p.Pid, p.Tid, StringValue(p.Comm[:]), p.OldTid, p.ExitUntraced)
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Comm:%v OldTid:%v ExitUntraced:%v LeaderStart:%v", p.EventType, p.TraceId, p.Time, p.Pid, p.Tid, StringValue(p.Comm[:]), p.OldTid, p.ExitUntraced, p.LeaderStart)
 }
 
 func (p ProcessExecEvent) Equals(other any) bool {
@@ -3668,7 +3669,7 @@ func (p ProcessExecEvent) Equals(other any) bool {
 	if !ok {
 		return false
 	}
-	return p.EventType == otherConcrete.EventType && p.TraceId == otherConcrete.TraceId && p.Time == otherConcrete.Time && p.Pid == otherConcrete.Pid && p.Tid == otherConcrete.Tid && p.Comm == otherConcrete.Comm && p.OldTid == otherConcrete.OldTid && p.ExitUntraced == otherConcrete.ExitUntraced
+	return p.EventType == otherConcrete.EventType && p.TraceId == otherConcrete.TraceId && p.Time == otherConcrete.Time && p.Pid == otherConcrete.Pid && p.Tid == otherConcrete.Tid && p.Comm == otherConcrete.Comm && p.OldTid == otherConcrete.OldTid && p.ExitUntraced == otherConcrete.ExitUntraced && p.LeaderStart == otherConcrete.LeaderStart
 }
 
 func (p *ProcessExecEvent) GetEventType() EventType {
@@ -3696,7 +3697,7 @@ var poolOfProcessExecEvents = sync.Pool{
 }
 
 func NewProcessExecEvent(raw []byte) *ProcessExecEvent {
-	if len(raw) < 48 {
+	if len(raw) < 56 {
 		return nil
 	}
 	p := poolOfProcessExecEvents.Get().(*ProcessExecEvent)
@@ -3708,6 +3709,7 @@ func NewProcessExecEvent(raw []byte) *ProcessExecEvent {
 	copy(p.Comm[:], raw[24:40])
 	p.OldTid = binary.LittleEndian.Uint32(raw[40:])
 	p.ExitUntraced = binary.LittleEndian.Uint32(raw[44:])
+	p.LeaderStart = binary.LittleEndian.Uint64(raw[48:])
 	return p
 }
 
@@ -3725,17 +3727,18 @@ func (p *ProcessExecEvent) Recycle() {
 }
 
 type ProcessExitEvent struct {
-	EventType EventType
-	TraceId   TraceId
-	Time      uint64
-	Pid       uint32
-	Tid       uint32
-	GroupDead uint32
-	ExitFlags uint32
+	EventType   EventType
+	TraceId     TraceId
+	Time        uint64
+	Pid         uint32
+	Tid         uint32
+	GroupDead   uint32
+	ExitFlags   uint32
+	LeaderStart uint64
 }
 
 func (p ProcessExitEvent) String() string {
-	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v GroupDead:%v ExitFlags:%v", p.EventType, p.TraceId, p.Time, p.Pid, p.Tid, p.GroupDead, p.ExitFlags)
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v GroupDead:%v ExitFlags:%v LeaderStart:%v", p.EventType, p.TraceId, p.Time, p.Pid, p.Tid, p.GroupDead, p.ExitFlags, p.LeaderStart)
 }
 
 func (p ProcessExitEvent) Equals(other any) bool {
@@ -3743,7 +3746,7 @@ func (p ProcessExitEvent) Equals(other any) bool {
 	if !ok {
 		return false
 	}
-	return p.EventType == otherConcrete.EventType && p.TraceId == otherConcrete.TraceId && p.Time == otherConcrete.Time && p.Pid == otherConcrete.Pid && p.Tid == otherConcrete.Tid && p.GroupDead == otherConcrete.GroupDead && p.ExitFlags == otherConcrete.ExitFlags
+	return p.EventType == otherConcrete.EventType && p.TraceId == otherConcrete.TraceId && p.Time == otherConcrete.Time && p.Pid == otherConcrete.Pid && p.Tid == otherConcrete.Tid && p.GroupDead == otherConcrete.GroupDead && p.ExitFlags == otherConcrete.ExitFlags && p.LeaderStart == otherConcrete.LeaderStart
 }
 
 func (p *ProcessExitEvent) GetEventType() EventType {
@@ -3771,7 +3774,7 @@ var poolOfProcessExitEvents = sync.Pool{
 }
 
 func NewProcessExitEvent(raw []byte) *ProcessExitEvent {
-	if len(raw) < 32 {
+	if len(raw) < 40 {
 		return nil
 	}
 	p := poolOfProcessExitEvents.Get().(*ProcessExitEvent)
@@ -3782,6 +3785,7 @@ func NewProcessExitEvent(raw []byte) *ProcessExitEvent {
 	p.Tid = binary.LittleEndian.Uint32(raw[20:])
 	p.GroupDead = binary.LittleEndian.Uint32(raw[24:])
 	p.ExitFlags = binary.LittleEndian.Uint32(raw[28:])
+	p.LeaderStart = binary.LittleEndian.Uint64(raw[32:])
 	return p
 }
 
@@ -3799,19 +3803,20 @@ func (p *ProcessExitEvent) Recycle() {
 }
 
 type TaskNewtaskEvent struct {
-	EventType  EventType
-	TraceId    TraceId
-	Time       uint64
-	Pid        uint32
-	Tid        uint32
-	Comm       [MAX_PROGNAME_LENGTH]byte
-	CloneFlags uint64
-	CreatorPid uint32
-	ScopeFlags uint32
+	EventType    EventType
+	TraceId      TraceId
+	Time         uint64
+	Pid          uint32
+	Tid          uint32
+	Comm         [MAX_PROGNAME_LENGTH]byte
+	CloneFlags   uint64
+	CreatorPid   uint32
+	ScopeFlags   uint32
+	CreatorStart uint64
 }
 
 func (t TaskNewtaskEvent) String() string {
-	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Comm:%v CloneFlags:%v CreatorPid:%v ScopeFlags:%v", t.EventType, t.TraceId, t.Time, t.Pid, t.Tid, StringValue(t.Comm[:]), t.CloneFlags, t.CreatorPid, t.ScopeFlags)
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Comm:%v CloneFlags:%v CreatorPid:%v ScopeFlags:%v CreatorStart:%v", t.EventType, t.TraceId, t.Time, t.Pid, t.Tid, StringValue(t.Comm[:]), t.CloneFlags, t.CreatorPid, t.ScopeFlags, t.CreatorStart)
 }
 
 func (t TaskNewtaskEvent) Equals(other any) bool {
@@ -3819,7 +3824,7 @@ func (t TaskNewtaskEvent) Equals(other any) bool {
 	if !ok {
 		return false
 	}
-	return t.EventType == otherConcrete.EventType && t.TraceId == otherConcrete.TraceId && t.Time == otherConcrete.Time && t.Pid == otherConcrete.Pid && t.Tid == otherConcrete.Tid && t.Comm == otherConcrete.Comm && t.CloneFlags == otherConcrete.CloneFlags && t.CreatorPid == otherConcrete.CreatorPid && t.ScopeFlags == otherConcrete.ScopeFlags
+	return t.EventType == otherConcrete.EventType && t.TraceId == otherConcrete.TraceId && t.Time == otherConcrete.Time && t.Pid == otherConcrete.Pid && t.Tid == otherConcrete.Tid && t.Comm == otherConcrete.Comm && t.CloneFlags == otherConcrete.CloneFlags && t.CreatorPid == otherConcrete.CreatorPid && t.ScopeFlags == otherConcrete.ScopeFlags && t.CreatorStart == otherConcrete.CreatorStart
 }
 
 func (t *TaskNewtaskEvent) GetEventType() EventType {
@@ -3847,7 +3852,7 @@ var poolOfTaskNewtaskEvents = sync.Pool{
 }
 
 func NewTaskNewtaskEvent(raw []byte) *TaskNewtaskEvent {
-	if len(raw) < 56 {
+	if len(raw) < 64 {
 		return nil
 	}
 	t := poolOfTaskNewtaskEvents.Get().(*TaskNewtaskEvent)
@@ -3860,6 +3865,7 @@ func NewTaskNewtaskEvent(raw []byte) *TaskNewtaskEvent {
 	t.CloneFlags = binary.LittleEndian.Uint64(raw[40:])
 	t.CreatorPid = binary.LittleEndian.Uint32(raw[48:])
 	t.ScopeFlags = binary.LittleEndian.Uint32(raw[52:])
+	t.CreatorStart = binary.LittleEndian.Uint64(raw[56:])
 	return t
 }
 
@@ -4041,10 +4047,13 @@ type TcpStateEvent struct {
 	RcvNxt        uint32
 	BytesAcked    uint64
 	BytesReceived uint64
+	Netns         uint32
+	Reserved      uint32
+	OwnerStart    uint64
 }
 
 func (t TcpStateEvent) String() string {
-	return fmt.Sprintf("EventType:%v SchemaVersion:%v Time:%v Sk:%v Pid:%v Fd:%v Oldstate:%v Newstate:%v Family:%v Sport:%v Dport:%v SeqStatus:%v Saddr:%v Daddr:%v SndUna:%v RcvNxt:%v BytesAcked:%v BytesReceived:%v", t.EventType, t.SchemaVersion, t.Time, t.Sk, t.Pid, t.Fd, t.Oldstate, t.Newstate, t.Family, t.Sport, t.Dport, t.SeqStatus, hex.EncodeToString(t.Saddr[:]), hex.EncodeToString(t.Daddr[:]), t.SndUna, t.RcvNxt, t.BytesAcked, t.BytesReceived)
+	return fmt.Sprintf("EventType:%v SchemaVersion:%v Time:%v Sk:%v Pid:%v Fd:%v Oldstate:%v Newstate:%v Family:%v Sport:%v Dport:%v SeqStatus:%v Saddr:%v Daddr:%v SndUna:%v RcvNxt:%v BytesAcked:%v BytesReceived:%v Netns:%v Reserved:%v OwnerStart:%v", t.EventType, t.SchemaVersion, t.Time, t.Sk, t.Pid, t.Fd, t.Oldstate, t.Newstate, t.Family, t.Sport, t.Dport, t.SeqStatus, hex.EncodeToString(t.Saddr[:]), hex.EncodeToString(t.Daddr[:]), t.SndUna, t.RcvNxt, t.BytesAcked, t.BytesReceived, t.Netns, t.Reserved, t.OwnerStart)
 }
 
 func (t TcpStateEvent) Equals(other any) bool {
@@ -4052,7 +4061,7 @@ func (t TcpStateEvent) Equals(other any) bool {
 	if !ok {
 		return false
 	}
-	return t.EventType == otherConcrete.EventType && t.SchemaVersion == otherConcrete.SchemaVersion && t.Time == otherConcrete.Time && t.Sk == otherConcrete.Sk && t.Pid == otherConcrete.Pid && t.Fd == otherConcrete.Fd && t.Oldstate == otherConcrete.Oldstate && t.Newstate == otherConcrete.Newstate && t.Family == otherConcrete.Family && t.Sport == otherConcrete.Sport && t.Dport == otherConcrete.Dport && t.SeqStatus == otherConcrete.SeqStatus && t.Saddr == otherConcrete.Saddr && t.Daddr == otherConcrete.Daddr && t.SndUna == otherConcrete.SndUna && t.RcvNxt == otherConcrete.RcvNxt && t.BytesAcked == otherConcrete.BytesAcked && t.BytesReceived == otherConcrete.BytesReceived
+	return t.EventType == otherConcrete.EventType && t.SchemaVersion == otherConcrete.SchemaVersion && t.Time == otherConcrete.Time && t.Sk == otherConcrete.Sk && t.Pid == otherConcrete.Pid && t.Fd == otherConcrete.Fd && t.Oldstate == otherConcrete.Oldstate && t.Newstate == otherConcrete.Newstate && t.Family == otherConcrete.Family && t.Sport == otherConcrete.Sport && t.Dport == otherConcrete.Dport && t.SeqStatus == otherConcrete.SeqStatus && t.Saddr == otherConcrete.Saddr && t.Daddr == otherConcrete.Daddr && t.SndUna == otherConcrete.SndUna && t.RcvNxt == otherConcrete.RcvNxt && t.BytesAcked == otherConcrete.BytesAcked && t.BytesReceived == otherConcrete.BytesReceived && t.Netns == otherConcrete.Netns && t.Reserved == otherConcrete.Reserved && t.OwnerStart == otherConcrete.OwnerStart
 }
 
 func (t *TcpStateEvent) GetEventType() EventType {
@@ -4072,7 +4081,7 @@ var poolOfTcpStateEvents = sync.Pool{
 }
 
 func NewTcpStateEvent(raw []byte) *TcpStateEvent {
-	if len(raw) < 112 {
+	if len(raw) < 128 {
 		return nil
 	}
 	t := poolOfTcpStateEvents.Get().(*TcpStateEvent)
@@ -4094,6 +4103,9 @@ func NewTcpStateEvent(raw []byte) *TcpStateEvent {
 	t.RcvNxt = binary.LittleEndian.Uint32(raw[92:])
 	t.BytesAcked = binary.LittleEndian.Uint64(raw[96:])
 	t.BytesReceived = binary.LittleEndian.Uint64(raw[104:])
+	t.Netns = binary.LittleEndian.Uint32(raw[112:])
+	t.Reserved = binary.LittleEndian.Uint32(raw[116:])
+	t.OwnerStart = binary.LittleEndian.Uint64(raw[120:])
 	return t
 }
 
@@ -4111,19 +4123,20 @@ func (t *TcpStateEvent) Recycle() {
 }
 
 type ExecArgvEvent struct {
-	EventType EventType
-	TraceId   TraceId
-	Time      uint64
-	Pid       uint32
-	Tid       uint32
-	ArgvLen   uint32
-	ArgvTotal uint32
-	Exe       [MAX_FILENAME_LENGTH]byte
-	Argv      [MAX_ARGV_LENGTH]byte
+	EventType   EventType
+	TraceId     TraceId
+	Time        uint64
+	Pid         uint32
+	Tid         uint32
+	ArgvLen     uint32
+	ArgvTotal   uint32
+	Exe         [MAX_FILENAME_LENGTH]byte
+	Argv        [MAX_ARGV_LENGTH]byte
+	LeaderStart uint64
 }
 
 func (e ExecArgvEvent) String() string {
-	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v ArgvLen:%v ArgvTotal:%v Exe:%v Argv:%v", e.EventType, e.TraceId, e.Time, e.Pid, e.Tid, e.ArgvLen, e.ArgvTotal, StringValue(e.Exe[:]), StringValue(e.Argv[:]))
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v ArgvLen:%v ArgvTotal:%v Exe:%v Argv:%v LeaderStart:%v", e.EventType, e.TraceId, e.Time, e.Pid, e.Tid, e.ArgvLen, e.ArgvTotal, StringValue(e.Exe[:]), StringValue(e.Argv[:]), e.LeaderStart)
 }
 
 func (e ExecArgvEvent) Equals(other any) bool {
@@ -4131,7 +4144,7 @@ func (e ExecArgvEvent) Equals(other any) bool {
 	if !ok {
 		return false
 	}
-	return e.EventType == otherConcrete.EventType && e.TraceId == otherConcrete.TraceId && e.Time == otherConcrete.Time && e.Pid == otherConcrete.Pid && e.Tid == otherConcrete.Tid && e.ArgvLen == otherConcrete.ArgvLen && e.ArgvTotal == otherConcrete.ArgvTotal && e.Exe == otherConcrete.Exe && e.Argv == otherConcrete.Argv
+	return e.EventType == otherConcrete.EventType && e.TraceId == otherConcrete.TraceId && e.Time == otherConcrete.Time && e.Pid == otherConcrete.Pid && e.Tid == otherConcrete.Tid && e.ArgvLen == otherConcrete.ArgvLen && e.ArgvTotal == otherConcrete.ArgvTotal && e.Exe == otherConcrete.Exe && e.Argv == otherConcrete.Argv && e.LeaderStart == otherConcrete.LeaderStart
 }
 
 func (e *ExecArgvEvent) GetEventType() EventType {
@@ -4159,7 +4172,7 @@ var poolOfExecArgvEvents = sync.Pool{
 }
 
 func NewExecArgvEvent(raw []byte) *ExecArgvEvent {
-	if len(raw) < 1312 {
+	if len(raw) < 1320 {
 		return nil
 	}
 	e := poolOfExecArgvEvents.Get().(*ExecArgvEvent)
@@ -4172,6 +4185,7 @@ func NewExecArgvEvent(raw []byte) *ExecArgvEvent {
 	e.ArgvTotal = binary.LittleEndian.Uint32(raw[28:])
 	copy(e.Exe[:], raw[32:288])
 	copy(e.Argv[:], raw[288:1312])
+	e.LeaderStart = binary.LittleEndian.Uint64(raw[1312:])
 	return e
 }
 

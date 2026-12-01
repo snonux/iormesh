@@ -212,14 +212,20 @@ func checkTracerContainer(t *testing.T, c any) {
 }
 
 // checkPodEnv: the downward-API variables PodFromEnv reads, from the
-// pod's own metadata.
+// pod's own metadata, and the one that keeps following local peers off
+// (decision #45), which is a literal.
 func checkPodEnv(t *testing.T, env []any) {
 	t.Helper()
 	want := map[string]string{EnvPodName: "metadata.name", EnvPodNamespace: "metadata.namespace",
-		EnvPodUID: "metadata.uid"}
+		EnvPodUID: "metadata.uid", EnvFollowLocal: "false"}
 	got := map[string]string{}
 	for _, e := range env {
-		got[at(t, e, "name").(string)], _ = at(t, e, "valueFrom", "fieldRef", "fieldPath").(string)
+		name := at(t, e, "name").(string)
+		if name == EnvFollowLocal {
+			got[name], _ = at(t, e, "value").(string)
+			continue
+		}
+		got[name], _ = at(t, e, "valueFrom", "fieldRef", "fieldPath").(string)
 	}
 	if len(got) != len(want) {
 		t.Errorf("env %v, want %v", got, want)

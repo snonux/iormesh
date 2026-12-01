@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -31,9 +32,19 @@ type runConfig struct {
 	// all gone waits for a restarted owner (-listen-grace, portfollow.go;
 	// 0 ends at once). Unused by the other target modes.
 	listenGrace time.Duration
-	project     string
-	out         string
-	duration    time.Duration
+	// followLocal makes the session follow its targets' local peers
+	// (decision #45, localfollow.go), at most followHops connections
+	// away and followMax of them (0: no limit).
+	followLocal bool
+	// followLocalSet says -follow-local was given, and followOff why a
+	// session that would follow by default does not (confinement.apply,
+	// optionalBool.defaultFromEnv).
+	followLocalSet        bool
+	followOff             string
+	followHops, followMax int
+	project               string
+	out                   string
+	duration              time.Duration
 	// ready, if set, is created once every probe is attached: a harness
 	// waits for it before releasing the target, since loading the object
 	// takes seconds and a fixed sleep races.
@@ -100,6 +111,13 @@ var processAlive = func(pid uint32, startNS uint64) bool {
 	return target.HostProcFS().Alive(pid, startNS)
 }
 
+// processEnded reports whether the process pid, started at startNS, can
+// make no more records of its own (target.ProcFS.Ended), which is later
+// than when processAlive turns false. A variable like processAlive.
+var processEnded = func(pid uint32, startNS uint64) bool {
+	return target.HostProcFS().Ended(pid, startNS)
+}
+
 // processIdentity reads pid's comm and start time on the boot clock (its
 // incarnation) in one /proc read, both zero when it cannot be read. It is
 // what the correlator is seeded with (correlate.Seed). A variable like
@@ -145,7 +163,64 @@ type runFlags struct {
 	port                                                                   *uint
 	duration, listenGrace                                                  *time.Duration
 	aggregate, nativeStacks                                                *bool
+	followLocal                                                            *optionalBool
+	followHops, followMax                                                  *int
 	seg                                                                    segmentFlags
+}
+
+// optionalBool is a boolean flag that knows whether it was given: a
+// confined session refuses -follow-local, but not its default. why says
+// what turned its default off, if anything did.
+type optionalBool struct {
+	value, set bool
+	why        string
+}
+
+// followOffEnv is why a run that k8s.EnvFollowLocal turned off does not
+// follow.
+const followOffEnv = k8s.EnvFollowLocal + " is set and not true; -follow-local overrides it"
+
+// followOffPod is why a run in a pod does not follow by default.
+const followOffPod = "not in a pod unless -follow-local asks for it"
+
+// defaultFromEnv turns b's default off in a pod, and if k8s.EnvFollowLocal
+// is set to anything but true: a value that is no boolean is no consent,
+// and no error either, which would crash-loop a sidecar. It never turns
+// following on, and changes nothing once the flag was given.
+//
+// A pod is known by any of its downward-API variables. The files in
+// deploy/ have set them since they were added, so a sidecar made from
+// them before k8s.EnvFollowLocal stays off when only its image is
+// updated. A run started by hand in such a container cannot be told
+// apart, and needs the flag too.
+func (b *optionalBool) defaultFromEnv(getenv func(string) string) {
+	if b.set || !b.value {
+		return
+	}
+	if v := getenv(k8s.EnvFollowLocal); v != "" {
+		if on, err := strconv.ParseBool(v); err != nil || !on {
+			b.value, b.why = false, followOffEnv
+			return
+		}
+	}
+	if getenv(k8s.EnvPodName)+getenv(k8s.EnvPodNamespace)+getenv(k8s.EnvPodUID) != "" {
+		b.value, b.why = false, followOffPod
+	}
+}
+
+func (b *optionalBool) String() string { return strconv.FormatBool(b.value) }
+
+// IsBoolFlag lets -follow-local stand for -follow-local=true.
+func (b *optionalBool) IsBoolFlag() bool { return true }
+
+// Set parses the flag's value.
+func (b *optionalBool) Set(s string) error {
+	v, err := strconv.ParseBool(s)
+	if err != nil {
+		return errors.New("want true or false")
+	}
+	b.value, b.set = v, true
+	return nil
 }
 
 // parseRunFlags parses and validates `run`'s arguments. Every error wraps
@@ -168,6 +243,7 @@ func parseRunFlags(args []string, stderr io.Writer) (runConfig, error) {
 	if err := f.podDefaults(podEnv); err != nil {
 		return runConfig{}, err
 	}
+	f.followLocal.defaultFromEnv(podEnv)
 	cfg, err := f.config()
 	cfg.linger = *linger
 	return cfg, err
@@ -211,7 +287,16 @@ func (f runFlags) podDefaults(getenv func(string) string) error {
 }
 
 func addRunFlags(fs *flag.FlagSet) runFlags {
+	follow := &optionalBool{value: followLocalDefault}
+	fs.Var(follow, "follow-local",
+		"also trace the local processes the targets talk to over TCP, in both directions, and theirs in "+
+			"turn, whoever runs them; -follow-local=false turns it off. Refused in a confined session")
 	return runFlags{
+		followLocal: follow,
+		followHops: fs.Int("follow-local-hops", 0,
+			"with -follow-local: follow processes at most this many connections from a target (0: no limit)"),
+		followMax: fs.Int("follow-local-max", 0,
+			"with -follow-local: follow at most this many processes, not counting their children (0: no limit)"),
 		pids:    fs.String("pid", "", "comma-separated PIDs to trace, with their children"),
 		pattern: fs.String("pattern", "", "glob over the command line or executable, matched on exec"),
 		port:    fs.Uint("listen-port", 0, "trace the owners of the TCP socket listening on this port"),
@@ -244,7 +329,9 @@ func addRunFlags(fs *flag.FlagSet) runFlags {
 func (f runFlags) config() (runConfig, error) {
 	cfg := runConfig{project: *f.project, out: *f.out, duration: *f.duration, ready: *f.ready,
 		spec: target.Spec{Pattern: *f.pattern}, cpuProfile: *f.cpuProfile, noAggregation: !*f.aggregate,
-		nativeStacks: *f.nativeStacks, spool: *f.spool, listenGrace: *f.listenGrace}
+		nativeStacks: *f.nativeStacks, spool: *f.spool, listenGrace: *f.listenGrace,
+		followLocal: f.followLocal.value, followLocalSet: f.followLocal.set,
+		followOff: f.followLocal.why, followHops: *f.followHops, followMax: *f.followMax}
 	if *f.port > math.MaxUint16 {
 		return runConfig{}, fmt.Errorf("%w: -listen-port %d: want 1-65535", errUsage, *f.port)
 	}
@@ -290,6 +377,10 @@ func validateRun(cfg runConfig) error {
 		return fmt.Errorf("%w: -duration %v: want more than 0, at most %v", errUsage, cfg.duration, maxDuration)
 	case cfg.listenGrace < 0 || cfg.listenGrace > maxDuration:
 		return fmt.Errorf("%w: -listen-grace %v: want 0 to %v", errUsage, cfg.listenGrace, maxDuration)
+	case cfg.followHops < 0 || cfg.followMax < 0:
+		return fmt.Errorf("%w: -follow-local-hops and -follow-local-max must not be negative", errUsage)
+	case !cfg.followLocal && (cfg.followHops > 0 || cfg.followMax > 0):
+		return fmt.Errorf("%w: -follow-local-hops and -follow-local-max need -follow-local", errUsage)
 	}
 	return nil
 }

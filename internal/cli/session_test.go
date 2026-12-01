@@ -138,7 +138,10 @@ func TestPIDSessionOver(t *testing.T) {
 	child := &types.TaskNewtaskEvent{EventType: types.TASK_NEWTASK_EVENT, Time: 1, Pid: 11, Tid: 11, CreatorPid: 10}
 	thread := &types.TaskNewtaskEvent{EventType: types.TASK_NEWTASK_EVENT, Time: 2, Pid: 10, Tid: 12,
 		CreatorPid: 10, CloneFlags: cloneThread}
-	exit := &types.ProcessExitEvent{EventType: types.PROCESS_EXIT_EVENT, Time: 3, Pid: 10, Tid: 10, GroupDead: 1}
+	// Past the tick it started in: the fake /proc still calls it alive,
+	// as the kernel's never does at its exit record (earlierExit).
+	exit := &types.ProcessExitEvent{EventType: types.PROCESS_EXIT_EVENT, Time: 2 * startTick, Pid: 10, Tid: 10,
+		GroupDead: 1}
 	for _, r := range []any{child, thread, exit} {
 		if err := s.handle(r); err != nil {
 			t.Fatal(err)
@@ -193,19 +196,23 @@ func TestPIDTargetSeededAtStart(t *testing.T) {
 
 // TestChildStartAfterForkIsGone: a followed child whose /proc entry shows
 // a start after its task_newtask record is another process on a reused
-// PID; the child's start stays unknown, so over() takes it for gone.
+// PID; the child's start stays unknown, so over() takes it for gone. Each
+// case has a session of its own, since a child known from one case would
+// change what the next one's fork record says.
 func TestChildStartAfterForkIsGone(t *testing.T) {
 	fakeProcs(t, 10, 11)
-	s, _ := pidSession(t, newFakeTracer(), testCorrelator(t, t.TempDir()), 10)
-	processIdentity = func(uint32) correlate.Identity { return correlate.Identity{Comm: "squatter", StartNS: 900} }
-	for at, want := range map[uint64]uint64{899: 0, 900: 900} {
-		child := &types.TaskNewtaskEvent{EventType: types.TASK_NEWTASK_EVENT, Time: at, Pid: 11, Tid: 11,
+	orig := processIdentity
+	for _, c := range []struct{ at, want uint64 }{{900, 900}, {899, 0}} {
+		processIdentity = orig
+		s, _ := pidSession(t, newFakeTracer(), testCorrelator(t, t.TempDir()), 10)
+		processIdentity = func(uint32) correlate.Identity { return correlate.Identity{Comm: "squatter", StartNS: 900} }
+		child := &types.TaskNewtaskEvent{EventType: types.TASK_NEWTASK_EVENT, Time: c.at, Pid: 11, Tid: 11,
 			CreatorPid: 10}
 		if err := s.handle(child); err != nil {
 			t.Fatal(err)
 		}
-		if s.live[11] != want {
-			t.Errorf("fork record at %d: child start %d, want %d", at, s.live[11], want)
+		if got, ok := s.live[11]; !ok || got != c.want {
+			t.Errorf("fork record at %d: child start %d (known %v), want %d", c.at, got, ok, c.want)
 		}
 	}
 }

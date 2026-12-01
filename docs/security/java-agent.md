@@ -69,8 +69,12 @@ Part of [Security & scope](../security.md).
   pattern match the session adopts at its exec
   (`session.judgeExec`, after the tracer's own exec is left
   out), and a restarted port owner it follows
-  (`session.adoptOwner`, under the owner rule above). A child
-  forked without an exec gets nothing. Each attempt is the
+  (`session.adoptOwner`, under the owner rule above). With
+  `-follow-local` so does each local peer the session follows
+  (`session.takePeer`, decision #45), so the agent can reach
+  JVMs of other users and services that only talk to a target; a
+  confined session never follows. A child forked without an
+  exec gets nothing. Each attempt is the
   start-time attach unchanged (`lateAttacher.attempt`, like
   `loadOne`): the same loader and the same `agentStages.target`,
   so the same jar — the path `trustedAgent` resolved and checked
@@ -112,4 +116,10 @@ Part of [Security & scope](../security.md).
   most 2 handshakes and 64 waiting processes at a time
   (`lateAttachParallel`, `lateAttachPending`); an exec beyond
   that gets no agent and is named, so an exec storm in the
-  target costs the tracer bounded work.
+  target costs the tracer bounded work. Followed JVMs (decision
+  #45) have bounds of their own (`lateFollowedParallel`,
+  `lateFollowedPending`, `lateFollowedWaiting`: 1, 16, 1024), so
+  a user who starts many JVMs that talk to a target cannot keep
+  the agent from a target. One that waited is checked by its
+  start time before its load (`lateAttacher.attempt`): a pid
+  reused meanwhile is never loaded into.

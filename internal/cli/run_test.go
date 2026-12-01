@@ -41,6 +41,36 @@ type fakeTracer struct {
 	// then; seedErr is what each call returns.
 	seeded  []int
 	seedErr error
+	// entries are pids AddFollowed finds an entry of already; addErr is
+	// what it fails with.
+	entries map[uint32]bool
+	addErr  error
+	// targeted are those of added that came from AddTarget, so those that
+	// are targets in the kernel. AddTarget fails with targetErr, or calls
+	// inserted after its insert, if set. RemoveTarget returns removeErr.
+	targeted             []uint32
+	targetErr, removeErr error
+	inserted             func(pid uint32)
+	// marks counts MarkDrain's calls. With sendMarks each mark follows the
+	// records already in the channel, else the test sends it itself.
+	marks     int
+	sendMarks bool
+}
+
+func (f *fakeTracer) MarkDrain() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.marks++
+	if f.sendMarks {
+		go func() { f.records <- []any{bpf.DrainMark{}} }()
+	}
+	return nil
+}
+
+func (f *fakeTracer) markCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.marks
 }
 
 func newFakeTracer() *fakeTracer { return &fakeTracer{records: make(chan []any, 16)} }
@@ -58,15 +88,33 @@ func (f *fakeTracer) Losses() (bpf.Losses, error) {
 func (f *fakeTracer) AddTarget(pid uint32) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.targetErr != nil {
+		return f.targetErr
+	}
 	f.added = append(f.added, pid)
+	f.targeted = append(f.targeted, pid)
+	if f.inserted != nil {
+		f.inserted(pid)
+	}
 	return nil
+}
+
+// AddFollowed inserts like AddTarget, but never over an entry.
+func (f *fakeTracer) AddFollowed(pid uint32) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.addErr != nil || f.entries[pid] {
+		return false, f.addErr
+	}
+	f.added = append(f.added, pid)
+	return true, nil
 }
 
 func (f *fakeTracer) RemoveTarget(pid uint32) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.removed = append(f.removed, pid)
-	return nil
+	return f.removeErr
 }
 
 // AdoptExec adopts unless the test marked pid exited before its verdict.

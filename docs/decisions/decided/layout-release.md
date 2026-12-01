@@ -13,7 +13,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   in ior): the binaries `iormesh`, `iormeshctl`, `echopeer` and
   `edgepeer`, the four jars (`workload.jar`, `workload-otel.jar`,
   `workload-libs.jar`, `iormesh-agent.jar`) and the gates' test
-  binaries (`integrationtests.test`, `iormesh-internal.test`).
+  binaries (`integrationtests.test`, `iormesh-internal.test` and,
+  since task jq4, `iormesh-cli.test`).
   One directory for all of them keeps what had pinned the root
   working: the non-java-peer still finds `echopeer` beside the
   jar, the module jars' manifest `Class-Path` still names

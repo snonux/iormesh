@@ -23,6 +23,10 @@
           "fieldPath": "metadata.uid"
         }
       }
+    },
+    {
+      "name": "IORMESH_FOLLOW_LOCAL",
+      "value": "false"
     }
   ],
   "securityContext": {

@@ -6,7 +6,7 @@
 // (M2 step 11); stack.c added (M2 step 9); javamark.c added (task td4);
 // tcpseq.c added (task xe4); pidns.c added (M7, task 4f4); targethint.c
 // added (task 9f4); restart.c not included (task pf4); mmsg.c added (task
-// oh4).
+// oh4); procstart.c added (task iq4).
 
 #include "vmlinux.h"
 #include <bpf/bpf_core_read.h>
@@ -57,6 +57,10 @@
 // Name of the file a close releases, read through the same walk, used by the
 // generated close handler.
 #include "fdname.c"
+
+// The exact start of a process (decision #47), stamped on sock.c's and
+// exec.c's records.
+#include "procstart.c"
 
 // TCP 4-tuples and state transitions from sock:inet_sock_set_state, joined
 // back to pid/fd through the socket registered at connect/accept (iormesh).

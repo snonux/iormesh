@@ -33,6 +33,11 @@ const volatile u32 IOR_FILE_IDENT = 0;
 // target_map, so a pattern session can match it (exec.c, maps.h). PID and
 // listening-port sessions leave it 0 and pay nothing per foreign exec.
 const volatile u32 IORMESH_EXEC_WATCH = 0;
+// IORMESH_FOLLOWED (1) says the session follows processes, so follow_map
+// (maps.h) may have entries. A load-time constant like the others: without
+// it the verifier prunes every use of that map. The fork and exit hooks
+// still read and report classes then (decision #48 lists what differs).
+const volatile u32 IORMESH_FOLLOWED = 0;
 // IORMESH_RW_AGGREGATE (1) folds hot read/write loops in the kernel
 // (rwagg.c, decision #25); 0 sends every call as its own enter and exit
 // records, for debugging (iormesh run -aggregate=false). Userspace always

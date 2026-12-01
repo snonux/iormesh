@@ -9,7 +9,9 @@ guide](../../implementation.md).
    drops a forked child because the child has a new tgid. The
    new-task handler now inserts a traced creator's child into
    `target_map` before the child is first woken, so no record of
-   it is lost (`iormesh_follow_child`):
+   it is lost. This is the M2 version. Since decision #48, the
+   child of a followed process goes into `follow_map` instead, and
+   the record says which class it got (`iormesh_inherit`):
 
    ```c
    // Runs in the creator's context inside copy_process(). A new

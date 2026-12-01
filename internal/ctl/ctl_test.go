@@ -5,10 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"iormesh/internal/federate"
+	"iormesh/internal/k8s"
 )
 
 // testEnv points the default registry at a temp file; the operator's
@@ -93,6 +95,63 @@ func TestAddPinnedPaths(t *testing.T) {
 	}
 }
 
+// TestFollowOptOutKept (decision #45): -follow-local=false is stored with
+// the entry, shown by list, and part of every start of it: deploy's and
+// ensure's (startArgs) and a pod's run.
+func TestFollowOptOutKept(t *testing.T) {
+	e, stdout, stderr, path := testEnv(t)
+	const off = "-follow-local=false"
+	if code := run([]string{"add", "-project", "shop", "-pattern", "java", "app1", off}, e); code != exitOK {
+		t.Fatalf("add: exit %d, stderr %s", code, stderr)
+	}
+	// Another edit of the registry must not lose it.
+	if code := run([]string{"add", "-project", "other", "-pattern", "x", "app1"}, e); code != exitOK {
+		t.Fatalf("second add: exit %d, stderr %s", code, stderr)
+	}
+	r, err := federate.LoadRegistry(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := r.Servers[0].Projects[0]
+	for name, argv := range map[string][]string{"registry": p.Flags, "start": startArgs(p), "pod": podRunArgs(p)} {
+		if !slices.Contains(argv, off) {
+			t.Errorf("%s: %q lacks %s", name, argv, off)
+		}
+	}
+	if err := checkPodFlags(p); err != nil {
+		t.Errorf("a pod entry refuses the opt-out: %v", err)
+	}
+	stdout.Reset()
+	if code := run([]string{"list"}, e); code != exitOK || !strings.Contains(stdout.String(), off) {
+		t.Errorf("list: exit %d, stdout %q, stderr %s; want %s", code, stdout, stderr, off)
+	}
+}
+
+// TestPodFollowRefused (review of phase 1): a pod is a deployed session
+// too, so its entry may turn following off but not on, nor limit it.
+// deploy and ensure refuse before they contact a pod.
+func TestPodFollowRefused(t *testing.T) {
+	for flags, ok := range map[string]bool{
+		"-follow-local=false": true, "--follow-local=0": true, "-native-stacks -follow-local=f": true,
+		"-follow-local": false, "-follow-local=true": false, "-follow-local=maybe": false,
+		// A boolean flag takes no separate value: this turns it on.
+		"-follow-local false":   false,
+		"-follow-local-hops 1":  false,
+		"--follow-local-max=8":  false,
+		"-follow-local-hops=-1": false,
+	} {
+		p := federate.Project{Name: "shop", Target: federate.Target{Pattern: "java"}, Flags: strings.Fields(flags)}
+		pod := podEntry{ref: "shop/pod", projects: []federate.Project{p}}
+		pod.scope.Mode = k8s.ModeDebug
+		for name, err := range map[string]error{"deploy": checkPodFlags(p),
+			"ensure": checkEnsurePods([]collectTarget{{host: "shop/pod", pod: &pod}})} {
+			if ok != (err == nil) || (!ok && !strings.Contains(err.Error(), "only -follow-local=false")) {
+				t.Errorf("%s of %s: %v; want it allowed: %v", name, flags, err, ok)
+			}
+		}
+	}
+}
+
 // TestCommandErrors: each failure exits non-zero, says why, and leaves
 // the registry as it was.
 func TestCommandErrors(t *testing.T) {
@@ -114,6 +173,7 @@ func TestCommandErrors(t *testing.T) {
 		{"pinned tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-trace-dir", "/data"}, exitUsage, "a deployed session may only use"},
 		{"pinned tracer flag joined", []string{"add", "-project", "x", "-pattern", "j", "host", "--", "--spool=/tmp/s"}, exitUsage, "a deployed session may only use"},
 		{"refused tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-cpuprofile", "/tmp/p"}, exitUsage, "not allowed through the sudoers rule"},
+		{"following turned on", []string{"add", "-project", "x", "-pattern", "j", "host", "-follow-local"}, exitUsage, "only -follow-local=false"},
 		{"port range", []string{"add", "-project", "x", "-listen-port", "70000", "app2"}, exitUsage, "out of range"},
 		{"rm two hosts", []string{"rm", "a", "b"}, exitUsage, "exactly one HOST"},
 		{"unknown subcommand", []string{"frobnicate"}, exitUsage, "unknown subcommand"},

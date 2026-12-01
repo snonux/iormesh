@@ -739,7 +739,7 @@ func TestNewTaskNewtaskEventFastScopeFlags(t *testing.T) {
 }
 
 // TestNewTaskNewtaskEventFastRejectsShortRecords is the negative path: anything
-// that is neither the 56-byte layout nor the legacy 48-byte one fails closed, and an oversized record still decodes
+// that is neither the 64-byte layout nor the legacy 48-byte one fails closed, and an oversized record still decodes
 // its prefix (forward compatibility with an object that appends fields).
 func TestNewTaskNewtaskEventFastRejectsShortRecords(t *testing.T) {
 	for _, n := range []int{0, 24, 40, taskNewtaskEventLegacySize - 1, taskNewtaskEventLegacySize + 1, taskNewtaskEventSize - 1} {
@@ -846,7 +846,7 @@ func TestNewProcessExecEventFastDecodesLegacyRecord(t *testing.T) {
 }
 
 // TestNewProcessExecEventFastRejectsOtherSizes pins the negative path: below
-// the current 48-byte layout only the exact legacy 40-byte record decodes. A
+// the current 56-byte layout only the exact legacy 40-byte record decodes. A
 // truncated or in-between payload fails closed instead of being read at the
 // wrong offsets (e.g. as an exec that kept its tid).
 func TestNewProcessExecEventFastRejectsOtherSizes(t *testing.T) {
@@ -989,7 +989,7 @@ func TestNewProcessExitEventFastDecodesTidInherited(t *testing.T) {
 }
 
 // TestNewProcessExitEventFastRejectsOtherSizes pins the negative path: below
-// the current 32-byte layout only the exact legacy 24-byte record decodes. A
+// the current 40-byte layout only the exact legacy 24-byte record decodes. A
 // truncated or in-between payload fails closed instead of being read at the
 // wrong offsets (e.g. as a thread exit or, worse, a group-dead one).
 func TestNewProcessExitEventFastRejectsOtherSizes(t *testing.T) {

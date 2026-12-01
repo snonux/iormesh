@@ -235,8 +235,9 @@ func selectProjects(r federate.Registry, host, project string) (federate.Server,
 // checkDeployFlags refuses, up front, pass-through flags the start would
 // refuse on the server: the ones the entry itself owns (ownedFlags; a
 // hand-edited registry may carry them), the ones a confined session may
-// not use at all, and -trace-dir/-spool/-agent naming any but the pinned
-// path. Failing here names the registry entry and contacts no host.
+// not use at all, following local peers (followsLocal), and
+// -trace-dir/-spool/-agent naming any but the pinned path. Failing here
+// names the registry entry and contacts no host.
 func checkDeployFlags(p federate.Project) error {
 	if f := firstOwnedFlag(p.Flags); f != "" {
 		return fmt.Errorf("flag %s: the entry sets it itself (iormeshctl add)", f)
@@ -252,6 +253,9 @@ func checkDeployFlags(p federate.Project) error {
 		if refusedFlags[key] {
 			return fmt.Errorf("flag %s: not allowed through the sudoers rule", f)
 		}
+		if followsLocal(key, val, hasVal) {
+			return fmt.Errorf("flag %s: %w", f, errFollowDeployed)
+		}
 		want, ok := pinned[key]
 		if !ok {
 			continue
@@ -265,6 +269,28 @@ func checkDeployFlags(p federate.Project) error {
 		}
 	}
 	return nil
+}
+
+// errFollowDeployed refuses following on a host and in a pod alike:
+// whether a deployed session may follow is the owner's to decide
+// (decision #45).
+var errFollowDeployed = errors.New("a deployed session does not follow local peers; " +
+	"only -follow-local=false is allowed")
+
+// followsLocal reports whether the flag key, with value val if hasVal,
+// asks for following local peers, which a confined start refuses
+// (decision #45, internal/cli confine.go) and a pod's run would not
+// (checkPodFlags): anything of it but the opt-out, which only restricts
+// the session.
+func followsLocal(key, val string, hasVal bool) bool {
+	switch key {
+	case "follow-local-hops", "follow-local-max":
+		return true
+	case "follow-local":
+		on, err := strconv.ParseBool(val)
+		return !hasVal || err != nil || on
+	}
+	return false
 }
 
 // host runs the deploy steps on one server. An upgrade failure ends it
