@@ -112,15 +112,41 @@ owner), so a pod's JVM start-up stays unattributed there.
 
 ## Live attach
 
+With the installed binary through sudo, load the agent into the JVMs
+the session starts with:
+
 ```
+sudo /opt/iormesh/bin/iormesh run -pid 4242 -project shop \
+    -spool /run/iormesh/spool/shop -agent /opt/iormesh/lib/iormesh-agent.jar
+```
+
+Such a session is confined
+([sudoers.md](security/sudoers.md#signed-tracer-binary-and-the-sudoers-rule)):
+it refuses `-out`, its spool must be `/run/iormesh/spool/<project>`
+(it creates the directories) and its jar the installed one. It writes
+parquet segments to `/opt/iormesh/traces/<project>/ready`. Through
+sudo, the installed binary refuses `iormesh attach` altogether.
+
+A build outside `/opt/iormesh`, run with your own full sudo, is not
+confined (unless `/opt/iormesh/bin/iormesh` is a symlink). It takes
+`-out` and any spool, and it can load the agent later:
+
+```
+# -spool creates only its last directory, so make the one above it
+sudo install -d -m 755 /var/lib/iormesh
+
 # load the agent into the JVMs the session starts with
-iormesh run -pid 4242 -project shop -out /var/tmp/trace \
+sudo bin/iormesh run -pid 4242 -project shop -out /var/tmp/trace \
     -spool /var/lib/iormesh/spool -agent /opt/iormesh/lib/iormesh-agent.jar
 
-# or load it later, into a JVM a `run -spool` is already tracing
-iormesh attach -pid 4242 -agent /opt/iormesh/lib/iormesh-agent.jar \
+# or load it later, into a JVM a `run -spool` is already tracing;
+# -spool is that run's spool
+sudo bin/iormesh attach -pid 4242 -agent /opt/iormesh/lib/iormesh-agent.jar \
     -spool /var/lib/iormesh/spool [-timeout 10s]
 ```
+
+Run by root without sudo (no `SUDO_UID` in its environment), the
+installed binary takes the second form too.
 
 `run -agent` attaches to the processes the session starts with —
 the `-pid` list, the `-listen-port` owners, the JVMs a `-pattern`
@@ -194,6 +220,12 @@ sends the load request over it. That is a client connection to
 the JVM's own socket: the tracer still listens on nothing.
 
 ## Second sessions
+
+**Known problem (task yr4, not fixed):** a later session's trace can
+contain HTTP events from before that session started. This is a bug.
+Its cause is not known
+([el9.md](testing/el9.md#corretto-21-on-el9-full-gate-and-services-task-bq4-2026-12-01)
+has the run that showed it).
 
 A JVM outlives tracer sessions: a session ends (after 4 h by
 default), the tracer restarts or is redeployed, and the JVM keeps
@@ -459,7 +491,8 @@ the running JVMs was sampled once a second in `bpfRootTest` and the
 main `integrationTest` run: only Corretto.
 
 The same build ran on Rocky 9.9 (5.14.0-741.22.1.el9_9.x86_64, SELinux
-enforcing) in a temporary QEMU/KVM guest on that laptop, 2026-11-30
+enforcing) in a temporary QEMU/KVM guest on that laptop, 2026-11-30, at
+1c57dd3
 ([el9.md](testing/el9.md#corretto-21-on-el9-task-bq4-2026-11-30) has
 every count and what the run leaves out). The five live attach tests
 passed five times each, `nobody`'s JVM included. All 44 root BPF tests
@@ -474,20 +507,46 @@ file and both ends of its HTTP requests carried their Java methods.
 Opens of that file before the first event with a Java method were
 unattributed, as expected.
 
-**Not everything after the attach is attributed.** In those two runs,
-about 48% of all the JVM's events from the first one with a Java
-method on were not: one of the two `fstat`s per file read, `fcntl`s
-on the server's end of the connection, 8-byte reads and writes on two
-other descriptors, and a few others. The causes were not checked;
-el9.md has the counts.
+On 2026-12-01, 00aee0f ran in a new guest with the same kernel, image
+and Corretto build, SELinux enforcing
+([el9.md](testing/el9.md#corretto-21-on-el9-full-gate-and-services-task-bq4-2026-12-01)
+has the method, every count and the limits). Task ir4 had fixed the
+rig by then. The integration list passed, 55 of 55 in one serial run
+without `-test.failfast`, with the guest's own `eth0` in place. The
+root BPF list passed too, 44 of 44 in one run. `run -agent` by hand
+then attached to four systemd services of a small test program, 70 s
+after each had started:
+
+- a: `User=` only;
+- b: a with `PrivateTmp=yes`;
+- c: b with `NoNewPrivileges=yes`, `ProtectSystem=strict`,
+  `ProtectHome=yes`, `PrivateDevices=yes` and a `StateDirectory=`;
+- d: `DynamicUser=yes` with a `StateDirectory=`.
+
+In each, the agent joined with no lost records, and the same process
+of the service kept working. For b to d, which have their own mount
+namespaces, the jar and spool were staged in the private `/tmp`. A
+second session on a joined too, but its trace showed the problem
+described in "Second sessions". All four JVMs ran as
+`unconfined_service_t`, so this says nothing about a confined one.
+
+**Not everything after the attach is attributed.** From the first
+event with a Java method on, about 48% of all the JVM's events in the
+two runs of 2026-11-30 and 42–43% in the five sessions of 2026-12-01
+had none. They are reads and writes (the largest group), `fcntl`s, one
+`fstat` in each round of the test program, and a few others. The
+causes were not checked (task jr4); el9.md has the counts.
 
 Not checked on Corretto:
 
 - arm64, the Alpine (musl) build, other Corretto versions, and el9 on
   real hardware;
 - performance: the attach's pause and the agent's overhead;
-- live attach to a JVM that runs as a systemd service or in a confined
-  SELinux domain, by hand or in a test (`TestSystemdUnit` traces a
-  `sleep`, not a JVM). A script started the two JVMs attached to by
-  hand, and no JVM's SELinux domain was recorded. So the run without
-  SELinux denials does not show that a confined service works.
+- live attach to a JVM in a confined SELinux domain. The runs without
+  SELinux denials do not show that it works;
+- live attach to a production service. No integration test attaches
+  to a service's JVM either (`TestSystemdUnit` traces a `sleep`);
+- `iormesh start` and `iormesh attach` with a service's JVM, and
+  `iormesh upgrade` on el9 with Corretto;
+- a second session on services b to d, and what is left on the host
+  after a JVM with the agent exits.

@@ -70,6 +70,10 @@ enter handlers and 42,659 and 42,684 for their exits (rj4:
 
 ## Corretto 21 on el9 (task bq4, 2026-11-30)
 
+This is the first run, at 1c57dd3. The next section has the run of
+2026-12-01, after ir4's rig fix: the whole integration list passed,
+and live attach to systemd services was tried.
+
 Amazon Corretto 21.0.13.1 (21.0.13.1+2-LTS, the x86-64 archive also
 used on the laptop, checksum checked again), at 1c57dd3, in a
 temporary QEMU/KVM guest on the Fedora laptop instead of iom1: 2 CPUs,
@@ -127,7 +131,8 @@ tests, unchanged, passed (7 of 7, Corretto only) inside `unshare
 --net` with only `lo`. That shows the cause but does not turn the gate
 into a pass. The rig was not changed for this run: on this kernel
 (5.14.0-741.22.1.el9_9), the only one it was tried on, an `eth0` in
-the caller's network namespace breaks these tests (task ir4).
+the caller's network namespace broke these tests. Task ir4 fixed the
+rig, and they pass in the next section's run.
 
 **By hand**, a small program (a file read and a request to its own
 HTTP server every 200 ms) ran as an ordinary user, with a fresh JVM
@@ -162,9 +167,11 @@ of 4959 (`attach`) were `none`, about 48% in both:
 
 `hooks-jdk21.tsv` has no `FileInputStream.length`. Whether that is why
 the `fstat` is not attributed, why the `fcntl`s are not, and what the
-8-byte calls are for was not checked.
+8-byte calls are for was not checked (task jr4).
 
-**Not covered**:
+**Not covered by this run** (the next section's run covers the whole
+integration list and four unconfined test services, and lists what is
+still open):
 
 - arm64, the Alpine (musl) build, other Corretto versions, and real
   hardware;
@@ -178,6 +185,127 @@ the `fstat` is not attributed, why the `fcntl`s are not, and what the
 - the full integration gate in one passing run;
 - a comparison with stock OpenJDK 21 on el9 (no failure pointed at the
   JDK, so no other JDK ran in the guest).
+
+## Corretto 21 on el9, full gate and services (task bq4, 2026-12-01)
+
+A run at 00aee0f, which has ir4's rig fix, in a new QEMU/KVM guest on
+the laptop: 2 CPUs, 3 GiB, kernel 5.14.0-741.22.1.el9_9.x86_64, SELinux
+enforcing. It used the same image as above, checked again with a new
+keyring: Rocky's key signed the CHECKSUM file, and the image's SHA-256
+matches it. The Corretto archive (21.0.13.1.2, 21.0.13.1+2-LTS, x86-64)
+matched its saved SHA-256, but **Amazon's signature on it was not
+checked**. Only `nftables` and `libnftnl` were installed. The hashes of
+the staged binaries, jars and BTF were checked in the guest.
+
+Both lists ran as root through `sudo env PATH=/opt/corretto21/bin:…`,
+once each and one after the other, without mage in the guest.
+`gatecmd`'s lists gave the `-test.run` values, and the integration list
+was the same as the test binary's own `-test.list`. The integration
+run had `IORMESH_IT_KEEP` set and the arguments of
+`gatecmd.IntegrationTestArgs(0)`, except `-test.failfast`. A script
+judged it by the gate's rules: every listed test had to run and pass,
+with no skip at any level, and the exit status had to be 0.
+
+| What ran on Corretto 21 | Result | Wall time |
+|---|---|---|
+| Integration (`gatecmd.IntegrationTests`, serial) | **55 of 55 pass**, 79 subtests pass, none failed or skipped, exit 0 | 266 s |
+| Root BPF (`gatecmd.RootBPFTests`) | 44 of 44 pass, none skipped, exit 0 | 83 s |
+
+The seven tests that failed at 1c57dd3 pass, as does `TestRigLinkNames`.
+The guest booted with `net.ifnames=0` again, so its own card was still
+`eth0`. The verifier counts are 2k4's again. `/proc/<pid>/exe` was
+sampled about once a second: all 508 samples in the integration run
+and all 6 in the root BPF run were Corretto's `java`. The samples can
+miss a short JVM. Only Corretto's `java` was on the guest's root file
+system (from the start of the services, in two copies with the same
+hash). `ausearch` found no SELinux denials since boot, but it does not
+show those that a `dontaudit` rule hides.
+
+**Live attach to systemd services, by hand.** Four units each ran the
+same small test program: every 200 ms it read a file, made a request to
+its own HTTP server and wrote a counter to a file. Corretto was under
+`/usr/lib/jvm`. A script copied the binary and jar to their installed
+paths, and `restorecon` set the labels. The units:
+
+- a: `User=` only;
+- b: a with `PrivateTmp=yes`;
+- c: b with `NoNewPrivileges=yes`, `ProtectSystem=strict`,
+  `ProtectHome=yes`, `PrivateDevices=yes` and `StateDirectory=`;
+- d: `DynamicUser=yes` and `StateDirectory=`. systemd turned on
+  `PrivateTmp`, `NoNewPrivileges` and `ProtectSystem=strict`, and set
+  `ProtectHome=read-only`.
+
+Each session was the installed binary through sudo, confined:
+`iormesh run -pid PID -project PROJECT -spool
+/run/iormesh/spool/PROJECT -agent /opt/iormesh/lib/iormesh-agent.jar
+-duration 40s`. The very first attempt, on a, used `-out` and a spool
+under `/var/lib/iormesh`. It was refused before the session started:
+`-out is not allowed under start or sudo: it writes files wherever it
+points, as root`. After the refusal, `jcmd` ran against that JVM, so
+the test's own service was restarted, and the a column below is the
+new process. `jcmd` also ran after each session, so once between a's
+two sessions.
+
+| | a | b | c | d | a, second session |
+|---|---|---|---|---|---|
+| JVM's age at the session's start | 70 s | 70 s | 70 s | 70 s | 608 s |
+| Events from the first `java` event on | 6866 | 6945 | 6880 | 6959 | 6955 |
+| … `java` | 3969 | 3996 | 3942 | 4000 | 4029 |
+| … `none` | 2897 | 2949 | 2938 | 2959 | 2926 |
+| `none`: reads and writes | 1874 | 1920 | 1920 | 1930 | 1884 |
+| `none`: `fcntl` | 808 | 812 | 804 | 812 | 832 |
+| `none`: one of three `fstat`s per round | 202 | 203 | 201 | 203 | 208 |
+| `none`: others | 13 | 14 | 13 | 14 | 2 |
+
+Every session reported `joined, 37 natives probed`, lost no records and
+exited with 0. The `MainPID`, `InvocationID` and start time stayed the
+same, `NRestarts` stayed 0 and the counter kept growing, during the
+session and for 15 s after it. The `java` events include the program's
+file calls and both ends of its requests, in `LiveApp#readFile`,
+`#writeFile`, `#request` and `#answer`. b, c and d have their own mount
+namespaces, so the jar and spool were staged in their private `/tmp`,
+as [java-attach.md](../java-attach.md#caveats) describes. In a's second
+session, the JVM logged `already installed, resyncing its ring`, and
+the tracer counted one unpaired exit, whose cause is not known.
+
+42.1% to 42.7% of the events counted in the table have no Java method.
+About 65% of those are reads and writes, and about 28% are `fcntl`s.
+The causes were not checked (task jr4).
+
+**A bug, not fixed (task yr4)**: the trace of a's second session has
+4854 HTTP events from before that session started at 20:58:12 UTC. They
+date from 20:49:59 to 20:58:11, all are `none`, and all come before the
+table's events. The first session had ended, and no session was tracing
+that JVM. The other four traces have no such events. The cause is not
+known.
+
+**Left on the host while the JVMs ran** (what is left after a JVM with
+the agent exits was not checked):
+
+- each JVM's `.java_pid<pid>` socket, in the `/tmp` that it sees;
+- the project spool directories, and a's ring in its spool;
+- deleted files that the JVMs still held: the agent's bridge jar in all
+  four, mapped and open, and in b to d also the staged ring (mapped)
+  and the staged agent jar (open).
+
+The staged directories were gone. No `.attach_pid*` file was left in
+the JVM's working directory or in `/tmp`, `/var/tmp`, `/run` or
+`/var/lib`.
+
+**Not covered**:
+
+- a confined SELinux domain: all four JVMs ran as
+  `unconfined_service_t`, and the tracer as `unconfined_t`, not in a
+  unit. That no denials were found does not show that a confined
+  service works;
+- `iormesh start` and `iormesh attach` with a service's JVM, and
+  `iormesh upgrade` (a script copied the files). No integration test
+  attaches to a service's JVM: `TestSystemdUnit` traces a `sleep`;
+- a second session on b to d, and a production service;
+- the agent's unit tests, the smoke runs and the agentspool tests (on
+  el9, they ran only on 2026-11-30), and mage itself in the guest;
+- performance, arm64, the Alpine (musl) build, other Corretto versions
+  or kernels, real hardware, and a comparison with stock OpenJDK 21.
 
 ## el9 record layout (task of4)
 
