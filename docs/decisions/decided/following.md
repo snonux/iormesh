@@ -475,11 +475,13 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
       entry goes as well: the child is lost, counted like today. A
       wrong class would last.
     - *Followed creator, pending child:* a child that has not run
-      cannot have exec'd, so the verdict is stale. The child becomes
-      followed, then the pending entry is removed. A verdict that
-      races with that can be for a target, but it was the earlier
-      process's. (It can still be applied to the wrong process if it
-      comes first, as before: kq4.)
+      cannot have exec'd, so the pending entry is the earlier
+      process's. The child becomes followed and is traced. The
+      pending entry stays until its verdict. *Corrected before the
+      code:* the hook was to remove it. That could remove an explicit
+      target that replaced it after the hook looked, as BPF has no
+      conditional delete. A match is still applied to the new
+      process, as before (#46, kq4).
     - *Followed creator, target child:* the entry can be new
       (explicit) or stale. The kernel cannot tell, so it stays, and
       the record says target. A stale entry decides the class here.
@@ -496,7 +498,10 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
       `follow_map` only if there is no entry, and looks in
       `target_map` again. If a target entry appeared, its own insert
       is undone, and the peer waits for its records. If it appears
-      later, it wins.
+      later, it wins. *Added before the code:* the fork hook does the
+      same for a followed creator's child. Without the second look,
+      an explicit insert in between would find nothing to remove. The
+      followed entry would stay, and use up the budget for a target.
     - *Exec watch:* a pending entry does not stop a followed process
       from being traced. A match makes it a target, a dismissal
       leaves it followed.
@@ -561,7 +566,11 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     A followed process that the session makes a target (a port's
     owner, or an exec that matches) keeps its kernel class until
     oq4. Until then, its children stay targets, as today, though
-    their records say followed.
+    their records say followed. *Added before the code:* if the
+    session has put a running process into `target_map`, records of
+    its children can have either class, as those it forked before
+    may still be queued. Both kinds make the child a target, as it
+    is the session, not the record, that made the parent one.
   - **Left to others.** kq4: stale entries, `none` for other creators,
     so #46's `TestAdoptedBeforeItsForkRecord` unless pid 1 made the
     child, and both tests' sockets. oq4: promotion with descendants
