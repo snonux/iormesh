@@ -351,9 +351,11 @@ func TestForkClassScenariosCatchRegressions(t *testing.T) {
 }
 
 // TestForkClassOrder: the fork hook reserves its record before it reads the
-// creator's class for good (iormesh_inherit), and submits it after the
-// child has its entry. A promotion that changes the class and then
-// reserves its own record relies on that (trial fq4, decision #48).
+// creator's class for good (iormesh_inherit, or iormesh_entry_class for a
+// new thread), and submits it after the child has its entry. A promotion
+// that changes the class and then reserves its own record relies on that
+// (trial fq4, decision #48). TestForkOrderObject (internal) checks the
+// compiled handlers, but not a thread's class.
 func TestForkClassOrder(t *testing.T) {
 	execC, err := readCSource("exec.c")
 	if err != nil {
@@ -361,7 +363,8 @@ func TestForkClassOrder(t *testing.T) {
 	}
 	body := extractCFunction(stripCComments(execC), "iormesh_on_newtask")
 	pos := 0
-	for _, call := range []string{"bpf_ringbuf_reserve(", "iormesh_inherit(", "iormesh_newtask_scope(", "ior_emit_task_newtask("} {
+	for _, call := range []string{"bpf_ringbuf_reserve(", "iormesh_entry_class(", "iormesh_inherit(",
+		"iormesh_newtask_scope(", "ior_emit_task_newtask("} {
 		at := strings.Index(body[pos:], call)
 		if at < 0 || strings.Count(body, call) != 1 {
 			t.Fatalf("iormesh_on_newtask does not call %s once and in order:\n%s", call, body)

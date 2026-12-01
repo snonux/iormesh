@@ -107,6 +107,11 @@ func RootBPFTests() []string {
 		"TestForkClassInherited",
 		"TestFollowBudget",
 		"TestFollowOffHasNoRoom",
+		"TestForkClassKinds",
+		"TestFollowBudgetGrandchildren",
+		"TestPendingOnFollowed",
+		"TestExitStorm",
+		"TestForkClassPidNS",
 	}
 }
 

@@ -581,19 +581,45 @@ func TestFollowLocalOtherUser(t *testing.T) {
 }
 
 // TestFollowLocalSessionEnd: the session ends when its target exits,
-// though a followed process runs on, unharmed.
+// though a followed process runs on, unharmed. That is a server that forks
+// a child per connection, as decision #48 has it: its children are
+// followed as well, so one of them that still runs does not keep the
+// session going, and it is traced. Another one, which has exited, has the
+// server's hop, 1: a peer that only it connected to is at hop 2.
 func TestFollowLocalSessionEnd(t *testing.T) {
+	const fork, outbound = "127.0.0.1:7003", "127.0.0.1:7009"
 	f := newFollowRig(t, "-follow-local")
-	a, b := f.local(), f.local()
+	a, b, c, d := f.local(), f.local(), f.local(), f.local()
 	b.do("listen 127.0.0.1:" + followPort)
+	b.do("forklisten " + fork)
+	d.do("listen " + outbound)
+	b.childPID("child " + outbound) // as in TestFollowLocalGoneChild
 	f.trace(a)
 	a.do("open 127.0.0.1:" + followPort)
 	f.followed(b)
+	f.forked = append(f.forked, b.childPID("child "+outbound))
+	if err := f.tracer.waitStderr(followLine(d)+"2)", followWait); err != nil {
+		t.Error(err)
+	}
+	c.do("open " + fork)
+	serving := b.childPID("forked")
+	f.forked = append(f.forked, serving)
+	f.followed(c)
+	c.do("echo")
 	a.exit()
-	f.end(a, b)
+	run := f.end(a, b, c, d)
 	if b.proc.exited() {
 		t.Fatal("the followed process is gone")
 	}
+	if err := syscall.Kill(serving, 0); err != nil {
+		t.Errorf("the child %d, which serves a connection, is gone: %v", serving, err)
+	}
+	if !slices.ContainsFunc(run.Trace.Events, func(e schema.Event) bool {
+		return int(e.PID) == serving && e.Event == schema.KindOpenat
+	}) {
+		t.Errorf("the child %d is not traced: it has no openat event", serving)
+	}
+	c.exit()
 	later := f.local()
 	later.do("open 127.0.0.1:" + followPort)
 	b.exit()

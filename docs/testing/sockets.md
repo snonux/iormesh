@@ -254,30 +254,77 @@ exec by a thread, as that exec copies the start.
 
 ## Classes of processes (task jq4, 2026-12-01)
 
-Three kinds of tests cover decision #48, so far in host mode only:
+These kinds of tests cover decision #48:
 
 - **The fork hook's C code**, compiled for the host with simulated
   maps (`internal/generate/forkclass_harness_test.go`): every row of
   the decision's table, full maps, and a child that has an entry.
   In one case, a followed creator's child, userspace makes the child
   a target before each of the hook's map calls in turn. Each of 11
-  regressions must fail the case named for it. `TestForkClassOrder`
-  checks the order of the calls in the source, not in the compiled
-  program, and races no real promotion. The harness of the hint bits
-  does the same for two threads that exit at once: one thread's
-  exit runs before each map call of the other, for an entry in
-  either map or in both. Other interleavings are not covered.
-- **The real object** (`internal/forkclass_root_test.go`): bash
-  targets and followed processes fork children with `fork` that
-  exec. The fork and exit records have the child's class, also
-  after its exec. With room for one child, 20 followed children
-  that run one after the other are all traced. A refused child is
-  counted, and targets still have room. A followed process that
-  becomes a target frees its room.
+  regressions must fail the case named for it. The harness of the
+  hint bits does the same for two threads that exit at once: one
+  thread's exit runs before each map call of the other, for an entry
+  in either map or in both. Other interleavings are not covered.
+- **The order in the fork hook**: `TestForkClassOrder` checks it in
+  the source. `TestForkOrderObject` (`internal/forkorder_test.go`)
+  walks every path of both compiled handlers: each insert of a child
+  comes after a reserve and a later class lookup, and before the
+  submit. It does not see whose class a lookup is for. Neither test
+  races a promotion, which does not exist yet (oq4).
+- **The real object, with ordinary forks** on the host
+  (`internal/forkclass_root_test.go`): bash targets and followed
+  processes fork children with `fork` that exec. The fork and exit
+  records have the child's class, also after its exec. With room for
+  one child, 20 followed children that run one after the other are
+  all traced. A refused child is counted, and targets still have
+  room. A followed process that becomes a target frees its room.
+- **The real object, with other forks**, on the host and, with the
+  other fork handler, in a private PID namespace
+  (`checkForkKinds`, `internal/forkkinds_root_test.go`), for a target
+  and a followed process: `clone3` from the leader and from another
+  thread, each with a grandchild, `vfork` with an exec, an exec of
+  the process itself and a fork after it, and its new threads. The
+  record shows `vfork` by its clone flags, but not `clone3`, which
+  the test process calls itself.
+- **The decision's table on the real object**
+  (`internal/forkrows_root_test.go`), only in that namespace, with
+  the tracer, its loader and every process in it: `clone3` gives the
+  child a pid (`set_tid`) that has an entry already. 32 forks cover
+  the creator's and the child's entries, pid 1 as the creator, and a
+  full `target_map`. Each checks both maps, the hint bit, the drop
+  counter and the fork and exit records. As the loader cannot make
+  `target_map` smaller, entries of pids that cannot exist fill it at
+  its real size. Entries of an earlier process are put there by the
+  test. No pid was reused after a skipped exit.
+- **Others on the real object** (`internal/forkkinds_root_test.go`,
+  on the host): with room for none or one of a followed process's
+  child and grandchild, the first one without room is counted. The
+  child of a refused child is not counted. A pending entry on a
+  followed process (put there by the test), dismissed and matched.
+  200 processes with 32 threads each, half of them followed, exit
+  while up to seven others run: afterwards both maps have just the
+  two parents, and the kernel's hint bitmap is empty. Two threads
+  that both take their process for dead cannot be forced, and cannot
+  happen on a kernel with the tracepoint's `group_dead`, as on the
+  host here.
 - **The session**, with fake records (`internal/cli`,
-  `kernelclass_test.go`).
+  `kernelclass_test.go`). `TestFollowLimitSummary` checks the last
+  line of a session (`followlimit_test.go`).
+- **The real count in a real session** (`TestFollowLimitRealCounter`,
+  the same file): with the real tracer and room for one followed
+  process, which a Go variable gives this test only, the kernel's
+  count of three refused children reaches the message and the
+  summary. The test puts that process there itself. It needs root,
+  and no mage target runs it. Run it by hand, after `mage bpfBuild`
+  and with the cgo environment of `mage test`:
+  `go test -c ./internal/cli -o bin/cli.test`, then
+  `env -C internal/cli sudo -n -E ../../bin/cli.test -test.v
+  -test.run '^TestFollowLimitRealCounter$'`.
+- **End to end** (`TestFollowLocalSessionEnd`): a followed server
+  forks a child per connection. They are traced at the server's hop,
+  and one that still serves a connection does not keep the session
+  going when its only target ends.
 
-Not tested yet: `vfork`, `clone3`, a fork by a thread, the PID
-namespace mode, pid 1 and entries before the hook on a real kernel,
-a full target map, many threads that exit at once, a full budget in
-a whole session, and el9.
+Not tested: the limit itself, 8192, which no test reaches in a real
+session; a promotion (oq4); a skipped fork or exit hook; weakly
+ordered CPUs; and el9.

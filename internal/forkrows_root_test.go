@@ -1,0 +1,294 @@
+package internal_test
+
+// Root test of decision #48's table on the real object, in a private PID
+// namespace with the tracer, its loader and every process of the test. Only
+// there may a test ask for a child's pid (clone3's set_tid), so that it has
+// entries before its fork hook. Listed in gatecmd.RootBPFTests; `mage
+// bpfRootTest` runs it.
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"testing"
+	"unsafe"
+
+	bpf "github.com/aquasecurity/libbpfgo"
+	"golang.org/x/sys/unix"
+
+	ibpf "iormesh/internal/bpf"
+	"iormesh/internal/types"
+)
+
+// TestForkClassPidNS: in a PID namespace of its own, where the raw fork
+// handler runs, see checkForkKinds and checkForkRows.
+func TestForkClassPidNS(t *testing.T) {
+	requireRoot(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("unshare", "--pid", "--fork", "--kill-child", "--mount-proc", self, "-test.run=^$")
+	cmd.Env = append(os.Environ(), classRoleEnv+"="+classInit)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("namespace tracer: %v\n%s", err, out)
+	}
+	t.Logf("namespace tracer: %s", bytes.TrimSpace(out))
+}
+
+// runClassTracer is the role classTracer. Fds 3 and 4 are for pid 1's
+// commands and answers (runClassInit).
+func runClassTracer() error {
+	if err := inPrivatePidNS(); err != nil {
+		return err
+	}
+	tr, err := ibpf.Open(ibpf.Config{Followed: 8})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if tr.PidNS() == 0 {
+		return errors.New("the tracer reports the initial PID namespace")
+	}
+	first := &classWorker{in: os.NewFile(3, "commands"), out: bufio.NewScanner(os.NewFile(4, "answers")), pid: 1}
+	if err := first.ready(); err != nil {
+		return err
+	}
+	// Not checked together: the rows need a ring without older records.
+	if err := checkForkKinds(tr); err != nil {
+		return err
+	}
+	if err := checkForkRows(tr, first); err != nil {
+		return err
+	}
+	fmt.Printf("ok: pidns %d, %d rows\n", tr.PidNS(), len(forkRows))
+	return nil
+}
+
+// noRecord is the class of a child without a fork record.
+const noRecord = types.Class(0xff)
+
+// forkRow is a fork of a child with a pid that can have entries already.
+type forkRow struct {
+	// first says that pid 1 forks it, otherwise a worker does.
+	first bool
+	// creator and child are their entries before the fork: n (none, and
+	// never any), N (none, but the hint bit is set), p (pending), f
+	// (followed) or t (target).
+	creator, child byte
+	// class is the one in the fork record, or noRecord.
+	class types.Class
+	// entries are the child's after the fork (rawEntries). Its exit record
+	// has their class, or is missing if they are not traced.
+	entries string
+	// full fills target_map before the fork, so the child's insert into
+	// it fails. Then lost is 1, and the hint bit stays, as no entry is
+	// left whose removal clears it.
+	full bool
+	lost uint64
+}
+
+// forkRows are decision #48's table and its cases of a child that has an
+// entry. An n comes before the creator's other states.
+var forkRows = []forkRow{
+	{creator: 'n', child: 'n', class: noRecord, entries: "--"},
+	{creator: 'n', child: 'p', class: noRecord, entries: "P-"},
+	{creator: 'n', child: 'f', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'n', child: 't', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'N', child: 'n', class: noRecord, entries: "--"},
+	{creator: 'N', child: 'p', class: noRecord, entries: "P-"},
+	{creator: 'N', child: 'f', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'N', child: 't', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'p', child: 'n', class: noRecord, entries: "--"},
+	{creator: 'p', child: 'p', class: noRecord, entries: "P-"},
+	{creator: 'p', child: 'f', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'p', child: 't', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'f', child: 'n', class: types.ClassFollowed, entries: "-F"},
+	{creator: 'f', child: 'p', class: types.ClassFollowed, entries: "PF"},
+	{creator: 'f', child: 'f', class: types.ClassFollowed, entries: "-F"},
+	{creator: 'f', child: 't', class: types.ClassTarget, entries: "T-"},
+	{creator: 't', child: 'n', class: types.ClassTarget, entries: "T-"},
+	{creator: 't', child: 'p', class: types.ClassTarget, entries: "T-"},
+	{creator: 't', child: 'f', class: types.ClassTarget, entries: "T-"},
+	{creator: 't', child: 't', class: types.ClassTarget, entries: "T-"},
+
+	{first: true, creator: 'n', child: 'n', class: noRecord, entries: "--"},
+	{first: true, creator: 'n', child: 'p', class: noRecord, entries: "P-"},
+	{first: true, creator: 'n', child: 'f', class: types.ClassNone, entries: "-F"},
+	{first: true, creator: 'n', child: 't', class: types.ClassNone, entries: "T-"},
+	{first: true, creator: 'N', child: 'f', class: types.ClassUnknown, entries: "T-"},
+	{first: true, creator: 'p', child: 'f', class: types.ClassUnknown, entries: "T-"},
+	{first: true, creator: 'f', child: 'n', class: types.ClassFollowed, entries: "-F"},
+	{first: true, creator: 't', child: 'n', class: types.ClassTarget, entries: "T-"},
+
+	{full: true, creator: 't', child: 'n', class: noRecord, entries: "--", lost: 1},
+	{full: true, creator: 't', child: 'f', class: noRecord, entries: "--", lost: 1},
+	{full: true, creator: 'N', child: 'f', class: noRecord, entries: "--", lost: 1},
+	{full: true, creator: 'f', child: 'n', class: types.ClassFollowed, entries: "-F"},
+}
+
+// rowPid is the pid of the child of the row at index i.
+func rowPid(i int) uint32 { return 20000 + uint32(i) }
+
+func (r forkRow) String() string {
+	return fmt.Sprintf("pid 1 %v, creator %c, child %c, full target_map %v", r.first, r.creator, r.child, r.full)
+}
+
+// checkForkRows runs forkRows and checks their records.
+func checkForkRows(tr *ibpf.Tracer, first *classWorker) error {
+	w, err := startClassWorker()
+	if err != nil {
+		return err
+	}
+	var errs error
+	for i, row := range forkRows {
+		creator := w
+		if row.first {
+			creator = first
+		}
+		if err := row.run(tr, creator, rowPid(i)); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("%v: %w", row, err))
+		}
+	}
+	// A target's exit record ends the records of all rows.
+	err = setEntry(tr, w.pid, 't')
+	w.stop()
+	if errs = errors.Join(errs, err); err != nil {
+		return errs
+	}
+	e, err := eventsUntilExit(tr, w.pid)
+	if err != nil {
+		return errors.Join(errs, err)
+	}
+	for i, row := range forkRows {
+		if err := row.checkRecords(e, rowPid(i)); err != nil {
+			errs = errors.Join(errs, fmt.Errorf("%v: %w", row, err))
+		}
+	}
+	return errs
+}
+
+// run forks the child pid, checks its entries and the losses, and kills
+// it. Then its entries must be gone, and its hint bit, unless an insert
+// failed.
+func (r forkRow) run(tr *ibpf.Tracer, creator *classWorker, pid uint32) error {
+	if err := errors.Join(setEntry(tr, creator.pid, r.creator), setEntry(tr, pid, r.child)); err != nil {
+		return err
+	}
+	if r.full {
+		filled, err := fillTargets(tr)
+		defer func() { _ = unfillTargets(tr, filled) }()
+		if err != nil {
+			return err
+		}
+	}
+	before, err := tr.Losses()
+	if err != nil {
+		return err
+	}
+	if _, err := creator.do("hold %d", pid); err != nil {
+		return err
+	}
+	entries, err1 := rawEntries(tr, pid)
+	after, err2 := tr.Losses()
+	_, err3 := creator.do("kill %d", pid)
+	left, err4 := rawEntries(tr, pid)
+	word, err5 := hintWord(tr, "target_hint_kern", pid>>6)
+	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
+		return err
+	}
+	hint := word>>(pid&63)&1 == 1
+	if lost := after.Kernel - before.Kernel; entries != r.entries || lost != r.lost || after.Refused != 0 ||
+		left != "--" || hint != (r.lost != 0) {
+		return fmt.Errorf("entries %s, lost %d, refused %d, then entries %s, hint bit %v; want %s, %d, 0, --, %v",
+			entries, lost, after.Refused, left, hint, r.entries, r.lost, r.lost != 0)
+	}
+	return nil
+}
+
+// checkRecords checks the classes in the fork and exit records of the
+// child pid, and which of them are missing.
+func (r forkRow) checkRecords(e *classEvents, pid uint32) error {
+	fork, exit := noRecord, noRecord
+	if ev, ok := e.forks[pid]; ok {
+		fork = ev.Class()
+	}
+	if class, ok := e.exits[pid]; ok {
+		exit = class
+	}
+	wantExit, ok := map[string]types.Class{"T-": types.ClassTarget, "-F": types.ClassFollowed, "PF": types.ClassFollowed}[r.entries]
+	if !ok {
+		wantExit = noRecord
+	}
+	if fork != r.class || exit != wantExit {
+		return fmt.Errorf("pid %d: the fork record has class %d and the exit record %d; want %d and %d (%d: no record)",
+			pid, fork, exit, r.class, wantExit, noRecord)
+	}
+	return nil
+}
+
+// setEntry gives pid, which need not exist yet, one of forkRow's states.
+func setEntry(tr *ibpf.Tracer, pid uint32, state byte) error {
+	if state == 'n' {
+		user, err1 := hintWord(tr, "target_hint_user", pid>>6&1023)
+		kern, err2 := hintWord(tr, "target_hint_kern", pid>>6)
+		if (user|kern)>>(pid&63)&1 != 0 {
+			return fmt.Errorf("pid %d has a hint bit already (%v)", pid, errors.Join(err1, err2))
+		}
+		return errors.Join(err1, err2)
+	}
+	if err := tr.RemoveTarget(pid); err != nil {
+		return err
+	}
+	if state == 'f' {
+		return addEntry(tr, pid, types.ClassFollowed)
+	}
+	if err := tr.AddTarget(pid); err != nil { // also sets the hint bit
+		return err
+	}
+	switch state {
+	case 'N':
+		return tr.RemoveTarget(pid)
+	case 'p':
+		return putPending(tr, pid, 0, 1)
+	}
+	return nil
+}
+
+// firstFakePid is above any pid there can be (PID_MAX_LIMIT).
+const firstFakePid = uint32(1 << 22)
+
+// fillTargets fills target_map, at its real size, with entries of pids that
+// cannot exist, and returns how many it added. The loader cannot make this
+// map smaller.
+func fillTargets(tr *ibpf.Tracer) (uint32, error) {
+	m, err := tracerMap(tr, "target_map")
+	if err != nil {
+		return 0, err
+	}
+	v := rawTarget{State: rawTraced}
+	for n := uint32(0); ; n++ {
+		pid := firstFakePid + n
+		err := m.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&v), bpf.MapFlagUpdateNoExist)
+		switch {
+		case errors.Is(err, unix.E2BIG) && n > 16000:
+			return n, nil
+		case err != nil:
+			return n, fmt.Errorf("target_map has room for %d more entries: %w", n, err)
+		}
+	}
+}
+
+// unfillTargets takes fillTargets' entries out again.
+func unfillTargets(tr *ibpf.Tracer, n uint32) error {
+	m, err := tracerMap(tr, "target_map")
+	for i := uint32(0); err == nil && i < n; i++ {
+		pid := firstFakePid + i
+		err = m.DeleteKey(unsafe.Pointer(&pid))
+	}
+	return err
+}

@@ -117,7 +117,7 @@ The tests:
 | `TestFollowLocalAddressChanges` | an address added during the session counts as local, and one moved to the other host no longer does (decision #45) |
 | `TestFollowLocalRestart` | a restarted server is followed again as a new process (decision #45) |
 | `TestFollowLocalOtherUser` | a server that became another uid is followed (decision #45) |
-| `TestFollowLocalSessionEnd` | the session ends `targets_exited` when its target exits, while a followed process runs on and still serves (decision #45) |
+| `TestFollowLocalSessionEnd` | the session ends `targets_exited` when its target exits, while a followed server runs on and still serves (decision #45), and so does a child it forked for a connection, which is traced; a peer of another child is at hop 2, so the child has the server's hop (decision #48) |
 | `TestSyscallBurstFoldsEveryCall` | a traced 2-thread `syscall-burst` (20 000 ops) loses no record, is folded (events with `args.count`, M2 step 11), and the counts of its write and read events on its own files add up to exactly its ops, each call one byte |
 | `TestSkipCodeIsSkip` | (no root) a workload exit 3 becomes `ErrWorkloadSkipped`, which the tests turn into `t.Skip`; exit 1 stays a failure |
 | `TestUntracedProcessStaysOut` | a released but untraced twin leaves no event and no node |
