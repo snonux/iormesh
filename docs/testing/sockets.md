@@ -251,3 +251,33 @@ state change after it. Not affected are the seeded socket (the walk
 visits the leader there), the socket registered again (its child
 calls connect on the leader), and the exec and argv records of the
 exec by a thread, as that exec copies the start.
+
+## Classes of processes (task jq4, 2026-12-01)
+
+Three kinds of tests cover decision #48, so far in host mode only:
+
+- **The fork hook's C code**, compiled for the host with simulated
+  maps (`internal/generate/forkclass_harness_test.go`): every row of
+  the decision's table, full maps, and a child that has an entry.
+  In one case, a followed creator's child, userspace makes the child
+  a target before each of the hook's map calls in turn. Each of 11
+  regressions must fail the case named for it. `TestForkClassOrder`
+  checks the order of the calls in the source, not in the compiled
+  program, and races no real promotion. The harness of the hint bits
+  does the same for two threads that exit at once: one thread's
+  exit runs before each map call of the other, for an entry in
+  either map or in both. Other interleavings are not covered.
+- **The real object** (`internal/forkclass_root_test.go`): bash
+  targets and followed processes fork children with `fork` that
+  exec. The fork and exit records have the child's class, also
+  after its exec. With room for one child, 20 followed children
+  that run one after the other are all traced. A refused child is
+  counted, and targets still have room. A followed process that
+  becomes a target frees its room.
+- **The session**, with fake records (`internal/cli`,
+  `kernelclass_test.go`).
+
+Not tested yet: `vfork`, `clone3`, a fork by a thread, the PID
+namespace mode, pid 1 and entries before the hook on a real kernel,
+a full target map, many threads that exit at once, a full budget in
+a whole session, and el9.

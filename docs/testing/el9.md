@@ -51,6 +51,10 @@ relocated instructions and takes a branch as decided only if the
 register is known to hold a constant; it is not the verifier. The
 seeding iterators do not read the fields.
 
+**Pending on el9 (task jq4): classes and the followed processes'
+budget.** No el9 kernel has loaded or run any of decision #48. Its
+reasoning about the map's room is from upstream's v5.14 source.
+
 **Pending on el9 (task iq4): the exact process starts.** The exec,
 exit, fork, connect and accept programs and the seeding read
 `group_leader` and `start_boottime` (decision #47), the seeding

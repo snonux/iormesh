@@ -7,6 +7,8 @@ import (
 	"unsafe"
 
 	bpf "github.com/aquasecurity/libbpfgo"
+
+	"iormesh/internal/types"
 )
 
 const targetMapName = "target_map"
@@ -30,56 +32,24 @@ type targetValue struct {
 	Since uint64
 }
 
-// AddTarget starts tracing pid. Its children follow it into the trace by
-// themselves (exec.c, iormesh_follow_child), and the kernel drops it from
-// the set once it exited (iormesh_forget_target). pid's target hint bit is
-// set first (setUserHint): filter() looks an entry up only behind a set bit.
+// AddTarget starts tracing pid as a target, also if it was followed: its
+// target_map entry comes first, so it is always in one of the maps. Its
+// children are targets as well, by themselves (exec.c, iormesh_inherit),
+// and the kernel drops it from the maps once it exited
+// (iormesh_forget_target). pid's target hint bit is set first
+// (setUserHint): filter() looks an entry up only behind a set bit.
 func (t *Tracer) AddTarget(pid uint32) error {
-	m, err := t.targetMap()
+	m, f, err := t.entryMaps()
 	if err != nil {
 		return err
 	}
 	if err := t.setUserHint(pid); err != nil {
 		return err
 	}
-	return updateTarget(m, pid)
-}
-
-// ErrTargetsFull: target_map has no room for another process. Those in it
-// stay traced.
-var ErrTargetsFull = errors.New("target_map is full")
-
-// AddNewTarget is AddTarget for a process the session found by itself, a
-// traced one's local peer (decision #45): it never replaces an entry.
-// added is false when pid has one already. Either the kernel followed
-// it into the trace and its fork record is still on its way, or, in a
-// pattern session, its exec awaits its verdict; the caller asks again
-// once those records were handled. So a process is taken on once. A
-// full map is ErrTargetsFull.
-func (t *Tracer) AddNewTarget(pid uint32) (added bool, err error) {
-	m, err := t.targetMap()
-	if err != nil {
-		return false, err
+	if err := updateTarget(m, pid); err != nil {
+		return err
 	}
-	if err := t.setUserHint(pid); err != nil {
-		return false, err
-	}
-	return addNewTarget(m, pid)
-}
-
-// addNewTarget is AddNewTarget on m.
-func addNewTarget(m targetStore, pid uint32) (bool, error) {
-	v := targetValue{State: targetTraced}
-	err := m.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&v), bpf.MapFlagUpdateNoExist)
-	switch {
-	case errors.Is(err, syscall.EEXIST):
-		return false, nil
-	case errors.Is(err, syscall.E2BIG):
-		return false, fmt.Errorf("add target %d: %w", pid, ErrTargetsFull)
-	case err != nil:
-		return false, fmt.Errorf("add target %d: %w", pid, err)
-	}
-	return true, nil
+	return deleteEntry(f, pid)
 }
 
 // hintUserMapName is userspace's target hint bitmap (targethint.c), and
@@ -116,18 +86,16 @@ func (t *Tracer) setUserHint(pid uint32) error {
 	return nil
 }
 
-// RemoveTarget stops tracing pid. Records already in the ring buffer are
-// still delivered. A pid the kernel already dropped (its process exited)
-// is not an error: the goal, pid untraced, holds.
+// RemoveTarget stops tracing pid, a target or a followed process. Records
+// already in the ring buffer are still delivered. A pid the kernel already
+// dropped (its process exited) is not an error: the goal, pid untraced,
+// holds.
 func (t *Tracer) RemoveTarget(pid uint32) error {
-	m, err := t.targetMap()
+	m, f, err := t.entryMaps()
 	if err != nil {
 		return err
 	}
-	if err := m.DeleteKey(unsafe.Pointer(&pid)); err != nil && !errors.Is(err, syscall.ENOENT) {
-		return fmt.Errorf("remove target %d: %w", pid, err)
-	}
-	return nil
+	return errors.Join(deleteEntry(m, pid), deleteEntry(f, pid))
 }
 
 // AdoptExec turns pid's pending exec (reported by an ExecArgvEvent) into
@@ -141,13 +109,17 @@ func (t *Tracer) RemoveTarget(pid uint32) error {
 // entry's gap counts, even one of a later exec of pid (a wrapper that
 // execs the app before the verdict on the wrapper): those are the
 // process's lost records all the same. Records counted between the read
-// and the update are not included, so the gap is a lower bound.
+// and the update are not included, so the gap is a lower bound. A process
+// that was followed is only a target then, as with AddTarget.
 func (t *Tracer) AdoptExec(pid uint32) (gap uint64, adopted bool, err error) {
-	m, err := t.targetMap()
+	m, f, err := t.entryMaps()
 	if err != nil {
 		return 0, false, err
 	}
-	return adoptExec(m, pid)
+	if gap, adopted, err = adoptExec(m, pid); err != nil || !adopted {
+		return gap, adopted, err
+	}
+	return gap, true, deleteEntry(f, pid)
 }
 
 // adoptExec is AdoptExec on m.
@@ -263,12 +235,8 @@ func putBackTarget(m targetStore, pid uint32, v targetValue, alive func() bool) 
 // changes the set by itself (children join, exited processes leave), so
 // the answer can be stale by the time the caller acts on it.
 func (t *Tracer) Targeted(pid uint32) (bool, error) {
-	m, err := t.targetMap()
-	if err != nil {
-		return false, err
-	}
-	v, ok, err := lookupTarget(m, pid)
-	return ok && v.State == targetTraced, err
+	class, err := t.EntryClass(pid)
+	return class != types.ClassUnknown, err
 }
 
 // targetStore is what this file needs of target_map: *bpf.BPFMap in the
@@ -283,6 +251,20 @@ type targetStore interface {
 }
 
 var _ targetStore = (*bpf.BPFMap)(nil)
+
+// entryMaps returns target_map and, in a session that follows, follow_map;
+// otherwise that one is nil, as nothing is ever in it.
+func (t *Tracer) entryMaps() (targets, followed targetStore, err error) {
+	targets, err = t.targetMap()
+	if err != nil || !t.follows {
+		return targets, nil, err
+	}
+	m, err := t.module.GetMap(followMapName)
+	if err != nil {
+		return nil, nil, fmt.Errorf("get %s: %w", followMapName, err)
+	}
+	return targets, m, nil
+}
 
 // targetMap returns target_map, or errClosed once Close has started.
 func (t *Tracer) targetMap() (targetStore, error) {

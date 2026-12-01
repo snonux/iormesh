@@ -41,8 +41,8 @@ type fakeTracer struct {
 	// then; seedErr is what each call returns.
 	seeded  []int
 	seedErr error
-	// entries are pids AddNewTarget finds in target_map already; addErr
-	// is what it fails with.
+	// entries are pids AddFollowed finds an entry of already; addErr is
+	// what it fails with.
 	entries map[uint32]bool
 	addErr  error
 	// marks counts MarkDrain's calls. With sendMarks each mark follows the
@@ -86,8 +86,8 @@ func (f *fakeTracer) AddTarget(pid uint32) error {
 	return nil
 }
 
-// AddNewTarget inserts like AddTarget, but never over an entry.
-func (f *fakeTracer) AddNewTarget(pid uint32) (bool, error) {
+// AddFollowed inserts like AddTarget, but never over an entry.
+func (f *fakeTracer) AddFollowed(pid uint32) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.addErr != nil || f.entries[pid] {

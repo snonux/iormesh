@@ -1,0 +1,371 @@
+package generate
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// The class of a new process (decision #48) comes from iormesh_inherit and
+// its helpers in exec.c, which read the maps with filter.c's
+// iormesh_entry_class. As in targethint_harness_test.go, the real functions
+// are compiled with the host C compiler against simulated maps, and each
+// regression below must fail a scenario. That also covers what a root test
+// cannot force: userspace acting between two of the hook's map calls.
+
+// forkClassHarnessTemplate simulates target_map and follow_map, which have
+// room for two entries each, and one bit per pid for both hint bitmaps. It
+// reads one line per scenario,
+//
+//	<creator> <creator's entry> <child's entry> <others> <userspace> <at>
+//
+// and prints the class, the child's entries after it, its class, how many
+// children were refused, how many inserts failed, and whether a child that
+// had an entry was untraced before one of the hook's later map calls. An
+// entry is n (none), t (target), f (followed), p (pending) or b
+// (target and followed), and a capital N is none with the hint bit set.
+// others is how many other entries there are in each map, as two digits.
+// Userspace acts before the hook's map call number at (0: never): "t"
+// makes the child a target, as AddTarget does. The child is pid 200.
+const forkClassHarnessTemplate = `#include <stdio.h>
+#include <string.h>
+
+typedef unsigned int __u32;
+typedef unsigned long long __u64;
+#ifndef __always_inline
+#define __always_inline inline __attribute__((always_inline))
+#endif
+#define BPF_ANY 0
+#define IOR_E2BIG 7
+#define CHILD 200
+#define ROOM 2
+
+struct iormesh_target {
+    __u32 state;
+    __u32 gap;
+    __u64 since;
+};
+
+%s
+
+static int IORMESH_FOLLOWED = 1;
+static int target_map, follow_map, follow_refused_map;
+static struct iormesh_target sim_target[256];
+static __u32 sim_followed[256], sim_hint[256];
+static __u64 sim_refused;
+static int sim_drops, sim_at, sim_calls, sim_had, sim_gap;
+
+static int sim_traced(__u32 pid) {
+    return sim_target[pid].state == IORMESH_TARGET_TRACED || sim_followed[pid];
+}
+
+static int sim_count(int followed) {
+    int n = 0;
+
+    for (int i = 0; i < 256; i++)
+        n += followed ? sim_followed[i] != 0 : sim_target[i].state != 0;
+    return n;
+}
+
+// sim_step is before each map call of the hook.
+static void sim_step(void) {
+    if (++sim_calls == sim_at) {
+        sim_hint[CHILD] = 1;
+        sim_target[CHILD].state = IORMESH_TARGET_TRACED;
+        sim_followed[CHILD] = 0;
+    }
+    if (sim_had && !sim_traced(CHILD))
+        sim_gap = 1;
+}
+
+static void *bpf_map_lookup_elem(void *map, const void *key) {
+    __u32 pid = *(const __u32 *)key;
+
+    if (map == &follow_refused_map)
+        return &sim_refused;
+    sim_step();
+    if (map == &target_map)
+        return sim_target[pid].state ? &sim_target[pid] : NULL;
+    return sim_followed[pid] ? &sim_followed[pid] : NULL;
+}
+
+static long bpf_map_update_elem(void *map, const void *key, const void *value, __u64 flags) {
+    __u32 pid = *(const __u32 *)key;
+    int followed = map == &follow_map;
+
+    (void)flags;
+    sim_step();
+    if (!(followed ? sim_followed[pid] : sim_target[pid].state) && sim_count(followed) >= ROOM)
+        return -IOR_E2BIG;
+    if (followed)
+        sim_followed[pid] = *(const __u32 *)value;
+    else
+        sim_target[pid] = *(const struct iormesh_target *)value;
+    return 0;
+}
+
+static long bpf_map_delete_elem(void *map, const void *key) {
+    __u32 pid = *(const __u32 *)key;
+
+    sim_step();
+    if (map == &follow_map)
+        sim_followed[pid] = 0;
+    else
+        sim_target[pid].state = 0;
+    return 0;
+}
+
+static int iormesh_target_hint(__u32 pid) {
+    return sim_hint[pid];
+}
+
+static void iormesh_hint_set(__u32 pid) {
+    sim_hint[pid] = 1;
+}
+
+static void ior_count_ringbuf_drop(void) {
+    sim_drops++;
+}
+
+%s
+
+static void sim_put(__u32 pid, char entry) {
+    sim_hint[pid] = entry != 'n';
+    if (entry == 't' || entry == 'b')
+        sim_target[pid].state = IORMESH_TARGET_TRACED;
+    if (entry == 'p')
+        sim_target[pid].state = IORMESH_TARGET_PENDING;
+    if (entry == 'f' || entry == 'b')
+        sim_followed[pid] = 1;
+}
+
+int main(void) {
+    char creator_entry, child_entry, targets, followed;
+    const char *names = "-PT";
+    __u32 creator, cls, child;
+    int gap;
+
+    if (scanf("%%u %%c %%c %%c%%c %%d", &creator, &creator_entry, &child_entry, &targets, &followed, &sim_at) != 6)
+        return 1;
+    sim_put(creator, creator_entry);
+    sim_put(CHILD, child_entry);
+    for (int i = 0; i < targets - '0'; i++)
+        sim_put(220 + i, 't');
+    for (int i = 0; i < followed - '0'; i++)
+        sim_put(240 + i, 'f');
+    sim_had = sim_traced(CHILD);
+    cls = iormesh_inherit(creator, CHILD);
+    gap = sim_gap;
+    if (sim_at > sim_calls)
+        printf("userspace did not act in the hook's %%d map calls: ", sim_calls);
+    sim_at = 0;
+    child = iormesh_entry_class(CHILD);
+    printf("%%u %%c%%c %%u %%llu %%d %%d\n", cls,
+           names[sim_target[CHILD].state == IORMESH_TARGET_TRACED ? 2 :
+                 sim_target[CHILD].state == IORMESH_TARGET_PENDING],
+           sim_followed[CHILD] ? 'F' : '-', child, sim_refused, sim_drops, gap);
+    return 0;
+}
+`
+
+// forkClassScenario: in is the harness's line and want its output.
+type forkClassScenario struct{ name, in, want string }
+
+// forkClassScenarios are decision #48's table and its cases of a child that
+// has an entry, with room (others 00) unless the name says it is full. The
+// last number of in is the map call before which userspace makes the child
+// a target.
+var forkClassScenarios = []forkClassScenario{
+	{"target creator", "100 t n 00 0", "2 T- 2 0 0 0"},
+	{"target creator, followed child", "100 t f 00 0", "2 T- 2 0 0 0"},
+	{"target creator, pending child", "100 t p 00 0", "2 T- 2 0 0 0"},
+	{"target creator, full target_map", "100 t n 10 0", "2 -- 0 0 1 0"},
+	{"target creator, followed child, full target_map", "100 t f 10 0", "2 -- 0 0 1 0"},
+	{"target creator, full follow_map", "100 t n 02 0", "2 T- 2 0 0 0"},
+	{"target creator in both maps", "100 b n 00 0", "2 T- 2 0 0 0"},
+	{"followed creator", "100 f n 00 0", "3 -F 3 0 0 0"},
+	{"followed creator, followed child, full", "100 f f 00 0", "3 -F 3 0 0 0"},
+	{"followed creator, target child", "100 f t 00 0", "2 T- 2 0 0 0"},
+	{"followed creator, target child, full", "100 f t 01 0", "2 T- 2 0 0 0"},
+	{"followed creator, pending child", "100 f p 00 0", "3 PF 3 0 0 0"},
+	{"followed creator, full follow_map", "100 f n 01 0", "3 -- 0 1 0 0"},
+	{"followed creator, full target_map", "100 f n 20 0", "3 -F 3 0 0 0"},
+	{"pending creator", "100 p n 00 0", "0 -- 0 0 0 0"},
+	{"pending creator, followed child", "100 p f 00 0", "0 T- 2 0 0 0"},
+	{"no entry, hint bit", "100 N f 00 0", "0 T- 2 0 0 0"},
+	{"no entry, no hint bit", "100 n f 00 0", "0 T- 2 0 0 0"},
+	{"no entry, target child", "100 n t 00 0", "0 T- 2 0 0 0"},
+	{"pid 1, followed child", "1 n f 00 0", "1 -F 3 0 0 0"},
+	{"pid 1, target child", "1 n t 00 0", "1 T- 2 0 0 0"},
+	{"pid 1, hint bit", "1 N f 00 0", "0 T- 2 0 0 0"},
+	{"pid 1, pending", "1 p f 00 0", "0 T- 2 0 0 0"},
+	{"pid 1, a target", "1 t f 00 0", "2 T- 2 0 0 0"},
+}
+
+// forkClassRace is a followed creator's child that userspace makes a target
+// at each map call of the hook, so also between its look and its insert.
+// The child is a target in the end and leaves no followed entry, which
+// would use up the budget.
+var forkClassRace = struct {
+	in    string
+	calls int
+}{"100 f n 00 %d", 5}
+
+// forkClassMutations are regressions, each with what must catch it.
+var forkClassMutations = map[string]struct{ from, to, catch string }{
+	"nothing is inherited": {"        iormesh_make_target(child);\n        return cls;", "        return cls;",
+		"target creator"},
+	"target is always inherited": {"        return iormesh_make_followed(child);",
+		"        return iormesh_make_target(child), IORMESH_CLASS_TARGET;", "followed creator"},
+	"none instead of unknown": {"creator == 1 && !iormesh_target_hint(creator)",
+		"!iormesh_target_hint(creator)", "no entry, no hint bit"},
+	"none also with a hint bit": {"creator == 1 && !iormesh_target_hint(creator)", "creator == 1",
+		"pid 1, hint bit"},
+	"unknown leaves a child followed": {"        iormesh_make_target(child);\n    return IORMESH_CLASS_UNKNOWN;",
+		"        ;\n    return IORMESH_CLASS_UNKNOWN;", "no entry, hint bit"},
+	"followed wins over target": {"    if (iormesh_entry_class(child) == IORMESH_CLASS_TARGET)\n" +
+		"        return IORMESH_CLASS_TARGET;\n    iormesh_hint_set(child);", "    iormesh_hint_set(child);\n" +
+		"    bpf_map_delete_elem(&target_map, &child);", "followed creator, target child"},
+	"budget not checked": {"if (err == -IOR_E2BIG) {", "if (err == -IOR_E2BIG) {\n        iormesh_make_target(child);",
+		"followed creator, full follow_map"},
+	"refused child not counted": {"            *refused += 1;", "            ;",
+		"followed creator, full follow_map"},
+	"refused child counted as a drop": {"            *refused += 1;", "            ior_count_ringbuf_drop();",
+		"followed creator, full follow_map"},
+	"a followed entry stays with a target": {"    if (IORMESH_FOLLOWED)\n        bpf_map_delete_elem(&follow_map, &child);",
+		"", "target creator, followed child"},
+	"no second look": {"    if (iormesh_entry_class(child) == IORMESH_CLASS_TARGET) {\n" +
+		"        bpf_map_delete_elem(&follow_map, &child);\n        return IORMESH_CLASS_TARGET;\n    }",
+		"", "race"},
+}
+
+// forkClassSource cuts the functions out of filter.c and exec.c, and the
+// defines they need out of filter.c and maps.h.
+func forkClassSource(mapsH, filterC, execC string) (string, error) {
+	var functions []string
+	for _, f := range []struct{ code, name string }{
+		{filterC, "iormesh_entry_class"}, {execC, "iormesh_make_target"},
+		{execC, "iormesh_make_followed"}, {execC, "iormesh_inherit"},
+	} {
+		fn := extractCFunction(stripCComments(f.code), f.name)
+		if fn == "" {
+			return "", fmt.Errorf("function %s not found", f.name)
+		}
+		functions = append(functions, fn)
+	}
+	defines := regexp.MustCompile(`(?m)^#define IORMESH_(CLASS|TARGET)_[A-Z]+ \d+$`).
+		FindAllString(mapsH+"\n"+filterC, -1)
+	return fmt.Sprintf(forkClassHarnessTemplate, strings.Join(defines, "\n"), strings.Join(functions, "\n\n")), nil
+}
+
+// compileForkClass compiles the harness on the sources, execC in place of
+// exec.c.
+func compileForkClass(t *testing.T, execC string) string {
+	t.Helper()
+	cc, err := exec.LookPath("cc")
+	if err != nil {
+		t.Skip("no host C compiler (cc) available")
+	}
+	mapsH, err1 := readCSource("maps.h")
+	filterC, err2 := readCSource("filter.c")
+	if err1 != nil || err2 != nil {
+		t.Fatal(err1, err2)
+	}
+	src, err := forkClassSource(mapsH, filterC, execC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	srcPath, binary := filepath.Join(dir, "forkclass.c"), filepath.Join(dir, "forkclass")
+	if err := os.WriteFile(srcPath, []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command(cc, "-O2", "-Wall", "-Werror", "-Wno-unused", "-o", binary, srcPath).CombinedOutput(); err != nil {
+		t.Fatalf("compile harness: %v\n%s", err, out)
+	}
+	return binary
+}
+
+// runForkClass returns the harness's output for in.
+func runForkClass(binary, in string) string {
+	cmd := exec.Command(binary)
+	cmd.Stdin = strings.NewReader(in + "\n")
+	out, err := cmd.Output()
+	if err != nil {
+		return "harness failed: " + err.Error()
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// forkClassProblems runs every scenario and the race, and returns what
+// failed, by name ("race" for the race).
+func forkClassProblems(binary string) map[string]string {
+	problems := map[string]string{}
+	for _, sc := range forkClassScenarios {
+		if got := runForkClass(binary, sc.in); got != sc.want {
+			problems[sc.name] = fmt.Sprintf("%q printed %q, want %q", sc.in, got, sc.want)
+		}
+	}
+	for at := 1; at <= forkClassRace.calls; at++ {
+		in := fmt.Sprintf(forkClassRace.in, at)
+		got := strings.Fields(runForkClass(binary, in))
+		if len(got) != 6 || got[1] != "T-" || got[2] != "2" || got[3] != "0" || got[4] != "0" {
+			problems["race"] += fmt.Sprintf("%q printed %q, want a target without a followed entry; ", in, got)
+		}
+	}
+	return problems
+}
+
+func TestForkClassScenarios(t *testing.T) {
+	execC, err := readCSource("exec.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, problem := range forkClassProblems(compileForkClass(t, execC)) {
+		t.Errorf("%s: %s", name, problem)
+	}
+}
+
+// TestForkClassScenariosCatchRegressions compiles each mutation and
+// requires the scenario it names to fail.
+func TestForkClassScenariosCatchRegressions(t *testing.T) {
+	execC, err := readCSource("exec.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, m := range forkClassMutations {
+		t.Run(name, func(t *testing.T) {
+			if n := strings.Count(execC, m.from); n != 1 {
+				t.Fatalf("mutation anchor occurs %d times in exec.c, want once: %q", n, m.from)
+			}
+			problems := forkClassProblems(compileForkClass(t, strings.Replace(execC, m.from, m.to, 1)))
+			if problems[m.catch] == "" {
+				t.Fatalf("%q did not catch it; what did: %v", m.catch, problems)
+			}
+		})
+	}
+}
+
+// TestForkClassOrder: the fork hook reserves its record before it reads the
+// creator's class for good (iormesh_inherit), and submits it after the
+// child has its entry. A promotion that changes the class and then
+// reserves its own record relies on that (trial fq4, decision #48).
+func TestForkClassOrder(t *testing.T) {
+	execC, err := readCSource("exec.c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := extractCFunction(stripCComments(execC), "iormesh_on_newtask")
+	pos := 0
+	for _, call := range []string{"bpf_ringbuf_reserve(", "iormesh_inherit(", "iormesh_newtask_scope(", "ior_emit_task_newtask("} {
+		at := strings.Index(body[pos:], call)
+		if at < 0 || strings.Count(body, call) != 1 {
+			t.Fatalf("iormesh_on_newtask does not call %s once and in order:\n%s", call, body)
+		}
+		pos += at
+	}
+}

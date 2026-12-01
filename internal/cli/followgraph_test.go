@@ -5,6 +5,8 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
+
+	"iormesh/internal/types"
 )
 
 func inc(pid uint32) incarnation { return incarnation{pid: pid, start: 1} }
@@ -81,12 +83,12 @@ func TestFollowGraphFork(t *testing.T) {
 	g.target(inc(1))
 	adoptAll(g, g.see(inc(1), inc(2)))
 	adoptAll(g, g.see(inc(2), inc(3)))
-	g.fork(inc(3), inc(30))
+	g.fork(inc(3), inc(30), types.ClassFollowed)
 	adoptAll(g, g.see(inc(30), inc(4)))
 	wantTraced(t, g, map[uint32]int{1: 0, 2: 1, 3: 2, 30: 2})
 	adoptAll(g, g.target(inc(3))) // it turns out to be a target itself
 	wantTraced(t, g, map[uint32]int{1: 0, 2: 1, 3: 0, 30: 0, 4: 1})
-	g.fork(inc(2), inc(20))
+	g.fork(inc(2), inc(20), types.ClassFollowed)
 	adoptAll(g, g.target(inc(20)))
 	if h := g.nodes[inc(2)].hop; h != 1 {
 		t.Fatalf("a child at hop 0 moved its parent to hop %d, want 1", h)
@@ -198,7 +200,7 @@ func TestFollowGraphRefusedCount(t *testing.T) {
 		t.Fatalf("%d refused peers, want 3", g.refused)
 	}
 	g.target(inc(3))
-	g.fork(inc(1), inc(4))
+	g.fork(inc(1), inc(4), types.ClassTarget)
 	g.forget(inc(5))
 	if g.refused != 0 {
 		t.Fatalf("%d refused peers after all were traced or forgotten, want 0", g.refused)

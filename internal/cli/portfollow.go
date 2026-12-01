@@ -288,7 +288,7 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 	}
 	_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d\n", s.follow.port, what, pid)
 	s.late.exec(pid)
-	if err := errors.Join(s.takeOn(pid, id), s.setTarget(pid, id.StartNS)); err != nil {
+	if err := errors.Join(s.takeOn(pid, id), s.movedTarget(pid, id.StartNS)); err != nil {
 		return true, err
 	}
 	// It ran before the session took it on: its open connections need

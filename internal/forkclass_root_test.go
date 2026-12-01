@@ -1,0 +1,158 @@
+package internal_test
+
+// Root tests of the class the kernel gives a process, and of the budget of
+// the followed ones (decision #48), on the real BPF object and on
+// processes the tests start. The cases that need another process between
+// two of the hook's map calls are in internal/generate's harnesses.
+// Listed in gatecmd.RootBPFTests; `mage bpfRootTest` runs them.
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	ibpf "iormesh/internal/bpf"
+	"iormesh/internal/types"
+)
+
+// classRecords collects the classes of the fork records, and of the
+// group-dead exit records, of pids until each has both, or until a time
+// limit for those that are missing.
+func classRecords(tr *ibpf.Tracer, pids ...uint32) (forks, exits map[uint32]types.Class) {
+	forks, exits = map[uint32]types.Class{}, map[uint32]types.Class{}
+	complete := func() bool {
+		for _, pid := range pids {
+			_, forked := forks[pid]
+			if _, exited := exits[pid]; !forked || !exited {
+				return false
+			}
+		}
+		return true
+	}
+	deadline := time.After(3 * time.Second)
+	for !complete() {
+		select {
+		case batch, ok := <-tr.Records():
+			if !ok {
+				return forks, exits
+			}
+			for _, rec := range batch {
+				switch r := rec.(type) {
+				case *types.TaskNewtaskEvent:
+					if r.Pid == r.Tid && !r.ChildOutOfScope() {
+						forks[r.Pid] = r.Class()
+					}
+				case *types.ProcessExitEvent:
+					if r.GroupDead == 1 {
+						exits[r.Pid] = r.Class()
+					}
+				}
+			}
+		case <-deadline:
+			return forks, exits
+		}
+	}
+	return forks, exits
+}
+
+// wantEntry checks the class of pid's entry.
+func wantEntry(t *testing.T, tr *ibpf.Tracer, what string, pid uint32, want types.Class) {
+	t.Helper()
+	if got, err := tr.EntryClass(pid); err != nil || got != want {
+		t.Fatalf("%s: pid %d has class %d (%v), want %d", what, pid, got, err, want)
+	}
+}
+
+// wantRefused checks how many children had no room, and that no record
+// counts as lost for them.
+func wantRefused(t *testing.T, tr *ibpf.Tracer, want uint64) {
+	t.Helper()
+	l, err := tr.Losses()
+	if err != nil || l.Refused != want || l.Kernel != 0 {
+		t.Fatalf("%d children refused, %d records lost (%v); want %d and 0", l.Refused, l.Kernel, err, want)
+	}
+}
+
+// TestForkClassInherited: the child of a target is a target, and that of a
+// followed process is followed, also after its exec. Its fork and exit
+// records say so. Each exit frees its room: with room for one child, 20
+// followed children, one after the other, are all traced.
+func TestForkClassInherited(t *testing.T) {
+	tg, peer := startScript(t, "bash", "-c", forkingScript), startScript(t, "bash", "-c", forkingScript)
+	tr := openTracerWith(t, ibpf.Config{Pids: []uint32{tg.pid()}, Followed: 2})
+	if added, err := tr.AddFollowed(peer.pid()); !added || err != nil {
+		t.Fatalf("AddFollowed: %v, %v", added, err)
+	}
+	wantEntry(t, tr, "the target", tg.pid(), types.ClassTarget)
+	wantEntry(t, tr, "the followed process", peer.pid(), types.ClassFollowed)
+	if added, err := tr.AddFollowed(tg.pid()); added || err != nil {
+		t.Fatalf("AddFollowed of a target: %v, %v; want it left alone", added, err)
+	}
+	for i := range 20 {
+		for class, parent := range map[types.Class]*target{types.ClassTarget: tg, types.ClassFollowed: peer} {
+			child := pokeChild(t, parent)
+			forks, exits := classRecords(tr, child)
+			if forks[child] != class || exits[child] != class {
+				t.Fatalf("round %d: child %d of %d: fork records %v, exit records %v; want class %d in both",
+					i, child, parent.pid(), forks, exits, class)
+			}
+			wantEntry(t, tr, "the exited child", child, types.ClassUnknown)
+		}
+	}
+	wantRefused(t, tr, 0)
+}
+
+// TestFollowBudget: with no room left, a followed process's children are
+// not traced and each is counted, apart from lost records. The session
+// cannot follow another process either. A target, its child and another
+// explicit target still get their room. A followed process that becomes a
+// target frees its own.
+func TestFollowBudget(t *testing.T) {
+	tg, peer := startScript(t, "bash", "-c", forkingScript), startScript(t, "bash", "-c", forkingScript)
+	other, last := startTarget(t), startTarget(t)
+	tr := openTracerWith(t, ibpf.Config{Pids: []uint32{tg.pid()}, Followed: 1})
+	if added, err := tr.AddFollowed(peer.pid()); !added || err != nil {
+		t.Fatalf("AddFollowed: %v, %v", added, err)
+	}
+	if added, err := tr.AddFollowed(other.pid()); added || !errors.Is(err, ibpf.ErrFollowedFull) {
+		t.Fatalf("AddFollowed without room: %v, %v; want ErrFollowedFull", added, err)
+	}
+	for n := range uint64(3) {
+		child := pokeChild(t, peer)
+		wantEntry(t, tr, "the refused child", child, types.ClassUnknown)
+		wantRefused(t, tr, n+1)
+	}
+	child := pokeChild(t, tg)
+	if forks, exits := classRecords(tr, child); len(forks) != 1 || forks[child] != types.ClassTarget ||
+		exits[child] != types.ClassTarget {
+		t.Fatalf("fork records %v, exit records %v; want those of the target's child %d alone", forks, exits, child)
+	}
+	if err := errors.Join(tr.AddTarget(other.pid()), tr.AddTarget(peer.pid())); err != nil {
+		t.Fatal(err)
+	}
+	wantEntry(t, tr, "another explicit target", other.pid(), types.ClassTarget)
+	wantEntry(t, tr, "the followed process made a target", peer.pid(), types.ClassTarget)
+	if added, err := tr.AddFollowed(last.pid()); !added || err != nil {
+		t.Fatalf("AddFollowed after the move: %v, %v; want its room", added, err)
+	}
+	child = pokeChild(t, peer)
+	if forks, _ := classRecords(tr, child); forks[child] != types.ClassTarget {
+		t.Fatalf("fork records %v; want a target's child %d", forks, child)
+	}
+	wantRefused(t, tr, 3)
+}
+
+// TestFollowOffHasNoRoom: without room for followed processes there is no
+// followed class, and a target's child is a target, as ever.
+func TestFollowOffHasNoRoom(t *testing.T) {
+	tg := startScript(t, "bash", "-c", forkingScript)
+	tr := openTracer(t, tg.pid())
+	if added, err := tr.AddFollowed(tg.pid()); added || err == nil {
+		t.Fatalf("AddFollowed: %v, %v; want an error", added, err)
+	}
+	child := pokeChild(t, tg)
+	if forks, exits := classRecords(tr, child); forks[child] != types.ClassTarget || exits[child] != types.ClassTarget {
+		t.Fatalf("fork records %v, exit records %v; want class target for %d", forks, exits, child)
+	}
+	wantRefused(t, tr, 0)
+}

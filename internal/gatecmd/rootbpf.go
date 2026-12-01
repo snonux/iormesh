@@ -44,7 +44,7 @@ import "strings"
 // BTF without its fields, task cq4; the exact process start on the exec,
 // exit, fork and TCP state records, in a PID namespace too, its owner's pair
 // of pid and start, and its reads out of reach without their fields, task
-// iq4). They
+// iq4; the class of processes and the followed ones' budget, task jq4). They
 // skip for anybody but root, so `mage test` passes them by, and `mage
 // bpfRootTest` is the one place that runs them. The names are listed
 // rather than matched by a pattern so that a renamed test fails a gate
@@ -104,6 +104,9 @@ func RootBPFTests() []string {
 		"TestStartStampExecWatch",
 		"TestStartFallback",
 		"TestSockOwnerStartPair",
+		"TestForkClassInherited",
+		"TestFollowBudget",
+		"TestFollowOffHasNoRoom",
 	}
 }
 

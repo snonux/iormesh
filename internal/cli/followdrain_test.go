@@ -156,7 +156,7 @@ func TestDrainStopsTracingPeers(t *testing.T) {
 	if err := ft.s.beginDrain(); err != nil {
 		t.Fatal(err)
 	}
-	ft.handle(forkOf(20, 21))
+	ft.handle(classed(types.ClassFollowed, forkOf(20, 21)))
 	ft.reveal(10, 30)
 	ft.handle(connectRecord(10, 7))
 	ft.handle(acceptRecord(20, 7))
@@ -225,7 +225,7 @@ func TestDrainRevealsTarget(t *testing.T) {
 		if ft.tr.marks != 1 {
 			t.Fatalf("%d marks, want one", ft.tr.marks)
 		}
-		ft.lateFork(10, 11, gone)
+		ft.lateFork(10, 11, types.ClassTarget, gone)
 		ft.handle(bpf.DrainMark{})
 		done(false, "a mark from before the child was known")
 		if !gone {

@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"iormesh/internal/bpf"
 	"iormesh/internal/correlate"
 	"iormesh/internal/target"
 	"iormesh/internal/types"
@@ -19,12 +20,8 @@ import (
 const followLocalDefault = false
 
 const (
-	// maxLiveFollowing is how many traced processes a session may have
-	// and still follow more: half of target_map, so the targets'
-	// children and a pattern's pending execs keep their room.
-	maxLiveFollowing = 8192
-	// maxPeerRetries is how often a peer that has a target_map entry
-	// already is tried again, once per tick (liveCheckEvery): its fork
+	// maxPeerRetries is how often a peer that has an entry in the
+	// kernel's maps already is tried again, once per tick (liveCheckEvery): its fork
 	// record, or the verdict on its exec, is on its way.
 	maxPeerRetries = 25
 	// exitedPeerFor is how long an exited process stays in the graph after
@@ -69,7 +66,10 @@ type localFollow struct {
 	max   int
 	slots []followSlot
 	named map[string]bool
-	now   func() time.Time
+	// saidRefused says nameRefused has printed its line. It is not one of
+	// named, whose number is limited.
+	saidRefused bool
+	now         func() time.Time
 }
 
 // followSlot is one of -follow-local-max: the process that took it, its
@@ -108,6 +108,15 @@ func newLocalFollow(cfg runConfig) *localFollow {
 	return l
 }
 
+// followedRoom is how many followed processes the kernel may trace for a
+// session run with cfg (decision #48), 0 if it does not follow.
+func followedRoom(cfg runConfig) uint32 {
+	if !cfg.followLocal {
+		return 0
+	}
+	return bpf.DefaultFollowed
+}
+
 // followText says whether a session run with cfg follows local peers, and
 // how to turn that off or why it is off.
 func followText(cfg runConfig) string {
@@ -125,6 +134,28 @@ func followText(cfg runConfig) string {
 		limits += fmt.Sprintf(", at most %d processes", cfg.followMax)
 	}
 	return "following local peers" + limits + " (-follow-local=false turns it off)"
+}
+
+// refusedText is the summary's part about the children of followed
+// processes that had no room (bpf.Losses.Refused), empty if the session
+// does not follow.
+func refusedText(cfg runConfig, l bpf.Losses) string {
+	if !cfg.followLocal {
+		return ""
+	}
+	return fmt.Sprintf(", untraced children of followed processes %d (follow_limit)", l.Refused)
+}
+
+// nameRefused says on stderr, once, that children of followed processes
+// had no room. The summary has their number (refusedText). They are not in
+// the trace: they were never traced, so none of their records was lost.
+func (s *session) nameRefused(l bpf.Losses) {
+	if s.local == nil || l.Refused == 0 || s.local.saidRefused {
+		return
+	}
+	s.local.saidRefused = true
+	_, _ = fmt.Fprintf(s.log, "iormesh: follow_limit: %d children of followed processes are not traced, nor are "+
+		"their own children: %v\n", l.Refused, bpf.ErrFollowedFull)
 }
 
 // startFollowing starts the lookups.
@@ -150,13 +181,24 @@ func (s *session) peersFound() <-chan struct{} {
 }
 
 // setTarget makes pid, traced since start, a target of the session: hop
-// 0, also if it was followed before.
+// 0, also if it was followed before. Its class in the kernel does not
+// change by that.
 func (s *session) setTarget(pid uint32, start uint64) error {
 	if s.local == nil || start == 0 {
 		return nil
 	}
 	s.late.promote(pid)
 	return s.takePeers(s.local.graph.target(incarnation{pid, start}))
+}
+
+// movedTarget is setTarget for a process that ran already when the session
+// put it into target_map. The kernel may have followed it before.
+func (s *session) movedTarget(pid uint32, start uint64) error {
+	err := s.setTarget(pid, start)
+	if s.local != nil {
+		s.local.graph.moved(incarnation{pid, start})
+	}
+	return err
 }
 
 // lateExec schedules the late attach of a traced process that exec'd at
@@ -182,32 +224,42 @@ func (s *session) isTarget(pid uint32, start uint64) bool {
 }
 
 // forked handles the fork record r of a traced process's child, which
-// started at start, 0 if it is gone. A child whose parent is not known
-// counts as the target's own, as without following. A process the session
+// started at start, 0 if it is gone. The kernel gave the child its class
+// (decision #48), and r says which. Its creator only adds the hop and the
+// link, if the session knows it (creator). A process the session
 // has under the child's pid already is its successor if it started after
 // the record was made: the record says nothing about that one. Otherwise
 // it is the pid's earlier process, whose exit record was lost, or the
 // child itself, which the session took on before.
+//
+// An untraced creator (types.ClassNone) gives no class, so a child the
+// session has taken on keeps its own. One it has not taken on has an entry
+// that nothing explains, perhaps an earlier process's, and counts as a
+// target, as with an unknown class.
 func (s *session) forked(r *types.TaskNewtaskEvent, start uint64) error {
-	from := s.whose(r.CreatorPid, r.Time)
+	var from incarnation // before setLive, which can end the creator's own
+	if s.local != nil {
+		from = s.creator(r)
+	}
 	if s.live[r.Pid] <= r.Time {
 		s.setLive(r.Pid, start)
 	}
 	if s.local == nil {
 		return nil
 	}
-	_, known := s.local.graph.traced(from)
-	switch {
-	case start == 0 && known:
-		s.goneChild(from, incarnation{r.Pid, (r.Time - 1) | 1}) // odd, and not after r.Time
+	child := incarnation{r.Pid, start}
+	if start == 0 {
+		s.goneChild(from, incarnation{r.Pid, (r.Time - 1) | 1}, r.Class()) // odd, and not after r.Time
 		return nil
-	case start == 0:
-		s.local.endMark = 0 // a target: see addPast
-		return nil
-	case !known:
-		return s.setTarget(r.Pid, start)
 	}
-	if err := s.takePeers(s.local.graph.fork(from, incarnation{r.Pid, start})); err != nil {
+	if _, traced := s.local.graph.traced(child); traced && r.Class() == types.ClassNone {
+		return s.stopPeer(r.Pid, start)
+	}
+	ready := s.local.graph.fork(from, child, r.Class())
+	if s.isTarget(r.Pid, start) {
+		s.late.promote(r.Pid)
+	}
+	if err := s.takePeers(ready); err != nil {
 		return err
 	}
 	return s.stopPeer(r.Pid, start)
@@ -219,11 +271,16 @@ func (s *session) forked(r *types.TaskNewtaskEvent, start uint64) error {
 // through (target.PeerQuery.Kin). Its start stands for the record's time,
 // so its own records are not before it (whose), and is odd, so it is no
 // process's, whose times are whole clock ticks.
-// Its own children take its hop, and so its class, through it, as any
-// past process's do, however late their fork records are handled. It is
-// never one the session waits for, but its records are.
-func (s *session) goneChild(from, child incarnation) {
-	s.local.graph.fork(from, child)
+// Its own children take their hop through it, as any past process's do,
+// however late their fork records are handled. It is never one the
+// session waits for, but a target's records are. A target whose parent is
+// not known is not noted: there is no hop to take.
+func (s *session) goneChild(from, child incarnation, class types.Class) {
+	if class != types.ClassFollowed && !s.local.graph.gives(from, class) {
+		s.local.endMark = 0 // see addPast
+		return
+	}
+	s.local.graph.fork(from, child, class)
 	s.local.addPast(&pastProcess{p: child, at: s.local.now(), ended: true})
 }
 
@@ -349,8 +406,8 @@ func (s *session) takePeers(ready []incarnation) error {
 			delete(s.local.via, p)
 			ready = append(ready, s.local.graph.adopted(p)...)
 			hop, _ := s.local.graph.traced(p)
-			_, _ = fmt.Fprintf(s.log, "iormesh: following pid %d (hop %d): %s of pid %d\n",
-				p.pid, hop, connText(q), q.PID)
+			_, _ = fmt.Fprintf(s.log, "iormesh: following pid %d (hop %s): %s of pid %d\n",
+				p.pid, hopText(hop), connText(q), q.PID)
 		}
 	}
 	if adopted {
@@ -374,18 +431,17 @@ func (s *session) takePeer(p incarnation) (bool, error) {
 		l.forget(p) // gone, reused, or nothing to follow
 		return false, nil
 	}
-	if len(s.live) >= maxLiveFollowing {
-		l.name(s, "live", "not following pid %d: %d processes are traced already", p.pid, maxLiveFollowing)
-		return false, nil
-	}
 	slot, ok := l.slot(p)
 	if !ok {
 		l.name(s, fmt.Sprint("max", p), "not following pid %d: %d processes are followed already (-follow-local-max)",
 			p.pid, l.max)
 		return false, nil
 	}
-	added, err := s.tr.AddNewTarget(p.pid)
+	added, err := s.tr.AddFollowed(p.pid)
 	switch {
+	case errors.Is(err, bpf.ErrFollowedFull):
+		l.name(s, "room", "not following pid %d: %v", p.pid, bpf.ErrFollowedFull)
+		return false, nil
 	case err != nil:
 		l.name(s, err.Error(), "not following pid %d: %v", p.pid, err)
 		return false, nil
@@ -486,6 +542,14 @@ func (l *localFollow) name(s *session, key, format string, args ...any) {
 		format, args = "further peers that are not followed are not named", nil
 	}
 	_, _ = fmt.Fprintf(s.log, "iormesh: "+format+"\n", args...)
+}
+
+// hopText is hop for stderr.
+func hopText(hop int) string {
+	if hop == farHop {
+		return "unknown"
+	}
+	return fmt.Sprint(hop)
 }
 
 // connText names q's connection by its two ends, the traced process's

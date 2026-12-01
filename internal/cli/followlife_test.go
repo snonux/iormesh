@@ -3,6 +3,8 @@ package cli
 import (
 	"testing"
 	"time"
+
+	"iormesh/internal/types"
 )
 
 // forkAt and exitAt are forkOf and exitOf for a record made at at.
@@ -28,7 +30,8 @@ func TestForkAfterLivenessCheck(t *testing.T) {
 		name   string
 		parent uint32
 		hop    int
-	}{{"followed", 20, 1}, {"target", 11, 0}} {
+		class  types.Class
+	}{{"followed", 20, 1, types.ClassFollowed}, {"target", 11, 0, types.ClassTarget}} {
 		for _, late := range []time.Duration{0, 2 * exitedPeerFor} {
 			t.Run(c.name+" "+late.String(), func(t *testing.T) {
 				ft := newFollowTest(t, runConfig{followHops: 1})
@@ -41,7 +44,7 @@ func TestForkAfterLivenessCheck(t *testing.T) {
 				if err := ft.s.retryPeers(); err != nil {
 					t.Fatal(err)
 				}
-				ft.handle(forkAt(c.parent, 22, 2))
+				ft.handle(classed(c.class, forkAt(c.parent, 22, 2)))
 				ft.handle(exitAt(c.parent, 3))
 				hop, ok := ft.s.local.graph.traced(incarnation{22, 1})
 				if !ok || hop != c.hop || ft.s.isTarget(22, 1) != (c.hop == 0) {
@@ -76,11 +79,11 @@ func TestForkOfReplacedProcess(t *testing.T) {
 			ft.starts[11] = 5 * startTick // another process, a peer of 20
 			ft.reveal(20, 11)
 			ft.wantAdded(20, 11)
-			ft.handle(forkAt(11, 30, 2*startTick))
+			ft.handle(classed(types.ClassTarget, forkAt(11, 30, 2*startTick)))
 			if !lost {
 				ft.handle(exitAt(11, 3*startTick))
 			}
-			ft.handle(forkAt(11, 31, 7*startTick))
+			ft.handle(classed(types.ClassFollowed, forkAt(11, 31, 7*startTick)))
 			for pid, want := range map[uint32]int{30: 0, 31: 2} {
 				if hop, ok := ft.s.local.graph.traced(incarnation{pid, 1}); !ok || hop != want {
 					t.Errorf("checked %v, exit lost %v: child %d at hop %d, traced %v; want hop %d",
@@ -101,11 +104,11 @@ func TestGoneChildReplaced(t *testing.T) {
 	ft := newFollowTest(t, runConfig{followHops: 2})
 	ft.up(20, 31, 32)
 	ft.reveal(10, 20)
-	ft.lateFork(20, 21, true) // at 123456, hop 1
+	ft.lateFork(20, 21, types.ClassFollowed, true) // at 123456, hop 1
 	ft.up(21)
 	ft.starts[21] = 5 * startTick
 	ft.reveal(10, 20, 21)
-	ft.handle(forkAt(21, 31, 7*startTick))
+	ft.handle(classed(types.ClassFollowed, forkAt(21, 31, 7*startTick)))
 	if kin := ft.s.local.graph.kin(incarnation{31, 1}); kin[0].StartNS != 5*startTick {
 		t.Fatalf("the child's parent is %+v, want the running process", kin[0])
 	}

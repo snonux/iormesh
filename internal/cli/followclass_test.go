@@ -5,11 +5,12 @@ import (
 	"time"
 
 	"iormesh/internal/bpf"
+	"iormesh/internal/types"
 )
 
-// lateFork handles the fork record of child, which had already exited
-// (gone), or not.
-func (ft *followTest) lateFork(parent, child uint32, gone bool) {
+// lateFork handles the fork record of child, which the kernel gave class
+// and which had already exited (gone), or not.
+func (ft *followTest) lateFork(parent, child uint32, class types.Class, gone bool) {
 	ft.t.Helper()
 	if gone {
 		ft.starts[child] = 0
@@ -18,7 +19,7 @@ func (ft *followTest) lateFork(parent, child uint32, gone bool) {
 	}
 	rec := forkOf(parent, child)
 	rec.Time = 123456
-	ft.handle(rec)
+	ft.handle(classed(class, rec))
 }
 
 // TestFollowDoubleFork (review of phase 1): a process keeps the class of
@@ -32,17 +33,18 @@ func TestFollowDoubleFork(t *testing.T) {
 		from  uint32
 		hop   int
 		ended bool
-	}{{"followed", 20, 1, true}, {"target", 10, 0, false}} {
+		class types.Class
+	}{{"followed", 20, 1, true, types.ClassFollowed}, {"target", 10, 0, false, types.ClassTarget}} {
 		t.Run(c.name, func(t *testing.T) {
 			ft := newFollowTest(t, runConfig{followHops: 1})
 			ft.up(20, 30)
 			ft.reveal(10, 20)
-			ft.lateFork(c.from, 21, true)
+			ft.lateFork(c.from, 21, c.class, true)
 			ft.s.local.now = func() time.Time { return time.Now().Add(2 * exitedPeerFor) }
 			if err := ft.s.retryPeers(); err != nil {
 				t.Fatal(err)
 			}
-			ft.lateFork(21, 22, false)
+			ft.lateFork(21, 22, c.class, false)
 			ft.handle(exitOf(21))
 			hop, ok := ft.s.local.graph.traced(incarnation{22, 1})
 			if !ok || hop != c.hop || ft.s.isTarget(22, 1) == c.ended {
@@ -78,8 +80,8 @@ func TestFollowGoneChildForgotten(t *testing.T) {
 			t.Fatalf("after %v: %d gone children remembered, want %d", after, got, n)
 		}
 	}
-	ft.lateFork(10, 11, true)
-	ft.lateFork(10, 12, true)
+	ft.lateFork(10, 11, types.ClassTarget, true)
+	ft.lateFork(10, 12, types.ClassTarget, true)
 	left := exitOf(11)
 	left.Time = 123460
 	ft.handle(left)

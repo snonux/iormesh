@@ -83,7 +83,7 @@ type tracer interface {
 	Release(batch []any)
 	Losses() (bpf.Losses, error)
 	AddTarget(pid uint32) error
-	AddNewTarget(pid uint32) (added bool, err error)
+	AddFollowed(pid uint32) (added bool, err error)
 	RemoveTarget(pid uint32) error
 	AdoptExec(pid uint32) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error
@@ -123,7 +123,7 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	}
 	tr, err := openTracer(bpf.Config{Pids: pids, ExecWatch: cfg.spec.Mode() == target.ModePattern,
 		Probes: bpf.ProbesFor(cfg.families), NoAggregation: cfg.noAggregation,
-		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != ""})
+		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg)})
 	if err != nil {
 		return err
 	}
@@ -311,9 +311,9 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	// Skipped runs are host-wide possible loss, reported beside the lost
 	// records and never in them (bpf.Losses.Missed, task vd4).
 	_, _ = fmt.Fprintf(stderr, "iormesh: stopped (%s); lost records %d (kernel %d), skipped runs %d, "+
-		"unpaired exits %d, unreadable paths %d, unattributed aggregates %d%s\n",
+		"unpaired exits %d, unreadable paths %d, unattributed aggregates %d%s%s\n",
 		reason, losses.Total(), losses.Kernel, losses.Missed, c.Unpaired(), c.NoPath(), c.Unattributed(),
-		out.summary())
+		refusedText(cfg, losses), out.summary())
 	return errors.Join(aggErr, lossErr, closeErr, endErr, sinkErr, graphErr, stateErr, tablesErr)
 }
 
@@ -603,9 +603,11 @@ func drainStopped(s *session) error {
 // watchdog, whose trip ends the run as disk_limit (endReason). The correlator ticks only while no batch is
 // waiting: with a backlog the records, not the clock, are behind.
 func (s *session) poll() error {
-	if _, err := pollLosses(s.tr, s.c); err != nil {
+	losses, err := pollLosses(s.tr, s.c)
+	if err != nil {
 		return err
 	}
+	s.nameRefused(losses)
 	if len(s.tr.Records()) == 0 {
 		if err := s.c.Tick(); err != nil {
 			return err

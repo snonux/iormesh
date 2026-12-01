@@ -210,7 +210,7 @@ func (s *session) handle(rec any) error {
 		}
 		return s.judgeExec(r)
 	case *types.TaskNewtaskEvent:
-		if r.CloneFlags&cloneThread == 0 && r.ScopeFlags == 0 {
+		if r.CloneFlags&cloneThread == 0 && !r.ChildOutOfScope() {
 			if err := s.forked(r, childStart(r)); err != nil {
 				return err
 			}
@@ -362,7 +362,12 @@ func (s *session) isTracer(pid uint32, exe string) bool {
 // is gone.
 func (s *session) adopt(pid uint32, id correlate.Identity, gap uint64) error {
 	if seen, ok := s.live[pid]; ok && seen == id.StartNS {
-		return nil
+		// It can be a followed process whose exec was reported before
+		// the session took it on. The verdict made it a target.
+		if s.isTarget(pid, seen) {
+			return nil
+		}
+		return s.movedTarget(pid, seen)
 	}
 	s.setLive(pid, id.StartNS)
 	if err := s.setTarget(pid, id.StartNS); err != nil {

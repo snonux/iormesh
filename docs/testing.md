@@ -67,7 +67,7 @@ then open only the part you need.
     at 9bca1b2 (3k4), the guide walk (4k4).
 - [Socket edge cases](testing/sockets.md) — msghdr calls, MSG_PEEK, datagram
   peers, the final socket snapshot, connections open before the session,
-  exact process starts.
+  exact process starts, classes of processes.
   - [msghdr data calls (task oh4,
     2026-11-22)](testing/sockets.md#msghdr-data-calls-task-oh4-2026-11-22)
   - [MSG_PEEK receives (task ok4,
@@ -80,6 +80,8 @@ then open only the part you need.
     2026-11-26)](testing/sockets.md#connections-open-before-the-session-task-cm4-2026-11-26)
   - [Exact process starts (task iq4,
     2026-11-30)](testing/sockets.md#exact-process-starts-task-iq4-2026-11-30)
+  - [Classes of processes (task jq4,
+    2026-12-01)](testing/sockets.md#classes-of-processes-task-jq4-2026-12-01)
 - [arm64, the clang pin and releases](testing/arm64-and-release.md) — arm64 on
   an emulated el9 kernel, the arm64 root gate, the builder clang pin, the
   release dry run, the reproducible agent jar.

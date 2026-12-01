@@ -899,6 +899,9 @@ struct process_exec_event {
 // exec'ing thread takes over the leader's tid (and start time), so the tid
 // lives on in the new program although this task died. The word was the
 // always-zero "reserved" before, so an older object reads as "tid gone".
+// Bits 8 to 15 (iormesh, decision #48) are the class of the process's entry,
+// target or followed, or unknown if it has none by then (IORMESH_CLASS_*,
+// filter.c).
 // Like process_exec_event's siblings it carries no comm: the only payload
 // userspace needs is the identity of the task and whether its process died.
 struct process_exit_event {
@@ -945,7 +948,10 @@ struct process_exit_event {
 // emitted for a child the PID/TID filter excludes: a CLONE_FILES process child
 // of an in-scope creator, whose invisible descriptor-table writes change the
 // creator's table. The word was the always-zero "reserved" before, so an older
-// object reads as "child in scope".
+// object reads as "child in scope". Bits 8 to 15 (iormesh, decision #48) are
+// the class the kernel gave the child, a new thread's its process's, or
+// none or unknown, which say only what is known of the creator
+// (iormesh_inherit, exec.c). They are 0, unknown, with bit 0.
 struct task_newtask_event {
     __u32 event_type;
     __u32 trace_id;

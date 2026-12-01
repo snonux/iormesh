@@ -18,24 +18,33 @@ import (
 // exception is the group-dead exit on kernels without the tracepoint's
 // group_dead field, where two exiting threads can both take the group for
 // dead (exec.c, ior_exit_group_dead). As in the restart and rwagg harnesses,
-// the real targethint.c helpers and exec.c's iormesh_forget_target are
+// the real targethint.c helpers and exec.c's iormesh_forget_target and
+// iormesh_drop_entries are
 // compiled with the host C compiler against simulated maps, and each
 // scenario also runs against mutated sources.
 
-// targetHintHarnessTemplate simulates the two hint arrays and target_map
-// (a small set of tgids). ior_exit_group_dead always reports a dead group,
-// as the fallback may for every exiting thread. Commands, one output line
-// each:
+// targetHintHarnessTemplate simulates the two hint arrays, target_map and
+// follow_map (small sets of tgids; decision #48). ior_exit_group_dead
+// always reports a dead group, as the fallback may for every exiting
+// thread. Commands, one output line each:
 //
 //	add P     the kernel's insert of P (iormesh_hint_set, then target_map)
+//	follow P  the same into follow_map, also if P is in target_map
 //	exit P    one group-dead exit of P (iormesh_forget_target)
 //	exit2 P   two threads of P exiting at once: every atomic add of both
 //	          exits is held back until both have run their checks, which
-//	          is the interleaving the fallback allows
-//	drop P    userspace deleting P's entry alone (a dismissed exec)
+//	          is the interleaving the fallback allows. It is done once
+//	          for each map call of the first one, which the second one's
+//	          exit runs just before, and once after all of them. P is put
+//	          back in between, so each has the same entries, and P's
+//	          hint and all maps are then those of the first one
+//	drop P    userspace deleting P's target_map entry alone (a dismissed
+//	          exec)
 //	hint P    iormesh_target_hint(P): 1 may be a target, 0 surely not
+//	entries   how many entries target_map and follow_map have
 //
-// add, exit, exit2 and drop print "ok"; hint prints 1 or 0.
+// add, follow, exit, exit2 and drop print "ok", or exit2 the number of the
+// map call whose order gave another result; hint prints 1 or 0.
 const targetHintHarnessTemplate = `#include <stdio.h>
 #include <string.h>
 
@@ -47,11 +56,35 @@ typedef unsigned long long __u64;
 
 %s
 
-static int target_hint_kern, target_hint_user, target_map;
+#define IORMESH_FOLLOWED 1
+
+static int target_hint_kern, target_hint_user, target_map, follow_map;
 static __u64 sim_kern[IORMESH_HINT_KERN_WORDS], sim_user[IORMESH_HINT_USER_WORDS];
-static __u32 sim_targets[16];
+struct sim_entries {
+    __u32 targets[16], followed[16];
+};
+static struct sim_entries sim;
 static int sim_defer, sim_pending;
 static struct { __u64 *word, delta; } sim_held[8];
+
+// sim_at is the map call (1 is the first) before which the other thread's
+// exit of sim_pid runs, 0 for none; sim_calls counts them.
+static int sim_at, sim_calls;
+static __u32 sim_pid;
+static void sim_other(void);
+
+static __u32 *sim_set(void *map) {
+    if (map == &target_map)
+        return sim.targets;
+    return map == &follow_map ? sim.followed : NULL;
+}
+
+static __u32 *sim_find(__u32 *set, __u32 pid) {
+    for (int i = 0; i < 16; i++)
+        if (set[i] == pid)
+            return &set[i];
+    return NULL;
+}
 
 static void *bpf_map_lookup_elem(void *map, const void *key) {
     __u32 k = *(const __u32 *)key;
@@ -60,24 +93,26 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
         return k < IORMESH_HINT_KERN_WORDS ? &sim_kern[k] : NULL;
     if (map == &target_hint_user)
         return k < IORMESH_HINT_USER_WORDS ? &sim_user[k] : NULL;
-    return NULL;
+    sim_other();
+    return sim_find(sim_set(map), k);
 }
 
 static long bpf_map_delete_elem(void *map, const void *key) {
-    for (int i = 0; map == &target_map && i < 16; i++)
-        if (sim_targets[i] && sim_targets[i] == *(const __u32 *)key) {
-            sim_targets[i] = 0;
-            return 0;
-        }
-    return -2;
+    __u32 *entry;
+
+    sim_other();
+    entry = sim_find(sim_set(map), *(const __u32 *)key);
+    if (!entry)
+        return -2;
+    *entry = 0;
+    return 0;
 }
 
-static void sim_insert(__u32 pid) {
-    for (int i = 0; i < 16; i++)
-        if (!sim_targets[i]) {
-            sim_targets[i] = pid;
-            return;
-        }
+static void sim_insert(void *map, __u32 pid) {
+    __u32 *set = sim_set(map);
+
+    if (!sim_find(set, pid))
+        *sim_find(set, 0) = pid;
 }
 
 static void sim_xadd(__u64 *word, __u64 delta) {
@@ -97,6 +132,52 @@ static int ior_exit_group_dead(void *ctx) {
 
 %s
 
+static void sim_other(void) {
+    if (++sim_calls == sim_at) {
+        sim_at = 0;
+        iormesh_forget_target(NULL, sim_pid);
+    }
+}
+
+static void sim_exit2(__u32 pid, int at) {
+    sim_defer = 1;
+    sim_at = at;
+    sim_calls = 0;
+    sim_pid = pid;
+    iormesh_forget_target(NULL, pid);
+    at = sim_at; // the other one has not run yet
+    sim_at = 0;
+    if (at)
+        iormesh_forget_target(NULL, pid);
+    sim_defer = 0;
+    for (int i = 0; i < sim_pending; i++)
+        *sim_held[i].word += sim_held[i].delta;
+    sim_pending = 0;
+}
+
+// sim_orders runs sim_exit2 in each order and returns the first one whose
+// result is not the first's, 0 if they are all the same.
+static int sim_orders(__u32 pid) {
+    struct sim_entries before = sim, after;
+    __u64 word = sim_kern[pid >> 6], done;
+    int at, calls;
+
+    sim_exit2(pid, 1000); // one after the other
+    after = sim;
+    done = sim_kern[pid >> 6];
+    for (at = 1; at < 1000; at++) {
+        sim = before;
+        sim_kern[pid >> 6] = word;
+        sim_exit2(pid, at);
+        calls = sim_calls;
+        if (done != sim_kern[pid >> 6] || memcmp(&after, &sim, sizeof(sim)))
+            return at;
+        if (at > calls)
+            return 0;
+    }
+    return -1;
+}
+
 int main(void) {
     char cmd[16];
     __u32 pid;
@@ -104,17 +185,26 @@ int main(void) {
     while (scanf("%%15s %%u", cmd, &pid) == 2) {
         if (!strcmp(cmd, "add")) {
             iormesh_hint_set(pid);
-            sim_insert(pid);
+            sim_insert(&target_map, pid);
+        } else if (!strcmp(cmd, "follow")) {
+            iormesh_hint_set(pid);
+            sim_insert(&follow_map, pid);
         } else if (!strcmp(cmd, "exit")) {
             iormesh_forget_target(NULL, pid);
         } else if (!strcmp(cmd, "exit2")) {
-            sim_defer = 1;
-            iormesh_forget_target(NULL, pid);
-            iormesh_forget_target(NULL, pid);
-            sim_defer = 0;
-            for (int i = 0; i < sim_pending; i++)
-                *sim_held[i].word += sim_held[i].delta;
-            sim_pending = 0;
+            int bad = sim_orders(pid);
+
+            if (bad) {
+                printf("%%d\n", bad);
+                continue;
+            }
+        } else if (!strcmp(cmd, "entries")) {
+            int n = 0;
+
+            for (int i = 0; i < 16; i++)
+                n += (sim.targets[i] != 0) + (sim.followed[i] != 0);
+            printf("%%d\n", n);
+            continue;
         } else if (!strcmp(cmd, "drop")) {
             bpf_map_delete_elem(&target_map, &pid);
         } else if (!strcmp(cmd, "hint")) {
@@ -150,17 +240,40 @@ var targetHintScenarios = []targetHintScenario{
 		{"hint 102", "1"}, {"add 102", "ok"}, {"exit 102", "ok"},
 		{"hint 102", "0"}, {"hint 103", "1"},
 	}},
+	{name: "double exit of a followed process", steps: []targetHintStep{
+		{"follow 100", "ok"}, {"follow 101", "ok"}, {"exit2 100", "ok"},
+		{"hint 101", "1"}, {"hint 100", "0"}, {"entries 0", "1"},
+	}},
+	{name: "double exit of a process in both maps", steps: []targetHintStep{
+		{"follow 100", "ok"}, {"add 100", "ok"}, {"follow 101", "ok"}, {"exit2 100", "ok"},
+		{"hint 101", "1"}, {"hint 100", "0"}, {"entries 0", "1"},
+	}},
 }
 
 // targetHintMutations are regressions of exec.c or targethint.c, each with
 // the scenario that must catch it: the clear not gated on the delete (the
-// code before the gate; the double exit then borrows pid 101's bit) and the
-// set losing its test of the bit.
+// code before the gate; the double exit then borrows pid 101's bit), the
+// set losing its test of the bit, a followed entry that stays, so its room
+// is never free again, and both deletes allowing a clear, so two threads
+// can each make one.
 var targetHintMutations = map[string]struct{ file, from, to, catch string }{
 	"clear not gated on the delete": {"exec.c",
-		"    if (!bpf_map_delete_elem(&target_map, &tgid))\n        iormesh_hint_clear(tgid);",
-		"    bpf_map_delete_elem(&target_map, &tgid);\n    iormesh_hint_clear(tgid);",
+		"    if (iormesh_drop_entries(tgid))\n        iormesh_hint_clear(tgid);",
+		"    iormesh_drop_entries(tgid);\n    iormesh_hint_clear(tgid);",
 		"double group-dead exit keeps the neighbour"},
+	"a followed entry stays": {"exec.c",
+		"            return !bpf_map_delete_elem(&follow_map, &tgid);",
+		"            return 1;",
+		"double exit of a followed process"},
+	"a second entry stays": {"exec.c",
+		"        bpf_map_delete_elem(&follow_map, &tgid);\n    }\n    return !bpf_map_delete_elem(&target_map, &tgid);",
+		"    }\n    return !bpf_map_delete_elem(&target_map, &tgid);",
+		"double exit of a process in both maps"},
+	"either delete clears": {"exec.c",
+		"        bpf_map_delete_elem(&follow_map, &tgid);\n    }\n    return !bpf_map_delete_elem(&target_map, &tgid);",
+		"        return !bpf_map_delete_elem(&follow_map, &tgid) | !bpf_map_delete_elem(&target_map, &tgid);\n    }\n" +
+			"    return !bpf_map_delete_elem(&target_map, &tgid);",
+		"double exit of a process in both maps"},
 	"set adds a set bit again": {"targethint.c",
 		"if (k && !(*k & bit))\n        __sync_fetch_and_add(k, bit);",
 		"if (k)\n        __sync_fetch_and_add(k, bit);",
@@ -170,7 +283,7 @@ var targetHintMutations = map[string]struct{ file, from, to, catch string }{
 var targetHintDefineRE = regexp.MustCompile(`(?m)^#define IORMESH_HINT_[A-Z_]+ .*$`)
 
 // targetHintHarnessSource cuts the defines and helpers out of targethint.c
-// and iormesh_forget_target out of exec.c.
+// and the removal of an exited process's entries out of exec.c.
 func targetHintHarnessSource(hintC, execC string) (string, error) {
 	hintCode, execCode := stripCComments(hintC), stripCComments(execC)
 	var functions []string
@@ -182,11 +295,13 @@ func targetHintHarnessSource(hintC, execC string) (string, error) {
 		}
 		functions = append(functions, fn)
 	}
-	forget := extractCFunction(execCode, "iormesh_forget_target")
-	if forget == "" {
-		return "", fmt.Errorf("function iormesh_forget_target not found in exec.c")
+	for _, name := range []string{"iormesh_drop_entries", "iormesh_forget_target"} {
+		fn := extractCFunction(execCode, name)
+		if fn == "" {
+			return "", fmt.Errorf("function %s not found in exec.c", name)
+		}
+		functions = append(functions, fn)
 	}
-	functions = append(functions, forget)
 	defines := strings.Join(targetHintDefineRE.FindAllString(hintC, -1), "\n")
 	return fmt.Sprintf(targetHintHarnessTemplate, defines, strings.Join(functions, "\n\n")), nil
 }

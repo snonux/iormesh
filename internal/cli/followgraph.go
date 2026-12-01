@@ -2,13 +2,29 @@ package cli
 
 import (
 	"container/list"
+	"math"
 
 	"iormesh/internal/target"
+	"iormesh/internal/types"
 )
 
-// untraced is the hop of a process the graph knows only as a traced one's
-// peer.
-const untraced = -1
+const (
+	// untraced is the hop of a process the graph knows only as a traced
+	// one's peer.
+	untraced = -1
+	// farHop is the hop of a followed process if no way to a target is
+	// known, and of those only known to be behind it. It counts as past
+	// any hop limit, and a known way lowers it.
+	farHop = math.MaxInt
+)
+
+// behind is the hop one link further from the targets than hop.
+func behind(hop int) int {
+	if hop == farHop {
+		return farHop
+	}
+	return hop + 1
+}
 
 // maxRefusedPeers bounds the untraced peers a followGraph remembers,
 // whatever left them untraced: the hop limit, the max, too many traced
@@ -50,7 +66,15 @@ type followGraph struct {
 // followNode is one process. Its links are kept at both ends, and its
 // children and parent are traced processes.
 type followNode struct {
-	hop      int
+	hop int
+	// givesFollowed and givesTarget say which class the fork records of a
+	// traced process's children can have: its class in the kernel
+	// (decision #48), or both if the session has moved it to target_map
+	// since. At hop 0 with givesFollowed, the session itself has made it a
+	// target. Its children are targets as well, although their records
+	// say followed, until the kernel can promote it with them (oq4).
+	givesFollowed, givesTarget bool
+
 	links    map[incarnation]bool
 	children map[incarnation]bool
 	parent   incarnation
@@ -60,6 +84,19 @@ type followNode struct {
 
 func newFollowGraph(limit int) *followGraph {
 	return &followGraph{limit: limit, nodes: map[incarnation]*followNode{}, order: list.New()}
+}
+
+// gives reports whether p is traced and a fork record of a child of it can
+// have class. Any class but followed stands for a target's.
+func (g *followGraph) gives(p incarnation, class types.Class) bool {
+	n := g.nodes[p]
+	if n == nil || n.hop == untraced {
+		return false
+	}
+	if class == types.ClassFollowed {
+		return n.givesFollowed
+	}
+	return n.givesTarget
 }
 
 // knows reports whether p is in the graph, traced or not.
@@ -131,27 +168,60 @@ func (g *followGraph) kin(p incarnation) (kin [len(target.PeerQuery{}.Kin)]targe
 	return kin
 }
 
+// moved notes that the session has put p, which ran already, into
+// target_map. The kernel may have followed it before, so fork records of
+// either class may come.
+func (g *followGraph) moved(p incarnation) {
+	if n := g.nodes[p]; n != nil {
+		n.givesFollowed, n.givesTarget = true, true
+	}
+}
+
 // target makes p a target, at hop 0, and returns the untraced peers that
-// may be adopted because of it.
+// may be adopted because of it. The kernel's class of a p that was traced
+// already does not change by that.
 func (g *followGraph) target(p incarnation) []incarnation {
-	if g.nodes[p] == nil {
-		g.add(p, 0)
-		return nil
+	n := g.nodes[p]
+	if n == nil {
+		n = g.add(p, untraced)
+	}
+	if n.hop == untraced {
+		n.givesTarget = true
 	}
 	return g.lower(p, 0)
 }
 
-// fork makes child, forked by the traced parent, traced at its hop, and
-// returns the untraced peers that may be adopted because of it.
-func (g *followGraph) fork(parent, child incarnation) []incarnation {
-	hop, ok := g.traced(parent)
-	if !ok || parent == child {
-		return nil
+// fork makes child traced with class, which the kernel gave it, and
+// returns the untraced peers that may be adopted because of it. Any class
+// but followed makes it a target. A followed child gets its parent's hop,
+// or farHop if the parent is not known. A parent counts as known only if it
+// can have given that class (gives). It can be one that the session has
+// made a target (followNode.givesFollowed), and then the child is one, too.
+// A child that is traced already keeps a lower hop, and a target stays one.
+func (g *followGraph) fork(parent, child incarnation, class types.Class) []incarnation {
+	known := parent != child && g.gives(parent, class)
+	hop, followed := 0, class == types.ClassFollowed
+	if followed {
+		hop = farHop
+		if known {
+			hop = g.nodes[parent].hop
+		}
 	}
-	if g.nodes[child] == nil {
-		g.add(child, hop)
+	n := g.nodes[child]
+	if n == nil {
+		n = g.add(child, untraced)
 	}
-	g.nodes[parent].children[child], g.nodes[child].parent = true, parent
+	switch {
+	case n.hop == untraced:
+		n.givesFollowed, n.givesTarget = followed, !followed
+	case !followed && !n.givesTarget:
+		// Taken on as a peer before its fork hook, which made it a
+		// target before it could fork.
+		n.givesFollowed, n.givesTarget = false, true
+	}
+	if known {
+		g.nodes[parent].children[child], n.parent = true, parent
+	}
 	return g.lower(child, hop)
 }
 
@@ -179,7 +249,7 @@ func (g *followGraph) see(from, to incarnation) []incarnation {
 	if n.hop == untraced {
 		return g.offer(hop, to)
 	}
-	return append(g.lower(to, hop+1), g.lower(from, n.hop+1)...)
+	return append(g.lower(to, behind(hop)), g.lower(from, behind(n.hop))...)
 }
 
 // adopted makes p, which a method returned, traced, one hop from its
@@ -193,13 +263,14 @@ func (g *followGraph) adopted(p incarnation) []incarnation {
 	}
 	best := untraced
 	for q := range n.links {
-		if hop, ok := g.traced(q); ok && (best == untraced || hop+1 < best) {
-			best = hop + 1
+		if hop, ok := g.traced(q); ok && (best == untraced || behind(hop) < best) {
+			best = behind(hop)
 		}
 	}
 	if best == untraced {
 		return nil // what revealed it has exited since
 	}
+	n.givesFollowed = true
 	return g.lower(p, best)
 }
 
@@ -228,7 +299,7 @@ func (g *followGraph) lower(p incarnation, hop int) []incarnation {
 			if g.nodes[q].hop == untraced {
 				ready = append(ready, g.offer(s.hop, q)...)
 			} else {
-				todo = append(todo, step{q, s.hop + 1})
+				todo = append(todo, step{q, behind(s.hop)})
 			}
 		}
 	}
@@ -238,7 +309,7 @@ func (g *followGraph) lower(p incarnation, hop int) []incarnation {
 // offer returns p, the untraced peer of a process at hop, if it may be
 // adopted.
 func (g *followGraph) offer(hop int, p incarnation) []incarnation {
-	if !g.within(hop + 1) {
+	if !g.within(behind(hop)) {
 		return nil
 	}
 	return []incarnation{p}

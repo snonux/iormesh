@@ -195,24 +195,49 @@ func TestIgnoreExecExitedWhilePutBack(t *testing.T) {
 	}
 }
 
-// TestAddNewTarget (decision #45): a followed peer's insert never replaces
-// an entry - a traced one was followed by the kernel already, a pending
-// one awaits its verdict - and a full map is an error of its own that
-// leaves the existing targets alone.
-func TestAddNewTarget(t *testing.T) {
-	f := newFakeTargets()
-	if added, err := addNewTarget(f, 1); !added || err != nil || f.m[1].State != targetTraced {
-		t.Fatalf("new pid: %v, %v, entry %+v", added, err, f.m[1])
+// fakeFollowed is a follow_map in memory. Its values are 4 bytes, so it
+// has its own insert.
+type fakeFollowed struct{ fakeTargets }
+
+func (f *fakeFollowed) UpdateValueFlags(key, _ unsafe.Pointer, flags bpf.MapFlag) error {
+	v := targetValue{}
+	return f.fakeTargets.UpdateValueFlags(key, unsafe.Pointer(&v), flags)
+}
+
+// TestAddFollowed (decisions #45, #48): a followed peer's insert goes into
+// follow_map and never replaces an entry of either map - the kernel added
+// a traced one already, and a pending one awaits its verdict. A full
+// follow_map is an error of its own and leaves both maps alone; a full
+// target_map does not matter.
+func TestAddFollowed(t *testing.T) {
+	m, f := newFakeTargets(), &fakeFollowed{*newFakeTargets()}
+	m.full = true
+	if added, err := addFollowed(m, f, 1); !added || err != nil || len(f.m) != 1 || len(m.m) != 0 {
+		t.Fatalf("new pid: %v, %v, followed %v, targets %v", added, err, f.m, m.m)
 	}
-	f.m[2] = pending(7, 3)
-	for _, pid := range []uint32{1, 2} {
-		before := f.m[pid]
-		if added, err := addNewTarget(f, pid); added || err != nil || f.m[pid] != before {
-			t.Errorf("pid %d: %v, %v, entry %+v; want it untouched %+v", pid, added, err, f.m[pid], before)
+	m.m[2], m.m[3] = pending(7, 3), targetValue{State: targetTraced}
+	for _, pid := range []uint32{1, 2, 3} {
+		before := m.m[pid]
+		if added, err := addFollowed(m, f, pid); added || err != nil || m.m[pid] != before || len(f.m) != 1 {
+			t.Errorf("pid %d: %v, %v, target %+v, followed %v; want nothing changed", pid, added, err, m.m[pid], f.m)
 		}
 	}
 	f.full = true
-	if added, err := addNewTarget(f, 3); added || !errors.Is(err, ErrTargetsFull) || len(f.m) != 2 {
-		t.Errorf("full map: %v, %v, %d entries; want ErrTargetsFull and 2", added, err, len(f.m))
+	if added, err := addFollowed(m, f, 4); added || !errors.Is(err, ErrFollowedFull) || len(f.m) != 1 || len(m.m) != 2 {
+		t.Errorf("full map: %v, %v, followed %v, targets %v; want ErrFollowedFull and both as before",
+			added, err, f.m, m.m)
+	}
+}
+
+// TestAddFollowedRace: the kernel adds a target_map entry, a target's child
+// or a pending exec, between the first look and the insert. That entry
+// decides, so the insert is taken back, and its room is free again.
+func TestAddFollowedRace(t *testing.T) {
+	for _, v := range []targetValue{{State: targetTraced}, pending(7, 0)} {
+		m, f := newFakeTargets(), &fakeFollowed{*newFakeTargets()}
+		m.after = func(m *fakeTargets) { m.m[1] = v }
+		if added, err := addFollowed(m, f, 1); added || err != nil || m.m[1] != v || len(f.m) != 0 {
+			t.Errorf("entry %+v: %v, %v, target %+v, followed %v; want the entry alone", v, added, err, m.m[1], f.m)
+		}
 	}
 }

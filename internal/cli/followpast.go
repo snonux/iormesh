@@ -3,14 +3,17 @@ package cli
 import (
 	"slices"
 	"time"
+
+	"iormesh/internal/types"
 )
 
 // pastProcess is a process the session traced and that has exited, or
 // whose pid is another process's now. The session can learn that before
 // it handles the records the process left in the queue: from the liveness
 // check (over) or when it takes on the pid's new process. So the process
-// keeps its name in the graph, and with it its hop and class, until its
-// records were handled (handled).
+// keeps its name in the graph, and with it its hop, until its records were
+// handled (handled). It says nothing about its children's class: that
+// comes with their fork records (decision #48).
 type pastProcess struct {
 	p incarnation
 	// at is when the session learned that it has exited, or that its
@@ -41,16 +44,35 @@ func (p *pastProcess) handled(came int) bool {
 // process's records all come first, so it is that one's until they were
 // handled.
 func (s *session) whose(pid uint32, bootNS uint64) incarnation {
+	return s.whoseOf(pid, bootNS, func(incarnation) bool { return true })
+}
+
+// creator is the process that made the fork record r: whose, but only
+// among the processes that can have given the child its class. If there is
+// none, its start is 0.
+func (s *session) creator(r *types.TaskNewtaskEvent) incarnation {
+	return s.whoseOf(r.CreatorPid, r.Time, func(p incarnation) bool { return s.local.graph.gives(p, r.Class()) })
+}
+
+// whoseOf is whose among the processes that may be it. Without following,
+// may is not asked.
+func (s *session) whoseOf(pid uint32, bootNS uint64, may func(incarnation) bool) incarnation {
 	found := incarnation{pid: pid}
 	live := s.live[pid]
-	if live <= bootNS {
-		found.start = live
-	}
 	if s.local == nil {
+		if live <= bootNS {
+			found.start = live
+		}
 		return found
+	}
+	if live <= bootNS && may(incarnation{pid, live}) {
+		found.start = live
 	}
 	sameTick := found.start != 0 && bootNS < found.start+startTick
 	for _, old := range s.local.past[pid] {
+		if !may(old.p) {
+			continue
+		}
 		waiting := sameTick && old.p.start < live && !old.handled(s.local.came)
 		if old.p.start <= bootNS && (old.p.start > found.start || waiting) {
 			found = old.p

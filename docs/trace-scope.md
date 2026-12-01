@@ -220,8 +220,14 @@ it proposes peers on other hosts.
   one namespace's tables is never interrupted, so one burst may be
   longer, and its rest too. The garbage collector's work is not
   counted. A round takes up to 256 connections; up to 4096 wait.
-  A session with 8192 traced processes, or a full target map,
-  follows no more. stderr names each of these, and none ends the
+  The kernel traces at most 8192 followed processes, their
+  children included, apart from the targets, which keep their own
+  room. Past that, the session follows no more processes, and
+  stderr says so once. New children of followed processes are then
+  not traced. stderr names that once (`follow_limit`), and the
+  summary at the end has their number, but not that of their own
+  children. They were never traced, so they count as no lost
+  records and are not in the trace. None of these limits ends the
   session.
 
 stderr names each followed process with its pid, hop and the

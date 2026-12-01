@@ -1,0 +1,161 @@
+package bpf
+
+import (
+	"errors"
+	"fmt"
+	"syscall"
+	"unsafe"
+
+	bpf "github.com/aquasecurity/libbpfgo"
+
+	"iormesh/internal/types"
+)
+
+// The followed processes' map, its counter of refused children and its
+// load-time switch (maps.h, flags.h; decision #48).
+const (
+	followMapName        = "follow_map"
+	followRefusedMapName = "follow_refused_map"
+	followFlagName       = "IORMESH_FOLLOWED"
+)
+
+// DefaultFollowed is follow_map's size as maps.h has it, the most followed
+// processes a session traces, their children included.
+const DefaultFollowed = 8192
+
+// ErrFollowedFull: as many processes are followed as follow_map has room
+// for. They stay traced, and the targets have their own room.
+var ErrFollowedFull = errors.New("as many processes are followed as the kernel's follow_map has room for")
+
+// setFollowed sets the load-time switch and follow_map's size, n. It is
+// preallocated, so a session that follows nothing (0) shrinks it to one
+// entry, which it never uses.
+func (t *Tracer) setFollowed(n uint32) error {
+	t.follows = n > 0
+	flag := uint32(0)
+	if t.follows {
+		flag = 1
+	}
+	if err := t.module.InitGlobalVariable(followFlagName, flag); err != nil {
+		return fmt.Errorf("set %s: %w", followFlagName, err)
+	}
+	if n == DefaultFollowed {
+		return nil
+	}
+	m, err := t.module.GetMap(followMapName)
+	if err != nil {
+		return fmt.Errorf("get %s: %w", followMapName, err)
+	}
+	if err := m.SetMaxEntries(max(n, 1)); err != nil {
+		return fmt.Errorf("resize %s: %w", followMapName, err)
+	}
+	return nil
+}
+
+// errNotFollowing: the tracer was opened without Config.Followed.
+var errNotFollowing = errors.New("bpf: the tracer follows no processes")
+
+// AddFollowed traces pid, a local peer of a traced process (decision #45),
+// and its children as followed processes. It replaces no entry: added is
+// false when pid has one already. Either the kernel added it and its fork
+// record is still on its way, or, in a pattern session, its exec awaits its
+// verdict; the caller asks again once those records were handled. So a
+// process is taken on once. No room is ErrFollowedFull. pid's target hint
+// bit is set first (setUserHint).
+func (t *Tracer) AddFollowed(pid uint32) (added bool, err error) {
+	m, f, err := t.entryMaps()
+	switch {
+	case err != nil:
+		return false, err
+	case f == nil:
+		return false, errNotFollowing
+	}
+	if err := t.setUserHint(pid); err != nil {
+		return false, err
+	}
+	return addFollowed(m, f, pid)
+}
+
+// addFollowed is AddFollowed on target_map m and follow_map f. target_map
+// is read again after the insert, as the kernel may have added an entry
+// there since the first time. Then the new entry is taken back, as
+// target_map's decides. One the kernel adds later also decides.
+func addFollowed(m, f targetStore, pid uint32) (bool, error) {
+	if _, ok, err := lookupTarget(m, pid); ok || err != nil {
+		return false, err
+	}
+	one := uint32(1)
+	err := f.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&one), bpf.MapFlagUpdateNoExist)
+	switch {
+	case errors.Is(err, syscall.EEXIST):
+		return false, nil
+	case errors.Is(err, syscall.E2BIG):
+		return false, fmt.Errorf("follow %d: %w", pid, ErrFollowedFull)
+	case err != nil:
+		return false, fmt.Errorf("follow %d: %w", pid, err)
+	}
+	if _, ok, err := lookupTarget(m, pid); ok || err != nil {
+		return false, errors.Join(err, deleteEntry(f, pid))
+	}
+	return true, nil
+}
+
+// deleteEntry removes pid from m, if it is there. m may be nil (entryMaps).
+func deleteEntry(m targetStore, pid uint32) error {
+	if m == nil {
+		return nil
+	}
+	if err := m.DeleteKey(unsafe.Pointer(&pid)); err != nil && !errors.Is(err, syscall.ENOENT) {
+		return fmt.Errorf("remove the entry of %d: %w", pid, err)
+	}
+	return nil
+}
+
+// EntryClass is the class of pid's entry right now, read as the kernel
+// reads it (iormesh_entry_class): types.ClassTarget, types.ClassFollowed,
+// or types.ClassUnknown if it has none that is traced. For tests and
+// diagnostics: the kernel changes entries by itself (Targeted).
+func (t *Tracer) EntryClass(pid uint32) (types.Class, error) {
+	m, f, err := t.entryMaps()
+	if err != nil {
+		return types.ClassUnknown, err
+	}
+	v, ok, err := lookupTarget(m, pid)
+	switch {
+	case err != nil:
+		return types.ClassUnknown, err
+	case ok && v.State == targetTraced:
+		return types.ClassTarget, nil
+	case f == nil:
+		return types.ClassUnknown, nil
+	}
+	_, err = f.GetValue(unsafe.Pointer(&pid))
+	switch {
+	case err == nil:
+		return types.ClassFollowed, nil
+	case !errors.Is(err, syscall.ENOENT):
+		return types.ClassUnknown, fmt.Errorf("look up the followed entry of %d: %w", pid, err)
+	}
+	// It may have moved between the two lookups.
+	if v, ok, err = lookupTarget(m, pid); err == nil && ok && v.State == targetTraced {
+		return types.ClassTarget, nil
+	}
+	return types.ClassUnknown, err
+}
+
+// readRefused returns follow_refused_map's count, or 0 for a tracer that
+// follows nothing.
+func (t *Tracer) readRefused() (uint64, error) {
+	if !t.follows {
+		return 0, nil
+	}
+	m, err := t.module.GetMap(followRefusedMapName)
+	if err != nil {
+		return 0, fmt.Errorf("get %s: %w", followRefusedMapName, err)
+	}
+	n, err := readKernelDrops(m)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w", followRefusedMapName, err)
+	}
+	return n, nil
+}

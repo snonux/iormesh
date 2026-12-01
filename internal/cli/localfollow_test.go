@@ -217,7 +217,7 @@ func TestFollowLimits(t *testing.T) {
 	app, other := target.Owner{Exe: "/app", UID: 1}, target.Owner{Exe: "/other", UID: 1}
 	ft.owners[20], ft.owners[30], ft.owners[31] = app, other, app
 	ft.reveal(10, 20)
-	ft.handle(forkOf(20, 21))
+	ft.handle(classed(types.ClassFollowed, forkOf(20, 21)))
 	ft.reveal(10, 30)
 	ft.reveal(10, 30)
 	ft.wantLog(1, "not following pid 30: 1 processes are followed already")
@@ -380,24 +380,25 @@ func TestFollowLateForkRecord(t *testing.T) {
 	ft.up(20, 21)
 	ft.reveal(10, 20)
 	ft.wantAdded(20)
-	ft.handle(forkOf(20, 21))
-	ft.handle(forkOf(20, 21))
+	ft.handle(classed(types.ClassFollowed, forkOf(20, 21)))
+	ft.handle(classed(types.ClassFollowed, forkOf(20, 21)))
 	if past := ft.s.local.past; len(past) != 0 {
 		t.Fatalf("%d pids' live processes count as exited", len(past))
 	}
 	ft.starts[21] = 2
 	late := forkOf(20, 21)
 	late.Time = 5
-	ft.handle(late)
+	ft.handle(classed(types.ClassFollowed, late))
 	if got := ft.s.local.past[21]; len(got) != 1 || got[0].p != (incarnation{21, 1}) {
 		t.Fatalf("exited %v, want the pid's earlier process", got)
 	}
 }
 
-// TestFollowFullMap: a full target_map, or any other failing insert, is
-// named once, ends nothing and leaves the targets traced.
+// TestFollowFullMap: no room for another followed process, or any other
+// failing insert, is named once, ends nothing and leaves the targets
+// traced.
 func TestFollowFullMap(t *testing.T) {
-	for _, err := range []error{bpf.ErrTargetsFull, errors.New("boom")} {
+	for _, err := range []error{bpf.ErrFollowedFull, errors.New("boom")} {
 		ft := newFollowTest(t, runConfig{})
 		ft.up(20)
 		ft.tr.addErr = err
@@ -434,7 +435,7 @@ func TestFollowSessionEnd(t *testing.T) {
 	ft := newFollowTest(t, runConfig{})
 	ft.up(20, 21)
 	ft.reveal(10, 20)
-	ft.handle(forkOf(20, 21))
+	ft.handle(classed(types.ClassFollowed, forkOf(20, 21)))
 	mustEnded(t, ft.s, false, "the target is alive")
 	ft.live[10] = false
 	ft.handle(exitOf(10))

@@ -70,7 +70,8 @@ then the features and changes of the latest round.
   `iormeshctl` deploys, on hosts or in pods, whose containers set
   `IORMESH_FOLLOW_LOCAL=false`
   ([trace-scope.md](docs/trace-scope.md#following-local-peers),
-  decisions.md #45).
+  decisions.md #45). At most 8192 followed processes are traced,
+  and they never take the targets' room (#48).
 - Late Java attach: a JVM started after the session gets the
   agent ([java-attach.md](docs/java-attach.md)).
 - `sendmsg`, `recvmsg`, `sendmmsg` and `recvmmsg` tracing
