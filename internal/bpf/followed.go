@@ -100,6 +100,18 @@ func addFollowed(m, f targetStore, pid uint32) (bool, error) {
 	return true, nil
 }
 
+// hasEntry reports whether pid is in m. m may be nil (entryMaps).
+func hasEntry(m targetStore, pid uint32) (bool, error) {
+	if m == nil {
+		return false, nil
+	}
+	_, err := m.GetValue(unsafe.Pointer(&pid))
+	if err != nil && !errors.Is(err, syscall.ENOENT) {
+		return false, fmt.Errorf("look up the entry of %d: %w", pid, err)
+	}
+	return err == nil, nil
+}
+
 // deleteEntry removes pid from m, if it is there. m may be nil (entryMaps).
 func deleteEntry(m targetStore, pid uint32) error {
 	if m == nil {
@@ -129,12 +141,11 @@ func (t *Tracer) EntryClass(pid uint32) (types.Class, error) {
 	case f == nil:
 		return types.ClassUnknown, nil
 	}
-	_, err = f.GetValue(unsafe.Pointer(&pid))
-	switch {
-	case err == nil:
+	switch followed, err := hasEntry(f, pid); {
+	case err != nil:
+		return types.ClassUnknown, err
+	case followed:
 		return types.ClassFollowed, nil
-	case !errors.Is(err, syscall.ENOENT):
-		return types.ClassUnknown, fmt.Errorf("look up the followed entry of %d: %w", pid, err)
 	}
 	// It may have moved between the two lookups.
 	if v, ok, err = lookupTarget(m, pid); err == nil && ok && v.State == targetTraced {

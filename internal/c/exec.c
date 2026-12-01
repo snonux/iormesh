@@ -1,6 +1,6 @@
 // Adapted from ior internal/c/exec.c @ b21afc50328c.
 // Changes: the PID_FILTER tests are iormesh_pid_targeted (target_map); M2
-// adds process-tree following (iormesh_follow_child), the removal of exited
+// adds process-tree following (iormesh_inherit), the removal of exited
 // processes from target_map (iormesh_forget_target) and the pattern
 // session's exec watch (iormesh_watch_exec, exec_argv_event), the argv of
 // traced execs (iormesh_emit_argv, PROCESS_ARGV_EVENT) and the read/write
@@ -593,8 +593,8 @@ ior_emit_process_exit(__u32 pid, __u32 tid, __u32 group_dead) {
 // may clear the hint bit. Of two threads doing this at once, only one gets
 // that: while target_map has the entry, both remove the follow_map one
 // first and go by the target_map one. Only once that is gone, and with it
-// any follow_map entry, can a call go by follow_map. (If userspace adds a
-// target entry between the two calls, both can still get it, as before.)
+// any follow_map entry, can a call go by follow_map. (If userspace adds an
+// entry between the two calls, both can still get it, as with one map.)
 static __always_inline int iormesh_drop_entries(__u32 tgid) {
     if (IORMESH_FOLLOWED) {
         if (!bpf_map_lookup_elem(&target_map, &tgid))

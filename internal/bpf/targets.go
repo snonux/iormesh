@@ -116,10 +116,22 @@ func (t *Tracer) AdoptExec(pid uint32) (gap uint64, adopted bool, err error) {
 	if err != nil {
 		return 0, false, err
 	}
+	return adoptEntries(m, f, pid)
+}
+
+// adoptEntries is AdoptExec on target_map m and follow_map f. A followed
+// process is traced, so it counts no gap, and addFollowed adds none to a
+// pending entry. So a gap here is that of the pid's earlier process, whose
+// entry was left behind, and is not reported as this one's.
+func adoptEntries(m, f targetStore, pid uint32) (gap uint64, adopted bool, err error) {
 	if gap, adopted, err = adoptExec(m, pid); err != nil || !adopted {
 		return gap, adopted, err
 	}
-	return gap, true, deleteEntry(f, pid)
+	followed, err := hasEntry(f, pid)
+	if followed {
+		gap = 0
+	}
+	return gap, true, errors.Join(err, deleteEntry(f, pid))
 }
 
 // adoptExec is AdoptExec on m.

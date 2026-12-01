@@ -229,6 +229,32 @@ func TestAddFollowed(t *testing.T) {
 	}
 }
 
+// TestAdoptFollowedGap (decision #48): a followed process is traced, so the
+// gap in its pending entry is that of the pid's earlier process, whose
+// exit hook was skipped. The match makes it a target without that gap.
+// Without following, and for a process that is not followed, the gap stays.
+func TestAdoptFollowedGap(t *testing.T) {
+	for _, c := range []struct {
+		followed, off bool
+		gap           uint64
+	}{{followed: true}, {gap: 7}, {off: true, gap: 7}} {
+		m, f := newFakeTargets(), &fakeFollowed{*newFakeTargets()}
+		m.m[execPid] = pending(1, 7)
+		if c.followed {
+			f.m[execPid] = targetValue{}
+		}
+		var follow targetStore
+		if !c.off {
+			follow = f
+		}
+		gap, adopted, err := adoptEntries(m, follow, execPid)
+		if err != nil || !adopted || gap != c.gap || m.m[execPid].State != targetTraced || len(f.m) != 0 {
+			t.Errorf("%+v: gap %d, adopted %v (%v), target %+v, followed %v; want gap %d and a target alone",
+				c, gap, adopted, err, m.m[execPid], f.m, c.gap)
+		}
+	}
+}
+
 // TestAddFollowedRace: the kernel adds a target_map entry, a target's child
 // or a pending exec, between the first look and the insert. That entry
 // decides, so the insert is taken back, and its room is free again.

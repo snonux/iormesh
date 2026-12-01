@@ -472,7 +472,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     run yet. Anything else is the pid's earlier process's.
     - *Target creator:* the child is in `target_map` afterwards, and
       any followed entry goes. If `target_map` is full, the followed
-      entry goes as well: the child is lost, counted like today. A
+      entry goes as well, also one that an unknown creator raises. The
+      child is lost, counted like today, and has no fork record. A
       wrong class would last.
     - *Followed creator, pending child:* a child that has not run
       cannot have exec'd, so the pending entry is the earlier
@@ -481,7 +482,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
       code:* the hook was to remove it. That could remove an explicit
       target that replaced it after the hook looked, as BPF has no
       conditional delete. A match is still applied to the new
-      process, as before (#46, kq4).
+      process, as before (#46, kq4). *Corrected after the code:* it
+      also got the earlier process's gap. A followed process has none.
     - *Followed creator, target child:* the entry can be new
       (explicit) or stale. The kernel cannot tell, so it stays, and
       the record says target. A stale entry decides the class here.
@@ -541,21 +543,23 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     bytes for elements and 8192 x 16 for buckets, 640 KiB, plus one
     spare element per CPU (from v5.14's structures). A session that
     does not follow has one entry.
-  - **Cost (#25).** The hint is still first, so an untraced process
-    without a bit costs what it did. In a session that follows, a
-    target still costs one lookup and a followed process two. One
-    with a bit but no entry costs three. Nothing was timed (uq4).
+  - **Cost (#25).** The hint is still first, so a syscall of a process
+    without a bit needs no lookup. A new thread of an untraced one
+    costs one more hint check, also without following. With following,
+    a target costs one lookup per syscall record, a followed process
+    two, and one with a bit but no entry three. Nothing was timed
+    (uq4).
   - **A refused child** is a `follow_limit` drop, with a counter of
     its own: a line on stderr and a count in the summary. Only
     `E2BIG` from `follow_map` counts, once per direct child, as its
     own children are unknown to the kernel. It never was a traced
     process, so it is not a lost record. It is *not in the trace*:
     an older strict reader rejects an unknown `drop_reason`
-    (`validateDropReason`), and a plain drop would say that records
-    were lost. The accepted design said "a plain drop plus stderr".
-    jq4's task allows the trace only if both rules hold, and they
-    cannot. If the session itself finds no room for a peer, it
-    names that on stderr, and nothing else changes.
+    (`validateDropReason`), and a plain drop, which the accepted
+    design wanted, would say that records were lost. If the session
+    itself finds no room for a peer, it names that on stderr, and
+    nothing else changes. No test fills 8192 entries, so no test has
+    reached the limit in a real session.
   - **What the session does.** The class comes from the record, and
     the parent only gives the hop and the link used for lookups. A
     followed child has its parent's hop, as before. If that is
@@ -571,9 +575,17 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     its children can have either class, as those it forked before
     may still be queued. Both kinds make the child a target, as it
     is the session, not the record, that made the parent one.
-  - **Left to others.** kq4: stale entries, `none` for other creators,
-    so #46's `TestAdoptedBeforeItsForkRecord` unless pid 1 made the
-    child, and both tests' sockets. oq4: promotion with descendants
-    and its record. nq4: the drain still removes followed processes
-    one by one. **Not proven on el9:** nothing here was loaded or run
-    there. The v5.14 source above is upstream's, not el9's.
+  - **Open, for kq4:**
+    - `none` for creators other than pid 1, so #46's
+      `TestAdoptedBeforeItsForkRecord` unless pid 1 made the child;
+    - a stale followed entry, which makes the pid's next process a
+      target if its creator is unknown; a stale target entry, which
+      wins over followed; a match of a stale pending entry;
+    - both socket conflicts of #46;
+    - if the session removes the creator's entry and adds the child as
+      followed, both while its fork hook runs, the record says unknown
+      but the child's entry followed. Its children's hops are unknown.
+  - **Left to others.** oq4: promotion with descendants and its
+    record. nq4: the drain still removes followed processes one by
+    one. **Not proven on el9:** nothing here was loaded or run there.
+    The v5.14 source above is upstream's, not el9's.
