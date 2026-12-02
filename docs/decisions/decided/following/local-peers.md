@@ -275,7 +275,10 @@ Part of [Following local peers](../following.md), in
     are kept for 1 s per asking incarnation. Each cache holds 1024
     entries. After a search of the fd tables the sockets are read
     again. A lookup whose sockets changed is repeated once, then
-    dropped. *After the phase 1 review:* the worker's limit of a
+    dropped. (#49, amended, adds the same second read before a
+    remembered listener is taken, and one more read for a read that
+    contradicts itself: no answer rests on one read.)
+    *After the phase 1 review:* the worker's limit of a
     fifth of one CPU is enforced on its own thread's measured CPU
     time, without a longest rest, also within a round and up to
     its end; one fd table or one namespace's tables are read

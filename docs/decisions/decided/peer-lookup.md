@@ -61,14 +61,7 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   - **Limits.** A socket whose state (or uid) changed between its two
     rows stays ambiguous, and so does any repeated row with inode 0.
     The peer is then not followed, unless another connection reveals it.
-  - **Open: rows that are left out (task xr4).** This decision changes
-    nothing about a socket that a read leaves out. A live peer can be
-    missed. If both ends of a connection that a listener could have
-    accepted are left out, it looks closed. If the listener's holders
-    are remembered, no second read checks that, so they may be named
-    instead of the process that has the connection. And a read that
-    leaves out one of two sockets with the same ends hides that the
-    lookup is ambiguous.
+  - **Rows that are left out** are the amendment below (task xr4).
 
   Rejected: the first or the last matching row, as rows of different
   sockets would become a guess; comparing only the ends and the inode,
@@ -77,3 +70,113 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   real sockets, so it would hide what the first read showed; the union
   or intersection of several reads, as neither is the table at any one
   time; a larger read buffer (above).
+
+  **Amended (task xr4, 2026-12-02): a row that one read leaves out.**
+  A read can also leave out a socket that exists throughout. This
+  never makes a lookup name a process on that one read.
+
+  - **How a row can be left out**, read in the source of upstream
+    Linux 5.14 (`tcp_seq_start` and `tcp_seek_last_pos` in
+    `net/ipv4/tcp_ipv4.c`, `seq_read_iter` in `fs/seq_file.c`; not
+    read for 7.3.4 or el9). Each read call that needs new rows starts
+    the walk again and fills at most a page and the size of the read:
+    27 rows of tcp's 150 bytes for iormesh's reads of 4096 bytes. It
+    resumes at the start of the hash bucket where the last call
+    stopped, and steps over as many sockets as that call had listed of
+    the bucket. If one of those was closed meanwhile, it steps one too
+    far, and the row of a socket that stays is skipped (past the
+    bucket's end, the next bucket's first). Only sockets of the reading
+    namespace and the table's family are counted. Listeners come first,
+    in 32 buckets that all namespaces share, by the port plus a value
+    of the namespace, so ports 32 apart share a bucket; then the
+    established and other sockets, in the much larger established
+    hash.
+  - **Proven on one kernel** (Fedora, Linux 7.3.4, x86-64), in network
+    namespaces of the trial's own, created without privileges: a
+    namespace with a hash of its own of 128 buckets
+    (`tcp_child_ehash_entries`, set in the trial's outer namespace, not
+    the host's), 100 connections held open and four threads opening
+    and closing others. In each of three runs of 2000 reads, 115 to
+    118 rows of held sockets were left out; 761 in one run with 400
+    held and eight threads. Each was one end of a connection, never
+    both. With the shared hash of 262144 buckets, 4000 reads in the
+    same way left out none, and none without the closing threads.
+    gr4's 18000 reads did not try this. So it needs sockets that share
+    a bucket, which a large hash makes rare and a small one common.
+  - **What it did before this amendment** (found by reading the code;
+    each case is a test with a fake `/proc` that serves each read its
+    own table):
+    1. Both rows of a live outbound connection left out, over loopback
+       or with one address at both ends: it looks closed and leads to
+       the listener. A first lookup reads the tables again after its
+       search and goes again if they differ. But a listener whose
+       holders were remembered (up to 10 s, #45) was taken on that one
+       read. So the listener's holder could be followed instead of the
+       child forked for the connection, or the old instance that holds
+       it. A listener's own row left out does the same with the next
+       best listener, such as another user's IPv6-only one.
+    2. One of two live sockets with the mirrored ends left out (two
+       VRFs): the other is taken. The read after the search shows both
+       unless it leaves out the same one, and the lookup is then
+       ambiguous. This was already right.
+    3. Inbound, the client's end left out: `ErrPeerGone`, which is not
+       printed. The client was not followed for this connection.
+    4. Outbound, the server's end left out while the own end is listed
+       as established: `ErrPeerUnproven`, printed, not followed.
+  - **The rule.** No lookup leads to a listener on one read. A
+    remembered listener's holders are taken only if a second read of
+    the namespace's tables, made after the first, leads to the same
+    listener sockets: the check that a first lookup makes after its
+    search. If it does not, the lookup goes again, as one whose sockets
+    changed during a search (#45: once per round, then nobody).
+  - **Read again.** A read that lists the own end of a connection over
+    loopback, or with one address at both ends, as established, but not
+    its other end, contradicts itself: both ends of such a connection
+    are sockets of one namespace while it lives, unless NAT moved one
+    (then the one read more finds nothing). It is read again in the
+    round's next pass, once, and then keeps its reason (`ErrPeerGone`
+    inbound, `ErrPeerUnproven` outbound). Not read again: a
+    connection with neither end listed, since that is how a
+    closed one looks, and it leads to nobody inbound and to the rule
+    above outbound; an own end that is not established; and a
+    connection between two different addresses, whose other end NAT or
+    a VRF may have put elsewhere.
+  - **Why this is enough.** A lookup names only the holders of sockets
+    that a read listed, and the kernel lists no socket that does not
+    exist. A row left out can only make a connection look closed, or a
+    listener the best one, and both now need two reads, apart in time,
+    that leave out the same rows. Every other answer already needed
+    a read after the search. *Likely, not proven:* a user who can make
+    sockets in the namespace can close them often, and can put
+    listeners into the bucket of a known port, so two equal reads are
+    rarer, not impossible. Sockets of other namespaces are not counted,
+    so they cannot. What that user gains is the listener's holder
+    followed instead of the connection's, or one of their own IPv6-only
+    listeners followed: a process of theirs traced, or a peer missed,
+    never their choice of another user's process.
+  - **Cost.** A namespace's tables are read at most twice per pass, as
+    before: once for the lookups and once after the search or for the
+    remembered listeners. A round has at most two passes, so it reads
+    them at most four times however many connections it has. A round
+    of remembered listeners alone now reads twice, not once, and still
+    searches no fd table. A closed outbound connection checks conntrack
+    at each read, at most four times per round. All of it is the
+    worker's, under its CPU limit (#45); nothing is added to the trace
+    loop. Sockets closed in a loop make lookups take the second pass
+    and end without a peer, within the same bounds.
+  - **Proven, likely, open.** Proven with a fake `/proc`
+    (`peermissing_test.go`): cases 1, 3 and 4 on the code before, the
+    rule and its bounds after. Proven on this laptop's kernel: rows of
+    held sockets are left out (above), one end at a time, which is
+    cases 3 and 4. Not seen on a kernel: both ends left out in one
+    read, which case 1 needs; it takes two rows skipped in one read.
+    Likely on el9 (5.14), from its source, not tested there. Open: a
+    live connection with neither row in two reads is still taken for
+    closed.
+
+  Rejected: reading every lookup that ends with `ErrPeerGone` again,
+  as that is how every short connection ends, so most rounds would
+  read twice for nothing; a retry by the finder a second later, as a
+  row is left out by one read, and by then the connection is often
+  closed; a third read, which is no stronger against sockets closed
+  in a loop and costs more; the union of reads (above).

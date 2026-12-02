@@ -185,7 +185,9 @@ it proposes peers on other hosts.
   empty conntrack table does so for 2 s; if a site lets entries
   expire sooner, it proves nothing. Nor is it followed if
   listeners of two
-  users could own it. stderr names each such case once. A
+  users could own it. stderr names each such case once. The
+  kernel's socket table can leave out a row while sockets close,
+  so no peer is named on one read of it (decision #49). A
   redirect by TPROXY, `sk_lookup` or tc cannot be seen from these
   tables and is not detected. If traced processes have both ends,
   nothing is looked up, so an untraced worker that was passed the
