@@ -13,14 +13,18 @@ import "slices"
 //   - iormesh/internal/generate took 2099 s under -race (2026-11-22). Its
 //     tests compile and run many small C harness programs and its Go code
 //     starts no goroutine, so the detector has nothing to watch there.
-//   - iormesh/internal/ctl took 947 s under -race. Its code starts no
-//     goroutine and no test calls t.Parallel. Two test helpers start
-//     one each, for a watchdog: runBounded (collect_test.go, task bi4)
-//     and runPodBounded (interrupt_test.go, task pi4). Each runs the
-//     command in its goroutine and sends its exit code through a
-//     channel; the test reads the command's output only after that.
-//     The packages it drives (segment, federate, k8s) are race-checked
-//     by their own tests.
+//   - iormesh/internal/ctl took 947 s under -race. Its code has no go
+//     statement of its own, and no test calls t.Parallel. Goroutines
+//     come only from the standard library: signal.NotifyContext and
+//     context.AfterFunc in interruptContext (ctl.go), and os/exec
+//     copying a command's output (check.go, open.go), all of it
+//     synchronised there. In its tests, time.AfterFunc cancels a
+//     context (TestCollectInterrupted), and two watchdog helpers start
+//     one each, runBounded (collect_test.go, task bi4) and
+//     runPodBounded (interrupt_test.go, task pi4): each sends the exit
+//     code through a channel, and the test reads the command's output
+//     only after that. The packages it drives (segment, federate, k8s)
+//     are race-checked by their own tests.
 //
 // Every package that starts goroutines itself (acceptance, bpf, cli,
 // stacks) stays in, which is what -race is for. A deny-list rather than a
