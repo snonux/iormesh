@@ -71,11 +71,24 @@ type session struct {
 	swept       time.Time
 	withdrawn   uint64
 	sweepFailed bool
+	// refused counts the refusal records (#51): processes that started
+	// after their entry's bound. The kernel's own count (Activations) also
+	// has those whose record a full ring lost. young counts the followed
+	// processes raised to targets for an unknown creator, noStart holds
+	// the pids of running processes not taken on for want of exact starts,
+	// and passFailed says a failed activation pass was named
+	// (activation.go).
+	refused, young uint64
+	noStart        map[uint32]bool
+	passFailed     bool
+	// bounds are the bounds of take-ons whose attach has not been made yet
+	// (boundOf).
+	bounds map[uint32]uint64
 }
 
 func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 	s := &session{tr: tr, c: c, spec: cfg.spec, live: map[uint32]uint64{}, log: io.Discard,
-		local: newLocalFollow(cfg)}
+		local: newLocalFollow(cfg), bounds: map[uint32]uint64{}, noStart: map[uint32]bool{}}
 	s.isSelf = s.tracerProcess
 	if s.local != nil || cfg.spec.Mode() == target.ModePattern {
 		s.selfExe = target.HostProcFS().Exe(uint32(os.Getpid()))
@@ -194,13 +207,26 @@ func (s *session) adoptRunning(pid uint32) error {
 // clock is read now (no record of its JVM from before passes, task yr4);
 // every caller seeds it only after this, so the Java join learns that
 // moment first.
+//
+// The bound is kept for the attach that follows (takeOn, adopt), which
+// hands it to the correlator: the activation record that settles it is
+// where the correlator switches the pid (decision #51).
 func (s *session) addRunning(pid uint32, start uint64) (bool, error) {
-	_, a, err := s.tr.TakeOn(pid, types.ClassTarget, func() bool { return processAlive(pid, start) })
+	bound, a, err := s.tr.TakeOn(pid, types.ClassTarget, func() bool { return processAlive(pid, start) })
 	if err != nil || !a.Taken() {
 		return false, err
 	}
+	s.bounds[pid] = bound
 	s.java.tracedFrom(pid, start, monoNow())
 	return true, nil
+}
+
+// boundOf returns and forgets the bound of pid's take-on (addRunning,
+// followPeer), 0 if there was none.
+func (s *session) boundOf(pid uint32) uint64 {
+	b := s.bounds[pid]
+	delete(s.bounds, pid)
+	return b
 }
 
 // handleAll handles one batch of records in order; the first error stops
@@ -237,7 +263,11 @@ func (s *session) handle(rec any) error {
 		return s.judgeExec(r)
 	case *types.TaskNewtaskEvent:
 		if r.CloneFlags&cloneThread == 0 && !r.ChildOutOfScope() {
-			if err := s.forked(r, childStart(r)); err != nil {
+			start := childStart(r)
+			if s.untracedChild(r, start) {
+				return nil
+			}
+			if err := s.forked(r, start); err != nil {
 				return err
 			}
 		}
@@ -248,12 +278,19 @@ func (s *session) handle(rec any) error {
 	case *types.ProcessExitEvent:
 		if r.GroupDead != 0 {
 			s.java.exited(r.Pid, r.Time)
-			earlier := s.earlierExit(r)
+			earlier, byStamp := s.earlierExit(r)
 			s.exitRecord(r.Pid, r.Time, earlier)
-			if earlier {
-				return nil
+			if earlier && !byStamp {
+				return nil // the correlator would take it for the live one's
 			}
-			delete(s.live, r.Pid)
+			if !earlier {
+				delete(s.live, r.Pid)
+			}
+		}
+	case *types.ActivationEvent:
+		if r.EventType == types.REFUSAL_EVENT {
+			s.refusal(r)
+			return nil
 		}
 	case bpf.DrainMark:
 		s.markCame()
@@ -264,23 +301,53 @@ func (s *session) handle(rec any) error {
 		s.java.mark(r)
 		return nil
 	}
-	return s.c.Handle(rec)
+	if err := s.c.Handle(rec); err != nil {
+		return err
+	}
+	return s.handled(rec)
 }
 
-// earlierExit reports whether r is the exit of an earlier process of its
-// pid than the one the session traces: one that was found running and
-// taken on (a port's new owner, a followed peer) before this record was
-// handled. Then neither the live set nor the correlator may take it for
-// that process's exit. A start time after the exit says so. /proc rounds
-// start times down, so one within a tick before it proves nothing, and
-// the process is asked: it counts as alive only while that record cannot
-// be its own (target.ProcFS.Alive, PF_EXITING).
-func (s *session) earlierExit(r *types.ProcessExitEvent) bool {
-	start := s.live[r.Pid]
-	if start == 0 || start+startTick <= r.Time {
-		return false
+// handled is what the session does once the correlator has a record: a
+// fork record it holds back gets the activation pass that bounds the hold,
+// and an activation record may raise a followed process (decision #51).
+func (s *session) handled(rec any) error {
+	switch r := rec.(type) {
+	case *types.TaskNewtaskEvent:
+		if s.c.Holds(r.Pid) {
+			s.passFor(r.Pid)
+		}
+	case *types.ActivationEvent:
+		return s.activated(r)
 	}
-	return start > r.Time || processAlive(r.Pid, start)
+	return nil
+}
+
+// earlierExit reports whether r is the exit of another process of its pid
+// than the one the session traces: an earlier one, as the session found a
+// process running and took it on (a port's new owner, a followed peer)
+// before this record was handled. Then neither the live set nor the
+// correlator may take it for that process's exit.
+//
+// The record's stamp, its process's exact start, decides first, by the
+// one table the correlator keeps (correlate.Correlator.StampOf, decision
+// #51); byStamp says it did, and the correlator then applies the record by
+// the same table. Without a stamp, or one the table cannot place, the
+// clock ticks decide: a start time after the exit says so. /proc rounds
+// start times down, so one within a tick before it proves nothing, and the
+// process is asked: it counts as alive only while that record cannot be
+// its own (target.ProcFS.Alive, PF_EXITING).
+func (s *session) earlierExit(r *types.ProcessExitEvent) (earlier, byStamp bool) {
+	start := s.live[r.Pid]
+	if start == 0 {
+		return false, false
+	}
+	if same, known := s.c.StampOf(r.Pid, start, r.LeaderStart); known {
+		return !same, true
+	}
+	if start+startTick <= r.Time {
+		return false, false
+	}
+	return start > r.Time || processAlive(r.Pid, start), false
 }
 
 // execTraced makes a traced process whose exec matches the session's
@@ -318,6 +385,7 @@ func (s *session) judgeExec(ev *types.ExecArgvEvent) error {
 	// records since are the session's, those of the attach gap included
 	// (task yr4). A ring cannot be older than the exec's new image.
 	id := processIdentity(ev.Pid)
+	id.Bound = ev.Time // the word the verdict made UNANN has the exec's time (#51)
 	s.java.tracedFrom(ev.Pid, id.StartNS, execMono(ev.Time))
 	if err := s.adopt(ev.Pid, id, gap); err != nil {
 		return err
@@ -416,6 +484,9 @@ func (s *session) isTracer(pid uint32, exe string) bool {
 // its pid is another process's. After a stale match of a process that was,
 // its earlier children have an unknown hop (decision #48, kq4).
 func (s *session) adopt(pid uint32, id correlate.Identity, gap uint64) error {
+	if b := s.boundOf(pid); id.Bound == 0 {
+		id.Bound = b // a start-scan match's take-on (addRunning)
+	}
 	if seen, ok := s.live[pid]; ok && seen == id.StartNS {
 		// It can be a followed process whose exec was reported before
 		// the session took it on. The verdict made it a target.

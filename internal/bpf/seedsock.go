@@ -33,6 +33,13 @@ func (t *Tracer) ActivationPass() error {
 	return t.runIter(activatePassProg)
 }
 
+// ActivationPassFor runs the activation pass for pid's sake: the session
+// holds pid's fork record until its process's activation record, and a
+// process that makes no event of its own would hold it until the session
+// ends. The pass walks every task, so it activates pid's process, if it
+// waits, with all others.
+func (t *Tracer) ActivationPassFor(uint32) error { return t.ActivationPass() }
+
 // SeedSockets registers every TCP socket the traced processes already
 // hold — opened before the session, or before a process became a target —
 // and has the kernel emit one initial snapshot of each into the ring

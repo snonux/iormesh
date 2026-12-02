@@ -113,6 +113,16 @@ then the features and changes of the latest round.
   wrapper that execs it: if a process execs again before its match
   is applied (`sh -c 'exec java …'`, jspawnhelper), its later exec
   is judged on its own (decisions.md #51, #23).
+- A process taken on while it runs (a port's new owner, a followed
+  peer, a pattern's match, a start target) is traced from the
+  kernel's activation record on, and a reused pid's queued records
+  stay its earlier process's: exits and sockets go by their exact
+  start. A fork record of class `none` for a process the session
+  did not take on is an untraced child. stderr names refused
+  processes, and the summary counts refusals, missing bounds,
+  withdrawn words and, when there are any, followed processes raised
+  for an unknown creator and processes not taken on without exact
+  starts (decisions.md #51).
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).

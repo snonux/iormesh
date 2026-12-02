@@ -240,13 +240,14 @@ func (s *session) isTarget(pid uint32, start uint64) bool {
 // child itself, which the session took on before.
 //
 // An untraced creator (types.ClassNone) gives no class, so a child the
-// session has taken on keeps its own. One it has not taken on has an entry
-// that nothing explains, perhaps an earlier process's, and counts as a
-// target, as with an unknown class.
+// session has taken on keeps its own. One it has not taken on never comes
+// here: it is an untraced child (untracedChild, decision #51). An unknown
+// class for a followed process is #51's known limit (youngCreator).
 func (s *session) forked(r *types.TaskNewtaskEvent, start uint64) error {
 	var from incarnation // before setLive, which can end the creator's own
 	if s.local != nil {
 		from = s.creator(r)
+		s.youngCreator(r)
 	}
 	if s.live[r.Pid] <= r.Time {
 		s.setLive(r.Pid, start)
@@ -468,6 +469,7 @@ func (s *session) takePeer(p incarnation) (bool, error) {
 		return false, nil
 	}
 	if !s.tr.StartsKnown() {
+		s.noStart[p.pid] = true // the summary counts each once; one line says why
 		l.name(s, "nostart", "not following local peers: this kernel's BTF has no exact process start, "+
 			"so a running process cannot be taken on safely (decision #51)")
 		return false, nil
@@ -498,7 +500,10 @@ func (s *session) takePeer(p incarnation) (bool, error) {
 // named once.
 func (s *session) followPeer(p incarnation) bool {
 	l := s.local
-	_, a, err := s.tr.TakeOn(p.pid, types.ClassFollowed, func() bool { return processAlive(p.pid, p.start) })
+	bound, a, err := s.tr.TakeOn(p.pid, types.ClassFollowed, func() bool { return processAlive(p.pid, p.start) })
+	if err == nil && a.Taken() {
+		s.bounds[p.pid] = bound // for its attach (takeOn)
+	}
 	switch {
 	case errors.Is(err, bpf.ErrFollowedFull):
 		l.name(s, "room", "not following pid %d: %v", p.pid, bpf.ErrFollowedFull)

@@ -114,12 +114,16 @@ func (p *procState) openCloexec(fd int32, flags int32) {
 // JDK's posix_spawn uses CLONE_VM|CLONE_VFORK) gets a copy as well; its
 // later changes then do not reach the parent's view.
 //
+// The parent is the creator's state that has the record's creator start,
+// if its pid has gone to another process since (decision #51's stamps,
+// stateOf), else the creator's current state.
+//
 // It returns the parent, and false when there is none to name.
-func (c *Correlator) forked(creator uint32, child *procState, pid uint32) (*procState, bool) {
+func (c *Correlator) forked(creator uint32, creatorStart uint64, child *procState, pid uint32) (*procState, bool) {
 	if creator == 0 || creator == pid {
 		return nil, false
 	}
-	parent := c.proc(creator)
+	parent := c.stateOf(creator, creatorStart)
 	child.inherit(parent)
 	c.inheritPod(child, parent)
 	c.graph.forked(creator, parent.inc, pid, child.inc)

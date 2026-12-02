@@ -14,12 +14,14 @@ import (
 
 // table is the fd table of ev's pid, created on its first event (the
 // correlator's proc: the pid's state stays until a fork or attach
-// replaces it).
+// replaces it). An event of another incarnation than the table's starts a
+// fresh one: the correlator switched the pid to a new process at its
+// activation record (decision #51), which no event marks.
 func (g *graphRebuilder) table(ev *schema.Event) *procFDs {
 	t := g.procs[ev.PID]
-	if t == nil {
+	if t == nil || t.inc != ev.PIDInc {
 		t = &procFDs{inc: ev.PIDInc, fds: map[int32]fdState{}}
-		g.procs[ev.PID] = t
+		g.setTable(ev.PID, t)
 	}
 	return t
 }

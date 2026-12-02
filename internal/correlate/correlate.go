@@ -103,6 +103,14 @@ type Correlator struct {
 	// lastPID and lastProc cache proc's last answer.
 	lastPID  uint32
 	lastProc *procState
+	// Decision #51's switch (activate.go), per pid: the adoptions not yet
+	// activated, the fork records held back, the identity an activation
+	// record left for the pid's next state, and the state it replaced,
+	// for that process's stamped records still to come.
+	claims  map[uint32]claim
+	held    map[uint32]*heldFork
+	next    map[uint32]nextProc
+	earlier map[uint32]*procState
 	// dying lists dead processes waiting out their fuse window (reap.go).
 	dying    []dying
 	socks    *sockTable
@@ -151,6 +159,10 @@ func New(cfg Config) *Correlator {
 		cfg:      cfg,
 		redact:   policy,
 		procs:    map[uint32]*procState{},
+		claims:   map[uint32]claim{},
+		held:     map[uint32]*heldFork{},
+		next:     map[uint32]nextProc{},
+		earlier:  map[uint32]*procState{},
 		socks:    newSockTable(cfg.FuseWindowNS),
 		datagram: newSockTable(cfg.FuseWindowNS),
 		unix:     newUnixTable(),
@@ -189,6 +201,9 @@ func New(cfg Config) *Correlator {
 func (c *Correlator) Handle(rec any) error {
 	if c.ended {
 		return ErrEnded
+	}
+	if len(c.held) > 0 {
+		c.settleFor(rec)
 	}
 	handled, err := c.dispatch(rec)
 	if err != nil || !handled {
@@ -258,7 +273,8 @@ func (c *Correlator) handleNet(rec any) bool {
 }
 
 // handleTask dispatches the process lifecycle records (new tasks, exits,
-// execs) and comm renames, and reports whether rec was one of them.
+// execs, decision #51's activations) and comm renames, and reports
+// whether rec was one of them.
 func (c *Correlator) handleTask(rec any) bool {
 	switch r := rec.(type) {
 	case *types.TaskNewtaskEvent:
@@ -269,6 +285,8 @@ func (c *Correlator) handleTask(rec any) bool {
 		c.execTask(r)
 	case *types.TaskRenameEvent:
 		c.renameTask(r)
+	case *types.ActivationEvent:
+		c.activate(r)
 	default:
 		return false
 	}
@@ -303,8 +321,12 @@ func (c *Correlator) NoPath() uint64 {
 }
 
 // Close emits every held event (connections still unfused become
-// unresolved) and closes the sink.
+// unresolved) and closes the sink. A fork record still held back is
+// applied first, unless End did that.
 func (c *Correlator) Close() error {
+	if !c.ended {
+		c.settleAll()
+	}
 	if err := c.release(true); err != nil {
 		_ = c.cfg.Sink.Close()
 		return err

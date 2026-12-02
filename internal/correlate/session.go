@@ -113,6 +113,9 @@ func (c *Correlator) End(reason string) error {
 		// the trace without one, which reads as "crashed".
 		return fmt.Errorf("correlate: end reason %q: %w", reason, schema.ErrInvalid)
 	}
+	// No activation record will settle a fork record still held back
+	// (decision #51): it resets its pid's state, as before.
+	c.settleAll()
 	c.ended = true
 	ev := c.hostEvent(schema.KindEnd)
 	ev.Args.EndReason = &reason

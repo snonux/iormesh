@@ -276,25 +276,76 @@ It settles what [#46](process-order.md) left open, uses
       too. A fork record with class `none` for a child the session
       has not taken on means an untraced child: its entry, if any,
       is an earlier process's, which its bound refuses.
+    - *As built* (`internal/correlate/activate.go`,
+      `internal/cli/activation.go`):
+      - The adoption still writes its `attach` event and seeds the
+        state at once, under the claim; the activation record that
+        settles the claim keeps that state. An activation record of
+        another exact start switches the pid: the next state is made
+        at the pid's first record after it (so a process that makes
+        none adds no graph node the rebuild lacks), with the settled
+        adoption's identity, else the `/proc` tick of the exact
+        start and the name `/proc` shows for it. The claim keeps the
+        `attach` event's incarnation, which a time namespace's
+        offset would set apart from the exact start's tick.
+      - A kept fork record (same exact start) gives the process its
+        parent's fds under the numbers it used itself, as 33a5548
+        did. Before its fork record it had not run, so its own
+        entries are the seeding's sockets, and the rebuild's copy of
+        the parent's table at the `fork` event holds the same paths.
+      - The rebuild starts a pid's fd table afresh at an event of
+        another incarnation than the table's: the switch at an
+        activation record has no event of its own. A switch between
+        two processes of one clock tick without a `fork` or `attach`
+        between them is the one case it cannot see.
+      - A held fork record is also settled, as a reset, by any
+        other record of its pid that carries no stamp (no activation
+        record came: lost, or an older object), by a socket record
+        stamped with another start than the state's, by the exit
+        record's stamp, by a new fork record of the pid, by a
+        take-on and by the session's end.
+      - The one table is the correlator's (`StampOf`). The session
+        takes an exit for its live process's if the stamp is an
+        exact start the correlator knows for that incarnation, for
+        another one if the stamp's tick or the known incarnation
+        differs; it falls back to the clock ticks only when the
+        table cannot place the stamp, and then lets the record reach
+        the correlator only as the live process's.
+      - stderr: one line per refusal record (the first ten, then one
+        line that more follow), one line for the first followed
+        process raised for an unknown creator. The summary line adds
+        the kernel's refusal count (it has those whose record a full
+        ring lost), the bounds it could not take, the withdrawn
+        words, and, when not zero, the raised processes and the
+        running processes not taken on without exact starts. None
+        of it is in the trace.
 
   **Every #46 sequence and kq4 note, and the fact that decides it.**
   The tests are in `internal/cli/adoptorder_test.go` and
   `actorder_test.go`, with the records the kernel makes; the
   kernel's own facts in root tests in a private PID namespace.
 
+  The `TestAct…` names in brackets are the tests with the kernel's
+  records in `actorder_test.go`; the #46 tests without them stay in
+  `adoptorder_test.go`, unchanged but for #51's no undo. A sequence
+  only on #46's branches is tested by its bracketed name. Root tests
+  in a private PID namespace: `internal/activation_root_test.go`,
+  `internal/adoption_root_test.go`.
+
   | sequence or note | deciding fact |
   | --- | --- |
-  | `TestForkRecordClearsEarlierFile`, `…EarlierSocket`, `…TakenSocket`, `…WithinTick` | the activation record after the fork record has another exact start than the process the state holds |
-  | `TestAdoptedBeforeItsForkRecord`: socket and incarnation | the activation record after the fork record has the same exact start |
-  | `TestAdoptedBeforeItsForkRecord`: hop of an untraced creator | the fork record's class `none`: pid 1, or a creator older than the session's epoch. A younger one stays unknown and the peer a target (known limit, one stderr line) |
+  | `TestForkRecordClearsEarlierFile`, `…EarlierSocket`, `…TakenSocket`, `…WithinTick` [`TestActForkRecordResets`] | the activation record after the fork record has another exact start than the process the state holds |
+  | `TestAdoptedBeforeItsForkRecord`: socket and incarnation [`TestActAdoptedBeforeItsForkRecord`] | the activation record after the fork record has the same exact start |
+  | `TestAdoptedBeforeItsForkRecord`: hop of an untraced creator [same] | the fork record's class `none`: pid 1, or a creator older than the session's epoch. A younger one stays unknown and the peer a target (known limit, one stderr line) |
   | `TestLostParentForkKeepsTarget` | the fork record's class, target |
-  | `TestEarlierForkRecord`, `TestLateForkLostExit`, `TestLateForkTrace` | the fork record's time (the child's bound) and the adoption's bound, against the activation records' times and starts |
-  | `TestReplacedForkTrace` | the creator's start in the fork record (#47) |
-  | `TestSocketKeepsItsProcess` | the socket's owner start (#47) against the pid's states |
-  | `TestFailedAdoption`, `TestFailedAdoptionKeepsFollowedChild` | no undo, and the activation record of the child after its fork record |
+  | `TestEarlierForkRecord`, `TestLateForkLostExit`, `TestLateForkTrace` [`TestActLateFork`, `TestActHeldForkKeepsLive`] | the fork record's time (the child's bound) and the adoption's bound, against the activation records' times and starts |
+  | `TestReplacedForkTrace` [`TestActReplacedForkTrace`] | the creator's start in the fork record (#47) |
+  | `TestSocketKeepsItsProcess` [`TestActSocketKeepsItsProcess`] | the socket's owner start (#47) against the pid's states |
+  | an exit record within the next process's tick [`TestActExitStampDecides`] | the exit's leader start (#47), one table for the session and the correlator |
+  | `TestFailedAdoption`, `TestFailedAdoptionKeepsFollowedChild` [`TestActFailedTakeOnKeepsEntry`] | no undo, and the activation record of the child after its fork record |
   | `TestPortOwnerWithEntry` | re-arming: the owner passes its own bound |
   | `TestOwnerWithQueuedRecords` | the owner's earlier activation record and the same exact start |
-  | `TestExecOfLaterProcess` | the verdict acts only on `PENDING` of the matched exec's time |
+  | `TestExecOfLaterProcess` [`TestActExactVerdict`, root `TestAdoptExactVerdict`] | the verdict acts only on `PENDING` of the matched exec's time |
   | race in `addRunning` on both paths; the leader exiting between two checks | the pidfd, the bound taken before the second check, no undo |
   | a word written while the process exits | the sweep and the activation pass |
   | #48 difference 1b (a raise whose fork record is lost) | the activation record's class |

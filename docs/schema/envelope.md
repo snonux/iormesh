@@ -301,9 +301,16 @@ child's inherited fds, and the `app` node with its
 events (decision #3) has them too. Each is one event per
 process, and a child's `fork` is its first event, unless the
 session took the process on before it handled its fork record.
-Then it can have both, the `attach` first (the open bug in
-decision #46). A pattern incarnation's `attach` comes before its
-`attach_gap` drop.
+Then it has both, the `attach` first; its `fork` keeps the fds it
+has used and adds its parent's others (decision #51), which are the
+paths the parent's table holds, as the process had not run before
+its fork. A pid switches to its next process also at that
+process's activation record, which makes no event (decision #51):
+an event of another `pid_incarnation` than the pid's table starts
+the table afresh, and a `fork` whose `parent_incarnation` is the
+one the parent's pid had before its last `fork` or `attach` copies
+that earlier table. A pattern incarnation's `attach` comes before
+its `attach_gap` drop.
 
 A followed child's exec is one, and so is the exec through which a
 `-pattern` session found its app (after that process's

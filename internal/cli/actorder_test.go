@@ -5,16 +5,377 @@ package cli
 // targets the tracer took on at load, and no take-on of a running peer or
 // port owner on a kernel without exact starts. The fake's TakeOn follows
 // the real order (fakeTracer.TakeOn).
+//
+// The tests named TestAct... below are #46's sequences with the records the
+// kernel makes under #51: an activation record before a taken-on process's
+// first traced record, fork records whose time is the bound the hook gave
+// the child, and the exact starts of #47. Each says which kernel fact
+// decides it. They come from kq4's phase-1 draft; where its fake /proc
+// disagreed with the exact starts it gave, the /proc start is set to the
+// tick of the exact one, as a real host shows it.
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"iormesh/internal/bpf"
+	"iormesh/internal/schema"
 	"iormesh/internal/target"
+	"iormesh/internal/types"
 )
+
+// actAt is the activation record of pid's process that started at start
+// (exact), made at at, with the class of the entry it activated.
+func actAt(pid uint32, start, at uint64, class types.Class) *types.ActivationEvent {
+	return &types.ActivationEvent{EventType: types.ACTIVATION_EVENT, Time: at, Pid: pid,
+		Start: start, Class: uint32(class)}
+}
+
+// forkClassAt is a fork record of class, made at at: at is also the bound
+// the hook gave the child (#51).
+func forkClassAt(parent, child uint32, at uint64, class types.Class) *types.TaskNewtaskEvent {
+	r := forkOf(parent, child)
+	r.Time, r.ScopeFlags = at, class.Flags()
+	return r
+}
+
+// exitStartAt is the exit record of pid's process that started at start.
+func exitStartAt(pid uint32, at, start uint64) *types.ProcessExitEvent {
+	r := exitOf(pid)
+	r.Time, r.LeaderStart = at, start
+	return r
+}
+
+// wantSeededRead closes the trace and checks pid's last event: a read by
+// its process that started at inc, on the connection seeded for it.
+func (ot *orderTest) wantSeededRead(pid uint32, inc uint64) {
+	ot.t.Helper()
+	evs := ot.events(pid)
+	if len(evs) == 0 {
+		ot.t.Fatalf("pid %d has no events", pid)
+	}
+	e := evs[len(evs)-1]
+	if e.Event != schema.KindRead || e.PIDInc != inc || e.ConnID == "" {
+		ot.t.Errorf("the last event is a %s of incarnation %d, connection %q; want a read of %d on the seeded one",
+			e.Event, e.PIDInc, e.ConnID, inc)
+	}
+}
+
+// TestActForkRecordResets: P1 (pid 30, a target's child) opens a file and
+// perhaps exits; the session takes P2 on under the same pid meanwhile, and
+// P2's own fork record comes after P1's records. Whatever the clock tick:
+// P2's activation record after its fork record has another exact start
+// than P1's, so the fork resets the state, and P2's fd 3 is the one it got
+// from pid 10 (generation 2). Decides: the starts of the two activation
+// records.
+func TestActForkRecordResets(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		p2Tick   uint64 // P2's start in /proc's ticks: P1's (1) or later
+		p1Exits  bool
+		p1Socket bool // P1's record is a seeded socket, not an open
+	}{
+		{"later tick, exit record", 5, true, false},
+		{"later tick, exit record lost", 5, false, false},
+		{"one tick, exit record lost", 1, false, false},
+		{"socket, exit record lost", 5, false, true},
+		{"socket, one tick", 1, true, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ot := newOwnerTest(t)
+			p1, p2 := startTick+10, c.p2Tick*startTick+20 // exact starts
+			ot.inherited()
+			ot.starts[30] = c.p2Tick * startTick
+			ot.tr.bound = p2 + 1000
+			ot.takeOwner(30, true)
+			ot.handle(forkClassAt(10, 30, p1+1, types.ClassTarget), actAt(30, p1, p1+2, types.ClassTarget))
+			if c.p1Socket {
+				old := tcpRecord(30, types.TCP_STATE_INITIAL_CLIENT, tcpEstablishedRec, 40000, 8080)
+				old.Time, old.OwnerStart = p1+3, p1
+				ot.handle(old)
+			} else {
+				ot.handle(openOf(30, p1+3, "/tmp/old")...)
+			}
+			if c.p1Exits {
+				ot.handle(exitStartAt(30, p1+4, p1))
+			}
+			ot.handle(forkClassAt(10, 30, p2+1, types.ClassTarget), actAt(30, p2, p2+2, types.ClassTarget))
+			ot.handle(actAt(30, p2, ot.tr.bound+1, types.ClassTarget)) // the take-on's re-arm
+			ot.handle(readOf(30, 3, ot.tr.bound+2)...)
+			ot.wantRead(30, c.p2Tick*startTick, 2)
+		})
+	}
+}
+
+// TestActAdoptedBeforeItsForkRecord: the session takes a peer on before
+// its fork record; the seeding activates it and seeds a socket; then the
+// fork record comes, and the hook's new word makes it activate again. Both
+// activation records have its exact start, so it keeps its state, the
+// socket and its incarnation, also once it is gone. Decides: the same
+// exact start. The hop is decided by the fork record's class: an untraced
+// pid 1, or an untraced creator older than the session's epoch, gives
+// none, and the peer stays at hop 1 (#51's proof); a target creator makes
+// it a target. An untraced creator younger than the session gives an
+// unknown class, which the kernel cannot tell from a target's descendant
+// whose hook was skipped (#48), so the peer becomes a target, as before:
+// a known limit, named in one stderr line.
+func TestActAdoptedBeforeItsForkRecord(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		creator uint32
+		class   types.Class
+		hop     int
+		limit   bool // the stderr line of the known limit
+	}{
+		{"pid 1", 1, types.ClassNone, 1, false},
+		{"a daemon older than the session", 99, types.ClassNone, 1, false},
+		{"a target", 10, types.ClassTarget, 0, false},
+		{"an untraced creator younger than the session", 99, types.ClassUnknown, 0, true},
+	} {
+		for _, gone := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s, gone %v", c.name, gone), func(t *testing.T) {
+				ot := newOrderTest(t, true)
+				var log strings.Builder
+				ot.s.log = &log
+				tick, exact := 5*startTick, 5*startTick+7
+				ot.starts[30] = tick
+				ot.tr.bound = exact + 100
+				p := incarnation{30, tick}
+				ot.s.local.graph.see(incarnation{10, 1}, p)
+				if err := ot.s.takePeers([]incarnation{p}); err != nil {
+					t.Fatal(err)
+				}
+				seeded := tcpRecord(30, types.TCP_STATE_INITIAL_CLIENT, tcpEstablishedRec, 40000, 8080)
+				seeded.Time, seeded.OwnerStart = ot.tr.bound+2, exact
+				ot.handle(actAt(30, exact, ot.tr.bound+1, types.ClassFollowed), seeded)
+				if gone {
+					ot.live[30], ot.starts[30] = false, 0
+				}
+				ot.handle(forkClassAt(c.creator, 30, ot.tr.bound+3, c.class))
+				activated := types.ClassFollowed
+				if c.class != types.ClassNone {
+					activated = types.ClassTarget // the hook's word, or a raise
+				}
+				ot.handle(actAt(30, exact, ot.tr.bound+4, activated))
+				if hop, ok := ot.s.local.graph.traced(p); !ok || hop != c.hop {
+					t.Errorf("pid 30 is at hop %d, traced %v; want hop %d", hop, ok, c.hop)
+				}
+				if said := strings.Count(log.String(), "creator is younger than the session"); said != boolInt(c.limit) {
+					t.Errorf("the known limit is named %d times, want %d:\n%s", said, boolInt(c.limit), log.String())
+				}
+				ot.handle(readOf(30, 5, ot.tr.bound+5)...)
+				ot.wantSeededRead(30, tick)
+			})
+		}
+	}
+}
+
+// TestActLateFork: P1, a target's child, is pid 30 until it exits; the
+// session takes on P2 under that pid before it handles P1's records, and
+// P1's exit record may be lost. P1's fork record, its activation and its
+// open stay P1's; P2's open is P2's, with its incarnation; P2 keeps the
+// session going. Decides: the fork record's time (P1's bound) and the
+// adoption's bound, against the activation records' times and starts.
+func TestActLateFork(t *testing.T) {
+	for _, exits := range []bool{false, true} {
+		for _, follow := range []bool{false, true} {
+			t.Run(fmt.Sprintf("exit record %v, following %v", exits, follow), func(t *testing.T) {
+				ot := newOrderTest(t, follow)
+				ot.s.follow = newPortFollow(runConfig{})
+				p1, p2 := 2*startTick+1, 5*startTick+3
+				ot.starts[30] = 5 * startTick
+				ot.tr.bound = p2 + 50
+				ot.takeOwner(30, true)
+				ot.handle(forkClassAt(10, 30, p1+1, types.ClassTarget), actAt(30, p1, p1+2, types.ClassTarget))
+				ot.handle(openOf(30, p1+3, "/tmp/old")...)
+				if exits {
+					ot.handle(exitStartAt(30, p1+4, p1))
+				}
+				ot.handle(actAt(30, p2, ot.tr.bound+1, types.ClassTarget))
+				ot.handle(openOf(30, ot.tr.bound+2, "/tmp/new")...)
+				ot.live[10] = false
+				if ot.s.live[30] != 5*startTick || ot.s.over() {
+					t.Errorf("live[30] = %d, over while it runs: %v", ot.s.live[30], ot.s.over())
+				}
+				got := map[string]uint64{}
+				for _, e := range ot.events(30) {
+					if e.Event == schema.KindOpenat {
+						got[*e.Args.Path] = e.PIDInc
+					}
+				}
+				// P1 had gone by the time its fork record was handled: its
+				// incarnation is unknown (0), as /proc cannot tell it.
+				if got["/tmp/old"] == 5*startTick || got["/tmp/new"] != 5*startTick {
+					t.Errorf("opens by incarnation %v; want /tmp/old not P2's and /tmp/new P2's", got)
+				}
+			})
+		}
+	}
+}
+
+// TestActSocketKeepsItsProcess: a socket's records after its process has
+// gone name that one, also when its pid is another process's by then; that
+// one's own socket is its own. Decides: the owner's start in each record.
+func TestActSocketKeepsItsProcess(t *testing.T) {
+	ot := newOwnerTest(t)
+	p1, p2 := startTick+5, 5*startTick+5
+	ot.starts[30] = startTick // /proc's tick of p1
+	ot.handle(forkClassAt(10, 30, p1+1, types.ClassTarget), actAt(30, p1, p1+2, types.ClassTarget))
+	rec := func(old, new int32, local uint32, at, start uint64) *types.TcpStateEvent {
+		r := tcpRecord(30, old, new, local, 8080)
+		r.Time, r.OwnerStart = at, start
+		return r
+	}
+	ot.handle(rec(7, 2, 40000, p1+3, p1), rec(2, 1, 40000, p1+4, p1), rec(1, 4, 40000, p1+5, p1),
+		exitStartAt(30, p1+6, p1))
+	ot.starts[30] = 5 * startTick
+	ot.tr.bound = p2 + 10
+	ot.takeOwner(30, true)
+	ot.handle(actAt(30, p2, ot.tr.bound+1, types.ClassTarget))
+	ot.handle(rec(7, 2, 40001, ot.tr.bound+2, p2), rec(4, 5, 40000, ot.tr.bound+3, p1),
+		rec(5, 7, 40000, ot.tr.bound+4, p1))
+	var got []string
+	for _, e := range ot.events(30) {
+		if e.Event == schema.KindTCPState {
+			got = append(got, fmt.Sprintf("%d %s", e.PIDInc/startTick, *e.Args.SockState))
+		}
+	}
+	want := []string{"1 SYN_SENT", "1 ESTABLISHED", "1 FIN_WAIT1", "5 SYN_SENT", "1 FIN_WAIT2", "1 CLOSE"}
+	if !slices.Equal(got, want) {
+		t.Errorf("states by incarnation %q, want %q", got, want)
+	}
+}
+
+// TestActReplacedForkTrace: P1, pid 30, forked pid 40 before it exited,
+// and the session took on P2 under pid 30 before it handled that fork
+// record. The child's parent in the trace is P1. Decides: the creator's
+// start in the fork record (#47).
+func TestActReplacedForkTrace(t *testing.T) {
+	ot := newOwnerTest(t)
+	p1 := startTick + 5
+	ot.starts[30] = startTick
+	ot.handle(forkClassAt(10, 30, p1+1, types.ClassTarget), actAt(30, p1, p1+2, types.ClassTarget))
+	ot.starts[30], ot.starts[40] = 5*startTick, startTick
+	ot.tr.bound = 5*startTick + 100
+	ot.takeOwner(30, true)
+	fork := forkClassAt(30, 40, p1+3, types.ClassTarget)
+	fork.CreatorStart = p1
+	ot.handle(fork)
+	evs := ot.events(40)
+	if len(evs) == 0 || evs[0].Args.ParentInc == nil || *evs[0].Args.ParentInc != startTick {
+		t.Errorf("pid 40's events %v; want a fork from pid 30's incarnation %d", calls(evs), startTick)
+	}
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// TestActExitStampDecides: P1, which started in an earlier clock tick,
+// exits in the tick in which P2 starts under its pid, and the session
+// takes P2 on before it handles P1's exit record, while P2 is exiting
+// too. The record's time is in P2's tick, and processAlive says P2 is
+// gone, so the clock-tick rule takes it for P2's. The stamp, P1's start,
+// says P1's: the session keeps P2 until P2's own exit record, and the
+// correlator keeps P2's state for its read. Decides: one table for both,
+// by the exit's leader start (#51).
+func TestActExitStampDecides(t *testing.T) {
+	ot := newOwnerTest(t)
+	tick := 5 * startTick
+	p1, p2 := startTick+1, tick+9
+	ot.starts[30] = startTick
+	ot.handle(forkClassAt(10, 30, p1+1, types.ClassTarget), actAt(30, p1, p1+2, types.ClassTarget))
+	ot.starts[30] = tick
+	ot.tr.bound = p2 + 100
+	ot.takeOwner(30, true)
+	ot.live[30] = false // P2 exits as well, its record still queued
+	ot.handle(exitStartAt(30, tick+1, p1))
+	if ot.s.live[30] != tick {
+		t.Fatalf("live[30] = %d after P1's exit record, want P2 (%d)", ot.s.live[30], tick)
+	}
+	ot.handle(actAt(30, p2, ot.tr.bound+1, types.ClassTarget))
+	ot.handle(readOf(30, 5, ot.tr.bound+2)...)
+	ot.handle(exitStartAt(30, ot.tr.bound+4, p2))
+	if _, ok := ot.s.live[30]; ok {
+		t.Errorf("live[30] = %d after P2's own exit record, want none", ot.s.live[30])
+	}
+	ot.wantRead(30, tick, 0)
+}
+
+// TestActHeldForkKeepsLive: pid 30 has a state, P1's, that started before
+// the fork record of its next process P2, whose exit record was lost. The
+// record is held until P2's activation record, and the session runs the
+// activation pass for the pid to bound the hold. The hold delays no
+// liveness: P2 counts at once, and the session goes on when target 10 has
+// gone. Decides: the fork record's class and time, the hold rule of #51.
+func TestActHeldForkKeepsLive(t *testing.T) {
+	ot := newOwnerTest(t)
+	p1, p2 := startTick+3, 5*startTick+3
+	ot.handle(forkClassAt(10, 30, p1+1, types.ClassTarget), actAt(30, p1, p1+2, types.ClassTarget))
+	ot.starts[30] = 5 * startTick
+	ot.handle(forkClassAt(10, 30, p2+1, types.ClassTarget))
+	if !slices.Contains(ot.tr.passes, 30) {
+		t.Errorf("activation passes %v, want one for pid 30", ot.tr.passes)
+	}
+	ot.live[10] = false
+	if ot.s.live[30] != 5*startTick || ot.s.over() {
+		t.Errorf("live[30] = %d, over %v; want P2 live while its fork record is held", ot.s.live[30], ot.s.over())
+	}
+	ot.handle(actAt(30, p2, p2+2, types.ClassTarget))
+	ot.handle(readOf(30, 3, p2+4)...)
+	ot.wantRead(30, 5*startTick, 0)
+}
+
+// TestActRefusalReported: a refusal record (a process that started after
+// its entry's bound) gives one stderr line with the margin and a count in
+// the summary; the kernel cannot tell a refused real child from a
+// stranger, so the count is what shows it (#51).
+func TestActRefusalReported(t *testing.T) {
+	ot := newOrderTest(t, false)
+	var log strings.Builder
+	ot.s.log = &log
+	ot.handle(&types.ActivationEvent{EventType: types.REFUSAL_EVENT, Time: 900, Pid: 31, Start: 800,
+		Bound: 795, Class: uint32(types.ClassTarget)})
+	if !strings.Contains(log.String(), "pid 31") || !strings.Contains(log.String(), "5ns after") {
+		t.Errorf("stderr %q, want a line naming pid 31 and the 5ns margin", log.String())
+	}
+	if ot.s.refused != 1 {
+		t.Errorf("refusals counted %d, want 1", ot.s.refused)
+	}
+}
+
+// TestActFailedTakeOnKeepsEntry: a take-on whose pidfd check fails writes
+// and removes nothing (#51: the bound, the check, then the word; no undo).
+// The child the kernel followed before is announced by its fork record
+// and its activation record, and its read is of its parent's fd. Decides:
+// no RemoveTarget, and the activation after the fork record.
+func TestActFailedTakeOnKeepsEntry(t *testing.T) {
+	for _, follow := range []bool{false, true} {
+		t.Run(fmt.Sprintf("following %v", follow), func(t *testing.T) {
+			ot, start := newOrderTest(t, follow), 5*startTick
+			ot.handle(openOf(10, start, "/tmp/inherited")...) // fd 3, generation 1
+			ot.starts[30], ot.live[30] = start, false
+			ot.tr.bound = start + 100
+			if added, err := ot.s.addRunning(30, start); added || err != nil || len(ot.tr.removed) != 0 {
+				t.Fatalf("added %v, %v, removed %v; want a failed take-on that removes nothing",
+					added, err, ot.tr.removed)
+			}
+			ot.handle(forkClassAt(10, 30, start+2, types.ClassTarget), actAt(30, start+1, start+3, types.ClassTarget))
+			ot.handle(append(readOf(30, 3, start+4), exitStartAt(30, start+6, start+1))...)
+			want := []string{fmt.Sprintf("fork of %d, generation 0", start),
+				fmt.Sprintf("read of %d, generation 1", start)}
+			if got := calls(ot.events(30)); !slices.Equal(got, want) {
+				t.Errorf("pid 30's events are %q, want %q", got, want)
+			}
+		})
+	}
+}
 
 // TestActStartTargetAdopted: a start target is taken on like any running
 // process, by the tracer at load (#51), and the session counts it. One that

@@ -29,14 +29,32 @@ const maxCommLen = 15
 // inherited fds are graph state no other event shows, and the controller
 // rebuilds the graph from the events alone (decision #3). It is numbered
 // here, after every event of the parent the child's copy reflects.
+//
+// The record is held back if the pid's state may be the child's own,
+// which the session took on before it handled this record (decision #51,
+// activate.go's holds): the child's activation record says which. A held
+// record that an earlier one of the pid still waits for settles that one
+// as a reset first.
 func (c *Correlator) newTask(r *types.TaskNewtaskEvent) {
 	c.advance(r.Time)
 	if r.CloneFlags&cloneThread != 0 || r.ChildOutOfScope() {
 		return
 	}
-	child := c.seed(r.Pid, c.childIdentity(r))
+	c.settleHeld(r.Pid, 0)
+	if c.holds(r.Pid, r.Time) {
+		c.held[r.Pid] = &heldFork{r: *r, id: c.childIdentity(r)}
+		return
+	}
+	c.applyFork(r, c.childIdentity(r))
+}
+
+// applyFork resets the child's state from its parent's (newTask) and
+// queues its fork event. Its time is the child's bound (decision #51).
+func (c *Correlator) applyFork(r *types.TaskNewtaskEvent, id Identity) {
+	child := c.seed(r.Pid, id)
+	child.bound = r.Time
 	ev := c.processEvent(schema.KindFork, r.Pid, child, r.Time)
-	if parent, ok := c.forked(r.CreatorPid, child, r.Pid); ok {
+	if parent, ok := c.forked(r.CreatorPid, r.CreatorStart, child, r.Pid); ok {
 		// Copies: the record is recycled once Handle returns, and the
 		// queued event must not alias the parent's live state.
 		ppid, pinc := r.CreatorPid, parent.inc
@@ -89,17 +107,22 @@ func (c *Correlator) childIdentity(r *types.TaskNewtaskEvent) Identity {
 // reaped after that. A later process under the same PID is announced by
 // its own task_newtask record or attach (newTask, Incarnation), which
 // replaces the old state at once.
+//
+// The record's leader start says whose exit it is (decision #51,
+// activate.go's exitState); a held fork record of the pid is settled by
+// it first.
 func (c *Correlator) exitTask(r *types.ProcessExitEvent) {
 	c.advance(r.Time)
 	delete(c.enters, r.Tid)
 	delete(c.stacks, r.Tid)
+	c.settleHeld(r.Pid, r.LeaderStart)
 	if r.GroupDead == 0 {
 		return
 	}
 	if c.cfg.Stacks != nil {
 		c.cfg.Stacks.Forget(r.Pid) // its stacks are written; its maps are gone
 	}
-	if p, ok := c.procs[r.Pid]; ok {
+	if p := c.exitState(r.Pid, r.LeaderStart); p != nil {
 		c.markDead(p)
 	}
 }
@@ -142,8 +165,17 @@ func (c *Correlator) Incarnation(pattern string, pid uint32, id Identity, gap ui
 // redacted here, before the event exists, by the policy Exec uses
 // (decision #9); either one absent stays absent. A cut argv's partial
 // last element is masked whole, as Exec masks a cut record's.
+//
+// A take-on with a bound (Identity.Bound) is also a claim (decision #51):
+// the state is made under it, and the activation record that settles it
+// keeps the state or brings its identity back (activate.go). A fork record
+// of the pid still held back is applied first: the take-on comes later.
 func (c *Correlator) attach(pid uint32, id Identity, pattern *string) *procState {
+	c.settleHeld(pid, 0)
 	p := c.seed(pid, id)
+	if p.bound = id.Bound; id.Bound != 0 {
+		c.claims[pid] = claim{bound: id.Bound, id: Identity{Comm: id.Comm, StartNS: id.StartNS}}
+	}
 	ev := c.processEvent(schema.KindAttach, pid, p, c.cfg.Clock())
 	ev.Args.Pattern = pattern
 	if id.Exe != "" {

@@ -86,6 +86,8 @@ type tracer interface {
 	StartTarget(pid uint32) bool
 	StartsKnown() bool
 	Sweep(age time.Duration, proc bpf.ProcStart) (int, error)
+	ActivationPassFor(pid uint32) error
+	Activations() (refused, unbound uint64, err error)
 	RemoveTarget(pid uint32) error
 	AdoptExec(pid uint32, at uint64) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error
@@ -140,6 +142,7 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	}
 	s := newSession(tr, c, cfg)
 	s.java, s.seg, s.log = out.java, out.seg, stderr
+	out.activation = s.activationText
 	s.awaitService(act)
 	s.startFollowing()
 	// end stops the peer lookups, then the late attaches (task lh4)
@@ -208,6 +211,9 @@ type outputs struct {
 	// pod is the pod the run is in (podOf), nil outside one: the pod
 	// fields of its events (task sh4).
 	pod *k8s.PodRef
+	// activation is the session's part of the summary about decision
+	// #51 (session.activationText), nil before the session exists.
+	activation func() string
 }
 
 // openOutputs describes the host — before any trace file is touched, so
@@ -297,6 +303,10 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	if lossErr != nil || aggErr != nil {
 		reason = schema.EndError
 	}
+	act := ""
+	if out.activation != nil {
+		act = out.activation() // the kernel's counters die with the tracer
+	}
 	closeErr := tr.Close()
 	endErr := c.End(reason)
 	sinkErr := c.Close()
@@ -314,9 +324,9 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	// Skipped runs are host-wide possible loss, reported beside the lost
 	// records and never in them (bpf.Losses.Missed, task vd4).
 	_, _ = fmt.Fprintf(stderr, "iormesh: stopped (%s); lost records %d (kernel %d), skipped runs %d, "+
-		"unpaired exits %d, unreadable paths %d, unattributed aggregates %d%s%s\n",
+		"unpaired exits %d, unreadable paths %d, unattributed aggregates %d%s%s%s\n",
 		reason, losses.Total(), losses.Kernel, losses.Missed, c.Unpaired(), c.NoPath(), c.Unattributed(),
-		refusedText(cfg, losses), out.summary())
+		refusedText(cfg, losses), act, out.summary())
 	return errors.Join(aggErr, lossErr, closeErr, endErr, sinkErr, graphErr, stateErr, tablesErr)
 }
 

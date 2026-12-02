@@ -283,6 +283,7 @@ func (s *session) refuseHolder(pid uint32, why string) {
 // owner.
 func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (bool, error) {
 	if !s.tr.StartsKnown() {
+		s.noStart[pid] = true // the summary counts each once; one line says why
 		if !s.follow.noStart {
 			s.follow.noStart = true
 			_, _ = fmt.Fprintf(s.log, "iormesh: port %d: not following its new owners: this kernel's BTF has no "+
@@ -324,6 +325,7 @@ func (s *session) moveHolder(pid uint32, start uint64, what string) (bool, error
 		return false, nil
 	}
 	added, err := s.addRunning(pid, start)
+	s.boundOf(pid) // no attach: the followed process keeps its state
 	switch {
 	case err != nil && !processAlive(pid, start):
 		return false, fmt.Errorf("port %d: the followed pid %d, its %s, exited while it was moved to the targets: %w",
@@ -342,8 +344,12 @@ func (s *session) moveHolder(pid uint32, start uint64, what string) (bool, error
 // as id, one of its traced processes: in the live set, with an attach
 // event of this incarnation. The caller schedules its late attach (task
 // lh4), a target's or a followed process's, and seeds its open sockets.
+//
+// The take-on's bound goes with the identity: the correlator switches the
+// pid at the activation record that settles it (decision #51).
 func (s *session) takeOn(pid uint32, id correlate.Identity) error {
 	s.setLive(pid, id.StartNS)
+	id.Bound = s.boundOf(pid)
 	return s.c.Seed(pid, id)
 }
 

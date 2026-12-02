@@ -93,9 +93,11 @@ type connEnds struct {
 type graphRebuilder struct {
 	nodes map[string]schema.Node
 	edges map[[3]string]schema.Edge
-	// procs are the fd tables by pid.
-	procs map[uint32]*procFDs
-	conns map[string]*connEnds
+	// procs are the fd tables by pid; replaced keeps each pid's last
+	// replaced table, the one a late fork record of that process names as
+	// its parent (correlate's earlier state, decision #51).
+	procs, replaced map[uint32]*procFDs
+	conns           map[string]*connEnds
 	// incs is each pid's newest incarnation: a signal names its sender by
 	// pid only.
 	incs map[uint32]uint64
@@ -103,7 +105,27 @@ type graphRebuilder struct {
 
 func newGraphRebuilder() *graphRebuilder {
 	return &graphRebuilder{nodes: map[string]schema.Node{}, edges: map[[3]string]schema.Edge{},
-		procs: map[uint32]*procFDs{}, conns: map[string]*connEnds{}, incs: map[uint32]uint64{}}
+		procs: map[uint32]*procFDs{}, replaced: map[uint32]*procFDs{}, conns: map[string]*connEnds{},
+		incs: map[uint32]uint64{}}
+}
+
+// setTable makes t pid's fd table, keeping the one it replaces.
+func (g *graphRebuilder) setTable(pid uint32, t *procFDs) {
+	if old := g.procs[pid]; old != nil {
+		g.replaced[pid] = old
+	}
+	g.procs[pid] = t
+}
+
+// parentTable is the fd table of pid's incarnation inc: its current one,
+// or the one it replaced last if that is inc's and the current one is
+// not; else the current one, as before.
+func (g *graphRebuilder) parentTable(pid uint32, inc uint64) *procFDs {
+	pt := g.procs[pid]
+	if old := g.replaced[pid]; old != nil && old.inc == inc && (pt == nil || pt.inc != inc) {
+		return old
+	}
+	return pt
 }
 
 // RebuildGraph rebuilds one host session's graph from its events, in seq
@@ -143,7 +165,7 @@ func (g *graphRebuilder) add(ev *schema.Event) {
 // table held belongs to an earlier incarnation (correlate's seed) — and
 // adds a pattern's app node and incarnation edge.
 func (g *graphRebuilder) attached(proc string, ev *schema.Event) {
-	g.procs[ev.PID] = &procFDs{inc: ev.PIDInc, fds: map[int32]fdState{}}
+	g.setTable(ev.PID, &procFDs{inc: ev.PIDInc, fds: map[int32]fdState{}})
 	if ev.Args.Pattern == nil {
 		return
 	}
@@ -262,7 +284,7 @@ func (g *graphRebuilder) signaled(proc string, ev *schema.Event) {
 // empty.
 func (g *graphRebuilder) forked(proc string, ev *schema.Event) {
 	child := &procFDs{inc: ev.PIDInc, fds: map[int32]fdState{}}
-	g.procs[ev.PID] = child
+	g.setTable(ev.PID, child)
 	a := ev.Args
 	if a.ParentPID == nil || a.ParentInc == nil {
 		return
@@ -272,8 +294,9 @@ func (g *graphRebuilder) forked(proc string, ev *schema.Event) {
 		g.incs[*a.ParentPID] = *a.ParentInc
 	}
 	g.edge(schema.Edge{Type: schema.EdgeForked, From: parent, To: proc})
-	// The correlator copies whatever it holds under the parent's pid.
-	if pt := g.procs[*a.ParentPID]; pt != nil {
+	// The correlator copies whatever it holds under the parent's pid, or
+	// the parent's own replaced table (parentTable).
+	if pt := g.parentTable(*a.ParentPID, *a.ParentInc); pt != nil {
 		child.fds = maps.Clone(pt.fds)
 	}
 }

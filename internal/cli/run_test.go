@@ -62,8 +62,12 @@ type fakeTracer struct {
 	bound    uint64
 	taken    []uint32
 	noStarts bool
-	// sweeps counts Sweep's calls.
-	sweeps int
+	// sweeps counts Sweep's calls; passes are the pids the session ran an
+	// activation pass for (ActivationPassFor); refusedN and unboundN are
+	// what Activations reports.
+	sweeps             int
+	passes             []uint32
+	refusedN, unboundN uint64
 	// marks counts MarkDrain's calls. With sendMarks each mark follows the
 	// records already in the channel, else the test sends it itself.
 	marks     int
@@ -161,6 +165,21 @@ func (f *fakeTracer) Sweep(time.Duration, bpf.ProcStart) (int, error) {
 	defer f.mu.Unlock()
 	f.sweeps++
 	return 0, nil
+}
+
+// ActivationPassFor notes the pid it ran for.
+func (f *fakeTracer) ActivationPassFor(pid uint32) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.passes = append(f.passes, pid)
+	return nil
+}
+
+// Activations reports the counters the test set.
+func (f *fakeTracer) Activations() (refused, unbound uint64, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.refusedN, f.unboundN, nil
 }
 
 func (f *fakeTracer) RemoveTarget(pid uint32) error {

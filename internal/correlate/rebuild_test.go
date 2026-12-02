@@ -2,6 +2,7 @@ package correlate
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -33,9 +34,10 @@ type rebuildCase struct {
 // correlator's own, for the graph state the fork and attach events and
 // F_SETFD's flags carry: forked edges, a child's inherited fds,
 // close-on-exec set by fcntl, app nodes and incarnation edges, a target
-// that never made a traced call, and a pid reused within the session.
+// that never made a traced call, a pid reused within the session, and the
+// activation records' keep and switch (decision #51).
 func TestRebuiltGraphIsTheCorrelators(t *testing.T) {
-	for _, tc := range append(fdRebuildCases(), lifecycleRebuildCases()...) {
+	for _, tc := range slices.Concat(fdRebuildCases(), lifecycleRebuildCases(), activationRebuildCases()) {
 		t.Run(tc.name, func(t *testing.T) {
 			c, sink := newTest(t)
 			now := new(uint64)
@@ -134,6 +136,54 @@ func lifecycleRebuildCases() []rebuildCase {
 			p.rename("/d/x", "/d/y")
 		}},
 	}
+}
+
+// activationRebuildCases (decision #51): a child taken on before its fork
+// record keeps its state at that record, and an activation record switches
+// a pid to its next process, which no event marks.
+func activationRebuildCases() []rebuildCase {
+	return []rebuildCase{
+		{"a child taken on before its fork record", func(p, c feeder) {
+			p.open("/d/a", 0, 4)
+			id := testIdentity(20)
+			id.Bound = 1500
+			if err := p.c.Seed(20, id); err != nil {
+				p.t.Fatal(err)
+			}
+			*p.now = 2000
+			c.activation(1025) // the seeding's: kept
+			p.fork(20)         // held
+			c.activation(1025) // its own: kept, with the parent's fds
+			c.rename("/d/a", "/d/b")
+		}},
+		{"an activation switches the pid", func(p, c feeder) {
+			p.fork(20)
+			c.activation(*p.now - 5)
+			c.open("/d/x", 0, 4)
+			c.activation(*p.now + 100) // its next process, taken on
+			c.open("/d/y", 0, 5)
+			p.rename("/d/x", "/d/z")
+		}},
+		{"a late fork record of a replaced creator", func(p, c feeder) {
+			p.open("/d/p", 0, 3)
+			p.fork(20)
+			start := *p.now - 5
+			c.activation(start)
+			c.open("/d/x", 0, 4)
+			if err := p.c.Seed(20, Identity{Comm: "next", StartNS: 9000}); err != nil {
+				p.t.Fatal(err)
+			}
+			c.handle(&types.TaskNewtaskEvent{EventType: types.TASK_NEWTASK_EVENT, Time: c.tick(), Pid: 30,
+				Tid: 30, CreatorPid: 20, CreatorStart: start}) // the first process's
+			feeder{p.t, p.c, 30, 30, p.now}.rename("/d/x", "/d/z")
+		}},
+	}
+}
+
+// activation is the activation record of f's process that started at
+// start (decision #51).
+func (f feeder) activation(start uint64) {
+	f.handle(&types.ActivationEvent{EventType: types.ACTIVATION_EVENT, Time: f.tick(), Pid: f.pid, Start: start})
 }
 
 func graphJSON(t *testing.T, g schema.Graph) string {

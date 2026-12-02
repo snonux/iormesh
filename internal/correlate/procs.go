@@ -14,6 +14,11 @@ import (
 type procState struct {
 	pid uint32
 	inc uint64
+	// exact is the process's exact start from its activation record
+	// (decision #51), 0 until one came; bound is the claim the state was
+	// made under, a fork record's time or an adoption's bound, 0 for none
+	// (activate.go).
+	exact, bound uint64
 	// comm is the process's current name: read with inc (Identity) when
 	// the session took the process on (Seed) or else when the correlator
 	// first saw the pid (ProcInfo), then replaced on every successful
@@ -82,12 +87,18 @@ type procState struct {
 // Argv is a bounded read's cut copy (target.MaxCmdline): its last
 // element is a fragment the policy cannot judge, masked whole like a
 // cut exec record's (ExecInfo.Cut).
+//
+// Bound is the bound of the session's take-on (decision #51), 0 for none:
+// the process's activation record, the first one of its pid made at or
+// after it with a start at or before it, confirms the take-on
+// (activate.go).
 type Identity struct {
 	Comm    string
 	StartNS uint64
 	Argv    []string
 	Exe     string
 	ArgvCut bool
+	Bound   uint64
 }
 
 // Seed tells the correlator who pid is, read by the caller when the
@@ -110,9 +121,12 @@ func (c *Correlator) Seed(pid uint32, id Identity) error {
 	return c.release(false)
 }
 
-// seed is Seed, returning the new state.
+// seed is Seed, returning the new state. The state it replaces stays the
+// one its own stamped records name (activate.go's retire), and an identity
+// an activation record left for the pid is outdated by this one.
 func (c *Correlator) seed(pid uint32, id Identity) *procState {
-	delete(c.procs, pid)
+	c.retire(pid)
+	delete(c.next, pid)
 	return c.newProc(pid, id)
 }
 
@@ -121,6 +135,10 @@ func (c *Correlator) seed(pid uint32, id Identity) *procState {
 // late by the correlator's lag, so the processes a session knows of
 // before their first record are seeded instead (Seed, Incarnation, and
 // newTask's check of the read against the fork record's time).
+//
+// A pid an activation record switched to a new process starts with the
+// identity that record left (activate.go's fromNext), not with a /proc
+// read.
 //
 // The last process looked up is kept aside: an event's handling asks for
 // its process two or three times, and a burst's events are mostly of one
@@ -133,6 +151,9 @@ func (c *Correlator) proc(pid uint32) *procState {
 	}
 	if p, ok := c.procs[pid]; ok {
 		c.lastPID, c.lastProc = pid, p
+		return p
+	}
+	if p := c.fromNext(pid); p != nil {
 		return p
 	}
 	comm, inc := c.cfg.ProcInfo(pid)

@@ -34,14 +34,16 @@ func (ft *followTest) wantClass(pid uint32, hop int) {
 // TestForkClass: the class is the record's, and the creator only gives the
 // hop. Its fork record is lost, so the session does not know it, or it
 // knows a creator of the other class. Only followed is not a target: an
-// unknown class, one no version knows, and none for a process the session
-// has not taken on all count as one.
+// unknown class and one no version knows count as one. None for a process
+// the session has not taken on is an untraced child (decision #51): its
+// entry, if any, is an earlier process's, which its bound refuses; neither
+// it nor its own child is traced, and the session ends with its target.
 func TestForkClass(t *testing.T) {
 	for _, c := range []struct {
 		name    string
 		class   types.Class
 		creator uint32
-		hop     int
+		hop     int // untraced: -1
 	}{
 		{"a followed creator's fork record is lost", types.ClassFollowed, 99, farHop},
 		{"a target creator's fork record is lost", types.ClassTarget, 99, 0},
@@ -50,16 +52,21 @@ func TestForkClass(t *testing.T) {
 		{"followed, with its creator's hop", types.ClassFollowed, 20, 1},
 		{"unknown, the session knows a followed creator", types.ClassUnknown, 20, 0},
 		{"a class no version knows", types.Class(7), 20, 0},
-		{"none, not taken on", types.ClassNone, 1, 0},
+		{"none, not taken on", types.ClassNone, 1, -1},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			ft := newFollowTest(t, runConfig{})
 			ft.up(20, 30, 31)
 			ft.reveal(10, 20)
 			ft.handle(classed(c.class, forkOf(c.creator, 30)))
-			ft.wantClass(30, c.hop)
 			ft.handle(classed(c.class, forkOf(30, 31))) // its child
-			ft.wantClass(31, c.hop)
+			for _, pid := range []uint32{30, 31} {
+				if c.hop >= 0 {
+					ft.wantClass(pid, c.hop)
+				} else if _, ok := ft.s.local.graph.traced(incarnation{pid, 1}); ok || ft.s.live[pid] != 0 {
+					t.Errorf("pid %d is traced %v, live %d; want an untraced child", pid, ok, ft.s.live[pid])
+				}
+			}
 			ft.live[10] = false
 			ft.handle(exitOf(10))
 			mustEnded(t, ft.s, c.hop != 0, "target 10 has exited")

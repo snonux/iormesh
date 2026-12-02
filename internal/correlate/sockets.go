@@ -299,7 +299,7 @@ func (c *Correlator) tcpState(r *types.TcpStateEvent) {
 	// the old process never holds the new connection. The accept
 	// snapshot that follows carries the key.
 	if r.Pid != 0 && !stale {
-		p := c.proc(r.Pid)
+		p := c.stateOf(r.Pid, r.OwnerStart) // its owner's, by the stamp (#51)
 		snapshot := r.Oldstate == types.TCP_STATE_SNAPSHOT
 		first = first || isInitial(r)
 		gen := p.sockGen(r.Fd, s, first, snapshot)
@@ -329,7 +329,7 @@ func (c *Correlator) finalState(r *types.TcpStateEvent) {
 	if !ok || r.Pid == 0 || s.otherLife(local, remote) || !carriesSeq(r) {
 		return
 	}
-	c.emitState(r, s, c.proc(r.Pid), s.fdGen)
+	c.emitState(r, s, c.stateOf(r.Pid, r.OwnerStart), s.fdGen)
 }
 
 // emitState queues r as a tcp_state event of socket s, owned by process p
