@@ -46,7 +46,24 @@ ior source and what changed:
   record. Both its processes are in a private network
   namespace. The target's connections close on their own after
   the mark as well, and one stays in FIN_WAIT2 and is only in
-  the final snapshot. The test asks `target.ProcFS.Ended` and
+  the final snapshot. The test waits up to 15 s for the other
+  99 closes (task gq4), names each socket without one with its
+  state in the final snapshot (or that it is not there), and
+  reads the runs the kernel skipped, per program
+  (`Tracer.ProgramMisses`, the program's `recursion_misses`),
+  before the target connects and after the wait. A missing
+  close fails the test: as INCONCLUSIVE if
+  `handle_inet_sock_set_state`, the program that makes the close
+  records, was skipped in that window, since a skipped run may
+  have been the close, and plainly if it was not, whatever other
+  programs were skipped. It never skips, which the gate would
+  count as a pass. A kernel before Linux 6.7, unless it carries
+  commit dd8657894c11, counts no skips of a tracepoint program, so
+  there every missing close fails plainly. Skipped runs of that program, forced by sharing a CPU
+  with a thread preempted inside a `bpf()` map lookup, left all
+  closes missing and a matching count, which is the likely cause
+  of the 6 to 89 of 99 closes early runs saw (not proven for
+  those runs). The test asks `target.ProcFS.Ended` and
   `MarkDrain` directly; the session's use of them is tested
   with fakes in `internal/cli`.
 - `parse.go` — `events.ndjson` + `graph.json`, read strictly.

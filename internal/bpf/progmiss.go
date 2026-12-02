@@ -60,6 +60,24 @@ func readProgMisses(fds []int, read func(fd int) (uint64, error)) (uint64, error
 	return total, nil
 }
 
+// ProgramMisses is how often the kernel has skipped one of the tracer's
+// programs, by name, so far (its recursion_misses). Losses.Missed sums all
+// attached programs; this tells which one lost runs, so that a test can
+// read the program behind a missing record over its own window (task gq4).
+// A classic tracepoint program's skips are counted since Linux 6.7 (commit
+// dd8657894c11, "bpf: Count missed stats in trace_call_bpf"); an older
+// kernel without that change reads 0 whatever it skipped.
+func (t *Tracer) ProgramMisses(program string) (uint64, error) {
+	if t.closed() {
+		return 0, errClosed
+	}
+	prog, err := t.module.GetProgram(program)
+	if err != nil {
+		return 0, fmt.Errorf("program %s: %w", program, err)
+	}
+	return progMisses(prog.FileDescriptor())
+}
+
 // progMisses reads one program's recursion_misses through
 // BPF_OBJ_GET_INFO_BY_FD.
 func progMisses(fd int) (uint64, error) {
