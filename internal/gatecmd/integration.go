@@ -82,6 +82,8 @@ func IntegrationTests() []string {
 		"TestHTTPApache",
 		"TestHTTPOkHttp",
 		"TestHTTPNetty",
+		"TestHTTPSecondSession",
+		"TestHTTPFirstSessionLateReader",
 		"TestMicroservices",
 		"TestMicroservicesAcrossHosts",
 		"TestMeshExpansion",
