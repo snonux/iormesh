@@ -17,7 +17,7 @@
 // and barrier_var keeps its offset there, as in iormesh_sock_netns (sock.c,
 // which says why). TestStartFallback checks the compiled programs
 // (internal/btf_root_test.go). real_start_time, the field's name before
-// Linux 5.5, is not read: event_map needs 5.8.
+// Linux 5.5, is not read: iormesh's floor is 5.12 (decision #50).
 //
 // The leader must not have been freed. That is certain for the current
 // task, which is still in its thread group. iormesh_seed_start (sock.c)

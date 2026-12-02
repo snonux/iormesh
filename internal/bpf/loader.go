@@ -116,8 +116,13 @@ type Tracer struct {
 // attaches cfg.Probes - the syscall ones through the raw_syscalls dispatch
 // (dispatch.go) -, notes when tracing began (TracingFrom) and starts
 // delivering records. On any error
-// everything acquired so far is released again.
+// everything acquired so far is released again. A kernel below the floor
+// or a tick-resolution clocksource is refused first (kernelfloor.go), so
+// the message names the reason instead of a verifier log.
 func Open(cfg Config) (_ *Tracer, err error) {
+	if err := checkKernel(); err != nil {
+		return nil, err
+	}
 	quietLibbpf()
 	module, step, err := internal.LoadBPFModule()
 	if err != nil {

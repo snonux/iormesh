@@ -323,6 +323,17 @@ func contains(xs []string, want string) bool {
 // TestLoaderRefusesEmptyAttach: when every probe's tracepoint is missing
 // (what an unmounted tracefs looks like too), Open fails instead of running
 // a session that traces nothing.
+// TestCmpxchgProbe: the floor's probe off amd64 (decision #50) loads its
+// compare-and-exchange on this host, above the floor. It runs here because
+// nothing runs on arm64; the probe's refusal of a bad instruction was shown
+// by a mutation (task kq4).
+func TestCmpxchgProbe(t *testing.T) {
+	requireRoot(t)
+	if err := ibpf.ProbeCmpxchg(); err != nil {
+		t.Fatalf("the compare-and-exchange probe was refused on %s: %v", runtime.GOARCH, err)
+	}
+}
+
 func TestLoaderRefusesEmptyAttach(t *testing.T) {
 	requireRoot(t)
 	tr, err := ibpf.Open(ibpf.Config{Probes: []ibpf.Probe{{
