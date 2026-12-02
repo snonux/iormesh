@@ -74,8 +74,9 @@ func (j *JavaJoin) fromOf(pid uint32, start uint64) uint64 {
 }
 
 // forgetFrom drops the moments of pid's incarnations that started by at,
-// when the thread group died at at (Exited): their rings, if any, hold
-// their own copy, and a later incarnation starts after at.
+// when the thread group died at at (Exited): a ring found before holds
+// its own copy, and a later incarnation starts after at. A ring found
+// afterwards, of an unreaped zombie, gets none (Exited's known gap).
 func (j *JavaJoin) forgetFrom(pid uint32, at uint64) {
 	starts := slices.DeleteFunc(j.from[pid], func(s traceStart) bool { return s.start <= at })
 	if len(starts) == 0 {

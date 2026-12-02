@@ -112,7 +112,8 @@ then the features and changes of the latest round.
 - The first session on a JVM started earlier with `-javaagent` no
   longer shows the HTTP requests and DNS lookups that JVM made
   before the session; the summary line counts them (`before the
-  session N`) ([java-attach.md](docs/java-attach.md#only-the-sessions-own-requests),
+  session N`)
+  ([java-attach.md](docs/java-attach.md#only-the-sessions-own-requests),
   decisions.md #27).
 
 ### Fixed

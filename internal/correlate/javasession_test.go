@@ -175,19 +175,73 @@ func TestJavaJoinSessionStartSurvivesSuspend(t *testing.T) {
 }
 
 // TestJavaJoinSessionStartEarliestWins: the session may report a process
-// twice (a child it follows that its port scan adopts later): the trace
-// covers it from the first report on.
+// twice. A pattern's start scan adopts a JVM that exec'd just before it,
+// at the scan's moment, and then the exec record, handled later, reports
+// the earlier exec: the trace covers the process from the earlier moment
+// on, whichever report comes first.
 func TestJavaJoinSessionStartEarliestWins(t *testing.T) {
+	for name, order := range map[string][2]uint64{
+		"scan, then exec": {5000, 0},
+		"exec, then scan": {0, 5000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			jt := newJoinTest(t)
+			at := jt.now + 1000
+			jt.ring(jt.request(at+1000, "/kept", "", ""), jt.watermark(at+20_000_000))
+			jt.from(at + order[0])
+			jt.from(at + order[1])
+			jt.event(jvmPID, mainTID, "write", at+500)
+			jt.event(999, 1000, "write", at+10_000_000)
+			jt.close()
+			if got := jt.httpPaths(); !reflect.DeepEqual(got, []string{"/kept"}) {
+				t.Errorf("http events %v, want /kept", got)
+			}
+		})
+	}
+}
+
+// TestJavaJoinStartReachesWaitingRing: a ring the join found before the
+// session reported its process's start — waiting unread, as its process
+// is not traced yet (a -pid session's later target, a port's re-adopted
+// owner) — takes the start when it comes, before the attach event.
+func TestJavaJoinStartReachesWaitingRing(t *testing.T) {
 	jt := newJoinTest(t)
 	at := jt.now + 1000
-	jt.ring(jt.request(at+1000, "/kept", "", ""), jt.watermark(at+20_000_000))
+	jt.ring(jt.request(at-oldBy, "/gap", "", ""), jt.request(at+1000, "/new", "", ""),
+		jt.watermark(at+20_000_000))
+	if err := jt.j.Poll(); err != nil { // found, held: nothing traces the pid yet
+		t.Fatal(err)
+	}
+	if len(jt.j.waiting) != 1 {
+		t.Fatalf("%d waiting rings, want the JVM's", len(jt.j.waiting))
+	}
 	jt.from(at)
-	jt.from(at + 5000)
+	jt.attach(jvmPID, jvmStart)
 	jt.event(jvmPID, mainTID, "write", at+500)
 	jt.event(999, 1000, "write", at+10_000_000)
 	jt.close()
-	if got := jt.httpPaths(); !reflect.DeepEqual(got, []string{"/kept"}) {
-		t.Errorf("http events %v, want /kept", got)
+	if got := jt.httpPaths(); !reflect.DeepEqual(got, []string{"/new"}) {
+		t.Errorf("http events %v, want only /new", got)
+	}
+}
+
+// TestJavaJoinExitKeepsLaterStart: the exit of an earlier process under
+// the pid, handled after the session reported a later one's start (an exit
+// record arriving late), forgets only the earlier incarnations: the later
+// one's ring, read afterwards, still takes its start.
+func TestJavaJoinExitKeepsLaterStart(t *testing.T) {
+	jt := newJoinTest(t)
+	at := jt.now + 1000
+	jt.from(at)
+	jt.j.Exited(jvmPID, jvmStart-1) // the pid's previous process died before this one started
+	jt.ring(jt.request(at-oldBy, "/gap", "", ""), jt.request(at+1000, "/new", "", ""),
+		jt.watermark(at+20_000_000))
+	jt.attach(jvmPID, jvmStart)
+	jt.event(jvmPID, mainTID, "write", at+500)
+	jt.event(999, 1000, "write", at+10_000_000)
+	jt.close()
+	if got := jt.httpPaths(); !reflect.DeepEqual(got, []string{"/new"}) {
+		t.Errorf("http events %v, want only /new", got)
 	}
 }
 
