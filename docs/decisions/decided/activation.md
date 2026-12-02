@@ -138,8 +138,11 @@ It settles what [#46](process-order.md) left open, uses
     - *The fork hook's class* is read again after its reserve
       (#48's order). A creator the gate found traced keeps the
       gate's class if its word is `UNANN` by then: only userspace
-      can have written that, for this process (an adoption's re-arm,
-      a verdict), and the creator passes it at its next event.
+      can have written that, for this process (an adoption's re-arm
+      of its `TRACED` word; not a verdict, which acts only on a
+      `PENDING` word, and the watch never makes a `TRACED` word
+      `PENDING`: *os4* corrected the list), and the creator passes
+      it at its next event.
       Before the review its child got no class, no entry and no
       record, untraced without a drop.
     - *An iterator activates a task that is not current.* Its check
@@ -226,7 +229,11 @@ It settles what [#46](process-order.md) left open, uses
     watch cannot report (a full ring) withdraws only its own word,
     by an exchange from `PENDING(t)` to `NONE` (*after the review*:
     a delete by key also removed an adoption's `UNANN` word written
-    in between, which then went untraced without a report). So a wrapper
+    in between, which then went untraced without a report). The
+    `NONE` word it leaves holds a `target_map` element, uncounted
+    (the drop counts the lost exec, not the element), until the
+    process's own group-dead exit removes it, or a later exec's watch
+    replaces it (*os4*). So a wrapper
     that execs the app before its verdict is judged by the app's
     exec, no longer by its own (#23 amended). A dismissal stays as
     it was (lookup and delete, then put back), and removes only the
