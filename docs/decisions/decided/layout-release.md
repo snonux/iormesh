@@ -202,9 +202,11 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   and require 5.12 only for following, with two variants of the
   kernel code. The owner's answer: "5.12 for all
   (Recommended)".
-  - **Why.** [#51](process-order.md) activates a process's entry
-    exactly once, with one compare-and-exchange on the entry's
-    word in the kernel. `BPF_CMPXCHG`, `BPF_XCHG` and the fetching
+  - **Why.** [#51](activation.md) activates a process's entry by
+    one compare-and-exchange on the entry's word in the kernel, so
+    that of the threads that race for it only one makes the
+    activation record (a re-armed entry is activated again, by its
+    own exchange). `BPF_CMPXCHG`, `BPF_XCHG` and the fetching
     or and and (`BPF_ATOMIC`) came with Linux 5.12. Port and
     pattern sessions take on running processes also without
     following (#46), so the need is not following's alone. A 5.8

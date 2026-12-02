@@ -52,7 +52,8 @@ Part of [Following local peers](../following.md), in
     skip is needed if the budget refuses R and R forks S: S has no
     bit either. The kernel also has no count of skipped runs that
     is there on every version. Telling the rest apart needs a start
-    bound (kq4).
+    bound (kq4). *Since #51* a creator older than the session's
+    epoch gives `none` too.
   - **A child that already has an entry.** Before its fork hook, only
     the session can have added one for the new child, as it has not
     run yet. Anything else is the pid's earlier process's.
@@ -252,8 +253,10 @@ Part of [Following local peers](../following.md), in
       the session does not know. The kernel keeps it followed, while
       the session counts it as a target.
   - **Open, for kq4** (*settled by [#51](../activation.md), except
-    the first and the last point:* `none` stays pid 1's, and the
-    last case is the drain's, nq4):
+    the last point,* the drain's, nq4. #51 gives `none` also to a
+    creator older than the session's epoch, which settles the first
+    point; a creator younger than the epoch stays unknown, #51's
+    known limit):
     - `none` for creators other than pid 1, so #46's
       `TestAdoptedBeforeItsForkRecord` unless pid 1 made the child;
     - a stale followed entry, which makes the pid's next process a

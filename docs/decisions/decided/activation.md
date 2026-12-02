@@ -122,11 +122,26 @@ It settles what [#46](process-order.md) left open, uses
       a drop. It is never withdrawn for that.
     - *Who activates:* any traced hook of the process itself
       (`filter()`), also its fork, exec and exit hooks, the exit
-      before it removes the entries; the seeding iterator, before
-      it reserves a seed record for the process; and an
-      activation pass, a task iterator that userspace runs with
-      every seeding, for a process that makes no event of its own
-      (one blocked in accept).
+      before it removes the entries and again for its record's
+      class; the seeding iterator, before it reserves a seed record
+      for the process; and an activation pass, a task iterator that
+      userspace runs with every seeding, for a process that makes no
+      event of its own (one blocked in accept). *After the review:*
+      also the signal hook, for the sender (the current process)
+      and the recipient (as the iterators do: the kernel holds its
+      siglock), and the rename hook. A test that only read `TRACED`
+      words lost the signal and rename records of a process
+      userspace had just taken on again (its word `UNANN` until its
+      next event) without a count; activating there is the smaller
+      change, as the gate is already in every other hook, and keeps
+      the records, where a count would only name their loss.
+    - *The fork hook's class* is read again after its reserve
+      (#48's order). A creator the gate found traced keeps the
+      gate's class if its word is `UNANN` by then: only userspace
+      can have written that, for this process (an adoption's re-arm,
+      a verdict), and the creator passes it at its next event.
+      Before the review its child got no class, no entry and no
+      record, untraced without a drop.
     - *An iterator activates a task that is not current.* Its check
       that the process lives is not atomic with the exchange: the
       process can pass its exit hook in between. Its own exit hook
@@ -166,7 +181,10 @@ It settles what [#46](process-order.md) left open, uses
     activation record since, and whose pid has no process, is
     withdrawn by compare-and-exchange; one whose pid has a process
     is left to the activation pass, which refuses a stranger
-    exactly. Withdrawn entries are counted. A `NONE` entry is never
+    exactly, unless its `/proc` start is after the bound: a start
+    that `/proc` rounds down is after it only if the exact one is,
+    so that process is a stranger, and the word is withdrawn too.
+    Withdrawn entries are counted. A `NONE` entry is never
     deleted from userspace (a delete by key could take a newer
     entry); it goes with the group-dead exit of the pid's next
     process or is replaced by its fork hook. So entries that never
@@ -204,7 +222,11 @@ It settles what [#46](process-order.md) left open, uses
     later `PENDING(x)` is left to its own record's verdict.
     Otherwise a stale verdict for P would make Q's `PENDING(x)`
     `UNANN(t)`, Q would be refused and withdrawn, and Q's own
-    match would find nothing: Q lost without a word. So a wrapper
+    match would find nothing: Q lost without a word. An exec the
+    watch cannot report (a full ring) withdraws only its own word,
+    by an exchange from `PENDING(t)` to `NONE` (*after the review*:
+    a delete by key also removed an adoption's `UNANN` word written
+    in between, which then went untraced without a report). So a wrapper
     that execs the app before its verdict is judged by the app's
     exec, no longer by its own (#23 amended). A dismissal stays as
     it was (lookup and delete, then put back), and removes only the
@@ -224,7 +246,14 @@ It settles what [#46](process-order.md) left open, uses
     target's descendant whose fork hook was skipped: a process
     gets a class only from a fork hook that ran after an entry
     existed, or from a take-on; one that started before the epoch
-    was forked before any entry existed. And no entry can have
+    was forked before any entry existed, or while the first ones
+    were written. *Corrected after the review:* a fork can span the
+    epoch: a start target T forks C, whose start is set before the
+    epoch and whose hook runs after T's word. C then has T's class
+    from that hook, so it gives none only if the hook ran before
+    T's word, when T's children were not traced yet, as before the
+    session. The effect is limited to the class of C's children's
+    fork records: nothing goes untraced. And no entry can have
     vanished without a trace: hash maps evict nothing (not LRU); a
     full map refuses a new entry, so the process never had one and
     is not traced; an entry removed by userspace (drain, a verdict's
@@ -258,6 +287,13 @@ It settles what [#46](process-order.md) left open, uses
       start) goes by the stamp; clock ticks are used only when the
       stamp is 0. So the session's check of an earlier process's
       exit never disagrees with the correlator's switch.
+      *Corrected after the review:* as built, the one table answers
+      the exit records only. The session's choice of a fork record's
+      creator, for its hop (`followpast.go`, `whoseOf`), still goes
+      by the clock ticks of its live and past processes, and the
+      correlator's by the creator's stamp; within one tick of a
+      pid's reuse the two can name different processes, which
+      changes a followed child's hop, not its class or its trace.
     - *A fork record is held back* only if the pid already has a
       state whose start is at or before the fork's time, or
       unknown (0): an unknown start may be an earlier process's,
@@ -286,8 +322,14 @@ It settles what [#46](process-order.md) left open, uses
         none adds no graph node the rebuild lacks), with the settled
         adoption's identity, else the `/proc` tick of the exact
         start and the name `/proc` shows for it. The claim keeps the
-        `attach` event's incarnation, which a time namespace's
-        offset would set apart from the exact start's tick.
+        `attach` event's incarnation. The reason given first, that a
+        time namespace's offset would set it apart from the exact
+        start's tick, does not hold on its own: `StampOf` and
+        `exitState` compare the exact start's tick with the
+        incarnation too, so neither is consistent across a time
+        namespace either. The name is the one read at the take-on;
+        a process that renamed itself since gets its new name from
+        its rename record, not from the switch.
       - A kept fork record (same exact start) gives the process its
         parent's fds under the numbers it used itself, as 33a5548
         did. Before its fork record it had not run, so its own
@@ -298,6 +340,16 @@ It settles what [#46](process-order.md) left open, uses
         activation record has no event of its own. A switch between
         two processes of one clock tick without a `fork` or `attach`
         between them is the one case it cannot see.
+      - A held fork record keeps a copy of the parent's fd table as
+        the record found it, which the child gets when the hold is
+        settled (*after the review*: it got the parent's table of
+        that later moment, and so an fd the parent opened in the
+        meantime at a number it had closed). If the pid's state and
+        `/proc` name the same incarnation, the fork event is queued
+        at once, at the record's place, where the rebuild copies the
+        parent's table too; otherwise at the settling, where the
+        rebuild's copy can differ from the correlator's in that rare
+        case.
       - A held fork record is also settled, as a reset, by any
         other record of its pid that carries no stamp (no activation
         record came: lost, or an older object), by a socket record
@@ -305,20 +357,35 @@ It settles what [#46](process-order.md) left open, uses
         record's stamp, by a new fork record of the pid, by a
         take-on and by the session's end.
       - The one table is the correlator's (`StampOf`). The session
-        takes an exit for its live process's if the stamp is an
-        exact start the correlator knows for that incarnation, for
-        another one if the stamp's tick or the known incarnation
-        differs; it falls back to the clock ticks only when the
-        table cannot place the stamp, and then lets the record reach
+        takes an exit for its live process's only where the
+        correlator's `exitState` ends that process: the stamp is
+        the current state's exact start, with the same incarnation.
+        A stamp of the pid's earlier state, or another exact start
+        than the current state's, is another process's, also within
+        one tick (*after the review*: an earlier state's stamp of
+        the same tick dropped the live process, which the
+        correlator kept). The clock ticks decide only when the
+        table cannot place the stamp, and the record then reaches
         the correlator only as the live process's.
+      - A refused process leaves the session's live set (the live
+        process of its pid with the refused one's `/proc` start), so
+        a stranger counted as a target does not keep a PID or port
+        session going. A refused followed entry drops it at once; a
+        refused target entry at the pid's next record, unless that
+        is the same process's activation of its followed entry.
       - stderr: one line per refusal record (the first ten, then one
         line that more follow), one line for the first followed
-        process raised for an unknown creator. The summary line adds
-        the kernel's refusal count (it has those whose record a full
-        ring lost), the bounds it could not take, the withdrawn
-        words, and, when not zero, the raised processes and the
-        running processes not taken on without exact starts. None
-        of it is in the trace.
+        process raised for an unknown creator, one line for the
+        first failed activation pass and one for the first failed
+        sweep. The summary line adds `activations refused` (the
+        kernel's count, which has those whose record a full ring
+        lost), `bounds not taken`, `words withdrawn` and, when not
+        zero, the raised processes and the running processes not
+        taken on without exact starts. The first two count every
+        word with a bound, a fork's child's and an exec's too, not
+        only take-ons, which the labels said before the review.
+        None of it is in the trace
+        ([troubleshooting](../../troubleshooting.md)).
     - *Found while building, kept and why:*
       - The exec watch makes no exec record when it finds an
         `UNANN` or `TRACED` word: the process is traced, or is
@@ -367,8 +434,8 @@ It settles what [#46](process-order.md) left open, uses
   | `TestSocketKeepsItsProcess` [`TestActSocketKeepsItsProcess`] | the socket's owner start (#47) against the pid's states |
   | an exit record within the next process's tick [`TestActExitStampDecides`] | the exit's leader start (#47), one table for the session and the correlator |
   | `TestFailedAdoption`, `TestFailedAdoptionKeepsFollowedChild` [`TestActFailedTakeOnKeepsEntry`] | no undo, and the activation record of the child after its fork record |
-  | `TestPortOwnerWithEntry` | re-arming: the owner passes its own bound |
-  | `TestOwnerWithQueuedRecords` | the owner's earlier activation record and the same exact start |
+  | `TestPortOwnerWithEntry` | the session takes the owner on although it has an entry; the re-arm the owner passes with its own bound is the kernel's (root `TestActivationBySignal`) |
+  | `TestOwnerWithQueuedRecords` | the owner's activation record after its queued open, with the same exact start (fed since the review) |
   | `TestExecOfLaterProcess` [`TestActExactVerdict`, root `TestAdoptExactVerdict`] | the verdict acts only on `PENDING` of the matched exec's time |
   | race in `addRunning` on both paths; the leader exiting between two checks | the pidfd, the bound taken before the second check, no undo |
   | a word written while the process exits | the sweep and the activation pass |
@@ -377,6 +444,14 @@ It settles what [#46](process-order.md) left open, uses
   | stale entries and stale verdicts | the bound of each word; the exact verdict |
   | `watch_exec` against an explicit target | the watch never replaces `UNANN` or `TRACED` |
   | a start target that died during the load | the start target's own bound and pidfd check |
+  | *review:* a traced creator taken on again between the fork hook's gate and its class read (fork harness) | the gate's class, kept for the creator's `UNANN` word |
+  | *review:* an unreported exec whose pid is taken on meanwhile (fork harness, `watch: …`) | the exchange from the exec's own `PENDING` word |
+  | *review:* a signal or a rename of a process taken on again (root `TestActivationBySignal`) | the activation in the signal and rename hooks |
+  | *review:* the exit record's class of a process taken on again between `filter()` and the class read (**untested**: no test can put userspace's write in that window of the exit hook; the harness does not include the exit hook) | the exit hook's second gate, before its reserve |
+  | *review:* an element reused between a lookup and an exchange (fork harness, `reused element`) | unique words, and a fresh lookup after a lost exchange |
+  | *review:* the parent's fds change while its child's fork record is held [`TestActHeldForkCopiesParentAtRecord`] | the copy of the parent's table at the fork record |
+  | *review:* an earlier process's exit within the live one's tick [`TestActStampWithinTick`] | the exit's leader start: the earlier state's, not the live one's |
+  | *review:* a refused process the session counted [`TestActRefusalLeavesLive`] | the refusal record, and the pid's next record |
 
   - **Cost.** One activation record per traced process, in every
     session: its children are activated, too, and port and

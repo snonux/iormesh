@@ -259,7 +259,7 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
 
 | Where | What you see |
 |---|---|
-| the unit's journal, at the end | `iormesh: stopped (…); lost records N (kernel N), skipped runs N, unpaired exits N, unreadable paths N, unattributed aggregates N` |
+| the unit's journal, at the end | `iormesh: stopped (…); lost records N (kernel N), skipped runs N, unpaired exits N, unreadable paths N, unattributed aggregates N, activations refused N, bounds not taken N, words withdrawn N`; a following session has `untraced children of followed processes N (follow_limit)` before `activations refused`, and the figures of [processes taken on](#processes-taken-on) and of a `-spool` run follow when they apply |
 | `iormeshctl show` | `health     N lost, N skipped runs, N unattributed, N attach gap; …` |
 | `iormeshctl show health` | `loss       …`, then per session its segments, events and end |
 
@@ -285,6 +285,37 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
 A drop on a host can leave a connection without its handshake
 or its data messages, so it may stay unresolved or give a
 one-sided clock bound (next section).
+
+### Processes taken on
+
+The kernel traces a process the session takes on, or a traced
+process's new child, only after it has checked the process's
+exact start against the bound of its entry (decision #51). What
+that refuses or loses is on stderr and in the summary line, never
+in the trace.
+
+| Message contains | Meaning and fix |
+|---|---|
+| `pid N not traced: it started Nns after the bound of its target entry (decision #51): …` (or `followed entry`) | The process at that pid started after its entry was written: a later process of a reused pid, which is right, or a traced process's child whose start the kernel's two clocks put after its bound, which then goes untraced. The kernel cannot tell the two apart. The first ten get a line each. Many of them on a host that does not reuse pids quickly are worth a report with `uname -r`. |
+| `more processes refused; the summary counts them` | After ten refusal lines; the summary has them all. |
+| `pid N, which the session follows, counts as a target: its creator is younger than the session and untraced, or a target's descendant whose fork went unseen, …` | Once per session. A followed peer's creator started after the session and is not traced, which the kernel cannot tell from a target's descendant whose fork hook was skipped, so the peer counts as a target and its children are traced as targets: more trace, nothing lost (#51's known limit). |
+| `not following local peers: this kernel's BTF has no exact process start, …` or `port N: not following its new owners: …` | The kernel's BTF lacks the fields of a process's exact start, so no running process is taken on: a peer or a port's new owner stays untraced. The start targets are traced as before. |
+| `activation pass: …` | Once per session: the pass that activates a process making no event of its own failed. A held fork record then waits for the child's own first event, so its fd table appears later; nothing is lost. |
+| `words of processes that ended while they were taken on stay: …` | Once per session: the sweep failed. Words that never activate keep their map entries until the pid's next process exits. |
+
+The summary's figures:
+
+- **activations refused**: entries the kernel refused at their
+  activation, a fork's child's, an exec's or a take-on's (the
+  lines above), with those whose line a full ring lost.
+- **bounds not taken**: entries the kernel wrote no word for, as it
+  found no unique bound: their processes are untraced, and each is
+  counted. More than a few mean a clock that hardly moves.
+- **words withdrawn**: words of processes that ended while they
+  were taken on, which the sweep withdrew. Expected now and then.
+- **followed processes raised for an unknown creator**, **running
+  processes not taken on without exact starts**: the two lines
+  above, counted; shown only when not zero.
 
 ## Unresolved edges and missing clock bounds
 

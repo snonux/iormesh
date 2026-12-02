@@ -118,11 +118,16 @@ then the features and changes of the latest round.
   kernel's activation record on, and a reused pid's queued records
   stay its earlier process's: exits and sockets go by their exact
   start. A fork record of class `none` for a process the session
-  did not take on is an untraced child. stderr names refused
-  processes, and the summary counts refusals, missing bounds,
-  withdrawn words and, when there are any, followed processes raised
-  for an unknown creator and processes not taken on without exact
-  starts (decisions.md #51).
+  did not take on is an untraced child, and a refused process no
+  longer keeps a session going. stderr names refused processes, and
+  the summary counts `activations refused`, `bounds not taken`,
+  `words withdrawn` and, when there are any, followed processes
+  raised for an unknown creator and processes not taken on without
+  exact starts (decisions.md #51,
+  [troubleshooting.md](docs/troubleshooting.md#processes-taken-on)).
+  A signal or rename of a process just taken on again, and the
+  children it forks then, are traced; a child whose fork record is
+  held gets its parent's fds as the record found them.
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).

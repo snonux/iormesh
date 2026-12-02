@@ -31,12 +31,13 @@ guide](../../implementation.md).
    an entry the kernel may have removed: a pattern match is
    adopted only by exchanging the pending word of exactly the exec
    it judged (`AdoptExec`; decision #51 since task kq4, before it
-   any pending entry, `BPF_EXIST`), and a match the start scan found is
-   taken on as decision #51 says (since task kq4): a pidfd, its
-   identity, a bound, the pidfd's check, then its word, which only
-   a process started before the bound activates; nothing is removed
-   again, as a removal by pid could take the next process's entry.
-   So a reused PID is not traced. The three handlers attach as `bpf.ControlProbes`. The
+   any pending entry, `BPF_EXIST`), and a match the start scan
+   found is taken on as decision #51 says (since task kq4): a
+   pidfd, its identity, a bound, the pidfd's check, then its word,
+   which only a process started before the bound activates;
+   nothing is removed again, as a removal by pid could take the
+   next process's entry. So a reused PID is not traced. The three
+   handlers attach as `bpf.ControlProbes`. The
    correlator registers a forked child at its `task_newtask`
    record (its incarnation is read from `/proc` then, and dropped
    to 0 if it postdates the record — see "Envelope") and drops a
