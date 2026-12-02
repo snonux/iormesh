@@ -14,10 +14,13 @@ import "slices"
 //     tests compile and run many small C harness programs and its Go code
 //     starts no goroutine, so the detector has nothing to watch there.
 //   - iormesh/internal/ctl took 947 s under -race. Its code starts no
-//     goroutine and no test calls t.Parallel; the tests' one goroutine
-//     is runBounded's watchdog (collect_test.go, task bi4), synchronised
-//     by a channel. The packages it drives (segment, federate, k8s) are
-//     race-checked by their own tests.
+//     goroutine and no test calls t.Parallel. Two test helpers start
+//     one each, for a watchdog: runBounded (collect_test.go, task bi4)
+//     and runPodBounded (interrupt_test.go, task pi4). Each runs the
+//     command in its goroutine and sends its exit code through a
+//     channel; the test reads the command's output only after that.
+//     The packages it drives (segment, federate, k8s) are race-checked
+//     by their own tests.
 //
 // Every package that starts goroutines itself (acceptance, bpf, cli,
 // stacks) stays in, which is what -race is for. A deny-list rather than a
