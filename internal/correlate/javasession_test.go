@@ -43,7 +43,7 @@ func (jt *joinTest) lookup(at uint64, host string) agentspool.DNS {
 // completed before the session traced the JVM put no event and no method
 // row into the trace and are counted; the session's own all stay, joined
 // to their stack, and a syscall after the start still finds its bracket
-// among the old ones.
+// among the old ones, though that bracket opened before the start.
 func TestJavaJoinSkipsRecordsBeforeSession(t *testing.T) {
 	jt := newJoinTest(t)
 	at := jt.now + 1000
@@ -53,7 +53,7 @@ func TestJavaJoinSkipsRecordsBeforeSession(t *testing.T) {
 		Classes: []uint64{0}},
 		jt.bracket(1, mainTID, at-oldBy-50, at-oldBy+50, 11, 1),
 		old, jt.lookup(at-oldBy+10, "gap.internal"),
-		jt.bracket(1, mainTID, at+450, at+900, 10, 1),
+		jt.bracket(1, mainTID, at-100, at+900, 10, 1),
 		jt.request(at+1000, "/new", "", ""), jt.lookup(at+1100, "new.internal"),
 		jt.watermark(at+20_000_000))
 	jt.from(at)
