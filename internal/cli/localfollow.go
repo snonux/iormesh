@@ -391,36 +391,68 @@ func (s *session) seePeers(r target.PeerResult) []incarnation {
 	return ready
 }
 
+// takenPeer is a peer a round took on, with what its line names: its hop
+// then and the connection that revealed it.
+type takenPeer struct {
+	p   incarnation
+	hop int
+	via target.PeerQuery
+}
+
 // takePeers follows ready, and the peers each adoption lets it follow.
 // The sockets they have open already are seeded (decision #35) once, for
-// all of them: the connection that revealed a peer is one, and within
-// the fuse window its two ends still fuse.
+// all of them, and only then is each one's line printed. Whoever waits
+// for the line may end the connection that revealed the peer, so the
+// seeding must have seen it by then (task hr4); within the fuse window
+// its two ends still fuse. If the seeding fails, or another peer's error
+// ends the round before it, the line says that connections may be
+// missing. A peer taken on gets its line also if it has exited since: its
+// attach event is in the trace.
 func (s *session) takePeers(ready []incarnation) error {
 	if s.local.ending {
 		return nil
 	}
-	adopted := false
+	taken, err := s.adoptPeers(ready)
+	seeded := len(taken) > 0 && err == nil && s.seedSockets()
+	for _, t := range taken {
+		s.sayFollowing(t, seeded)
+	}
+	return err
+}
+
+// adoptPeers takes on ready, and what each adoption makes ready, in order,
+// and returns the peers it took on. An error ends it, and those taken on
+// until then are returned with it.
+func (s *session) adoptPeers(ready []incarnation) ([]takenPeer, error) {
+	var taken []takenPeer
 	for len(ready) > 0 {
 		p := ready[0]
 		ready = ready[1:]
 		ok, err := s.takePeer(p)
 		if err != nil {
-			return err
+			return taken, err
 		}
-		if ok {
-			adopted = true
-			q := s.local.via[p]
-			delete(s.local.via, p)
-			ready = append(ready, s.local.graph.adopted(p)...)
-			hop, _ := s.local.graph.traced(p)
-			_, _ = fmt.Fprintf(s.log, "iormesh: following pid %d (hop %s): %s of pid %d\n",
-				p.pid, hopText(hop), connText(q), q.PID)
+		if !ok {
+			continue
 		}
+		q := s.local.via[p]
+		delete(s.local.via, p)
+		ready = append(ready, s.local.graph.adopted(p)...)
+		hop, _ := s.local.graph.traced(p)
+		taken = append(taken, takenPeer{p: p, hop: hop, via: q})
 	}
-	if adopted {
-		s.seedSockets()
+	return taken, nil
+}
+
+// sayFollowing prints t's line: the plain one once its open sockets were
+// seeded, else one that says that its connections may be missing.
+func (s *session) sayFollowing(t takenPeer, seeded bool) {
+	but := ""
+	if !seeded {
+		but = ", but connections it had open may be missing"
 	}
-	return nil
+	_, _ = fmt.Fprintf(s.log, "iormesh: following pid %d%s (hop %s): %s of pid %d\n",
+		t.p.pid, but, hopText(t.hop), connText(t.via), t.via.PID)
 }
 
 // takePeer adopts p, which the graph offers, and reports whether it did.

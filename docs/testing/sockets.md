@@ -350,6 +350,14 @@ These kinds of tests cover decision #48:
     room. The owner exits, the client takes the port, and the session
     makes it the new owner. The child it then forks is a target, and
     none is refused.
+  - `TestFollowSeededBeforeLine` (decision #45), in such a namespace
+    too: the session cannot go on while it writes the line about the
+    followed client. The client exits in that time, so only a seeding
+    before the line can have made the snapshot of its socket that
+    must be in the trace. No pause is involved. With fakes,
+    `internal/cli`'s `followseed_test.go` checks the order of insert,
+    agent schedule, seeding and line, also with several peers, with
+    a seeding that fails, and with a peer that exits at each step.
 - **End to end** (`TestFollowLocalSessionEnd`): a followed server
   forks a child per connection. One that still serves a connection
   is traced and does not keep the session going when its only target

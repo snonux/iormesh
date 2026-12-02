@@ -404,6 +404,51 @@ Part of [Following local peers](../following.md), in
     with `-follow-local-max`, with too many traced processes, or
     when an adoption fails. A peer that was dropped before it was
     taken on is not taken on.
+  - **The line about a followed peer (task hr4).** *Decided before
+    the code.* The line came right after a peer was taken on, before
+    the round's seeding (#35). So whoever waited for the line and
+    then ended the connection that revealed the peer could close the
+    peer's socket before the seeding saw it. With a pause added there
+    for a test, `TestFollowLocalTwoInstances` failed 5 of 5 times
+    exactly as it had failed twice without one; without the pause it
+    passed 40 of 40, so those two failures are not proven to have had
+    this cause. A round now takes on all its peers, seeds once, and
+    only then prints their lines: `following pid N (hop H): …`. This
+    line means that the process was taken on, and that a seeding that
+    began after its insert has ended without an error. It does not
+    mean that the process still runs, that its agent is loaded, or
+    that all its connections are in the trace.
+    - *If the seeding fails*, the peers stay followed. The error
+      comes first, then `following pid N, but connections it had
+      open may be missing (hop H): …` for each. A waiter for the
+      first form does not take this one for it. "May" is meant:
+      the walk can fail after some sockets, and the cleanup after
+      it can fail when all were seen.
+    - *If another peer's failure ends the session* in the middle of
+      a round, nothing is seeded, as before. The peers taken on
+      until then get the second form.
+    - *A peer that exits* after it was taken on still gets its one
+      line, as its attach event is in the trace. One that has gone
+      before that gets none.
+    - *The revealing connection* is in the trace with both ends only
+      if the seeding still finds the peer's end open in a traced
+      process, and with one connection id only within the fuse
+      window. The seeding finds a socket by a descriptor. A peer's
+      end in CLOSE_WAIT still has one. After the last `close`, or the
+      exit of its last holder, the kernel may keep the socket
+      (LAST_ACK, for example), but no descriptor leads to it.
+    - *What stays lost.* The lookup and the insert come before the
+      seeding, which takes time. A short connection can close its
+      peer's end in between, although the peer was found in time.
+      Then the trace lacks that end, nothing counts it, and neither
+      line says so. Printing later only takes the writing of the
+      lines out of that time, which can be long if stderr blocks.
+      The rest remains, and no order of these steps can remove it:
+      a socket can always close before it is looked at. What the
+      peer did before its insert is not in the trace either.
+    - *Not changed:* where the seeding runs and how often (mq4).
+      The line about a port's new owner (#23) still comes before
+      that owner's seeding (4s4).
   - **Limits for an unprivileged user.** What such a user can
     cause (being followed, agent loads, CPU, memory, trace disk)
     is documented with the limit on each. stderr has one line

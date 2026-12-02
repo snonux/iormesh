@@ -257,19 +257,32 @@ it proposes peers on other hosts.
   or a stop, or if it fails or reaches its disk limit. The defect has
   to be fixed before following is released (decisions.md #48).
 
-stderr names each followed process with its pid, hop and the
-connection that revealed it, never its command line. Only TCP is
-followed: not UDP, and not unix sockets or pipes, which are not
-network traffic. A connection to a followed process is fused if
-the process is followed within the 5 s fuse window; what it did
-before that is not in the trace. Sessions do not know of each
-other: two that follow into the same process both record it. With
-the agent, only one session reads a JVM's ring at a time, and the
-agent keeps the spool it was first loaded with. So a session that
-follows a JVM can keep Java stacks from another session that
-targets it, even after it has ended if their spools differ. Until
-that is solved, do not follow on a host where another session
-runs.
+stderr names each followed process once, with its pid, hop and the
+connection that revealed it, never its command line. `following pid
+N (hop H)` comes after the session has looked for the sockets the
+process had open. If you want such a connection in the trace, keep
+it open until that line. If that look failed or did not happen, as
+the session ends with an error, stderr says why, and the line is
+`following pid N, but connections it had open may be missing (hop
+H)`. In both cases the process may have exited by then.
+
+Only TCP is followed: not UDP, and not unix sockets or pipes, which
+are not network traffic. A connection open before its process was
+followed is fused only if its socket was still open when the session
+looked, and that was within the 5 s fuse window. A short connection
+can close before that, even if it revealed the process and the
+process was found in time. It then has only one end in the trace,
+and nothing says so or counts it. *This cannot be ruled out*: a
+socket can always close before the session looks. What the process
+did before it was followed is not in the trace.
+
+Sessions do not know of each other: two that follow into the same
+process both record it. With the agent, only one session reads a
+JVM's ring at a time, and the agent keeps the spool it was first
+loaded with. So a session that follows a JVM can keep Java stacks
+from another session that targets it, even after it has ended if
+their spools differ. Until that is solved, do not follow on a host
+where another session runs.
 
 Deployed sessions never follow. On a server, `iormesh start`, and
 `run` through the sudoers rule, refuse `-follow-local` and accept

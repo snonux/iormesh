@@ -64,13 +64,20 @@ func TestPortOwnerBudget(t *testing.T) {
 		portOwnerSession(t)
 		return
 	}
+	runPortOwnerSession(t)
+}
+
+// runPortOwnerSession runs the test t again in the role session, in a
+// network namespace of its own, and checks that it passes.
+func runPortOwnerSession(t *testing.T) {
+	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), portOwnerLimit)
 	defer cancel()
-	cmd := portOwnerCmd(ctx, self, "session")
+	cmd := portOwnerCmd(ctx, self, t.Name(), "session")
 	// If this test is killed, so is the session: Pdeathsig is about the
 	// thread that started it. Its processes end with it (startLineProcess).
 	runtime.LockOSThread()
@@ -83,9 +90,9 @@ func TestPortOwnerBudget(t *testing.T) {
 	}
 }
 
-// portOwnerCmd is binary in role.
-func portOwnerCmd(ctx context.Context, binary, role string) *exec.Cmd {
-	cmd := exec.CommandContext(ctx, binary, "-test.run=^TestPortOwnerBudget$", "-test.count=1")
+// portOwnerCmd is binary running test in role.
+func portOwnerCmd(ctx context.Context, binary, test, role string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, binary, "-test.run=^"+test+"$", "-test.count=1")
 	cmd.Env = append(os.Environ(), portOwnerEnv+"="+role)
 	return cmd
 }
@@ -111,19 +118,35 @@ func portOwnerNet() error {
 	return unix.IoctlIfreq(fd, unix.SIOCSIFFLAGS, ifr)
 }
 
-// portOwnerTrace is a session that runs (runTrace) and its real tracer.
+// portOwnerTrace is a session that runs (runTrace), its real tracer, its
+// stderr and the directory of its trace.
 type portOwnerTrace struct {
 	t    *testing.T
 	tr   *bpf.Tracer
 	log  *syncBuffer
+	dir  string
 	stop context.CancelFunc
 	done chan error
 }
 
+// hookedLog is a session's stderr that calls wrote with each line, once
+// that is in the buffer. The session goes on only when wrote returns.
+type hookedLog struct {
+	*syncBuffer
+	wrote func(line string)
+}
+
+func (l hookedLog) Write(p []byte) (int, error) {
+	n, err := l.syncBuffer.Write(p)
+	l.wrote(string(p))
+	return n, err
+}
+
 // startPortOwnerTrace starts the session on the port, with room for one
-// followed process, and waits until it traces. This process runs nothing
-// else, so openTracer is not put back.
-func startPortOwnerTrace(t *testing.T) *portOwnerTrace {
+// followed process, and waits until it traces. wrote gets its stderr lines
+// (hookedLog). This process runs nothing else, so openTracer is not put
+// back.
+func startPortOwnerTrace(t *testing.T, wrote func(line string)) *portOwnerTrace {
 	t.Helper()
 	opened := make(chan *bpf.Tracer, 1)
 	openTracer = func(cfg bpf.Config) (tracer, error) {
@@ -135,16 +158,16 @@ func startPortOwnerTrace(t *testing.T) *portOwnerTrace {
 		return tr, nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	p := &portOwnerTrace{t: t, log: &syncBuffer{}, stop: cancel, done: make(chan error, 1)}
+	p := &portOwnerTrace{t: t, log: &syncBuffer{}, dir: t.TempDir(), stop: cancel, done: make(chan error, 1)}
 	t.Cleanup(func() {
 		cancel()
 		if t.Failed() {
 			t.Logf("the session's stderr:\n%s", p.log)
 		}
 	})
-	cfg := runConfig{project: "p", out: t.TempDir(), duration: portOwnerLimit, listenGrace: portOwnerLimit,
+	cfg := runConfig{project: "p", out: p.dir, duration: portOwnerLimit, listenGrace: portOwnerLimit,
 		followLocal: true, families: tracepoints.DefaultFamilies(), spec: target.Spec{ListenPort: portOwnerPort}}
-	go func() { p.done <- runTrace(ctx, cfg, p.log) }()
+	go func() { p.done <- runTrace(ctx, cfg, hookedLog{p.log, wrote}) }()
 	p.logged("iormesh: attached")
 	p.tr = <-opened
 	return p
@@ -174,7 +197,7 @@ func portOwnerSession(t *testing.T) {
 	binary := copyOfSelf(t)
 	owner, peer := startPortOwnerNode(t, binary), startPortOwnerNode(t, binary)
 	owner.must(t, "listen")
-	p := startPortOwnerTrace(t)
+	p := startPortOwnerTrace(t, func(string) {})
 	peer.must(t, "connect")
 	p.logged("following pid %d (hop 1)", peer.pid)
 	p.wantClass("the followed client", peer.pid, types.ClassFollowed)
@@ -217,7 +240,7 @@ func copyOfSelf(t *testing.T) string {
 
 func startPortOwnerNode(t *testing.T, binary string) *lineProcess {
 	t.Helper()
-	p := startLineProcess(t, portOwnerCmd(context.Background(), binary, "node"))
+	p := startLineProcess(t, portOwnerCmd(context.Background(), binary, "TestPortOwnerBudget", "node"))
 	if !p.out.Scan() || p.out.Text() != "ready" {
 		t.Fatalf("node %d says %q, want ready (%v)", p.pid, p.out.Text(), p.out.Err())
 	}

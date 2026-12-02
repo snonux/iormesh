@@ -138,11 +138,14 @@ func (s *session) start(pids []uint32) error {
 // It runs once the start targets are in and again for every running
 // process adopted later (traceHolder, takePeers); sockets seeded or
 // registered before are left alone. A failure costs only those
-// connections, so it is reported on stderr and the session goes on.
-func (s *session) seedSockets() {
+// connections, so it is reported on stderr and the session goes on. It
+// reports whether the seeding worked, which takePeers' lines say.
+func (s *session) seedSockets() bool {
 	if err := s.tr.SeedSockets(); err != nil {
 		_, _ = fmt.Fprintf(s.log, "iormesh: connections opened before the session stay unseen: %v\n", err)
+		return false
 	}
+	return true
 }
 
 // adoptRunning traces a process the start scan found (addRunning). Its

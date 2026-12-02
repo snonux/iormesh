@@ -73,7 +73,9 @@ then the features and changes of the latest round.
   decisions.md #45). At most 8192 followed processes are traced,
   and they never take the targets' room (#48). A followed process
   that becomes the new owner of a `-listen-port` session's port is
-  a target, and so are its new children. Known defect, to be fixed
+  a target, and so are its new children. The line `following pid N`
+  comes once the process's open sockets were seeded; if that failed,
+  it says that its connections may be missing. Known defect, to be fixed
   before this is released: the children of a followed process whose
   exec matches `-pattern`, and theirs, can get the followed class or
   be refused at that limit (`follow_limit`, no drop event). After a

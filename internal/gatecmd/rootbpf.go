@@ -122,12 +122,14 @@ func RootBPFTests() []string {
 
 // RootCLITests are the root tests of ./internal/cli (its *_root_test.go):
 // a real session with the real tracer and room for one followed process,
-// which only a test of that package can ask for (openTracer, task jq4).
-// They are listed for the same reason as RootBPFTests.
+// which only a test of that package can ask for (openTracer, task jq4);
+// one of them checks that a followed peer's line comes after its seeding
+// (task hr4). They are listed for the same reason as RootBPFTests.
 func RootCLITests() []string {
 	return []string{
 		"TestFollowLimitRealCounter",
 		"TestPortOwnerBudget",
+		"TestFollowSeededBeforeLine",
 	}
 }
 
