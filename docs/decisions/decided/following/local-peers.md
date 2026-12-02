@@ -411,7 +411,8 @@ Part of [Following local peers](../following.md), in
     peer's socket before the seeding saw it. With a pause added there
     for a test, `TestFollowLocalTwoInstances` failed 5 of 5 times
     exactly as it had failed twice without one; without the pause it
-    passed 40 of 40, so this is their likely cause, not a proven one. A round now takes on all its peers, seeds once, and
+    passed 40 of 40, so this is their likely cause, not a proven one.
+    A round now takes on all its peers, seeds once, and
     only then prints their lines: `following pid N (hop H): …`. This
     line means that the process was taken on, and that a seeding that
     began after its insert has ended without an error. It does not
