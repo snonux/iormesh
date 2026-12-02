@@ -523,5 +523,14 @@ checks is not the host's before it forces a pid with clone3's
   not taken on (`StartTarget` false) and leaves no entry; a live one is
   activated (`T-`). The bare `TRACED(0)` word of before #51 stays
   behind (`N-`: the next process's fork hook re-arms and refuses it).
+- **The session** (`internal/cli`): the fake tracer's `TakeOn` keeps
+  the real order (identity, bound, pidfd check, word). A failed take-on
+  removes nothing (`TestFailedAdoptionKeepsFollowedChild`,
+  `TestStartScanDropsVanished`, `TestPortOwnerGone`,
+  `TestPortOwnerNotMoved`; an undo put back fails all four). A start
+  target the tracer did not take on is not counted
+  (`TestActStartTargetAdopted`). Without exact starts no peer and no
+  port owner is taken on, with one line each (`TestNoStartsNoPeer`,
+  `TestNoStartsNoOwner`; each fails without its check).
 
 Not tested yet: el9 (task vq4).

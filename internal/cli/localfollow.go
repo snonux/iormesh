@@ -457,12 +457,19 @@ func (s *session) sayFollowing(t takenPeer, seeded bool) {
 
 // takePeer adopts p, which the graph offers, and reports whether it did.
 // One the graph has forgotten since is not taken: it could not be given
-// its hop, and a traced process without one counts as a target. Only an
-// entry that could not be taken back ends the session: it might trace a
-// stranger later.
+// its hop, and a traced process without one counts as a target. The
+// tracer takes it on as decision #51 says (addRunning): nothing is undone
+// if that fails, so no failure here ends the session. On a kernel without
+// exact starts no peer is taken on: the activation could not tell it from
+// a later process of its pid, as a session never guesses an owner.
 func (s *session) takePeer(p incarnation) (bool, error) {
 	l := s.local
 	if _, ok := l.graph.traced(p); ok || !l.graph.knows(p) {
+		return false, nil
+	}
+	if !s.tr.StartsKnown() {
+		l.name(s, "nostart", "not following local peers: this kernel's BTF has no exact process start, "+
+			"so a running process cannot be taken on safely (decision #51)")
 		return false, nil
 	}
 	id := attachIdentity(p.pid)
@@ -476,24 +483,33 @@ func (s *session) takePeer(p incarnation) (bool, error) {
 			p.pid, l.max)
 		return false, nil
 	}
-	added, err := s.tr.AddFollowed(p.pid)
-	switch {
-	case errors.Is(err, bpf.ErrFollowedFull):
-		l.name(s, "room", "not following pid %d: %v", p.pid, bpf.ErrFollowedFull)
+	if !s.followPeer(p) {
 		return false, nil
-	case err != nil:
-		l.name(s, err.Error(), "not following pid %d: %v", p.pid, err)
-		return false, nil
-	case !added:
-		l.waiting[p]++ // traced or judged soon; retryPeers asks again
-		return false, nil
-	case !processAlive(p.pid, p.start):
-		l.forget(p)
-		return false, s.tr.RemoveTarget(p.pid)
 	}
 	slot()
 	s.late.followed(p.pid, p.start)
 	return true, s.takeOn(p.pid, id)
+}
+
+// followPeer has the tracer take p on as followed and reports whether it
+// did. A peer the kernel traces as a target already, or whose exec awaits
+// its verdict, or for which no bound could be taken, waits: retryPeers asks
+// again. One that has gone is forgotten. No room, or any other failure, is
+// named once.
+func (s *session) followPeer(p incarnation) bool {
+	l := s.local
+	_, a, err := s.tr.TakeOn(p.pid, types.ClassFollowed, func() bool { return processAlive(p.pid, p.start) })
+	switch {
+	case errors.Is(err, bpf.ErrFollowedFull):
+		l.name(s, "room", "not following pid %d: %v", p.pid, bpf.ErrFollowedFull)
+	case err != nil:
+		l.name(s, err.Error(), "not following pid %d: %v", p.pid, err)
+	case a == bpf.AdoptBusy || a == bpf.AdoptUnbound:
+		l.waiting[p]++
+	case !a.Taken():
+		l.forget(p)
+	}
+	return err == nil && a.Taken()
 }
 
 // never reports whether p is not to be followed whatever it talks to:

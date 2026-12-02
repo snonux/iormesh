@@ -31,11 +31,11 @@ guide](../../implementation.md).
    an entry the kernel may have removed: a pattern match is
    adopted only by updating its still-existing pending entry
    (`AdoptExec`, `BPF_EXIST`), and a match the start scan found is
-   removed again if it exited before its insert — "exited" includes
-   a task already in `do_exit` (`PF_EXITING` in `/proc/<pid>/stat`),
-   whose exit handler has run while its state still reads R/S/D.
-   So no entry outlives its process, and a reused PID is not
-   traced. The three handlers attach as `bpf.ControlProbes`. The
+   taken on as decision #51 says (since task kq4): a pidfd, its
+   identity, a bound, the pidfd's check, then its word, which only
+   a process started before the bound activates; nothing is removed
+   again, as a removal by pid could take the next process's entry.
+   So a reused PID is not traced. The three handlers attach as `bpf.ControlProbes`. The
    correlator registers a forked child at its `task_newtask`
    record (its incarnation is read from `/proc` then, and dropped
    to 0 if it postdates the record — see "Envelope") and drops a
@@ -80,8 +80,8 @@ guide](../../implementation.md).
    `portFollowEvery` (1s) for `-listen-grace` (default 2m) via
    `ListenHolders` (each holding pid with the start time read
    before a second read of its fd table), adopts a holder with a remembered key whose pid
-   still has the listed start time (`AddTarget`, the liveness
-   re-check of `addRunning`, `Correlator.Seed` → an `attach` of
+   still has the listed start time (`addRunning`'s take-on,
+   decision #51, `Correlator.Seed` → an `attach` of
    the new incarnation) and names refused holders once on
    stderr. No match within the grace ends the session
    `targets_exited` with a stderr line saying so; 0 ends at

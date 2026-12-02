@@ -89,8 +89,10 @@ type portFollow struct {
 	since, last time.Time
 	now         func() time.Time
 	// refused are the holders already reported as not the app, so a
-	// stranger on the port is named once, not every second.
+	// stranger on the port is named once, not every second. noStart says
+	// the one line about a kernel without exact starts was printed.
 	refused map[uint32]bool
+	noStart bool
 	// activation is the listener pinned when only the service manager
 	// held the port at start (portActivation, task lk4): until its
 	// activated service is adopted the session has no owner key, and
@@ -236,13 +238,13 @@ func (s *session) hasTarget() bool {
 
 // adoptOwner traces h, a holder of the port, if its owner key is one
 // the session started with. Like the start scan's adoptRunning it reads
-// the identity first and re-checks liveness after the insert (addRunning),
-// then seeds the correlator, which writes the process's attach event —
+// the identity first and takes the process on with it (addRunning: pidfd,
+// bound, check, word), then seeds the correlator, which writes the process's attach event —
 // a new incarnation of the port's app — and with -agent tries to load
 // the agent into it (task lh4). The identity must have the start
 // time the listing saw (task qj4): a pid reused since by a process that
 // does not hold the port is skipped — the next resolve lists whoever
-// holds it — and addRunning's re-check ties the owner key read in
+// holds it — and addRunning's checks tie the owner key read in
 // between to that same incarnation. A holder of another program, user
 // or — for an upgraded executable path — cgroup (recognises) is named
 // once on stderr and left alone.
@@ -271,13 +273,23 @@ func (s *session) refuseHolder(pid uint32, why string) {
 }
 
 // traceHolder traces pid, a holder of the port whose identity id was
-// checked against the listing: into target_map with addRunning's
-// liveness re-check, into the live set, a stderr line naming it as what,
+// checked against the listing: taken on by addRunning, into the live set, a stderr line naming it as what,
 // an -agent late attach (task lh4), the correlator's attach event of
 // this incarnation, and the seeding of its open sockets (task cm4). It
 // reports whether pid is a target now. A holder the session follows as a
-// local peer already is only moved (moveHolder).
+// local peer already is only moved (moveHolder). On a kernel without exact
+// starts no holder is taken on (decision #51): the activation could not
+// tell it from a later process of its pid, and a session never guesses an
+// owner.
 func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (bool, error) {
+	if !s.tr.StartsKnown() {
+		if !s.follow.noStart {
+			s.follow.noStart = true
+			_, _ = fmt.Fprintf(s.log, "iormesh: port %d: not following its new owners: this kernel's BTF has no "+
+				"exact process start, so a running process cannot be taken on safely (decision #51)\n", s.follow.port)
+		}
+		return false, nil
+	}
 	if s.local != nil && s.live[pid] == id.StartNS {
 		return s.moveHolder(pid, id.StartNS, what)
 	}
@@ -302,12 +314,11 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 // the attach event and the agent's load. It reports whether pid is a
 // target now.
 //
-// If pid has exited, it is no new owner. Before the insert, nothing is
-// touched. This first check only narrows the race in which pid exits and
-// its number gets a new process whose entry addRunning then takes away
-// (kq4). If AddTarget fails, the followed entry is still there, but the
-// session ends, as with an owner it did not follow. Otherwise its new
-// children would be followed.
+// If pid has exited, it is no new owner, and nothing is touched: the
+// take-on (addRunning) writes nothing for a process that has gone and
+// undoes nothing (decision #51). If the kernel refuses the target's word,
+// the followed entry is still there, but the session ends, as with an
+// owner it did not follow. Otherwise its new children would be followed.
 func (s *session) moveHolder(pid uint32, start uint64, what string) (bool, error) {
 	if !processAlive(pid, start) {
 		return false, nil

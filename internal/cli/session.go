@@ -102,11 +102,18 @@ func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 // takes on (javaOutput.tracedFrom, task yr4) before the process's attach
 // event, with which the join reads its agent's ring: for the targets the
 // tracer was opened with, the moment it had attached its programs.
+//
+// A start target the tracer did not take on had exited during the load
+// (bpf.Tracer.StartTarget, decision #51): whatever has its pid now is
+// another process, which nothing traces, so it is no target here either.
 func (s *session) start(pids []uint32) error {
 	if s.follow != nil {
 		s.follow.remember(pids)
 	}
 	for _, pid := range pids {
+		if !s.tr.StartTarget(pid) {
+			continue
+		}
 		id := attachIdentity(pid)
 		s.live[pid] = id.StartNS
 		// A target already gone has nothing to seed: an empty identity
@@ -170,24 +177,23 @@ func (s *session) adoptRunning(pid uint32) error {
 	return s.adopt(pid, id, 0)
 }
 
-// addRunning puts a running process, started at start, into target_map
-// and reports whether it is still there. The start time is read before
-// the insert and the liveness checked after: a process that exited in
-// between had its exit handled before the entry existed, so nothing
-// would ever remove the entry, and a later process under the PID would
-// be traced. Such an entry is removed again. A process still there is
-// traced from just after the insert on (the clock is read after it, so no
-// record of its JVM from before passes, task yr4); every caller seeds it
-// only after this, so the Java join learns that moment first.
+// addRunning takes a running process, started at start, on as a target
+// and reports whether it did (decision #51): the tracer pins it with a
+// pidfd, checks that it is still that incarnation (processAlive), takes a
+// bound, checks the pidfd again and only then writes its word, which the
+// process activates at its next event. Nothing is undone after a failed
+// take-on: a removal by pid could take the entry of the pid's next
+// process, or of this one while only its leader thread had exited. A
+// process taken on is traced from its activation, after this, so the
+// clock is read now (no record of its JVM from before passes, task yr4);
+// every caller seeds it only after this, so the Java join learns that
+// moment first.
 func (s *session) addRunning(pid uint32, start uint64) (bool, error) {
-	if err := s.tr.AddTarget(pid); err != nil {
+	_, a, err := s.tr.TakeOn(pid, types.ClassTarget, func() bool { return processAlive(pid, start) })
+	if err != nil || !a.Taken() {
 		return false, err
 	}
-	from := monoNow()
-	if !processAlive(pid, start) {
-		return false, s.tr.RemoveTarget(pid)
-	}
-	s.java.tracedFrom(pid, start, from)
+	s.java.tracedFrom(pid, start, monoNow())
 	return true, nil
 }
 

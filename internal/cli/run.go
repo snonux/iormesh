@@ -82,8 +82,9 @@ type tracer interface {
 	Records() <-chan []any
 	Release(batch []any)
 	Losses() (bpf.Losses, error)
-	AddTarget(pid uint32) error
-	AddFollowed(pid uint32) (added bool, err error)
+	TakeOn(pid uint32, class types.Class, same func() bool) (bound uint64, a bpf.Adoption, err error)
+	StartTarget(pid uint32) bool
+	StartsKnown() bool
 	RemoveTarget(pid uint32) error
 	AdoptExec(pid uint32) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error

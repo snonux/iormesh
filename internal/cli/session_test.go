@@ -257,19 +257,20 @@ func TestUnknownStartTimeIsGone(t *testing.T) {
 	}
 }
 
-// TestStartScanDropsVanished: a scanned match that exits between the
-// scan and the insert is removed from target_map again — nothing else
-// would ever remove it — and is no incarnation.
+// TestStartScanDropsVanished: a scanned match that exits between the scan
+// and its take-on gets no word (the take-on checks before it writes) and
+// nothing is removed (decision #51: a removal by pid could take the next
+// process's entry); it is no incarnation.
 func TestStartScanDropsVanished(t *testing.T) {
-	fakeProcs(t) // nothing is alive by the time of the re-check
+	fakeProcs(t) // nothing is alive by the time of the take-on's check
 	tr := newFakeTracer()
 	s := newSession(tr, testCorrelator(t, t.TempDir()),
 		runConfig{spec: target.Spec{Pattern: "*x*"}, project: "p"})
 	if err := s.adoptRunning(4242); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(tr.added, []uint32{4242}) || !slices.Equal(tr.removed, []uint32{4242}) || len(s.live) != 0 {
-		t.Fatalf("added %v removed %v live %v: want the vanished match inserted and removed",
+	if len(tr.added) != 0 || len(tr.removed) != 0 || len(s.live) != 0 {
+		t.Fatalf("added %v removed %v live %v: want the vanished match neither written nor removed",
 			tr.added, tr.removed, s.live)
 	}
 }

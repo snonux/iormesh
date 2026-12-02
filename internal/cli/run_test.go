@@ -41,22 +41,29 @@ type fakeTracer struct {
 	// then; seedErr is what each call returns.
 	seeded  []int
 	seedErr error
-	// entries are pids AddFollowed finds an entry of already; addErr is
-	// what it fails with.
+	// entries are pids whose followed take-on finds a target entry (busy);
+	// addErr is what a followed take-on fails with.
 	entries map[uint32]bool
 	addErr  error
-	// targeted are those of added that came from AddTarget, so those that
-	// are targets in the kernel. AddTarget fails with targetErr, or calls
-	// inserted after its insert, if set. RemoveTarget returns removeErr.
+	// targeted are those of added that were taken on as targets, so those
+	// that are targets in the kernel. A target take-on fails with
+	// targetErr. bounded, if set, runs after a take-on's bound, before its
+	// pidfd check. RemoveTarget returns removeErr.
 	targeted             []uint32
 	targetErr, removeErr error
-	inserted             func(pid uint32)
+	bounded              func(pid uint32)
+	// bound is the bound every take-on gets; taken are the pids taken on,
+	// start targets included (StartTarget). noStarts plays a kernel
+	// without exact starts (StartsKnown).
+	bound    uint64
+	taken    []uint32
+	noStarts bool
 	// marks counts MarkDrain's calls. With sendMarks each mark follows the
 	// records already in the channel, else the test sends it itself.
 	marks     int
 	sendMarks bool
 	// tracingFrom is what TracingFrom reports; onAdd, when set, runs inside
-	// each AddTarget (a test's clock moves there).
+	// each take-on, at its bound (a test's clock moves there).
 	tracingFrom uint64
 	onAdd       func(pid uint32)
 }
@@ -92,33 +99,55 @@ func (f *fakeTracer) Losses() (bpf.Losses, error) {
 	return f.losses, f.lossErr
 }
 
-func (f *fakeTracer) AddTarget(pid uint32) error {
+// TakeOn takes pid on in bpf.Tracer.TakeOn's order: same (the identity),
+// the bound (onAdd, bounded), the pidfd check, and only then the word
+// (added). Only bounded can change anything between the identity and the
+// pidfd check, so same answers for the pidfd only after it. A followed
+// take-on of a pid in entries is busy. Nothing is ever removed.
+func (f *fakeTracer) TakeOn(pid uint32, class types.Class, same func() bool) (uint64, bpf.Adoption, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.targetErr != nil {
-		return f.targetErr
-	}
-	f.added = append(f.added, pid)
-	f.targeted = append(f.targeted, pid)
-	if f.inserted != nil {
-		f.inserted(pid)
+	switch {
+	case class == types.ClassTarget && f.targetErr != nil:
+		return 0, bpf.AdoptFailed, f.targetErr
+	case class == types.ClassFollowed && f.addErr != nil:
+		return 0, bpf.AdoptFailed, f.addErr
+	case class == types.ClassFollowed && f.entries[pid]:
+		return 0, bpf.AdoptBusy, nil
+	case !same():
+		return 0, bpf.AdoptGone, nil
 	}
 	if f.onAdd != nil {
 		f.onAdd(pid)
 	}
-	return nil
-}
-
-// AddFollowed inserts like AddTarget, but never over an entry.
-func (f *fakeTracer) AddFollowed(pid uint32) (bool, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.addErr != nil || f.entries[pid] {
-		return false, f.addErr
+	if f.bounded != nil {
+		f.bounded(pid)
+		if !same() {
+			return 0, bpf.AdoptGone, nil
+		}
 	}
 	f.added = append(f.added, pid)
-	return true, nil
+	f.taken = append(f.taken, pid)
+	if class == types.ClassTarget {
+		f.targeted = append(f.targeted, pid)
+	}
+	return f.bound, bpf.AdoptWritten, nil
 }
+
+// StartTarget takes a start target on unless the test marked it exited.
+func (f *fakeTracer) StartTarget(pid uint32) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.exited[pid] {
+		return false
+	}
+	f.taken = append(f.taken, pid)
+	return true
+}
+
+// StartsKnown is false for a fake that plays a kernel without exact
+// starts.
+func (f *fakeTracer) StartsKnown() bool { return !f.noStarts }
 
 func (f *fakeTracer) RemoveTarget(pid uint32) error {
 	f.mu.Lock()

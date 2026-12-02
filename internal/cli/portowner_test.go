@@ -108,21 +108,14 @@ func TestPortOwnerGone(t *testing.T) {
 			t.Error("the grace has ended without a new owner")
 		}
 	})
-	t.Run("after the insert", func(t *testing.T) {
+	// Gone after the bound: the pidfd check fails, so no word is written,
+	// and nothing is taken back (decision #51), which could remove the
+	// entry of the pid's next process.
+	t.Run("after the bound", func(t *testing.T) {
 		ft := followedOwner(t)
-		ft.tr.inserted = func(pid uint32) { ft.live[pid] = false }
+		ft.tr.bounded = func(pid uint32) { ft.live[pid] = false }
 		mustEnded(t, ft.s, false, "within the grace")
-		ft.wantNotOwner([]uint32{20}, []uint32{20})
-	})
-	t.Run("its entry cannot be taken back", func(t *testing.T) {
-		ft := followedOwner(t)
-		boom := errors.New("boom")
-		ft.tr.inserted, ft.tr.removeErr = func(pid uint32) { ft.live[pid] = false }, boom
-		const text = "port 8080: the followed pid 20, its new owner, exited while it was moved to the targets: boom"
-		if _, err := ft.s.ended(); !errors.Is(err, boom) || err.Error() != text {
-			t.Errorf("ended: %v; want %s, as the pid's next process would be traced", err, text)
-		}
-		ft.wantNotOwner([]uint32{20}, []uint32{20})
+		ft.wantNotOwner(nil, nil)
 	})
 }
 

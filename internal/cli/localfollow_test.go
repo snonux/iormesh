@@ -313,7 +313,7 @@ func TestFollowNever(t *testing.T) {
 // TestFollowInsertRaces: a peer the kernel has an entry for is asked
 // about again later: its fork record then makes it traced without a
 // second attach, or, if none comes, it is adopted. One that exited
-// around the insert is removed again.
+// before its take-on is not taken on, and nothing is removed.
 func TestFollowInsertRaces(t *testing.T) {
 	ft := newFollowTest(t, runConfig{})
 	ft.up(20, 30)
@@ -330,8 +330,9 @@ func TestFollowInsertRaces(t *testing.T) {
 		t.Fatalf("the forked child is at hop %d, traced %v; want 0, true", h, ok)
 	}
 	ft.reveal(10, 40) // gone by the liveness check
-	if !slices.Contains(ft.tr.removed, 40) || ft.s.live[40] != 0 {
-		t.Fatalf("removed %v, live %v; want the exited peer removed", ft.tr.removed, ft.s.live)
+	if len(ft.tr.removed) != 0 || ft.s.live[40] != 0 {
+		t.Fatalf("removed %v, live %v; want the exited peer neither taken on nor removed (decision #51)",
+			ft.tr.removed, ft.s.live)
 	}
 }
 

@@ -301,9 +301,11 @@ func TestLostParentForkKeepsTarget(t *testing.T) {
 }
 
 // TestFailedAdoptionKeepsFollowedChild: the kernel has followed P2, pid
-// 30, and its fork record is queued. P2 exits before the session's insert,
-// so the kernel has removed its entry, the insert succeeds, and the check
-// after it fails. P2 made its last records after a mark asked for before
+// 30, and its fork record is queued. P2 exits before the session's
+// take-on, so the kernel has removed its entry, and the take-on's check
+// fails: since decision #51 it writes nothing and removes nothing (before,
+// an insert succeeded and was removed again). P2 made its last records
+// after a mark asked for before
 // the insert. They are its own all the same, with the fds it got from its
 // parent. So a failed check must not end the pid's process at such a mark.
 // The time of that fork record does not say whether the mark may end the
@@ -321,8 +323,9 @@ func TestFailedAdoptionKeepsFollowedChild(t *testing.T) {
 				ot, start := newOrderTest(t, follow), 5*startTick
 				ot.handle(openOf(10, start, "/tmp/inherited")...) // fd 3, generation 1
 				ot.starts[30], ot.live[30] = start, false         // exiting: the check fails
-				if added, err := ot.s.addRunning(30, start); added || err != nil || !slices.Equal(ot.tr.removed, []uint32{30}) {
-					t.Fatalf("added %v, %v, removed %v; want a failed check", added, err, ot.tr.removed)
+				if added, err := ot.s.addRunning(30, start); added || err != nil || len(ot.tr.removed) != 0 {
+					t.Fatalf("added %v, %v, removed %v; want a failed check that removes nothing (#51)",
+						added, err, ot.tr.removed)
 				}
 				if gone {
 					ot.starts[30] = 0

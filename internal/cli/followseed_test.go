@@ -12,7 +12,9 @@ import (
 	"strings"
 	"testing"
 
+	"iormesh/internal/bpf"
 	"iormesh/internal/target"
+	"iormesh/internal/types"
 )
 
 // stepTracer is a following session's fake tracer. It notes, in order, what
@@ -43,12 +45,12 @@ func (st *stepTracer) step(format string, args ...any) {
 	}
 }
 
-func (st *stepTracer) AddFollowed(pid uint32) (bool, error) {
-	added, err := st.fakeTracer.AddFollowed(pid)
-	if added {
+func (st *stepTracer) TakeOn(pid uint32, class types.Class, same func() bool) (uint64, bpf.Adoption, error) {
+	bound, a, err := st.fakeTracer.TakeOn(pid, class, same)
+	if a.Taken() {
 		st.step("insert %d", pid)
 	}
-	return added, err
+	return bound, a, err
 }
 
 func (st *stepTracer) RemoveTarget(pid uint32) error {
@@ -157,17 +159,20 @@ func TestFollowSeedingFails(t *testing.T) {
 // TestFollowPeerExits: pid 20 exits at each step of the round that takes it
 // on with 21. Until it is taken on, it gets no line. From then on it gets
 // its one line, also if it is gone by then: its attach event is in the
-// trace. Its exit record changes nothing about that.
+// trace. Its exit record changes nothing about that. Gone after its bound,
+// it is not taken on (the pidfd check), and nothing is taken back
+// (decision #51): the round goes on with 21.
 func TestFollowPeerExits(t *testing.T) {
 	both := []string{"insert 20", "insert 21", "seed, agent [20 21]",
 		followingLine(20, 1, 10), followingLine(21, 1, 10)}
+	only21 := []string{"insert 21", "seed, agent [21]", followingLine(21, 1, 10)}
 	for _, c := range []struct {
 		name, at string
 		want     []string
 	}{
-		{"before its insert", "", []string{"insert 21", "seed, agent [21]", followingLine(21, 1, 10)}},
-		{"after its insert", "insert 20",
-			[]string{"insert 20", "remove 20", "insert 21", "seed, agent [21]", followingLine(21, 1, 10)}},
+		{"before its insert", "", only21},
+		{"after its bound", "bound", only21},
+		{"after its insert", "insert 20", both},
 		{"before the seeding", "insert 21", both},
 		{"at the seeding", "seed, agent [20 21]", both},
 		{"at its line", followingLine(20, 1, 10), both},
@@ -178,6 +183,11 @@ func TestFollowPeerExits(t *testing.T) {
 			st := recordSteps(ft)
 			st.at = func(step string) {
 				if step == c.at {
+					ft.live[20] = false
+				}
+			}
+			ft.tr.bounded = func(pid uint32) {
+				if pid == 20 && c.at == "bound" {
 					ft.live[20] = false
 				}
 			}
@@ -193,27 +203,4 @@ func TestFollowPeerExits(t *testing.T) {
 			st.want(c.want...)
 		})
 	}
-}
-
-// TestFollowRoundCutShort: 21 exits after its insert, and its entry cannot
-// be taken back, which ends the session. Pid 20 was taken on before that,
-// so it gets its line all the same. But nothing was seeded, and the line
-// says what that means.
-func TestFollowRoundCutShort(t *testing.T) {
-	ft := newFollowTest(t, runConfig{})
-	ft.up(20, 21)
-	boom := errors.New("boom")
-	ft.tr.removeErr = boom
-	st := recordSteps(ft)
-	st.at = func(step string) {
-		if step == "insert 21" {
-			ft.live[21] = false
-		}
-	}
-	ft.s.local.finder.results = []target.PeerResult{{Query: connTo(40000, 8080, false),
-		Holders: []target.Holder{{PID: 20, StartNS: 1}, {PID: 21, StartNS: 1}}}}
-	if err := ft.s.followPeers(); !errors.Is(err, boom) {
-		t.Fatalf("followPeers: %v, want %v", err, boom)
-	}
-	st.want("insert 20", "insert 21", "remove 21", unseenLine(20, 1, 10))
 }
