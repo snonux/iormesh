@@ -233,20 +233,29 @@ it proposes peers on other hosts.
   new owner of a `-listen-port` session's port, its new children are
   targets and have the targets' room. If it cannot be made one, for
   example because the room for targets is full, the session ends at
-  once, with an error that names it. Until that end, it stays
-  followed. Children it forked before it became the owner keep the
-  class they got in the kernel. So they can have children that are
-  refused, or that count as followed after a lost fork record. If
-  its pid gets a new process while the session does this, that
-  process can stop being traced without a report, as with an owner
-  that was not followed (decisions.md #48). If its exec matches the
+  once, with an error that names it. Until that end, the kernel can
+  have it as followed or already as a target. Children it forked
+  before it became the owner keep the class they got in the kernel,
+  and pass it on. So their children can still be refused. If the
+  fork record of such a child or of a later descendant is lost, its
+  children can count as followed ones of unknown hop. Once the other
+  targets have exited, the session can then end after its grace
+  while they still run. If the owner's pid gets a new process while
+  the session makes it a target, that process can stop being traced
+  without a report, as with an owner that was not followed
+  (decisions.md #48). If a followed process's exec matches the
   `-pattern`, it counts as a target in the session, but not yet for
   its children in the kernel. *This is a known defect of following*:
-  those children, and theirs, can count as followed ones or be
+  those children, and theirs, can get the followed class or be
   refused at the limit of 8192, without a drop event, counted as
   `follow_limit`. After a lost fork record, a descendant can count as
-  followed, and the session can end while it still runs. It has to be
-  fixed before following is released (decisions.md #48).
+  a followed process of unknown hop. With `-follow-local-hops`, its
+  peers are then not followed until a shorter path to it is found.
+  With the agent, its late attach takes the followed processes' room,
+  not the targets'. This defect does not end the session: a pattern
+  session does not end when its processes exit, only by its duration
+  or a stop, or if it fails or reaches its disk limit. The defect has
+  to be fixed before following is released (decisions.md #48).
 
 stderr names each followed process with its pid, hop and the
 connection that revealed it, never its command line. Only TCP is

@@ -169,9 +169,13 @@ Part of [Following local peers](../following.md), in
     children stay targets. That was wrong. The kernel gave its new
     children the followed class, so a full budget could refuse them,
     although `target_map` had room. If a child's fork record was
-    lost, its own children counted as followed ones of unknown hop,
-    so the session could end while they ran. Before jq4 (7606bfe),
-    neither happened.
+    lost, its own children counted as followed ones of unknown hop.
+    For a port's new owner, the session could then end while they
+    ran. *Corrected after the second review:* a pattern session could
+    not, neither then nor before jq4. At 7606bfe, followed processes
+    had no budget of their own, and a child of an unknown parent
+    counted as a target. So the refusals and the unknown hops are new
+    in both cases, and the early end only for a port's owner.
     - *A port's new owner* now moves to `target_map` at once. The
       session checks that the process runs, inserts it and checks
       again, as for an owner it did not follow, but repeats nothing
@@ -187,9 +191,17 @@ Part of [Following local peers](../following.md), in
       then has it as a target until that end. *Until oq4*, children it
       forked before that keep their class in the kernel, and so do
       their own children. The session counts them as targets if it
-      knows their parent. But the budget can refuse their children,
-      and after a lost fork record a descendant of theirs can count
-      as followed.
+      knows their parent. But the budget can still refuse their
+      children, and their records still say followed. *Added after
+      the second review:* so the session can end too early. The owner
+      P forked C while it was followed. After the move, C forks D,
+      whose fork record is lost, and D forks E. E's record says
+      followed and its creator is unknown, so E counts as a followed
+      process of unknown hop. Once P, C, D and all other targets have
+      exited, the grace starts. If no new owner appears in it, the
+      session ends while E runs. The same happens to C's children if
+      C's own fork record is lost. `TestKnownLimitPortOwnerOldChild`
+      records this limit, and oq4 has to reverse it.
     - *The race that this adds.* The first check sees the owner
       running. Then the owner exits, the kernel removes its entry, and
       its pid gets a new process, which can be a traced one's child
@@ -207,10 +219,16 @@ Part of [Following local peers](../following.md), in
       adding its pid could make the pid's next process a target.
       **Until oq4, its children, and theirs, can get the followed
       class or be refused by the followed budget, without a drop
-      event (`follow_limit`). After a lost fork record, a descendant
-      can count as followed, and the session can end while it runs.**
-      This is a regression against the state before jq4, and has to
-      be fixed before the branch is merged.
+      event (counted as `follow_limit`). After a lost fork record, a
+      descendant can count as a followed one of unknown hop.** With a
+      hop limit, its peers are then not followed until a shorter path
+      to it is found. Its late Java attach takes the followed
+      processes' room, not the targets'. *Corrected after the second
+      review:* this cannot end the session. A pattern session does
+      not end when its processes exit, only by its duration or a
+      stop, or if it fails or reaches its disk limit. The defect is
+      a regression against the state before jq4, and has to be fixed
+      before the branch is merged.
     - *A verdict's match* (`AdoptExec`) moves the process to
       `target_map`. If the session does not know yet that it was
       followed, it expects only target records of its children. That

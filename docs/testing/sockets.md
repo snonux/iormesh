@@ -330,7 +330,14 @@ These kinds of tests cover decision #48:
   insert, the insert or the undo fails, and its pid is reused. If its
   child's fork record is lost, its grandchild is still a target and
   keeps the session going. The test gives that fork record the class
-  that the owner's entry has in the fake tracer.
+  that the owner's entry has in the fake tracer. `lostfork_test.go`
+  has a lost fork record in the two cases that are open until oq4.
+  In a pattern session, a descendant of a followed process whose exec
+  matched has an unknown hop, but the session goes on.
+  `TestKnownLimitPortOwnerOldChild` records a *known limit*, not
+  wanted behaviour: a child that the owner forked before its move has
+  a descendant that still runs when the session ends. oq4 has to
+  reverse it.
 - **Real sessions with the real tracer** and room for one followed
   process, which a Go variable gives these tests only. `mage
   bpfRootTest` runs them in a test binary of their own, the one of

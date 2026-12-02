@@ -75,10 +75,14 @@ then the features and changes of the latest round.
   that becomes the new owner of a `-listen-port` session's port is
   a target, and so are its new children. Known defect, to be fixed
   before this is released: the children of a followed process whose
-  exec matches `-pattern`, and theirs, can count as followed or be
-  refused at that limit (`follow_limit`, no drop event). After a
-  lost fork record, such a descendant can count as followed, and the
-  session can end while it still runs.
+  exec matches `-pattern`, and theirs, can get the followed class or
+  be refused at that limit (`follow_limit`, no drop event). After a
+  lost fork record, such a descendant can have an unknown hop, so
+  with a hop limit its peers may not be followed, and its late Java
+  attach takes the followed processes' room. This does not end a
+  session: a pattern session does not end when its processes exit,
+  only by its duration or a stop, or if it fails or reaches its disk
+  limit.
 - Late Java attach: a JVM started after the session gets the
   agent ([java-attach.md](docs/java-attach.md)).
 - `sendmsg`, `recvmsg`, `sendmmsg` and `recvmmsg` tracing
