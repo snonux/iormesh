@@ -319,6 +319,30 @@ It settles what [#46](process-order.md) left open, uses
         words, and, when not zero, the raised processes and the
         running processes not taken on without exact starts. None
         of it is in the trace.
+    - *Found while building, kept and why:*
+      - The exec watch makes no exec record when it finds an
+        `UNANN` or `TRACED` word: the process is traced, or is
+        activated by that same exec hook, and its exec comes as a
+        traced one's; a pending record would have it judged twice.
+      - A `PENDING` word the watch replaces keeps its gap counter:
+        the records since the first exec (jspawnhelper's) were lost
+        too, so the `attach_gap` drop counts them.
+      - A followed take-on waits (busy) only for a `TRACED` or
+        `PENDING` target word. An `UNANN` one is another take-on
+        with its own bound, which activates as a target (the target
+        map is read first) or is refused; the followed word beside
+        it has its own bound, so neither loosens the other.
+      - Without exact starts a pattern's start scan still takes its
+        running matches on, as start targets go in as `TRACED(0)`:
+        the user named them at the start, and that is as before. A
+        peer or port owner found later is not.
+      - A followed process whose exec matches the pattern keeps its
+        followed word, and its slot of `-follow-local-max`, until it
+        exits; the session counts it a target. Moving it with its
+        descendants is oq4's.
+      - The sweep's withdrawn words are in the summary (above).
+        `TestFollowRoundCutShort` is gone: its premise, an entry
+        that could not be taken back, no longer exists.
 
   **Every #46 sequence and kq4 note, and the fact that decides it.**
   The tests are in `internal/cli/adoptorder_test.go` and

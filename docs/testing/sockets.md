@@ -556,5 +556,31 @@ checks is not the host's before it forces a pid with clone3's
   (`TestActStartTargetAdopted`). Without exact starts no peer and no
   port owner is taken on, with one line each (`TestNoStartsNoPeer`,
   `TestNoStartsNoOwner`; each fails without its check).
+- **The switch** (step 7, `internal/cli/actorder_test.go`): #46's
+  sequences with the kernel's records, each test naming its deciding
+  fact (#51's table); a kept fork, a stamp table that cannot place
+  exits, sockets placed without their stamp, no raise, no hold, no
+  settle at other records and no switch each fail one of them.
+  `TestRebuiltGraphIsTheCorrelators` (`internal/correlate`) covers a
+  kept fork record, a switch and a replaced creator's late fork.
 
-Not tested yet: el9 (task vq4).
+**Costs** (step 8, against af0fa4d's object, `llvm-objdump -t`, slots =
+bytes / 8; Fedora clang, x86_64): every syscall handler grows by 41 to
+59 slots (the gate's `UNANN` compare and the call into the
+non-inlined `iormesh_activate`, 318 slots, once in `.text`); the fork
+hooks by 355 and 375, the exec hook by 351, the exit hook by 42, the
+seeding iterator by 64; new are `iormesh_user_op` (894) and the
+activation pass (169). The object's programs hold 354,169 slots, 12.0%
+over 316,179. In the ring, a traced process adds one 40-byte
+activation record (a fork record is 64), one more per take-on that
+re-arms it, and a refusal record per refusal; `TestActivationFirst`
+counts one per child. Nothing is timed (task uq4).
+
+Not tested yet: el9 and arm64. To try on el9 x86_64 before the merge
+(task vq4): the full `mage bpfRootTest` and `mage integrationTest`, the
+load (BTF fields, `BPF_CMPXCHG`, `BPF_XCHG`, the fetching atomics, a
+non-inlined subprogram in a tail-called handler), the preallocated
+elements' reuse under the root tests' pid reuse, and the clocksource
+check. On arm64, after its BTF fixture (task ks4): the compare-and-
+exchange probe, and whether a record can come before its process's
+activation record (`TestActivationOrderRace`).

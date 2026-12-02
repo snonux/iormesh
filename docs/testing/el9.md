@@ -67,7 +67,9 @@ BTF lacked `group_leader` and `sighand`, so it tested only what a
 kernel without them gets: start 0. Its regeneration (below) has all
 three, so the reads now relocate against el9's own offsets without
 poison. That is relocation against el9's types only, not that el9
-runs the code (task vq4).
+runs the code (task vq4). What vq4 has to try there before the cq4
+branch is merged, and what arm64 has to show, is listed under
+[the activation's costs](sockets.md#taking-a-running-process-on-task-kq4-step-6).
 
 `TestStartFallback` therefore changes one field name at a time in a
 copy of the host's BTF. The programs must then have libbpf's poison
