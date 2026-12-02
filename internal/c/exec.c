@@ -15,7 +15,8 @@
 // ior's Go files and tests name them as ior's or iormesh's own (task gj4);
 // exec, exit, fork and argv records carry an exact process start
 // (procstart.c, task iq4); a new process gets its creator's class, target or
-// followed, and the fork and exit records carry the process's (task jq4).
+// followed, and the fork and exit records carry the process's (task jq4); the
+// exit clears the hint bit with an atomic and after both entries go (task kq4).
 
 //+build ignore
 
@@ -589,19 +590,12 @@ ior_emit_process_exit(__u32 pid, __u32 tid, __u32 group_dead) {
     bpf_ringbuf_submit(ev, 0);
 }
 
-// iormesh_drop_entries removes tgid's entries and reports whether this call
-// may clear the hint bit. Of two threads doing this at once, only one gets
-// that: while target_map has the entry, both remove the follow_map one
-// first and go by the target_map one. Only once that is gone, and with it
-// any follow_map entry, can a call go by follow_map. (If userspace adds an
-// entry between the two calls, both can still get it, as with one map.)
-static __always_inline int iormesh_drop_entries(__u32 tgid) {
-    if (IORMESH_FOLLOWED) {
-        if (!bpf_map_lookup_elem(&target_map, &tgid))
-            return !bpf_map_delete_elem(&follow_map, &tgid);
+// iormesh_drop_entries removes tgid's entries from both maps. Two threads
+// may both do it (ior_exit_group_dead): the second finds nothing.
+static __always_inline void iormesh_drop_entries(__u32 tgid) {
+    if (IORMESH_FOLLOWED)
         bpf_map_delete_elem(&follow_map, &tgid);
-    }
-    return !bpf_map_delete_elem(&target_map, &tgid);
+    bpf_map_delete_elem(&target_map, &tgid);
 }
 
 // iormesh_forget_target removes an exited process from target_map once its
@@ -611,28 +605,22 @@ static __always_inline int iormesh_drop_entries(__u32 tgid) {
 // anything. Only a group-dead exit qualifies: a thread exiting leaves its
 // siblings traced. The target hint (targethint.c) comes first, so the exits
 // of the host's untraced processes cost one array access and no group_dead
-// read. The process's kernel hint bit goes with its entry, and only the
-// exit whose delete removed the entry clears it. Why: on kernels without the
-// tracepoint's group_dead field (ior_exit_group_dead's signal->live fallback,
-// ~5.8-6.15, RHEL 8/9) two threads exiting at once can both see the group
-// dead; both would find the bit set, and the second subtraction would borrow
-// from the next set bit of the word - another process's, often a followed
-// sibling with a nearby pid, which would then go untraced. The hash delete
-// succeeds exactly once per entry, so the clear does too. A bit left without
-// an entry (a dismissed exec, an exit whose delete found nothing) is only a
-// false positive: the pid's next target finds it set and keeps it, and that
-// target's own exit clears it.
-//
-// A process may be in follow_map as well, so both entries go, and the delete
-// of only one of them may clear the bit: target_map's if there is an entry,
-// else follow_map's (iormesh_drop_entries).
+// read. The process's hint bit goes after its entries, in both maps. On
+// kernels without the tracepoint's group_dead field (ior_exit_group_dead's
+// signal->live fallback, ~5.8-6.15, RHEL 8/9) two threads exiting at once
+// can both see the group dead and both clear: the clear is an atomic and
+// (targethint.c, decision #51), so the second changes nothing, where the
+// plain subtraction before it borrowed from another process's bit. A bit
+// without an entry (a dismissed exec) goes too: nothing of this pid can be
+// inserted before the process is released but its own late words, which
+// never activate (decision #51).
 static __always_inline void iormesh_forget_target(void *ctx, __u32 tgid) {
     if (!tgid || !iormesh_target_hint(tgid))
         return;
     if (!ior_exit_group_dead(ctx))
         return;
-    if (iormesh_drop_entries(tgid))
-        iormesh_hint_clear(tgid);
+    iormesh_drop_entries(tgid);
+    iormesh_hint_clear(tgid);
 }
 
 SEC("tracepoint/sched/sched_process_exit")

@@ -303,7 +303,8 @@ func objectPrograms(t *testing.T) map[string]string {
 // some family, a dispatcher, the PID-namespace pick of the task_newtask
 // program or the Java mark's uprobes - or one it runs instead: the final
 // socket snapshot, which FinalSockets runs through BPF_PROG_TEST_RUN (task
-// sf4), and the session-start seeding's two iterators, which SeedSockets
+// sf4), userspace's writes of the shared state, which userOp runs the same
+// way (task kq4), and the session-start seeding's two iterators, which SeedSockets
 // attaches and reads once (task cm4). restart.c defined two programs no Go code attached, so the state
 // they were to keep was never kept (task pf4), and exec.c's task_rename was compiled and loaded for nothing until
 // task 0g4 attached it. The generated handle_sys_* handlers are left out:
@@ -313,7 +314,7 @@ func objectPrograms(t *testing.T) map[string]string {
 func TestEveryHandWrittenProgramIsAttached(t *testing.T) {
 	attached := map[string]bool{newtaskProg: true, newtaskNSProg: true,
 		javaMarkEnterProg: true, javaMarkExitProg: true, sockFinalProg: true,
-		seedListenProg: true, seedSockProg: true}
+		seedListenProg: true, seedSockProg: true, userOpProg: true}
 	for _, p := range append(ProbesFor(tracepoints.AllFamilies()), dispatchers...) {
 		attached[p.Program] = true
 	}
@@ -563,33 +564,23 @@ func TestReleaseRecyclesOnReader(t *testing.T) {
 	}
 }
 
-// TestTargetHintMatchesC: userspace's half of the target hint
-// (setUserHint) folds pids to as many words as targethint.c's
-// IORMESH_HINT_USER_WORDS, into the map it names; a mismatch would set
-// bits the kernel never reads, and AddTarget's processes would go
-// untraced.
-func TestTargetHintMatchesC(t *testing.T) {
-	src, err := os.ReadFile("../c/targethint.c")
+// TestUserOpMatchesC: userspace's operations (userop.go) name the program,
+// the codes and the argument count of userop.c; a mismatch would run
+// another operation or read past the arguments it was given.
+func TestUserOpMatchesC(t *testing.T) {
+	src, err := os.ReadFile("../c/userop.c")
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := fmt.Sprintf("#define IORMESH_HINT_USER_WORDS (1U << %d)", bitsOf(hintUserWords))
-	if 1<<bitsOf(hintUserWords) != hintUserWords || !strings.Contains(string(src), want) {
-		t.Errorf("targethint.c lacks %q (hintUserWords %d)", want, hintUserWords)
+	for _, want := range []string{
+		fmt.Sprintf("#define IORMESH_OP_ARGS %d\n", userOpArgs),
+		fmt.Sprintf("#define IORMESH_OP_HINT %d\n", opHint),
+		"int " + userOpProg + "(struct bpf_raw_tracepoint_args *ctx) {",
+	} {
+		if !strings.Contains(string(src), want) {
+			t.Errorf("userop.c lacks %q", want)
+		}
 	}
-	if !strings.Contains(string(src), "} "+hintUserMapName+" SEC(\".maps\");") {
-		t.Errorf("targethint.c defines no map %s", hintUserMapName)
-	}
-}
-
-// bitsOf is the exponent of the largest power of two in n.
-func bitsOf(n int) int {
-	b := 0
-	for n > 1 {
-		n >>= 1
-		b++
-	}
-	return b
 }
 
 // TestTracedMapsMatchC: every program array has its mirror in dispatch.c,

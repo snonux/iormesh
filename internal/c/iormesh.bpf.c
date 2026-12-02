@@ -6,7 +6,7 @@
 // (M2 step 11); stack.c added (M2 step 9); javamark.c added (task td4);
 // tcpseq.c added (task xe4); pidns.c added (M7, task 4f4); targethint.c
 // added (task 9f4); restart.c not included (task pf4); mmsg.c added (task
-// oh4); procstart.c added (task iq4).
+// oh4); procstart.c added (task iq4); userop.c added (task kq4).
 
 #include "vmlinux.h"
 #include <bpf/bpf_core_read.h>
@@ -102,6 +102,10 @@
 // per-syscall tracepoint program be preempted and then skips the other
 // tasks' calls on that CPU. After exec.c, whose compat test it shares.
 #include "dispatch.c"
+
+// Userspace's writes of the kernel's shared state, run through test runs
+// (decision #51, task kq4): the target hint's bits first.
+#include "userop.c"
 
 // Auto-generated tracepoints, run through dispatch.c's program arrays. ior's
 // raw-tracepoint dispatch prototype (rawsyscall.c, task 703) is not lifted:

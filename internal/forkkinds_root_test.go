@@ -522,16 +522,25 @@ func TestExitStorm(t *testing.T) {
 	if got := mapKeys(t, tr, "follow_map"); !reflect.DeepEqual(got, []uint32{peer.pid}) {
 		t.Errorf("follow_map has %v, want the followed process %d alone", got, peer.pid)
 	}
-	set := 0
+	// The two live processes keep their bits, which userspace set in the
+	// same bitmap (decision #51); every child's went at its exit.
+	set, live := 0, 0
 	for word := range uint32(1 << 16) {
 		v, err := hintWord(tr, "target_hint_kern", word)
 		if err != nil {
 			t.Fatal(err)
 		}
+		for _, pid := range []uint32{tg.pid, peer.pid} {
+			if pid>>6 == word && v>>(pid&63)&1 == 1 {
+				v &^= 1 << (pid & 63)
+				live++
+			}
+		}
 		set += bits.OnesCount64(v)
 	}
-	if set != 0 {
-		t.Errorf("%d bits are left in the kernel's hint bitmap, want none", set)
+	if set != 0 || live != 2 {
+		t.Errorf("%d bits are left in the hint bitmap besides the live processes' (%d of 2 set), want none",
+			set, live)
 	}
 	if l, err := tr.Losses(); err != nil || l.Refused != 0 {
 		t.Errorf("%d children refused (%v), want none", l.Refused, err)

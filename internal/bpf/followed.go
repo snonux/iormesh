@@ -61,7 +61,7 @@ var errNotFollowing = errors.New("bpf: the tracer follows no processes")
 // record is still on its way, or, in a pattern session, its exec awaits its
 // verdict; the caller asks again once those records were handled. So a
 // process is taken on once. No room is ErrFollowedFull. pid's target hint
-// bit is set first (setUserHint).
+// bit is set first (setHint).
 func (t *Tracer) AddFollowed(pid uint32) (added bool, err error) {
 	m, f, err := t.entryMaps()
 	switch {
@@ -70,7 +70,7 @@ func (t *Tracer) AddFollowed(pid uint32) (added bool, err error) {
 	case f == nil:
 		return false, errNotFollowing
 	}
-	if err := t.setUserHint(pid); err != nil {
+	if err := t.setHint(pid); err != nil {
 		return false, err
 	}
 	return addFollowed(m, f, pid)

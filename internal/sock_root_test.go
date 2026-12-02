@@ -184,22 +184,22 @@ func (tr *sockTracer) setTarget(t *testing.T, tgid uint32, on bool) {
 	}
 }
 
-// setHint sets tgid's bit in target_hint_user, the userspace half of the
-// target hint, folded to its 1024 words (IORMESH_HINT_USER_WORDS).
+// setHint sets tgid's target hint bit as the loader does: a test run of
+// iormesh_user_op with IORMESH_OP_HINT (1) and its four u64 arguments
+// (userop.c).
 func (tr *sockTracer) setHint(t *testing.T, tgid uint32) {
 	t.Helper()
-	hint, err := tr.module.GetMap("target_hint_user")
+	prog, err := tr.module.GetProgram("iormesh_user_op")
 	if err != nil {
-		t.Fatalf("target_hint_user: %v", err)
+		t.Fatalf("iormesh_user_op: %v", err)
 	}
-	word := (tgid >> 6) % 1024
-	raw, err := hint.GetValue(unsafe.Pointer(&word))
-	if err != nil || len(raw) != 8 {
-		t.Fatalf("read target hint word %d: %d bytes, %v", word, len(raw), err)
-	}
-	bits := *(*uint64)(unsafe.Pointer(&raw[0])) | 1<<(tgid&63)
-	if err := hint.Update(unsafe.Pointer(&word), unsafe.Pointer(&bits)); err != nil {
-		t.Fatalf("set target hint of %d: %v", tgid, err)
+	ctx := binary.NativeEndian.AppendUint64(nil, 1)
+	ctx = binary.NativeEndian.AppendUint64(ctx, uint64(tgid))
+	ctx = binary.NativeEndian.AppendUint64(ctx, 0)
+	ctx = binary.NativeEndian.AppendUint64(ctx, 0)
+	opts := bpf.RunOpts{CtxIn: ctx, CtxSizeIn: uint32(len(ctx))}
+	if err := prog.Run(&opts); err != nil || opts.RetVal != 1 {
+		t.Fatalf("set target hint of %d: %d, %v", tgid, opts.RetVal, err)
 	}
 }
 

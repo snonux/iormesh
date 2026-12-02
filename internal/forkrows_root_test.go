@@ -250,8 +250,9 @@ func checkForkRows(tr *ibpf.Tracer, first *classWorker) error {
 }
 
 // run forks the child pid, checks its entries and the losses, and kills
-// it. Then its entries must be gone, and its hint bit, unless an insert
-// failed.
+// it. Then its entries must be gone, and its hint bit, also if an insert
+// failed: the group-dead exit clears it whether it removed an entry or not
+// (decision #51, task kq4).
 func (r forkRow) run(tr *ibpf.Tracer, creator *classWorker, pid uint32) error {
 	if err := errors.Join(setEntry(tr, creator.pid, r.creator), setEntry(tr, pid, r.child)); err != nil {
 		return err
@@ -280,9 +281,9 @@ func (r forkRow) run(tr *ibpf.Tracer, creator *classWorker, pid uint32) error {
 	}
 	hint := word>>(pid&63)&1 == 1
 	if lost := after.Kernel - before.Kernel; entries != r.entries || lost != r.lost || after.Refused != 0 ||
-		left != "--" || hint != (r.lost != 0) {
-		return fmt.Errorf("entries %s, lost %d, refused %d, then entries %s, hint bit %v; want %s, %d, 0, --, %v",
-			entries, lost, after.Refused, left, hint, r.entries, r.lost, r.lost != 0)
+		left != "--" || hint {
+		return fmt.Errorf("entries %s, lost %d, refused %d, then entries %s, hint bit %v; want %s, %d, 0, --, false",
+			entries, lost, after.Refused, left, hint, r.entries, r.lost)
 	}
 	return nil
 }
@@ -311,12 +312,11 @@ func (r forkRow) checkRecords(e *classEvents, pid uint32) error {
 // setEntry gives pid, which need not exist yet, one of forkRow's states.
 func setEntry(tr *ibpf.Tracer, pid uint32, state byte) error {
 	if state == 'n' {
-		user, err1 := hintWord(tr, "target_hint_user", pid>>6&1023)
-		kern, err2 := hintWord(tr, "target_hint_kern", pid>>6)
-		if (user|kern)>>(pid&63)&1 != 0 {
-			return fmt.Errorf("pid %d has a hint bit already (%v)", pid, errors.Join(err1, err2))
+		kern, err := hintWord(tr, "target_hint_kern", pid>>6)
+		if kern>>(pid&63)&1 != 0 {
+			return fmt.Errorf("pid %d has a hint bit already (%v)", pid, err)
 		}
-		return errors.Join(err1, err2)
+		return err
 	}
 	if err := tr.RemoveTarget(pid); err != nil {
 		return err

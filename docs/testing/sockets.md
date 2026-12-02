@@ -270,7 +270,11 @@ These kinds of tests cover decision #48:
   reserve fails, before the class and the insert. The harness of the
   hint bits does the same for two threads that exit at once: one
   thread's exit runs before each map call of the other, for an entry
-  in either map or in both. Other interleavings are not covered.
+  in either map or in both, and both clears come after both checks.
+  Two setters of one bit (a fork hook and userspace's test-run op)
+  both check before either writes. No neighbour's bit is lost, and
+  the plain add of the code before decision #51 is the mutation each
+  of them catches. Other interleavings are not covered.
 - **The order in the fork hook**: `TestForkClassOrder` checks it in
   the source. `TestForkOrderObject` (`internal/forkorder_test.go`)
   walks every path of both compiled handlers: each insert of a child
@@ -315,7 +319,7 @@ These kinds of tests cover decision #48:
   followed process (put there by the test), dismissed and matched.
   200 processes with 32 threads each, half of them followed, exit
   while up to seven others run: afterwards both maps have just the
-  two parents, and the kernel's hint bitmap is empty. Two threads
+  two parents, and the hint bitmap just their bits. Two threads
   that both take their process for dead cannot be forced, and cannot
   happen on a kernel with the tracepoint's `group_dead`, as on the
   host here.
