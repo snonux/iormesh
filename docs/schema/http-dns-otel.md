@@ -129,7 +129,7 @@ proxy set up with another header (`RemoteIpValve`'s
 A trace has only the requests that completed once its session traced
 the JVM, even when the agent recorded earlier ones (it records while no
 session reads its ring; task yr4,
-[java-attach.md](../java-attach.md#only-the-sessions-own-requests),
+[java-attach.md](../java-attach/sessions.md#only-the-sessions-own-requests),
 decisions.md #27). A request that was running when the session began
 is in it whole: its `boot_ns` may come before the session's other
 events. The summary line counts the records left out (`, before the

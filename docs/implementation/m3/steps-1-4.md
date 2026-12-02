@@ -209,7 +209,7 @@ guide](../../implementation.md).
    reader epoch, and the watermark thread resends the hook table
    (closed by a WATERMARK) and bumps a generation, so each
    THREAD, STACK and CLASS is written once more at its next
-   sighting; [java-attach.md](../../java-attach.md) "Second sessions".
+   sighting; [java-attach.md](../../java-attach/sessions.md) "Second sessions".
 
    Brackets are written at exit, so a syscall inside a still-open
    bracket has no record yet; the agent's watermark thread writes

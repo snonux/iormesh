@@ -34,7 +34,7 @@ const (
 	// (task mb4 review) HTTP's held flag. The reader epoch (offEpoch,
 	// task 5j4) did not bump it: it lives in a header word every older
 	// agent left zero and never read, so either side may meet an older
-	// peer and both go on as before (docs/java-attach.md, "Second
+	// peer and both go on as before (docs/java-attach/sessions.md, "Second
 	// sessions").
 	Version = 8
 	// magic is "IORMRING" as a little-endian word; the agent stores it

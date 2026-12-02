@@ -302,8 +302,8 @@ session and for 15 s after it. The `java` events include the program's
 file calls and both ends of its requests, in `LiveApp#readFile`,
 `#writeFile`, `#request` and `#answer`. b, c and d have their own mount
 namespaces, so the jar and spool were staged in their private `/tmp`,
-as [java-attach.md](../java-attach.md#caveats) describes. In a's second
-session, the JVM logged `already installed, resyncing its ring`, and
+as [java-attach.md](../java-attach/live-attach.md#caveats) describes. In a's
+second session, the JVM logged `already installed, resyncing its ring`, and
 the tracer counted one unpaired exit, whose cause is not known. (Task
 yr4's tests on the laptop later saw one unpaired exit in every session
 that started while a JVM thread was blocked in a read: the tracer
@@ -323,7 +323,7 @@ that JVM. The other four traces have no such events. The agent had
 recorded them while no session read its ring, and the next session
 turned them into events. A session now shows only the records that
 completed once it traced the JVM
-([java-attach.md](../java-attach.md#only-the-sessions-own-requests)).
+([java-attach.md](../java-attach/sessions.md#only-the-sessions-own-requests)).
 This run predates the fix and was not repeated on el9.
 
 **Left on the host while the JVMs ran** (what is left after a JVM with

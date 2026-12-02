@@ -244,7 +244,7 @@ from `run -agent`; give such JVMs `-javaagent` (milestones.md M7,
 [java-attach.md](java-attach.md)). That is a workload change
 the owner makes — the jar and a spool shared with the tracer
 inside the app container — and iormesh ships no recipe for it
-yet ([java-attach.md](java-attach.md#a-late-jvms-start-up)).
+yet ([java-attach.md](java-attach/deploy.md#a-late-jvms-start-up)).
 
 ## Deploy
 
