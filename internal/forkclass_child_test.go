@@ -17,7 +17,8 @@ import (
 )
 
 // The processes of forkkinds_root_test.go and forkrows_root_test.go
-// (decision #48), and activation_root_test.go's classSpin (decision #51):
+// (decision #48), and activation_root_test.go's classSpin and classOutside
+// (decision #51):
 // the test binary re-run with classRoleEnv set to one of the roles below
 // (TestMain).
 
@@ -63,6 +64,8 @@ func classMain(role string) int {
 		err = runClassTracer()
 	case classSpin:
 		err = runClassSpin()
+	case classOutside:
+		err = runClassOutside(os.Stdin, os.Stdout)
 	default:
 		err = errors.New("unknown role")
 	}
@@ -250,6 +253,12 @@ func classFork(pid int32, tree bool) (int, error) {
 			return 0, err
 		}
 	}
+	return classClone(pid, tree)
+}
+
+// classClone is classFork without the check of the namespace: for a caller
+// that checked the namespace its children go to (forkInto).
+func classClone(pid int32, tree bool) (int, error) {
 	tids := [1]int32{pid}
 	syscall.ForkLock.Lock()
 	args := classCloneArgs{flags: unix.CLONE_CLEAR_SIGHAND, exitSignal: uint64(unix.SIGCHLD)}

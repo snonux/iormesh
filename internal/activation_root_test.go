@@ -7,10 +7,14 @@ package internal_test
 // they start. Listed in gatecmd.RootBPFTests; `mage bpfRootTest` runs them.
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
+	"io"
+	"net"
 	"os"
 	"runtime"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -239,19 +243,11 @@ func TestActivationOrderRace(t *testing.T) {
 
 // raceRound takes one spinning process on and checks its records.
 func raceRound(tr *ibpf.Tracer) error {
-	cmd := classCmd(classSpin)
-	out, err := cmd.StdoutPipe()
+	pid, stop, err := spinProcess()
 	if err != nil {
 		return err
 	}
-	if err := cmd.Start(); err != nil {
-		return err
-	}
-	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
-	pid := uint32(cmd.Process.Pid)
-	if _, err := out.Read(make([]byte, 1)); err != nil {
-		return fmt.Errorf("spinner %d: %w", pid, err)
-	}
+	defer stop()
 	if _, err := adopt(tr, pid, types.ClassTarget); err != nil {
 		return err
 	}
@@ -304,4 +300,374 @@ func runClassSpin() error {
 		return err
 	}
 	select {}
+}
+
+// spinProcess starts a classSpin process and waits until its threads spin.
+// stop kills it and waits for it.
+func spinProcess() (pid uint32, stop func(), err error) {
+	cmd := classCmd(classSpin)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return 0, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return 0, nil, err
+	}
+	stop = func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }
+	pid = uint32(cmd.Process.Pid)
+	if _, err := out.Read(make([]byte, 1)); err != nil {
+		stop()
+		return 0, nil, fmt.Errorf("spinner %d: %w", pid, err)
+	}
+	return pid, stop, nil
+}
+
+// fullRingDrops is how many lost records TestActivationFullRing waits for
+// once the ring is full and only the process taken on runs.
+const fullRingDrops = 1000
+
+// kernelDropsReach waits, at most 5 seconds, until the kernel has counted
+// at least n lost records, and returns the count. It polls: the counter
+// has no event to wait for.
+func kernelDropsReach(tr *ibpf.Tracer, n uint64) (uint64, error) {
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		l, err := tr.Losses()
+		if err != nil || l.Kernel >= n {
+			return l.Kernel, err
+		}
+		if time.Now().After(deadline) {
+			return l.Kernel, fmt.Errorf("%d records lost, want at least %d", l.Kernel, n)
+		}
+	}
+}
+
+// TestActivationFullRing: with the ring full, the activation record of a
+// process taken on has no room (decision #51). Then each of its events is
+// lost and counted as a drop, and none of its records is let through; once
+// the reader makes room, its activation record comes before every record
+// of its own. The reader is held (Buffer 1, nothing read) while a first
+// spinner fills the ring; that one is killed before the second is taken
+// on, so the drops counted after that are the second's. The leftover room
+// may still hold the 40-byte activation record, and then the records after
+// it are the drops; the test logs which it was.
+func TestActivationFullRing(t *testing.T) {
+	requireRoot(t)
+	tr := openTracerWith(t, ibpf.Config{Buffer: 1})
+	flood, stopFlood, err := spinProcess()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = adopt(tr, flood, types.ClassTarget)
+	if err == nil {
+		_, err = kernelDropsReach(tr, 1)
+	}
+	stopFlood()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := tr.Losses()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid, stop, err := spinProcess()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	bound, err := adopt(tr, pid, types.ClassTarget)
+	if err == nil {
+		_, err = kernelDropsReach(tr, before.Kernel+fullRingDrops)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _, err := getTarget(tr, pid)
+	if state := v.Word >> 62; err != nil || (state != rawUnann && state != rawTraced) {
+		t.Fatalf("pid %d: word %#x (%v) while the ring is full", pid, v.Word, err)
+	}
+	t.Logf("ring full: %d records lost after %d was taken on, its word in state %d", fullRingDrops, pid, v.Word>>62)
+	checkAfterFullRing(t, tr, pid, bound)
+}
+
+// checkAfterFullRing reads the ring until raceRecords records of pid came
+// after its activation record, or one before it, and checks the order, the
+// record and that every loss is a counted drop.
+func checkAfterFullRing(t *testing.T, tr *ibpf.Tracer, pid uint32, bound uint64) {
+	t.Helper()
+	var act *types.ActivationEvent
+	after := 0
+	recs, err := recordsUntil(tr, 20*time.Second, func(rec any) bool {
+		if a, ok := rec.(*types.ActivationEvent); ok && a.Pid == pid && act == nil {
+			act = a
+		} else if ownRecord(rec, pid) {
+			after++
+		}
+		return after >= raceRecords || (act == nil && after > 0)
+	})
+	if err != nil {
+		t.Fatalf("activation record %v, %d records after it: %v", act != nil, after, err)
+	}
+	for i, rec := range recs {
+		if a, ok := rec.(*types.ActivationEvent); ok && a == act {
+			break
+		}
+		if ownRecord(rec, pid) {
+			t.Fatalf("record %d (%T) of %d before its activation record", i, rec, pid)
+		}
+	}
+	if act.EventType != types.ACTIVATION_EVENT || act.Bound != bound || act.Start == 0 || act.Start > bound {
+		t.Errorf("activation record %+v, want bound %d and a start at or before it", act, bound)
+	}
+	l, err := tr.Losses()
+	refused, unbound, err2 := tr.Activations()
+	if err := errors.Join(err, err2); err != nil || l.Total() != l.Kernel || refused != 0 || unbound != 0 {
+		t.Errorf("losses %+v, refused %d, unbound %d (%v); want only kernel drops", l, refused, unbound, err)
+	}
+}
+
+// TestActivationSeedsBlocked: a process that is taken on while it blocks in
+// accept makes no event of its own. The seeding still registers its
+// accepted socket, and the socket's seed record comes after the process's
+// activation record, with the same start (decision #51: the activation
+// pass, and the seeding iterator before it reserves a seed record).
+func TestActivationSeedsBlocked(t *testing.T) {
+	requireRoot(t)
+	tr := openTracerWith(t, ibpf.Config{})
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := startNSWorkload("env", startChildEnv+"="+startWork, self, "-test.run=^$")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = w.cmd.Process.Kill(); w.stop() }()
+	r := &stampRun{tr: tr, w: w, pid: uint32(w.cmd.Process.Pid)}
+	port, conn, err := blockAfterAccept(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	bound, err := adopt(tr, r.pid, types.ClassTarget)
+	if err == nil {
+		err = tr.SeedSockets()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, err := recordsUntil(tr, 5*time.Second, func(rec any) bool {
+		ev, ok := rec.(*types.TcpStateEvent)
+		return ok && ev.Pid == r.pid && ev.Sport == port && ev.Oldstate == types.TCP_STATE_INITIAL_SERVER
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seededAfterActivation(recs, r.pid, bound); err != nil {
+		t.Error(err)
+	}
+}
+
+// blockAfterAccept has r's process listen and accept one connection, and
+// then accept again, which blocks. It returns the listener's port and the
+// connection's other end once the process waits in accept4.
+func blockAfterAccept(r *stampRun) (uint32, *net.TCPConn, error) {
+	answer, err := r.do("listen")
+	if err != nil {
+		return 0, nil, err
+	}
+	var port uint32
+	if _, err := fmt.Sscan(answer, &port); err != nil {
+		return 0, nil, err
+	}
+	conn, err := net.DialTCP("tcp4", nil, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1), Port: int(port)})
+	if err != nil {
+		return 0, nil, err
+	}
+	_, err = r.do("accept")
+	if err == nil {
+		_, err = io.WriteString(r.w.stdin, "accept\n")
+	}
+	if err == nil {
+		err = waitInSyscall(r.pid, unix.SYS_ACCEPT4)
+	}
+	if err != nil {
+		_ = conn.Close()
+		return 0, nil, err
+	}
+	return port, conn, nil
+}
+
+// waitInSyscall waits, at most 5 seconds, until a thread of pid blocks in
+// system call nr (/proc/PID/task/TID/syscall). It polls: a blocked thread
+// sends no signal.
+func waitInSyscall(pid uint32, nr int) error {
+	want := fmt.Sprint(nr) + " "
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		tasks, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", pid))
+		if err != nil {
+			return err
+		}
+		for _, task := range tasks {
+			raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/task/%s/syscall", pid, task.Name()))
+			if err == nil && strings.HasPrefix(string(raw), want) {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("no thread of %d blocks in system call %d", pid, nr)
+}
+
+// classOutside is the role of TestActivationOutsideCreator's tracer, pid 1
+// of a private PID namespace (runClassOutside).
+const classOutside = "outside"
+
+// outsidePid is the pid, in that namespace, of the child that a process
+// outside it forks there.
+const outsidePid = 21000
+
+// TestActivationOutsideCreator (flaw D of decision #51, on the real object):
+// a process outside the tracer's PID namespace forks a child into it, at a
+// pid with a stale TRACED word. The fork hook makes no record for such a
+// creator, but re-arms the word before it returns, so the child, which
+// started after the word's start, is refused (N) and counted. The pid is
+// asked for (clone3's set_tid) only in that private namespace.
+func TestActivationOutsideCreator(t *testing.T) {
+	requireRoot(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w, err := startNSWorkload("unshare", "--pid", "--fork", "--kill-child", "--mount-proc",
+		"env", classRoleEnv+"="+classOutside, self, "-test.run=^$")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.stop()
+	if !w.acks.Scan() || w.acks.Text() != "ready" {
+		t.Fatalf("namespace tracer: %q, %v", w.acks.Text(), w.acks.Err())
+	}
+	nsfd, err := privatePidNS(w.cmd.Process.Pid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = unix.Close(nsfd) }()
+	release, err := forkInto(nsfd, outsidePid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if _, err := io.WriteString(w.stdin, "forked\n"); err != nil {
+		t.Fatal(err)
+	}
+	if !w.acks.Scan() {
+		t.Fatalf("no answer: %v", w.acks.Err())
+	}
+	if got := w.acks.Text(); got != "N- 1" {
+		t.Errorf("the child's entries and the refusals counted: %q, want \"N- 1\"", got)
+	}
+}
+
+// privatePidNS opens the PID namespace of unshare's child, pid 1 there,
+// and fails if it is the host's (PROC_PID_INIT_INO).
+func privatePidNS(unshare int) (int, error) {
+	first, err := childPid(unshare)
+	if err != nil {
+		return 0, err
+	}
+	fd, err := unix.Open(fmt.Sprintf("/proc/%d/ns/pid", first), unix.O_RDONLY|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return 0, err
+	}
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil || st.Ino == 0xEFFFFFFC {
+		_ = unix.Close(fd)
+		return 0, fmt.Errorf("namespace of %d: inode %#x, %v; want a private one", first, st.Ino, err)
+	}
+	return fd, nil
+}
+
+// forkInto forks, from a thread whose children go to the PID namespace of
+// nsfd, a child with pid there, which waits. release kills the child and
+// waits for it; only then may the thread end, as the child's parent-death
+// signal is bound to it. The thread stays locked, so it ends with its
+// goroutine: it left the host's namespace for its children.
+func forkInto(nsfd int, pid int32) (release func(), err error) {
+	forked, done, ended := make(chan error), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(ended)
+		runtime.LockOSThread()
+		child, err := 0, unix.Setns(nsfd, unix.CLONE_NEWPID)
+		if err == nil {
+			child, err = classClone(pid, false)
+		}
+		forked <- err
+		<-done
+		if err == nil {
+			_, _ = unix.Kill(child, unix.SIGKILL), classWait(child)
+		}
+	}()
+	if err := <-forked; err != nil {
+		close(done)
+		<-ended
+		return nil, err
+	}
+	return func() { close(done); <-ended }, nil
+}
+
+// runClassOutside is the role classOutside. It gives outsidePid a bare
+// target word, TRACED with no start, as an earlier process's left by a
+// skipped exit is, says "ready" and waits for "forked". Then it runs the
+// activation pass and answers with the child's entries (rawEntries) and the
+// refusals counted, and waits for the end of in.
+func runClassOutside(in io.Reader, out io.Writer) error {
+	if err := inPrivatePidNS(); err != nil || os.Getpid() != 1 {
+		return fmt.Errorf("pid %d, want 1 in a private PID namespace (%v)", os.Getpid(), err)
+	}
+	tr, err := ibpf.Open(ibpf.Config{Followed: 8})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if err := tr.AddTarget(outsidePid); err != nil {
+		return err
+	}
+	lines := bufio.NewScanner(in)
+	if _, err := fmt.Fprintln(out, "ready"); err != nil {
+		return err
+	}
+	if !lines.Scan() || lines.Text() != "forked" {
+		return fmt.Errorf("no fork: %q, %v", lines.Text(), lines.Err())
+	}
+	if err := tr.ActivationPass(); err != nil {
+		return err
+	}
+	entries, err1 := rawEntries(tr, outsidePid)
+	refused, _, err2 := tr.Activations()
+	if err := errors.Join(err1, err2); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintln(out, entries, refused)
+	_, err2 = io.Copy(io.Discard, in)
+	return errors.Join(err, err2)
+}
+
+// seededAfterActivation checks that recs, which end with pid's seed record,
+// have pid's activation record, with bound, before it and before any other
+// record of pid, and that it has the seed record's start.
+func seededAfterActivation(recs []any, pid uint32, bound uint64) error {
+	var act *types.ActivationEvent
+	for i, rec := range recs {
+		if a, ok := rec.(*types.ActivationEvent); ok && a.Pid == pid && act == nil {
+			act = a
+			continue
+		}
+		if act == nil && ownRecord(rec, pid) {
+			return fmt.Errorf("record %d (%T) of %d before its activation record", i, rec, pid)
+		}
+	}
+	seed := recs[len(recs)-1].(*types.TcpStateEvent)
+	if act == nil || act.Bound != bound || act.Start == 0 || act.Start > bound || act.Start != seed.OwnerStart {
+		return fmt.Errorf("activation record %+v, seed record's start %d; want bound %d", act, seed.OwnerStart, bound)
+	}
+	return nil
 }

@@ -124,6 +124,9 @@ func RootBPFTests() []string {
 		"TestActivationFirst",
 		"TestActivationRefused",
 		"TestActivationOrderRace",
+		"TestActivationFullRing",
+		"TestActivationSeedsBlocked",
+		"TestActivationOutsideCreator",
 	}
 }
 

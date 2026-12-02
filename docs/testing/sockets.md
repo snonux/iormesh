@@ -464,11 +464,32 @@ fork harness and table above check that word, not `TRACED`:
   a process comes before its activation record in any round.
   Exchanging first and reserving after, the order trial kr4 refused,
   fails 20 of 20 rounds.
+- **`TestActivationFullRing`**: the reader is held while a spinning
+  target fills the ring; it is killed, and a second spinner is taken
+  on. A thousand more records are lost and counted while its word
+  stays `UNANN` (the leftover room may hold its 40-byte record, which
+  the test logs). Once the ring is read, its activation record, with
+  its bound and a start at or before it, comes before every record of
+  its own, and every loss is a kernel drop. Activating without the
+  record when the ring is full (the exchange done anyway) fails it:
+  its records come with no activation record.
+- **`TestActivationSeedsBlocked`**: a process that accepted one
+  connection blocks in `accept4` and is taken on; the seeding's record
+  of that connection comes after its activation record, with the same
+  start. Without the activation pass it still passes, as the seeding
+  iterator activates the process itself; without both, it fails (the
+  seed record then comes first).
+- **`TestActivationOutsideCreator`** (flaw D): in a private PID
+  namespace with the tracer as pid 1, a thread of the test outside it
+  enters the namespace for its children and forks a child at a pid
+  with a bare `TRACED` word (clone3's `set_tid`, only there). The fork
+  hook makes no record for that creator but re-arms the word first,
+  so the activation pass refuses the child: entries `N-`, one
+  refusal. Re-arming after the creator's return gives `T-` and no
+  refusal: the stranger traced.
 - `TestForkOrderObject` lets subprograms, the activation, look up the
   maps of the classes and reserve their own records, but no
   subprogram may insert or delete.
 
-Not tested yet (the next steps of the plan): a full ring (every loss
-counted), the seeding of a blocked process's socket after its
-activation record, a creator outside the namespace on the real
-object, adoptions with a pidfd (step 6), and el9.
+Not tested yet (the next steps of the plan): adoptions with a pidfd
+(step 6), and el9.
