@@ -20,11 +20,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     is likely.
   - **Proven on one kernel** (Fedora, Linux 7.3.4, x86-64, in a network
     namespace of its own): if a listener is added after the first read
-    call of `/proc/net/tcp`, the last connection's row is listed twice,
-    in 6000 of 6000 reads of the table, with equal ends, state, uid and
-    inode. Without a new listener, no row was repeated in 12000 reads,
-    6000 of them beside a short connection. No row of an open connection
-    was missing in any of the 18000. Buffers of 4 KiB, 64 KiB and 1 MiB
+    call of `/proc/net/tcp`, a connection's row is listed twice, in 6000
+    of 6000 reads of the table, with equal ends, state, uid and inode.
+    In each printed example it was the last connection's row. Without
+    a new listener, no row was repeated in 12000 reads, 6000 of them
+    beside a short connection. No row of an open connection was missing
+    in any of the 18000. Buffers of 4 KiB, 64 KiB and 1 MiB
     took as many read calls as each other, so a larger one does not help.
     `TestRepeatedRowCaptured` has one of these tables.
   - **The likely reason, from the source** of upstream Linux 5.14 and
@@ -48,11 +49,13 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     many short connections do. That equal ones are one socket assumes
     that no two sockets have the same inode number while the table is
     read. The search for a socket's holders assumes that already, as
-    it finds them by that number alone. That search, and the check of
-    the sockets after it, stay as they were.
-  - **Inode 0** is a TIME_WAIT entry, a connection request, or a
-    connection that is not accepted yet. It does not say which socket a
-    row is, so two equal rows may be two sockets.
+    it finds them by that number alone. The number comes from a 32-bit
+    counter that can wrap, so the assumption can fail, for both. That
+    search, and the check of the sockets after it, stay as they were.
+  - **Inode 0** is a TIME_WAIT entry, a connection request, a
+    connection that is not accepted yet, or one whose process has
+    closed it while it still ends (FIN_WAIT, LAST_ACK). It does not say
+    which socket a row is, so two equal rows may be two sockets.
   - **Cost.** A comparison per row with ends seen before. There is no
     second read of the tables and nothing new in the trace loop.
   - **Limits.** A socket whose state (or uid) changed between its two

@@ -77,6 +77,7 @@ func TestSameEndsStayAmbiguous(t *testing.T) {
 		{"two inodes", []sockRow{a, clientRow("01", "445")}, nil},
 		{"two inodes, the first one repeated", []sockRow{a, clientRow("01", "445"), a}, nil},
 		{"two inodes, the second one repeated", []sockRow{a, a, clientRow("01", "445")}, nil},
+		{"two inodes, the second one repeated last", []sockRow{clientRow("01", "445"), a, a}, nil},
 		{"two states", []sockRow{a, clientRow("08", "444")}, nil},
 		{"two users", []sockRow{a, otherUser}, nil},
 		{"IPv4 and IPv4-mapped", []sockRow{a}, []sockRow{a}},
