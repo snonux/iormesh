@@ -16,7 +16,11 @@
 // exec, exit, fork and argv records carry an exact process start
 // (procstart.c, task iq4); a new process gets its creator's class, target or
 // followed, and the fork and exit records carry the process's (task jq4); the
-// exit clears the hint bit with an atomic and after both entries go (task kq4).
+// exit clears the hint bit with an atomic and after both entries go; the fork,
+// exec and exit hooks activate their process first, a child gets an UNANN
+// word with the fork's bound, written by compare-and-exchange, a stale
+// TRACED word is re-armed, and the fork record's time is the bound (decision
+// #51, task kq4).
 
 //+build ignore
 
@@ -633,6 +637,10 @@ int handle_sched_process_exit(void *ctx) {
     // The thread's numbers in the tracer's PID namespace, which key every
     // per-tid map (pidns.c, M7); 0 for a task outside it, which has no state.
     __u64 ids = iormesh_current_pid_tgid();
+    // First: its filter() activates an entry taken on (decision #51), so
+    // the activation record comes before the folded calls and the exit
+    // record, and before iormesh_forget_target removes the entry.
+    int in_scope = ior_process_exit_in_scope(ctx, &pid, &tid, &group_dead);
 
     // The thread's folded reads and writes, ahead of its exit record; the
     // entry dies with the thread. One lookup for an untraced thread.
@@ -640,7 +648,7 @@ int handle_sched_process_exit(void *ctx) {
     // The thread's Java mark (javamark.c): a recycled tid must not inherit
     // the natives this thread was inside.
     iormesh_java_mark_forget((__u32)ids);
-    if (ior_process_exit_in_scope(ctx, &pid, &tid, &group_dead))
+    if (in_scope)
         ior_emit_process_exit(pid, tid, group_dead);
     // After the scope check, which needs the entry to judge the exit.
     iormesh_forget_target(ctx, (__u32)(ids >> 32));
@@ -730,46 +738,125 @@ ior_task_in_scope(__u32 child_pid, __u32 child_tid) {
     return 1;
 }
 
-// iormesh_make_target makes child, which has not run yet, a target. A full
-// target_map loses it, counted as a drop, and a followed entry goes also
-// then: it would give child's own children the wrong class.
-static __always_inline void iormesh_make_target(__u32 child) {
-    struct iormesh_target traced = {};
+// EEXIST as a BPF hash map's BPF_NOEXIST insert returns it.
+#define IOR_EEXIST 17
+// IORMESH_PUT_TRIES bounds the lookups of one write of a child's word.
+#define IORMESH_PUT_TRIES 3
 
-    // TRACED with an unknown start, as before decision #51's activation.
-    traced.word = IORMESH_WORD(IORMESH_STATE_TRACED, 0);
+// iormesh_put_target gives pid's target_map entry the word nw: in place by
+// a compare-and-exchange from the word just read (decision #51: a blind
+// write through a looked-up pointer can land in another pid's reused
+// element, and a lost exchange looks the key up again), or by an insert.
+// It returns the insert's error; a full map is -E2BIG.
+static __always_inline long iormesh_put_target(__u32 pid, __u64 nw) {
+    struct iormesh_target v = {.word = nw};
+
+    for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
+        struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
+        __u64 w;
+        long err;
+
+        if (t) {
+            w = *(volatile __u64 *)&t->word;
+            if (__sync_val_compare_and_swap(&t->word, w, nw) == w)
+                return 0;
+            continue;
+        }
+        err = bpf_map_update_elem(&target_map, &pid, &v, BPF_NOEXIST);
+        if (err != -IOR_EEXIST)
+            return err;
+    }
+    return -IOR_EEXIST;
+}
+
+// iormesh_put_followed is iormesh_put_target for follow_map.
+static __always_inline long iormesh_put_followed(__u32 pid, __u64 nw) {
+    for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
+        __u64 *f = bpf_map_lookup_elem(&follow_map, &pid), w;
+        long err;
+
+        if (f) {
+            w = *(volatile __u64 *)f;
+            if (__sync_val_compare_and_swap(f, w, nw) == w)
+                return 0;
+            continue;
+        }
+        err = bpf_map_update_elem(&follow_map, &pid, &nw, BPF_NOEXIST);
+        if (err != -IOR_EEXIST)
+            return err;
+    }
+    return -IOR_EEXIST;
+}
+
+// iormesh_rearm_word makes *wp, if TRACED(s), UNANN(s); 1 if it is done or
+// there is nothing to do, 0 if the exchange lost.
+static __always_inline int iormesh_rearm_word(__u64 *wp) {
+    __u64 w = *(volatile __u64 *)wp;
+
+    if (IORMESH_WORD_STATE(w) != IORMESH_STATE_TRACED)
+        return 1;
+    return __sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_UNANN, IORMESH_WORD_TIME(w))) == w;
+}
+
+// iormesh_rearm makes the TRACED(s) words of child, which has not run yet,
+// UNANN(s) (decision #51). Such a word is an earlier process's, left by a
+// skipped exit, or child's own if an iterator activated it before this
+// hook; only that process passes s, so a stale entry traces nothing of
+// child. It runs before any return of the hook, also for a creator outside
+// the tracer's PID namespace (flaw D). A TRACED(0) word, which has no
+// exact start, refuses child, unless the kernel has no start fields at all.
+static __always_inline void iormesh_rearm(__u32 child) {
+    struct iormesh_target *t;
+    __u64 *f;
+
+    if (!iormesh_target_hint(child))
+        return;
+    for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
+        t = bpf_map_lookup_elem(&target_map, &child);
+        if (!t || iormesh_rearm_word(&t->word))
+            break;
+    }
+    if (!IORMESH_FOLLOWED)
+        return;
+    for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
+        f = bpf_map_lookup_elem(&follow_map, &child);
+        if (!f || iormesh_rearm_word(f))
+            break;
+    }
+}
+
+// iormesh_make_target makes child, which has not run yet, a target: its
+// word becomes UNANN(bound), which only child passes, as it started before
+// the hook took bound (decision #51). Any earlier word of the pid is
+// replaced. A full target_map loses it, counted as a drop, and a followed
+// entry goes also then: it would give child's own children the wrong
+// class.
+static __always_inline void iormesh_make_target(__u32 child, __u64 bound) {
     // The hint first, so the child's first syscall finds both.
     iormesh_hint_set(child);
-    if (bpf_map_update_elem(&target_map, &child, &traced, BPF_ANY))
+    if (iormesh_put_target(child, IORMESH_WORD(IORMESH_STATE_UNANN, bound)))
         ior_count_ringbuf_drop();
     if (IORMESH_FOLLOWED)
         bpf_map_delete_elem(&follow_map, &child);
 }
 
 // iormesh_make_followed makes child, which has not run yet, a followed
-// process, unless it is a target already, and returns its class. A full
+// process with the word UNANN(bound), and returns its class. A full
 // follow_map refuses child: its budget is used up. That is counted apart
 // from the drops, as child was never traced. Any other failure is a drop.
 // A pending entry of the pid's earlier process stays, as removing it could
-// remove an explicit target that has just replaced it.
-//
-// Userspace can make child a target between the first look and the insert
-// (AddTarget). It then found no followed entry to remove, so this one goes
-// again, or it would use up the budget for a target. If it does so later,
-// it removes the entry itself.
-static __always_inline __u32 iormesh_make_followed(__u32 child) {
-    __u64 traced = IORMESH_WORD(IORMESH_STATE_TRACED, 0), *refused;
+// remove an explicit target that has just replaced it. So does a live
+// target entry (one userspace wrote, or an earlier process's, re-armed):
+// its own bound decides at the activation, whose record then says TARGET,
+// and the followed entry is there if it refuses child (trial kr4). The
+// fork record says what the creator gave: FOLLOWED.
+static __always_inline __u32 iormesh_make_followed(__u32 child, __u64 bound) {
+    __u64 *refused;
     __u32 zero = 0;
     long err;
 
-    if (iormesh_entry_class(child) == IORMESH_CLASS_TARGET)
-        return IORMESH_CLASS_TARGET;
     iormesh_hint_set(child);
-    err = bpf_map_update_elem(&follow_map, &child, &traced, BPF_ANY);
-    if (iormesh_entry_class(child) == IORMESH_CLASS_TARGET) {
-        bpf_map_delete_elem(&follow_map, &child);
-        return IORMESH_CLASS_TARGET;
-    }
+    err = iormesh_put_followed(child, IORMESH_WORD(IORMESH_STATE_UNANN, bound));
     if (err == -IOR_E2BIG) {
         refused = bpf_map_lookup_elem(&follow_refused_map, &zero);
         if (refused)
@@ -780,36 +867,67 @@ static __always_inline __u32 iormesh_make_followed(__u32 child) {
     return IORMESH_CLASS_FOLLOWED;
 }
 
+// iormesh_raise makes child, whose creator is unknown, a target if it has a
+// followed entry (decision #48), with that entry's own bound (#51), so an
+// earlier process's entry, re-armed to its own start, stays harmless (kr4:
+// 200 of 200 refused, where the raise without it traced 200).
+static __always_inline void iormesh_raise(__u32 child) {
+    __u64 *f = bpf_map_lookup_elem(&follow_map, &child), w;
+
+    if (!f)
+        return;
+    w = *(volatile __u64 *)f;
+    if (IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN)
+        iormesh_make_target(child, IORMESH_WORD_TIME(w));
+}
+
+// iormesh_older_than_session reports whether start, a creator's exact
+// start, is before the session's epoch (clock_map): such a creator was
+// forked before any entry existed (decision #51's proof). 0 for an unknown
+// start or epoch.
+static __always_inline int iormesh_older_than_session(__u64 start) {
+    __u64 *epoch = iormesh_clock(IORMESH_CLOCK_EPOCH);
+
+    return start && epoch && *epoch && start < *epoch;
+}
+
 // iormesh_inherit is M2's process-tree following (iormesh): a new process -
 // not a new thread, which shares its creator's tgid and is covered already -
-// gets its creator's class (decision #48, which has the table of all the
+// gets its creator's class cls (decision #48, which has the table of all the
 // cases). The handler runs in the creator's context inside copy_process(),
 // before the child is first woken, so the entry is there before the child's
 // first syscall and no record of it is lost. ior's filter dropped such a
 // child, since its tgid is new. A PENDING creator's children are not added:
 // until userspace adopts the creator, nothing says its tree belongs to the
-// session (part of the attach gap).
+// session (part of the attach gap). The child's bound is taken here (*bound,
+// also the fork record's time); without one nothing is written, and the
+// child is lost, counted as a drop.
 //
 // It returns the class for the fork record. A creator without a traced
 // entry can still descend from a target, for example if the kernel skipped
 // its own fork hook. So it gives UNKNOWN, and a child that is only
-// followed becomes a target. Only pid 1 has no parent in the namespace. If
-// it has no hint bit either, it never had an entry, and gives NONE.
-static __always_inline __u32 iormesh_inherit(__u32 creator, __u32 child) {
-    __u32 cls = iormesh_entry_class(creator);
-
+// followed becomes a target. NONE needs a creator with no entry and no hint
+// bit that is pid 1, which has no parent in the namespace, or that started
+// before the session's epoch (decision #51).
+static __always_inline __u32 iormesh_inherit(__u32 creator, __u32 cls, __u32 child, __u64 *bound) {
+    if (cls == IORMESH_CLASS_TARGET || cls == IORMESH_CLASS_FOLLOWED) {
+        *bound = iormesh_take_bound();
+        if (!*bound) {
+            ior_count_ringbuf_drop();
+            return cls;
+        }
+    }
     if (cls == IORMESH_CLASS_TARGET) {
-        iormesh_make_target(child);
+        iormesh_make_target(child, *bound);
         return cls;
     }
     if (!IORMESH_FOLLOWED)
         return cls;
     if (cls == IORMESH_CLASS_FOLLOWED)
-        return iormesh_make_followed(child);
-    if (creator == 1 && !iormesh_target_hint(creator))
+        return iormesh_make_followed(child, *bound);
+    if (!iormesh_target_hint(creator) && (creator == 1 || iormesh_older_than_session(iormesh_current_start())))
         return IORMESH_CLASS_NONE;
-    if (iormesh_entry_class(child) == IORMESH_CLASS_FOLLOWED)
-        iormesh_make_target(child);
+    iormesh_raise(child);
     return IORMESH_CLASS_UNKNOWN;
 }
 
@@ -831,14 +949,16 @@ struct trace_event_raw_task_newtask___ior {
 // created task (split out of the handler to keep it short; iormesh).
 static __always_inline void
 ior_emit_task_newtask(__u32 child_pid, __u32 child_tid, __u64 clone_flags,
-                      __u32 creator_pid, __u32 scope_flags,
+                      __u32 creator_pid, __u32 scope_flags, __u64 bound,
                       struct task_newtask_event *ev) {
     ev->event_type = TASK_NEWTASK_EVENT;
     // Not a syscall tracepoint: there is no enter/exit trace id to report.
     ev->trace_id = 0;
     ev->pid = child_pid;
     ev->tid = child_tid;
-    ev->time = bpf_ktime_get_boot_ns();
+    // The child's bound, if it got one: userspace settles the child's
+    // claim with it (decision #51).
+    ev->time = bound ? bound : bpf_ktime_get_boot_ns();
     // The child's name at creation is the creator's, and this handler runs in
     // the creator's context, so bpf_get_current_comm() reports it - the same
     // helper the exec handler uses, and it writes all sizeof(ev->comm) bytes
@@ -874,13 +994,23 @@ ior_emit_task_newtask(__u32 child_pid, __u32 child_tid, __u64 clone_flags,
 // task gets no record. It is no scope_flags value.
 #define IORMESH_NEWTASK_SILENT 0xFFFFFFFFU
 
+// iormesh_tid_in_scope is ior_task_in_scope's tid test (TID_FILTER, which
+// iormesh never sets).
+static __always_inline int iormesh_tid_in_scope(__u32 tid) {
+    return -1 == TID_FILTER || tid == TID_FILTER;
+}
+
 // iormesh_newtask_scope returns the scope_flags of the new task's record,
 // without its class, or IORMESH_NEWTASK_SILENT. Asked after the child got
-// its entry, so a followed child is in scope.
+// its entry. creator_cls is the creator's class, which a new thread
+// shares; a new process is in scope if it has a live entry, one it will
+// activate at its first event (decision #51), so a followed child is too.
 static __always_inline __u32
 iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
-                      __u32 creator_pid, __u32 creator_tid) {
-    if (ior_task_in_scope(child_pid, child_tid))
+                      __u32 creator_cls, __u32 creator_tid) {
+    int child_in = (clone_flags & IOR_CLONE_THREAD) ? creator_cls != 0 : iormesh_entry_live(child_pid);
+
+    if (child_pid != IOR_PID_FILTER && child_in && iormesh_tid_in_scope(child_tid))
         return 0;
     // Out of scope: silent, except for a CLONE_FILES process child of an
     // in-scope creator, whose hidden table writes hit the creator's table.
@@ -889,7 +1019,7 @@ iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
     // documented in AGENTS.md, not something this record can fix.
     if (!(clone_flags & IOR_CLONE_FILES) || (clone_flags & IOR_CLONE_THREAD))
         return IORMESH_NEWTASK_SILENT;
-    if (!ior_task_in_scope(creator_pid, creator_tid))
+    if (!creator_cls || !iormesh_tid_in_scope(creator_tid))
         return IORMESH_NEWTASK_SILENT;
     return IOR_NEWTASK_CHILD_OUT_OF_SCOPE;
 }
@@ -897,13 +1027,15 @@ iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
 // iormesh_on_newtask is the body both task_newtask handlers share: child_tid
 // is the new task's tid as the tracer names it (pidns.c, M7).
 //
-// It reserves the record, reads the creator's class, gives the child its
-// entry and then submits. A promotion will change the class and then
-// reserve its own record (oq4). So if that record comes first, this fork
-// sees the new class, and if it comes second, userspace knows the child
-// already (trial fq4, decision #48). The record is reserved before it is
-// known to be due, so it may be discarded. A failed reserve changes nothing
-// for the child, and is a drop only if the record was due.
+// It re-arms the child's stale words first, then activates the creator if
+// it was taken on (decision #51), so the creator's activation record comes
+// before its folded calls and this record. Then it reserves the record,
+// reads the creator's class, gives the child its entry and submits. A promotion will change the class
+// and then reserve its own record (oq4). So if that record comes first,
+// this fork sees the new class, and if it comes second, userspace knows the
+// child already (trial fq4, decision #48). The record is reserved before it
+// is known to be due, so it may be discarded. A failed reserve changes
+// nothing for the child, and is a drop only if the record was due.
 static __always_inline void iormesh_on_newtask(__u64 clone_flags, __u32 child_tid) {
     // The creator's tgid: this handler runs in the context of the task that
     // called clone, so the current task is the creator.
@@ -914,29 +1046,38 @@ static __always_inline void iormesh_on_newtask(__u64 clone_flags, __u32 child_ti
     // process. Derived rather than read from the child's task_struct so the
     // handler does not depend on when copy_process() assigns p->tgid relative
     // to the tracepoint.
-    __u32 child_pid = (clone_flags & IOR_CLONE_THREAD) ? creator_pid : child_tid;
+    int thread = (clone_flags & IOR_CLONE_THREAD) != 0;
+    __u32 child_pid = thread ? creator_pid : child_tid;
     struct task_newtask_event *ev;
-    __u32 scope_flags, cls;
+    __u32 scope_flags, cls, creator_cls;
+    __u64 bound = 0;
 
+    // Before any return (flaw D of decision #51): a creator outside the
+    // namespace can place a child at a pid with a stale TRACED word.
+    if (!thread && child_pid)
+        iormesh_rearm(child_pid);
     // pid 0: a creator outside the tracer's namespace, never traced, so none
     // of its children is followed or in scope (one it places inside, a
     // runtime's CLONE_NEWPID, is judged at its exec by the pattern session's
     // exec watch); or a child with no number in the namespace.
     if (!creator_pid || !child_pid)
         return;
+    creator_cls = iormesh_gate(creator_pid);
     // The creator's folded reads and writes precede the child, which
     // inherits its fd table (rwagg.c); a no-op for an untraced creator.
     iormesh_rw_flush(creator_tid);
     // Nothing to pass on and nothing to report, as for most forks on the
     // host: they must not cost room in the ring.
-    if (!iormesh_pid_targeted(creator_pid) && !iormesh_pid_targeted(child_pid))
+    if (!creator_cls && !iormesh_entry_live(child_pid))
         return;
     ev = bpf_ringbuf_reserve(&event_map, sizeof(struct task_newtask_event), 0);
-    if (clone_flags & IOR_CLONE_THREAD)
-        cls = iormesh_entry_class(creator_pid);
+    // The class for good is read after the reserve (fq4's order, above).
+    creator_cls = iormesh_entry_class(creator_pid);
+    if (thread)
+        cls = creator_cls;
     else
-        cls = iormesh_inherit(creator_pid, child_pid);
-    scope_flags = iormesh_newtask_scope(clone_flags, child_pid, child_tid, creator_pid, creator_tid);
+        cls = iormesh_inherit(creator_pid, creator_cls, child_pid, &bound);
+    scope_flags = iormesh_newtask_scope(clone_flags, child_pid, child_tid, creator_cls, creator_tid);
     if (!ev) {
         if (scope_flags != IORMESH_NEWTASK_SILENT)
             ior_count_ringbuf_drop();
@@ -949,7 +1090,7 @@ static __always_inline void iormesh_on_newtask(__u64 clone_flags, __u32 child_ti
     // A child out of scope has no class.
     if (!scope_flags)
         scope_flags = cls << IORMESH_CLASS_SHIFT;
-    ior_emit_task_newtask(child_pid, child_tid, clone_flags, creator_pid, scope_flags, ev);
+    ior_emit_task_newtask(child_pid, child_tid, clone_flags, creator_pid, scope_flags, bound, ev);
 }
 
 // The host-mode handler: the classic tracepoint (attached unless the tracer

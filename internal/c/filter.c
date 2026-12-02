@@ -9,7 +9,8 @@
 // cited ior's userspace name it as ior's (task gj4); the histogram bucket
 // index goes through iormesh_index_mask (task ll4); the target-set tests
 // also accept followed processes, and iormesh_entry_class gives a process's
-// class (task jq4).
+// class (task jq4); filter() activates an entry taken on (iormesh_gate,
+// activate.c), and counts the gap of a pending entry only (task kq4).
 
 //+build ignore
 
@@ -842,7 +843,9 @@ static __always_inline void ior_emit_second_name_fixup(__u32 tid, __u32 enter_tr
 #define IORMESH_CLASS_SHIFT 8
 
 // iormesh_entry_class is the class of tgid's entry, TARGET or FOLLOWED, or
-// UNKNOWN if it has none that is traced. The target hint (targethint.c)
+// UNKNOWN if it has none that is traced. It activates nothing (an UNANN
+// entry is not traced yet): the hooks that may activate their own process
+// use iormesh_gate below first. The target hint (targethint.c)
 // rules most tgids out before the lookups. A process moves from follow_map
 // to target_map without a moment in neither, so target_map is read again:
 // a move between the first two lookups would otherwise look like no entry.
@@ -880,37 +883,108 @@ static __always_inline int iormesh_pid_targeted(__u32 tgid) {
     return iormesh_entry_class(tgid) != IORMESH_CLASS_UNKNOWN;
 }
 
-// iormesh_filter_tgid is filter()'s target-set test. Unlike
+// iormesh_word_live reports whether word w is traced or may become so
+// (UNANN).
+static __always_inline int iormesh_word_live(__u64 w) {
+    return IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED || IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN;
+}
+
+// iormesh_target_live reports whether tgid's target_map entry is live
+// (iormesh_word_live).
+static __always_inline int iormesh_target_live(__u32 tgid) {
+    struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &tgid);
+
+    return t && iormesh_word_live(t->word);
+}
+
+// iormesh_entry_live reports whether tgid has a live entry in either map:
+// the fork hook's test of a child that has not run, which activates
+// nothing.
+static __always_inline int iormesh_entry_live(__u32 tgid) {
+    __u64 *f;
+
+    if (!iormesh_target_hint(tgid))
+        return 0;
+    if (iormesh_target_live(tgid))
+        return 1;
+    if (!IORMESH_FOLLOWED)
+        return 0;
+    f = bpf_map_lookup_elem(&follow_map, &tgid);
+    return f && iormesh_word_live(*f);
+}
+
+// IORMESH_ACT_LOST is iormesh_activate's answer for an event that is lost
+// (activate.c), which is no class.
+#define IORMESH_ACT_LOST 0xffU
+
+// iormesh_activate (activate.c) is the slow path below, for a pid with an
+// UNANN entry (decision #51): not inlined, so declared here, as is the read
+// of the current process's start it gets (procstart.c).
+static __noinline __u32 iormesh_activate(__u32 pid, __u64 start);
+static __always_inline __u64 iormesh_current_start(void);
+
+// iormesh_gate is the current process tgid's target-set test: the class it
+// is traced as, or 0. An UNANN entry, one taken on and not announced yet, is
+// activated first (activate.c), which puts its activation record into the
+// ring before any record this answer lets through; that costs the fast
+// path one compare of the state bits. A lost activation is 0: its drop is
+// counted there. A tgid the target hint (targethint.c) rules out costs one
+// array access instead of the hash lookup: that is nearly every call
+// filter() sees. target_map is read first, as targets make most records,
+// and again for the reason iormesh_entry_class gives.
+static __always_inline __u32 iormesh_gate(__u32 tgid) {
+    struct iormesh_target *t;
+    __u64 *f, w;
+    __u32 class;
+
+    if (!iormesh_target_hint(tgid))
+        return 0;
+    t = bpf_map_lookup_elem(&target_map, &tgid);
+    if (t) {
+        w = t->word;
+        if (IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
+            return IORMESH_CLASS_TARGET;
+        if (IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN)
+            goto activate;
+    }
+    if (IORMESH_FOLLOWED) {
+        f = bpf_map_lookup_elem(&follow_map, &tgid);
+        if (f) {
+            w = *f;
+            if (IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
+                return IORMESH_CLASS_FOLLOWED;
+            if (IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN)
+                goto activate;
+        }
+        t = bpf_map_lookup_elem(&target_map, &tgid);
+        if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED)
+            return IORMESH_CLASS_TARGET;
+    }
+    return 0;
+activate:
+    class = iormesh_activate(tgid, iormesh_current_start());
+    return class == IORMESH_ACT_LOST ? 0 : class;
+}
+
+// iormesh_filter_tgid is filter()'s target-set test, iormesh_gate. Unlike
 // iormesh_pid_targeted it counts every record a PENDING process loses while
 // userspace decides whether it matches the pattern: that count is the
 // attach_gap drop userspace reports once it adopts the process (maps.h), so
 // the gap is never silent. Only filter() counts, so each record is counted
 // once; it runs once per enter or exit handler, which emits one record each.
-// A tgid the target hint (targethint.c) rules out costs one array access
-// instead of the hash lookup: that is nearly every call filter() sees. A
-// followed process is traced also while it has a pending entry, so it
-// loses nothing to a verdict. target_map is read first, as targets make
-// most records, and again for the reason iormesh_entry_class gives.
+// A followed process is traced also while it has a pending entry, so it
+// loses nothing to a verdict. The entry is looked up afresh for the count:
+// the gate's pointer may be another pid's element by now.
 static __always_inline int iormesh_filter_tgid(__u32 tgid) {
     struct iormesh_target *t;
-    __u64 *f;
 
+    if (iormesh_gate(tgid))
+        return 1;
     if (!iormesh_target_hint(tgid))
         return 0;
     t = bpf_map_lookup_elem(&target_map, &tgid);
-    if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED)
-        return 1;
-    if (IORMESH_FOLLOWED) {
-        f = bpf_map_lookup_elem(&follow_map, &tgid);
-        if (f && IORMESH_WORD_STATE(*f) == IORMESH_STATE_TRACED)
-            return 1;
-        t = bpf_map_lookup_elem(&target_map, &tgid);
-        if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED)
-            return 1;
-    }
-    if (!t)
-        return 0;
-    __sync_fetch_and_add(&t->gap, 1);
+    if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_PENDING)
+        __sync_fetch_and_add(&t->gap, 1);
     return 0;
 }
 

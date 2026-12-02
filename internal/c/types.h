@@ -17,7 +17,8 @@
 // TCP_STATE_INITIAL_CLIENT and TCP_STATE_INITIAL_SERVER added (sock.c,
 // task cm4); leader_start added to process_exec_event and
 // process_exit_event, creator_start to task_newtask_event (exec.c, task
-// iq4).
+// iq4); ACTIVATION_EVENT, REFUSAL_EVENT and struct activation_event added
+// (filter.c, task kq4).
 
 //+build ignore
 
@@ -152,6 +153,13 @@
 // number of its first byte; sent by the call's exit hook in place of its
 // ret_event (struct mmsg_event, mmsg.c, task oh4).
 #define MMSG_EVENT 78
+// iormesh: a process taken on (an UNANN entry, decision #51) passed its
+// entry's bound and is traced from here on; reserved before any of its
+// traced records (struct activation_event, filter.c, task kq4).
+#define ACTIVATION_EVENT 79
+// iormesh: a process started after its entry's bound, so the entry was an
+// earlier process's and is withdrawn (the same struct, filter.c, task kq4).
+#define REFUSAL_EVENT 80
 
 #define UNCLASSIFIED 0
 #define READ_CLASSIFIED 1
@@ -1420,4 +1428,21 @@ struct mmsg_event {
     __u64 sk;
     __u32 seq;
     __u32 flags;
+};
+
+// activation_event (iormesh, filter.c, decision #51, task kq4) is the
+// record of an activation (ACTIVATION_EVENT) or a refusal (REFUSAL_EVENT)
+// of pid's entry of class (IORMESH_CLASS_*, filter.c): start is the
+// process's exact start (procstart.c), bound the entry's time it was
+// checked against. An activation comes before every record of the process
+// that its new word lets through. No tid: an iterator activates a process
+// that is not running. 40 bytes, no implicit padding.
+struct activation_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u64 time;
+    __u32 pid;
+    __u32 class;
+    __u64 start;
+    __u64 bound;
 };

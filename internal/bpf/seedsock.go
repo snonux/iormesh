@@ -17,7 +17,21 @@ const (
 	seedListenProg    = "iormesh_seed_listen"
 	seedSockProg      = "iormesh_seed_sock"
 	seedListenMapName = "seed_listen_map"
+	// activatePassProg is the activation pass (internal/c/activate.c,
+	// decision #51), a task iterator.
+	activatePassProg = "iormesh_activate_pass"
 )
+
+// ActivationPass activates every process taken on that has not made an
+// event of its own yet, one blocked in accept for one, so its activation
+// record is in the ring (decision #51). SeedSockets runs it first; it is
+// also what bounds a held fork record's wait (internal/cli).
+func (t *Tracer) ActivationPass() error {
+	if t.closed() {
+		return errClosed
+	}
+	return t.runIter(activatePassProg)
+}
 
 // SeedSockets registers every TCP socket the traced processes already
 // hold — opened before the session, or before a process became a target —
@@ -30,8 +44,9 @@ const (
 // the targets are in target_map: a socket seeded before the state
 // tracepoint ran could close unseen.
 //
-// It empties seed_listen_map, runs the listener pass, then the socket
-// pass: each iterator is attached, read to the end once — the programs
+// It empties seed_listen_map, runs the activation pass (ActivationPass),
+// the listener pass, then the socket pass: each iterator is attached, read
+// to the end once — the programs
 // write nothing to the reader, their work is the visit — and detached.
 // It empties the map again afterwards, so the addresses and ports of
 // listeners that belong to no target do not stay in the kernel until
@@ -61,7 +76,7 @@ func (t *Tracer) SeedSockets() (err error) {
 			err = errors.Join(err, fmt.Errorf("empty %s: %w", seedListenMapName, cerr))
 		}
 	}()
-	for _, name := range []string{seedListenProg, seedSockProg} {
+	for _, name := range []string{activatePassProg, seedListenProg, seedSockProg} {
 		if err := t.runIter(name); err != nil {
 			return err
 		}
@@ -69,8 +84,8 @@ func (t *Tracer) SeedSockets() (err error) {
 	return nil
 }
 
-// runIter attaches the task-file iterator name, reads it to the end and
-// detaches it.
+// runIter attaches the task or task-file iterator name, reads it to the end
+// and detaches it.
 func (t *Tracer) runIter(name string) (err error) {
 	prog, err := t.module.GetProgram(name)
 	if err != nil {

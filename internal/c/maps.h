@@ -9,7 +9,8 @@
 // iormesh_index_mask added (verifier-safe slot index, task il4);
 // iormesh_index_clamp added (non-power-of-two bounds, task ll4);
 // follow_map and follow_refused_map added (task jq4); both maps' values carry
-// one word of state and time (task kq4).
+// one word of state and time, and clock_map and activation_stat_map are
+// added (task kq4).
 
 //+build ignore
 
@@ -31,8 +32,9 @@
 #define IORMESH_WORD_TIME(word) ((__u64)(word) & IORMESH_TIME_MASK)
 
 // struct iormesh_target is one target_map value. A TRACED entry is a process
-// whose syscalls are traced: a session target userspace inserted, or a child
-// the task_newtask handler inserted because its creator was TRACED (M2
+// whose syscalls are traced: a session target userspace inserted, or a
+// process that activated its UNANN entry (filter.c), such as a child the
+// task_newtask handler gave one because its creator was traced (M2
 // process-tree following, exec.c). A PENDING entry exists only in pattern
 // sessions (IORMESH_EXEC_WATCH): the sched_process_exec handler inserts it for
 // every exec of an untraced process, before it emits the exec_argv_event
@@ -92,6 +94,41 @@ struct {
     __type(key, __u32);
     __type(value, __u64);
 } follow_refused_map SEC(".maps");
+
+// clock_map holds the activation's shared times (decision #51, filter.c):
+//   IORMESH_CLOCK_LAST   the last bound taken (iormesh_take_bound): every
+//                        bound is above it, so no two UNANN words are equal
+//   IORMESH_CLOCK_EPOCH  the session's epoch, a bound userspace takes before
+//                        its first entry (userop.c): a creator that started
+//                        before it was forked before any entry existed
+//   IORMESH_CLOCK_OUT    the bound userspace's last IORMESH_OP_BOUND took,
+//                        which it reads back (a test run returns 32 bits)
+// An ARRAY, so each access is an inlined lookup.
+#define IORMESH_CLOCK_LAST 0
+#define IORMESH_CLOCK_EPOCH 1
+#define IORMESH_CLOCK_OUT 2
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 3);
+    __type(key, __u32);
+    __type(value, __u64);
+} clock_map SEC(".maps");
+
+// activation_stat_map counts what the activation refused or could not do
+// (decision #51), per CPU as ringbuf_drop_map:
+//   IORMESH_ACT_REFUSED  processes refused: started after their entry's
+//                        bound (strangers, or a real child the clock
+//                        difference refused; the kernel cannot tell)
+//   IORMESH_ACT_NOBOUND  bounds not taken: 16 tries found no unique one,
+//                        so a child was lost (also counted as a drop)
+#define IORMESH_ACT_REFUSED 0
+#define IORMESH_ACT_NOBOUND 1
+struct {
+    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+    __uint(max_entries, 2);
+    __type(key, __u32);
+    __type(value, __u64);
+} activation_stat_map SEC(".maps");
 
 // event_map is the ring buffer carrying every event to userspace. max_entries
 // is its size in BYTES, and iormesh loads it as written here: its loader

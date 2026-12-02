@@ -143,7 +143,8 @@ func checkSeedSockPoison(t *testing.T, btfPath string) {
 }
 
 // startFields are the fields that the reads of a process's start need
-// (procstart.c; the last one only iormesh_seed_start, sock.c).
+// (procstart.c; the last one only iormesh_seed_start, which the iterators
+// read, the seeding's and the activation pass's).
 var startFields = []string{"group_leader", "start_boottime", "sighand"}
 
 // startPrograms read a process's start, and startFieldPrograms says which

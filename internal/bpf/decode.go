@@ -8,7 +8,8 @@
 // SIGNAL_EVENT (M2 step 7), RW_AGGREGATE_EVENT (M2 step 11),
 // STACK_EVENT (M2 step 9), STACK_INLINE_EVENT (task kd4) and
 // JAVA_MARK_EVENT (task td4; its fast decoder, task ud4), TCP_SEQ_EVENT
-// (task xe4) and MMSG_EVENT (task oh4) added.
+// (task xe4), MMSG_EVENT (task oh4), ACTIVATION_EVENT and REFUSAL_EVENT
+// (task kq4) added.
 
 package bpf
 
@@ -114,6 +115,10 @@ func addControlDecoders(d map[types.EventType]decoder) {
 	d[types.PROCESS_EXIT_EVENT] = typed(types.NewProcessExitEventFast)
 	d[types.TASK_NEWTASK_EVENT] = typed(types.NewTaskNewtaskEventFast)
 	d[types.TASK_RENAME_EVENT] = typed(types.NewTaskRenameEventFast)
+	// Task kq4 (decision #51): a process taken on activated its entry, or
+	// was refused; one record each, so the reflective decoder does.
+	d[types.ACTIVATION_EVENT] = typed(types.NewActivationEvent)
+	d[types.REFUSAL_EVENT] = typed(types.NewActivationEvent)
 	// No iormesh program emits it: ior's restart fold was not lifted
 	// (task pf4). The entry stays so the table matches ior's.
 	d[types.SYSCALL_RESTART_EVENT] = typed(types.NewSyscallRestartEventFast)

@@ -165,13 +165,20 @@ func TestForkOrderObject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	subprograms, err := sectionRefs(f, ".text")
+	// The subprograms, the activation (activate.c, decision #51), look the
+	// maps of the classes up, change a word by an exchange and put their
+	// own records into the ring, which they submit or discard. They must
+	// insert and delete nothing, which forkOrder, stepping over them,
+	// would not see.
+	text, err := f.Section(".text").Data()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for at, name := range subprograms {
-		if classMap(name) || name == "event_map" {
-			t.Errorf("subprogram instruction %d uses %s, which forkOrder does not see", at, name)
+	for pc := 0; (pc+1)*8 <= len(text); pc++ {
+		in := text[pc*8 : pc*8+8]
+		helper := binary.LittleEndian.Uint32(in[4:])
+		if in[0] == bpfCall && in[1]>>4 == 0 && (helper == helperUpdate || helper == helperDelete) {
+			t.Errorf("subprogram instruction %d calls helper %d, which forkOrder does not see", pc, helper)
 		}
 	}
 	for _, name := range []string{"tracepoint/task/task_newtask", "raw_tracepoint/task_newtask"} {

@@ -167,27 +167,36 @@ type forkRow struct {
 	// left whose removal clears it.
 	full bool
 	lost uint64
+	// refused is how many activations of the child were refused (decision
+	// #51).
+	refused uint64
 }
 
 // forkRows are decision #48's table and its cases of a child that has an
-// entry. An n comes before the creator's other states.
+// entry. An n comes before the creator's other states. A child's own entry,
+// written before it exists, is a bare word, TRACED with no start, as an
+// earlier process's left by a skipped exit is: the fork hook re-arms it,
+// and the child, which started after it, is refused (N), counted as such
+// (refused), and makes no exit record (decision #51). A followed one is
+// raised to a target with that bound by an unknown creator, and refused
+// as one.
 var forkRows = []forkRow{
 	{creator: 'n', child: 'n', class: noRecord, entries: "--"},
 	{creator: 'n', child: 'p', class: noRecord, entries: "P-"},
-	{creator: 'n', child: 'f', class: types.ClassUnknown, entries: "T-"},
-	{creator: 'n', child: 't', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'n', child: 'f', class: types.ClassUnknown, entries: "N-", refused: 1},
+	{creator: 'n', child: 't', class: types.ClassUnknown, entries: "N-", refused: 1},
 	{creator: 'N', child: 'n', class: noRecord, entries: "--"},
 	{creator: 'N', child: 'p', class: noRecord, entries: "P-"},
-	{creator: 'N', child: 'f', class: types.ClassUnknown, entries: "T-"},
-	{creator: 'N', child: 't', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'N', child: 'f', class: types.ClassUnknown, entries: "N-", refused: 1},
+	{creator: 'N', child: 't', class: types.ClassUnknown, entries: "N-", refused: 1},
 	{creator: 'p', child: 'n', class: noRecord, entries: "--"},
 	{creator: 'p', child: 'p', class: noRecord, entries: "P-"},
-	{creator: 'p', child: 'f', class: types.ClassUnknown, entries: "T-"},
-	{creator: 'p', child: 't', class: types.ClassUnknown, entries: "T-"},
+	{creator: 'p', child: 'f', class: types.ClassUnknown, entries: "N-", refused: 1},
+	{creator: 'p', child: 't', class: types.ClassUnknown, entries: "N-", refused: 1},
 	{creator: 'f', child: 'n', class: types.ClassFollowed, entries: "-F"},
 	{creator: 'f', child: 'p', class: types.ClassFollowed, entries: "PF"},
 	{creator: 'f', child: 'f', class: types.ClassFollowed, entries: "-F"},
-	{creator: 'f', child: 't', class: types.ClassTarget, entries: "T-"},
+	{creator: 'f', child: 't', class: types.ClassFollowed, entries: "NF", refused: 1},
 	{creator: 't', child: 'n', class: types.ClassTarget, entries: "T-"},
 	{creator: 't', child: 'p', class: types.ClassTarget, entries: "T-"},
 	{creator: 't', child: 'f', class: types.ClassTarget, entries: "T-"},
@@ -195,10 +204,10 @@ var forkRows = []forkRow{
 
 	{first: true, creator: 'n', child: 'n', class: noRecord, entries: "--"},
 	{first: true, creator: 'n', child: 'p', class: noRecord, entries: "P-"},
-	{first: true, creator: 'n', child: 'f', class: types.ClassNone, entries: "-F"},
-	{first: true, creator: 'n', child: 't', class: types.ClassNone, entries: "T-"},
-	{first: true, creator: 'N', child: 'f', class: types.ClassUnknown, entries: "T-"},
-	{first: true, creator: 'p', child: 'f', class: types.ClassUnknown, entries: "T-"},
+	{first: true, creator: 'n', child: 'f', class: types.ClassNone, entries: "-N", refused: 1},
+	{first: true, creator: 'n', child: 't', class: types.ClassNone, entries: "N-", refused: 1},
+	{first: true, creator: 'N', child: 'f', class: types.ClassUnknown, entries: "N-", refused: 1},
+	{first: true, creator: 'p', child: 'f', class: types.ClassUnknown, entries: "N-", refused: 1},
 	{first: true, creator: 'f', child: 'n', class: types.ClassFollowed, entries: "-F"},
 	{first: true, creator: 't', child: 'n', class: types.ClassTarget, entries: "T-"},
 
@@ -249,10 +258,11 @@ func checkForkRows(tr *ibpf.Tracer, first *classWorker) error {
 	return errs
 }
 
-// run forks the child pid, checks its entries and the losses, and kills
-// it. Then its entries must be gone, and its hint bit, also if an insert
-// failed: the group-dead exit clears it whether it removed an entry or not
-// (decision #51, task kq4).
+// run forks the child pid, has the activation pass settle its entries
+// (decision #51: the child may not have made an event yet), checks them,
+// the losses and the refusals, and kills it. Then its entries must be gone,
+// and its hint bit, also if an insert failed: the group-dead exit clears it
+// whether it removed an entry or not (task kq4).
 func (r forkRow) run(tr *ibpf.Tracer, creator *classWorker, pid uint32) error {
 	if err := errors.Join(setEntry(tr, creator.pid, r.creator), setEntry(tr, pid, r.child)); err != nil {
 		return err
@@ -264,26 +274,32 @@ func (r forkRow) run(tr *ibpf.Tracer, creator *classWorker, pid uint32) error {
 			return err
 		}
 	}
-	before, err := tr.Losses()
-	if err != nil {
+	before, err1 := tr.Losses()
+	refusedBefore, _, err2 := tr.Activations()
+	if err := errors.Join(err1, err2); err != nil {
 		return err
 	}
 	if _, err := creator.do("hold %d", pid); err != nil {
 		return err
 	}
+	if err := tr.ActivationPass(); err != nil {
+		return err
+	}
 	entries, err1 := rawEntries(tr, pid)
 	after, err2 := tr.Losses()
+	refused, _, err6 := tr.Activations()
 	_, err3 := creator.do("kill %d", pid)
 	left, err4 := rawEntries(tr, pid)
 	word, err5 := hintWord(tr, "target_hint_kern", pid>>6)
-	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
+	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
 		return err
 	}
 	hint := word>>(pid&63)&1 == 1
+	refused -= refusedBefore
 	if lost := after.Kernel - before.Kernel; entries != r.entries || lost != r.lost || after.Refused != 0 ||
-		left != "--" || hint {
-		return fmt.Errorf("entries %s, lost %d, refused %d, then entries %s, hint bit %v; want %s, %d, 0, --, false",
-			entries, lost, after.Refused, left, hint, r.entries, r.lost)
+		refused != r.refused || left != "--" || hint {
+		return fmt.Errorf("entries %s, lost %d, budget refused %d, activations refused %d, then entries %s, hint bit %v; want %s, %d, 0, %d, --, false",
+			entries, lost, after.Refused, refused, left, hint, r.entries, r.lost, r.refused)
 	}
 	return nil
 }
@@ -298,7 +314,8 @@ func (r forkRow) checkRecords(e *classEvents, pid uint32) error {
 	if class, ok := e.exits[pid]; ok {
 		exit = class
 	}
-	wantExit, ok := map[string]types.Class{"T-": types.ClassTarget, "-F": types.ClassFollowed, "PF": types.ClassFollowed}[r.entries]
+	wantExit, ok := map[string]types.Class{"T-": types.ClassTarget, "-F": types.ClassFollowed, "PF": types.ClassFollowed,
+		"NF": types.ClassFollowed}[r.entries]
 	if !ok {
 		wantExit = noRecord
 	}

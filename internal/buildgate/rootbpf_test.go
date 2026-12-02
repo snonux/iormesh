@@ -25,9 +25,9 @@ import (
 // 0g4), the msghdr data calls (task oh4), the MSG_PEEK receives
 // counted once (task ok4), the seeding of a connection opened before
 // the session (task cm4), a drain's mark after the records it waits for
-// (task cq4), the exact process starts (task iq4) and the classes of
-// processes with the followed ones' budget (task jq4), all in the one test
-// binary of ./internal.
+// (task cq4), the exact process starts (task iq4), the classes of
+// processes with the followed ones' budget (task jq4) and the activation
+// (task kq4), all in the one test binary of ./internal.
 var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_root_test.go",
 	"internal/loader_root_test.go", "internal/follow_root_test.go",
 	"internal/javamark_root_test.go", "internal/dispatch_root_test.go",
@@ -39,7 +39,8 @@ var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_
 	"internal/msgcalls_root_test.go", "internal/peek_root_test.go",
 	"internal/preopen_root_test.go", "internal/drainmark_root_test.go",
 	"internal/startstamp_root_test.go", "internal/forkclass_root_test.go",
-	"internal/forkkinds_root_test.go", "internal/forkrows_root_test.go"}
+	"internal/forkkinds_root_test.go", "internal/forkrows_root_test.go",
+	"internal/activation_root_test.go"}
 
 // testFunctionsIn returns the names of the top-level Test functions of the Go
 // file at the repository path rel. Adapted from ior

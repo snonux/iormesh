@@ -331,6 +331,8 @@ type rawTarget struct {
 
 // The states of a word (maps.h, IORMESH_STATE_*).
 const (
+	rawNone    = 0
+	rawUnann   = 1
 	rawTraced  = 2
 	rawPending = 3
 )
@@ -365,26 +367,28 @@ func getTarget(tr *ibpf.Tracer, pid uint32) (rawTarget, bool, error) {
 	return *(*rawTarget)(unsafe.Pointer(&raw[0])), true, nil
 }
 
-// rawEntries shows pid's entries in both maps: "T" (traced), "P" (pending)
-// or "-", then "F" or "-".
+// rawEntries shows pid's entries in both maps: "T" (traced), "P" (pending),
+// "U" (not announced yet), "N" (withdrawn) or "-", then "F" (traced), "U",
+// "N" or "-".
 func rawEntries(tr *ibpf.Tracer, pid uint32) (string, error) {
 	s := "-"
 	v, ok, err := getTarget(tr, pid)
 	if ok {
-		s = map[uint64]string{rawTraced: "T", rawPending: "P"}[v.Word>>62]
+		s = map[uint64]string{rawTraced: "T", rawPending: "P", rawUnann: "U", rawNone: "N"}[v.Word>>62]
 	}
 	f, err2 := tracerMap(tr, "follow_map")
 	if err := errors.Join(err, err2); err != nil {
 		return "", err
 	}
-	_, err = f.GetValue(unsafe.Pointer(&pid))
+	raw, err := f.GetValue(unsafe.Pointer(&pid))
 	switch {
-	case err == nil:
-		return s + "F", nil
+	case err == nil && len(raw) == 8:
+		w := *(*uint64)(unsafe.Pointer(&raw[0]))
+		return s + map[uint64]string{rawTraced: "F", rawUnann: "U", rawNone: "N"}[w>>62], nil
 	case errors.Is(err, unix.ENOENT):
 		return s + "-", nil
 	}
-	return "", err
+	return "", fmt.Errorf("follow_map's entry of %d: %d bytes, %w", pid, len(raw), err)
 }
 
 // hintWord is the word at index word of one of the hint bitmaps.

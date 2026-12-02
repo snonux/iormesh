@@ -17,8 +17,9 @@ import (
 )
 
 // The processes of forkkinds_root_test.go and forkrows_root_test.go
-// (decision #48): the test binary re-run with classRoleEnv set to one of
-// the roles below (TestMain).
+// (decision #48), and activation_root_test.go's classSpin (decision #51):
+// the test binary re-run with classRoleEnv set to one of the roles below
+// (TestMain).
 
 // classRoleEnv names the role of such a process.
 const classRoleEnv = "IORMESH_CLASS_ROLE"
@@ -60,6 +61,8 @@ func classMain(role string) int {
 		err = runClassInit()
 	case classTracer:
 		err = runClassTracer()
+	case classSpin:
+		err = runClassSpin()
 	default:
 		err = errors.New("unknown role")
 	}

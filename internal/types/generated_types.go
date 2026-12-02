@@ -160,6 +160,8 @@ const STACK_INLINE_EVENT = 75
 const JAVA_MARK_EVENT = 76
 const TCP_SEQ_EVENT = 77
 const MMSG_EVENT = 78
+const ACTIVATION_EVENT = 79
+const REFUSAL_EVENT = 80
 const UNCLASSIFIED = 0
 const READ_CLASSIFIED = 1
 const WRITE_CLASSIFIED = 2
@@ -4864,4 +4866,74 @@ func (m *MmsgEvent) Bytes() ([]byte, error) {
 
 func (m *MmsgEvent) Recycle() {
 	poolOfMmsgEvents.Put(m)
+}
+
+type ActivationEvent struct {
+	EventType EventType
+	TraceId   TraceId
+	Time      uint64
+	Pid       uint32
+	Class     uint32
+	Start     uint64
+	Bound     uint64
+}
+
+func (a ActivationEvent) String() string {
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Class:%v Start:%v Bound:%v", a.EventType, a.TraceId, a.Time, a.Pid, a.Class, a.Start, a.Bound)
+}
+
+func (a ActivationEvent) Equals(other any) bool {
+	otherConcrete, ok := other.(*ActivationEvent)
+	if !ok {
+		return false
+	}
+	return a.EventType == otherConcrete.EventType && a.TraceId == otherConcrete.TraceId && a.Time == otherConcrete.Time && a.Pid == otherConcrete.Pid && a.Class == otherConcrete.Class && a.Start == otherConcrete.Start && a.Bound == otherConcrete.Bound
+}
+
+func (a *ActivationEvent) GetEventType() EventType {
+	return a.EventType
+}
+
+func (a *ActivationEvent) GetTraceId() TraceId {
+	return a.TraceId
+}
+
+func (a *ActivationEvent) GetPid() uint32 {
+	return a.Pid
+}
+
+func (a *ActivationEvent) GetTime() uint64 {
+	return a.Time
+}
+
+var poolOfActivationEvents = sync.Pool{
+	New: func() any { return &ActivationEvent{} },
+}
+
+func NewActivationEvent(raw []byte) *ActivationEvent {
+	if len(raw) < 40 {
+		return nil
+	}
+	a := poolOfActivationEvents.Get().(*ActivationEvent)
+	a.EventType = EventType(binary.LittleEndian.Uint32(raw[0:]))
+	a.TraceId = TraceId(binary.LittleEndian.Uint32(raw[4:]))
+	a.Time = binary.LittleEndian.Uint64(raw[8:])
+	a.Pid = binary.LittleEndian.Uint32(raw[16:])
+	a.Class = binary.LittleEndian.Uint32(raw[20:])
+	a.Start = binary.LittleEndian.Uint64(raw[24:])
+	a.Bound = binary.LittleEndian.Uint64(raw[32:])
+	return a
+}
+
+func (a *ActivationEvent) Bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	err := binary.Write(buf, binary.LittleEndian, a)
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (a *ActivationEvent) Recycle() {
+	poolOfActivationEvents.Put(a)
 }

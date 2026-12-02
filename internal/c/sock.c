@@ -813,32 +813,6 @@ static __always_inline __s32 iormesh_seed_role(struct sock *sk, int state) {
     return TCP_STATE_INITIAL_CLIENT;
 }
 
-// iormesh_seed_start is the exact start of the process of task, which the
-// walk visits and which need not be the current one, or 0 if it is not
-// certain. The walk holds task but not its leader: if task is a thread that
-// has been released, the leader may be gone, and its memory another
-// process's. So task must still have its sighand after the read: releasing
-// it clears sighand first, and the leader is released only after all other
-// threads. The walk runs each program under RCU, and a released leader is
-// freed only after a grace period, so it was not freed before the read. A
-// missing field gives 0, as in iormesh_leader_start (procstart.c).
-//
-// Open limit: at an exec by task, if it is not the leader, de_thread (v5.14)
-// copies the leader's start to task and then makes task its own leader.
-// Nothing read in between (exec.c, pid.c) is shown to keep these two writes
-// in order for a reader without a lock. On a weakly ordered CPU (arm64),
-// this might give task's own, later start. x86 keeps writes in order.
-static __always_inline __u64 iormesh_seed_start(struct task_struct *task) {
-    __u64 start = iormesh_leader_start(task);
-
-    if (!bpf_core_field_exists(task->sighand))
-        return 0;
-    barrier_var(task);
-    if (!BPF_CORE_READ(task, sighand))
-        return 0;
-    return start;
-}
-
 // iormesh_seed_register registers sk to pid's descriptor fd, with that
 // process's start, as a connect would, and reports whether it did. A
 // socket registered already - by an earlier seeding, or by a connect or
@@ -874,7 +848,9 @@ iormesh_seed_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino, __u64 sta
 // every state change of it is then later than its snapshot. The tracer's
 // own process is never a target (filter.c, IOR_PID_FILTER), and a task
 // outside the tracer's PID namespace has pid 0 (pidns.c), so a pod's
-// tracer seeds its pod's processes only.
+// tracer seeds its pod's processes only. A process taken on is activated
+// first (activate.c, decision #51), so its activation record comes before
+// the snapshot.
 SEC("iter/task_file")
 int iormesh_seed_sock(void *ctx) {
     struct iormesh_iter_task_file it;
@@ -887,7 +863,7 @@ int iormesh_seed_sock(void *ctx) {
     if (!iormesh_iter_copy(&it, ctx))
         return 0;
     pid = iormesh_task_tgid((struct task_struct *)it.task);
-    if (!pid || pid == IOR_PID_FILTER || !iormesh_pid_targeted(pid))
+    if (!pid || pid == IOR_PID_FILTER || !iormesh_gate_task(pid, (struct task_struct *)it.task))
         return 0;
     sk = iormesh_tcp_sock_of_file((struct file *)it.file, &ino);
     if (!sk)

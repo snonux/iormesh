@@ -56,6 +56,10 @@ type Config struct {
 	// the uprobe programs are not loaded and the handlers' lookup is
 	// pruned at load.
 	JavaMarks bool
+	// TestWiden widens the activation's window between its record's
+	// reserve and its exchange (IORMESH_TEST_WIDEN, flags.h): for the root
+	// test that shows the order (task kq4) and nothing else.
+	TestWiden bool
 	// Buffer is how many decoded records may wait for the consumer (in
 	// batches of up to 256); 0 means 4096. A full channel is
 	// backpressure: the ring buffer then fills and the kernel counts
@@ -106,6 +110,9 @@ type Tracer struct {
 	// seedMu keeps two seedings (seedsock.go) from emptying and filling
 	// seed_listen_map under each other.
 	seedMu sync.Mutex
+	// opMu keeps two TakeBound calls (userop.go) from reading each other's
+	// bound out of clock_map.
+	opMu sync.Mutex
 	// from is CLOCK_MONOTONIC once every probe was attached (TracingFrom).
 	from uint64
 }
@@ -190,15 +197,35 @@ func (t *Tracer) load(cfg Config) error {
 	if err := t.setJavaMarks(cfg.JavaMarks); err != nil {
 		return err
 	}
+	if err := setFlag(t.module, "IORMESH_TEST_WIDEN", cfg.TestWiden); err != nil {
+		return err
+	}
 	if err := t.module.BPFLoadObject(); err != nil {
 		// A permission refusal gets a hint naming SELinux or another LSM
 		// rather than libbpf's usually wrong RLIMIT_MEMLOCK (lsmhint.go).
 		return fmt.Errorf("load BPF object: %w", withLoadHint(err, hostHintEnv()))
 	}
+	// Before the first entry: a creator that started before the epoch was
+	// forked before any entry existed (decision #51).
+	if err := t.takeEpoch(); err != nil {
+		return err
+	}
 	for _, pid := range cfg.Pids {
 		if err := t.AddTarget(pid); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// setFlag sets the load-time switch name to 1 if on, else 0.
+func setFlag(m *bpf.Module, name string, on bool) error {
+	v := uint32(0)
+	if on {
+		v = 1
+	}
+	if err := m.InitGlobalVariable(name, v); err != nil {
+		return fmt.Errorf("set %s: %w", name, err)
 	}
 	return nil
 }

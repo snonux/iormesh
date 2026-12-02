@@ -70,6 +70,7 @@ func directDecodeCases() []directDecodeCase {
 		c("ProcessExitEvent", func(r []byte) any { return NewProcessExitEvent(r) }, func() any { return &ProcessExitEvent{} }),
 		c("TaskNewtaskEvent", func(r []byte) any { return NewTaskNewtaskEvent(r) }, func() any { return &TaskNewtaskEvent{} }),
 		c("TaskRenameEvent", func(r []byte) any { return NewTaskRenameEvent(r) }, func() any { return &TaskRenameEvent{} }),
+		c("ActivationEvent", func(r []byte) any { return NewActivationEvent(r) }, func() any { return &ActivationEvent{} }),
 		c("SyscallRestartEvent", func(r []byte) any { return NewSyscallRestartEvent(r) }, func() any { return &SyscallRestartEvent{} }),
 		c("TcpStateEvent", func(r []byte) any { return NewTcpStateEvent(r) }, func() any { return &TcpStateEvent{} }),
 		c("ExecArgvEvent", func(r []byte) any { return NewExecArgvEvent(r) }, func() any { return &ExecArgvEvent{} }),

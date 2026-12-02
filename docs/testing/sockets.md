@@ -418,3 +418,57 @@ only in the summary.
 Not tested: the limit itself, 8192, which no test reaches in a real
 session; a promotion with its descendants (oq4); a skipped fork or exit hook; weakly
 ordered CPUs; and el9.
+
+## Activation (task kq4, 2026-12-02)
+
+Decision #51's kernel side, step 5 of its plan. Since then a child of a
+traced process gets an `UNANN` word with the fork hook's bound, and the
+fork harness and table above check that word, not `TRACED`:
+
+- **The fork hook's C code** (`forkclass_harness_test.go`) now runs
+  the whole hook for every case, then the child's first event, with
+  the activation simulated (a child that started at 50, bounds from
+  101). A word a child has before its hook is bare, as an earlier
+  process's left by a skipped exit is: it is re-armed and refused,
+  also for a creator outside the namespace (flaw D). A creator older
+  than the session's epoch gives `none`, a younger one stays unknown.
+  Userspace takes the child on before each of the hook's eight map
+  calls in turn; it activates as a target every time. 20 regressions
+  must each fail the case named for them, among them a child traced
+  at once, no re-arm, a re-arm after the namespace's return, a raise
+  without the followed entry's bound and a lost bound that is no
+  drop.
+- **The decision's table on the real object**
+  (`forkrows_root_test.go`): the activation pass settles each child
+  before its entries are read. A child whose pid had a bare word is
+  refused (`N`), counted, and makes no exit record; a followed
+  creator's child with such a target word is refused as a target and
+  traced as followed (`NF`).
+- **`TestActivationFirst`** (`internal/activation_root_test.go`): the
+  children and grandchildren of a target and of a followed process
+  each have an activation record before any record of their own, with
+  the fork record's class, the fork record's time as its bound, and
+  the exit record's start, at or before the bound. Writing `TRACED(0)`
+  for the child, the code before #51, fails it: exit records come
+  first.
+- **`TestActivationRefused`**: a process started after a bound the
+  test took is taken on with it; the activation pass finds it blocked
+  in `ppoll`, refuses it, counts one refusal and reports it with the
+  bound and its start, and its word is `NONE`. The test's worker,
+  taken on with a later bound and blocked reading its commands, is
+  activated by the same pass. Without the check of the start the
+  refusal never comes.
+- **`TestActivationOrderRace`**: 20 processes whose two threads close
+  fd -1 in a loop are taken on, with the window between the record's
+  reserve and the exchange widened (`Config.TestWiden`). No record of
+  a process comes before its activation record in any round.
+  Exchanging first and reserving after, the order trial kr4 refused,
+  fails 20 of 20 rounds.
+- `TestForkOrderObject` lets subprograms, the activation, look up the
+  maps of the classes and reserve their own records, but no
+  subprogram may insert or delete.
+
+Not tested yet (the next steps of the plan): a full ring (every loss
+counted), the seeding of a blocked process's socket after its
+activation record, a creator outside the namespace on the real
+object, adoptions with a pidfd (step 6), and el9.
