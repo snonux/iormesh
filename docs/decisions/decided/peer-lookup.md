@@ -154,13 +154,17 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     followed instead of the connection's, or one of their own IPv6-only
     listeners followed: a process of theirs traced, or a peer missed,
     never their choice of another user's process.
-  - **Cost.** A namespace's tables are read at most twice per pass, as
-    before: once for the lookups and once after the search or for the
-    remembered listeners. A round has at most two passes, so it reads
-    them at most four times however many connections it has. A round
-    of remembered listeners alone now reads twice, not once, and still
-    searches no fd table. A closed outbound connection checks conntrack
-    at each read, at most four times per round. All of it is the
+  - **Cost.** A pass reads a namespace's tables at most twice through
+    each process it reads them through, as before: once for the
+    lookups and once after the search or for the remembered listeners.
+    A view is read anew only when that process exited or left the
+    namespace, and is then read through the next lookup's process, so
+    a pass never reads more than twice per lookup; with processes that
+    stay, twice per namespace however many connections it has. A round
+    has at most two passes. A round of remembered listeners alone now
+    reads twice, not once, and still searches no fd table. A closed
+    outbound connection checks conntrack at each of its reads, at most
+    four times per round. All of it is the
     worker's, under its CPU limit (#45); nothing is added to the trace
     loop. Sockets closed in a loop make lookups take the second pass
     and end without a peer, within the same bounds.
@@ -170,9 +174,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     held sockets are left out (above), one end at a time, which is
     cases 3 and 4. Not seen on a kernel: both ends left out in one
     read, which case 1 needs; it takes two rows skipped in one read.
-    Likely on el9 (5.14), from its source, not tested there. Open: a
-    live connection with neither row in two reads is still taken for
-    closed.
+    Likely on el9 (5.14), from the *upstream* v5.14 source, not el9's,
+    and not tested there. el9's kernel may carry later backports of
+    `tcp_seek_last_pos`: upstream later added a check that the resume
+    stays in its bucket, which stops the skip into the next bucket but
+    not the one within it. Open: a live connection with neither row in
+    two reads is still taken for closed.
 
   Rejected: reading every lookup that ends with `ErrPeerGone` again,
   as that is how every short connection ends, so most rounds would

@@ -109,8 +109,8 @@ type PeerSockets struct {
 // beside a new one that listens, holds it and not the listener. An
 // outbound connection that is closed, or not accepted yet, leads to its
 // listener; a closed inbound one to nobody. A read can leave out a row of
-// a socket that exists throughout, so the resolver takes no answer of one
-// read alone (decision #49): it reads again after the search for the
+// a socket that exists throughout, so the resolver names no process on
+// one read alone (decision #49): it reads again after the search for the
 // holders, or before it takes a listener's remembered ones, and once more
 // for a read that contradicts itself (readAgain).
 func (v *netView) sockets(q PeerQuery) (PeerSockets, error) {

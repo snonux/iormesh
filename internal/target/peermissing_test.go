@@ -186,20 +186,25 @@ func TestMissingMirrorHidesConflict(t *testing.T) {
 }
 
 // TestMissingMirrorReadAgain (cases 3 and 4): a live connection over
-// loopback, or with one address at both ends, whose own end a read lists
-// as established, and whose other end it leaves out, is read again within
-// the round, and its peer is found in both directions. Fails on the code
-// before task xr4: ErrPeerGone inbound, ErrPeerUnproven outbound.
+// loopback (IPv4 and IPv6), or with one address at both ends, whose own
+// end a read lists as established, and whose other end it leaves out, is
+// read again within the round, and its peer is found in both directions.
+// Fails on the code before task xr4: ErrPeerGone inbound, ErrPeerUnproven
+// outbound.
 func TestMissingMirrorReadAgain(t *testing.T) {
-	for _, ends := range [][2]string{{repeatServer, repeatClient}, {"10.0.0.5:8080", "10.0.0.5:40000"}} {
+	for _, c := range []struct{ local, remote, table string }{
+		{repeatServer, repeatClient, "tcp"},
+		{"10.0.0.5:8080", "10.0.0.5:40000", "tcp"},
+		{"[::1]:8080", "[::1]:40000", "tcp6"},
+	} {
 		for _, inbound := range []bool{true, false} {
-			t.Run(fmt.Sprint(ends[0], " inbound ", inbound), func(t *testing.T) {
+			t.Run(fmt.Sprint(c.local, " inbound ", inbound), func(t *testing.T) {
 				f, q := repeatHost(t)
-				q.Local, q.Remote = netip.MustParseAddrPort(ends[0]), netip.MustParseAddrPort(ends[1])
+				q.Local, q.Remote = netip.MustParseAddrPort(c.local), netip.MustParseAddrPort(c.remote)
 				q.Inbound = inbound
-				own := sockRow{ends[0], ends[1], "01", "900", 0}
-				peer := sockRow{ends[1], ends[0], "01", "444", 0}
-				f.tableReads(10, "tcp", []sockRow{own}, []sockRow{own, peer})
+				own := sockRow{c.local, c.remote, "01", "900", 0}
+				peer := sockRow{c.remote, c.local, "01", "444", 0}
+				f.tableReads(10, c.table, []sockRow{own}, []sockRow{own, peer})
 				wantResolved(t, NewPeerResolver(f.fs(), bootClock), q, 1, 40)
 			})
 		}
@@ -262,7 +267,8 @@ func TestMissingRowNoReread(t *testing.T) {
 
 // TestMissingRowsReadsPerRound: however many connections of a namespace a
 // round looks up, remembered listeners and reads again included, it reads
-// the namespace's table at most twice per pass.
+// the table through one process at most twice per pass, while that
+// process stays (TestReadsPerProcess: when it does not).
 func TestMissingRowsReadsPerRound(t *testing.T) {
 	f, r, _ := resolverHost(t)
 	wantResolved(t, r, outbound("127.0.0.1:39999", "127.0.0.1:8080"), 1, 20)
@@ -281,4 +287,48 @@ func TestMissingRowsReadsPerRound(t *testing.T) {
 	if n := reads(); n > 2*resolveTries {
 		t.Fatalf("%d reads of the table for %d connections, want at most %d", n, len(qs), 2*resolveTries)
 	}
+}
+
+// TestReadsPerProcess: a namespace's view is read anew only when the
+// process it was read through exited or left the namespace. Then a round
+// reads the namespace through the next lookup's process, in the read
+// after the search too: more than twice per pass for the namespace, but
+// at most twice per pass through each process, so never more than twice
+// per lookup per pass. Pid 10's lookup comes first; before pid 11's, pid
+// 10 exits (its start time changes) or moves to another namespace.
+func TestReadsPerProcess(t *testing.T) {
+	for _, gone := range []string{"exited", "moved"} {
+		t.Run(gone, func(t *testing.T) {
+			f, r, _ := resolverHost(t)
+			f.proc(11, 11, 1, 'S', 110, "/usr/bin/a2")
+			f.netns(11, hostNS)
+			first := f.tableReads(10, "tcp", []sockRow{listener8080})
+			second := f.tableReads(11, "tcp", []sockRow{listener8080})
+			q1, q2 := outbound("127.0.0.1:40000", "127.0.0.1:8080"), outbound("127.0.0.1:40001", "127.0.0.1:8080")
+			q2.PID, q2.StartNS = 11, 110*tickNS
+			steps := 0
+			res := r.Round([]PeerQuery{q1, q2}, func() bool {
+				if steps++; steps == 2 { // before q2's first read
+					leave(f, gone)
+				}
+				return true
+			})
+			if !errors.Is(res[0].Err, ErrPeerGone) || len(res[1].Holders) != 1 || res[1].Holders[0].PID != 20 {
+				t.Fatalf("%+v; want pid 10's lookup gone, pid 20 for pid 11's", res)
+			}
+			if n1, n2 := first(), second(); n1 != 1 || n2 != 2 {
+				t.Fatalf("reads through pid 10: %d, through pid 11: %d; want 1 and 2", n1, n2)
+			}
+		})
+	}
+}
+
+// leave makes pid 10 another process (a new start time) or moves it to
+// network namespace 2.
+func leave(f fakeProc, how string) {
+	if how == "moved" {
+		f.netns(10, 2)
+		return
+	}
+	f.write(filepath.Join(f.root, "10"), "stat", "10 (a) S 1 1 1 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 999 0 0")
 }

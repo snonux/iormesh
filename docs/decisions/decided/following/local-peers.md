@@ -277,7 +277,7 @@ Part of [Following local peers](../following.md), in
     again. A lookup whose sockets changed is repeated once, then
     dropped. (#49, amended, adds the same second read before a
     remembered listener is taken, and one more read for a read that
-    contradicts itself: no answer rests on one read.)
+    contradicts itself: no lookup names a process on one read.)
     *After the phase 1 review:* the worker's limit of a
     fifth of one CPU is enforced on its own thread's measured CPU
     time, without a longest rest, also within a round and up to
