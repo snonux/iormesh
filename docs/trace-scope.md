@@ -261,7 +261,8 @@ stderr names each followed process once, with its pid, hop and the
 connection that revealed it, never its command line. `following pid
 N (hop H)` comes after the session has looked for the sockets the
 process had open. If you want such a connection in the trace, keep
-it open until that line. If that look failed or did not happen, as
+it open until that line (a socket may still be missed without a
+count, task 3s4). If that look failed or did not happen, as
 the session ends with an error, stderr says why, and the line is
 `following pid N, but connections it had open may be missing (hop
 H)`. In both cases the process may have exited by then.

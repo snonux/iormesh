@@ -411,8 +411,7 @@ Part of [Following local peers](../following.md), in
     peer's socket before the seeding saw it. With a pause added there
     for a test, `TestFollowLocalTwoInstances` failed 5 of 5 times
     exactly as it had failed twice without one; without the pause it
-    passed 40 of 40, so those two failures are not proven to have had
-    this cause. A round now takes on all its peers, seeds once, and
+    passed 40 of 40, so this is their likely cause, not a proven one. A round now takes on all its peers, seeds once, and
     only then prints their lines: `following pid N (hop H): …`. This
     line means that the process was taken on, and that a seeding that
     began after its insert has ended without an error. It does not
@@ -445,7 +444,10 @@ Part of [Following local peers](../following.md), in
       lines out of that time, which can be long if stderr blocks.
       The rest remains, and no order of these steps can remove it:
       a socket can always close before it is looked at. What the
-      peer did before its insert is not in the trace either.
+      peer did before its insert is not in the trace either. If the
+      seeding cannot note a socket's owner, it may drop that socket
+      without a count, behind the plain line (task 3s4, not shown
+      yet).
     - *Not changed:* where the seeding runs and how often (mq4).
       The line about a port's new owner (#23) still comes before
       that owner's seeding (4s4).
