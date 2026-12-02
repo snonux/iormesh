@@ -69,7 +69,7 @@ Run these on the host as `ops`:
 
 | Needs | Check | Success looks like |
 |---|---|---|
-| the stock el9 kernel with BTF | `uname -r; ls /sys/kernel/btf/vmlinux` | `5.14.0-…el9_9…` and the file exists |
+| the stock el9 kernel with BTF (any kernel needs 5.12 or later on x86_64, on arm64 a JIT with compare-and-exchange, upstream 5.18, [decision #50](../decisions/decided/layout-release.md)) | `uname -r; ls /sys/kernel/btf/vmlinux` | `5.14.0-…el9_9…` and the file exists |
 | systemd | `command -v systemd-run` | a path |
 | rsync (a minimal install lacks it) | `command -v rsync` | a path; else `sudo dnf install -y rsync` |
 | a POSIX login shell for `ops` | `getent passwd ops` | ends in `/bin/bash` or another POSIX shell |

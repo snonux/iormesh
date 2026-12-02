@@ -96,7 +96,10 @@ image. Push the image to a registry the nodes pull from.
 
 ### Nodes
 
-- A kernel the tracer supports. el9's 5.14 is the main target.
+- A kernel the tracer supports: Linux 5.12 or later on x86_64,
+  on arm64 one whose JIT has compare-and-exchange, upstream 5.18
+  ([decision #50](decisions/decided/layout-release.md)). el9's 5.14
+  is the main target.
 - The host's tracefs at `/sys/kernel/tracing`, which the prepare
   patch mounts read-only.
 - On an SELinux-enforcing node (el9): see [SELinux](#selinux).

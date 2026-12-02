@@ -124,7 +124,9 @@ function call per handler) was the extra ~9 %.
    `target_map` delete succeeded, since kernels without the
    tracepoint's `group_dead` can report two threads' exits as
    group-dead, and a second subtraction would borrow a
-   neighbour's bit) with `BPF_XADD`, so 5.8 stays the floor;
+   neighbour's bit) with `BPF_XADD`, so 5.8 stays the floor (task
+   kq4 later raised it to 5.12, decisions.md #50, and made these
+   writes atomic or and and, #51);
    AddTarget's bits live in a second,
    userspace-only map. 1397 → 1288 per call in host mode (perf's
    21 % share was sampling attribution; the lookups cost ~55 each),

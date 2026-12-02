@@ -26,7 +26,8 @@ Each part is its own file; open only the one you need.
   #31 verifier-safe array indexes, #32 unsigned release archives,
   #33 invalid UTF-8 in NDJSON and the supported Go range, #38
   `iormeshctl keygen` makes the operator's key without a terminal,
-  #40 an untagged build for tests, marked and kept apart.
+  #40 an untagged build for tests, marked and kept apart, #50
+  Linux 5.12 is the kernel floor.
 - [Container ids, pre-session connections, docs and
   agents](decided/tracing-docs-agents.md) — #34 the pod sandbox's
   container id, #35 connections open before the session, #36
@@ -45,7 +46,12 @@ Each part is its own file; open only the one you need.
   — #46 no userspace fix for the records queued when a running
   process is taken on: the open bug, the rejected fixes and what the
   kernel has to provide; #47 the kernel stamps internal records with
-  an exact process start, which nothing uses yet.
+  an exact process start, which #51 uses.
+- [Taking on a running process exactly](decided/activation.md) — #51
+  the kernel activates a process it is given only if its start passes
+  a bound, behind an activation record, where the session and the
+  correlator switch the pid; no undo after a failed take-on; safe
+  target hints and pending entries.
 - [Rows of a peer lookup](decided/peer-lookup.md) — #49 a socket
   listed twice in a TCP table is one socket, if its rows are equal
   and have an inode; all others with the same ends stay ambiguous.

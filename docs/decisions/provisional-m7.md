@@ -43,8 +43,11 @@ here only as placeholders.
     `map_files`.
   No `SYS_ADMIN`: every attach type the tracer uses (classic
   tracepoint, raw tracepoint, uprobe_multi) checks
-  `CAP_BPF`/`CAP_PERFMON`. Kernel floors: 5.8 for the two
-  capabilities and the ring buffer, 5.9 for
+  `CAP_BPF`/`CAP_PERFMON`. Kernel floors: 5.12 for iormesh as a
+  whole, on arm64 a JIT with compare-and-exchange (upstream
+  5.18) ([#50](decided/layout-release.md); 5.8
+  would do for the two
+  capabilities and the ring buffer), 5.9 for
   `CAP_CHECKPOINT_RESTORE`, and 6.10 (or a 6.6–6.9 kernel with
   commit 46ba0e49, internal/bpf/javamark.go) for Java
   attribution's uprobe_multi marks — upstream versions; Rocky
@@ -94,8 +97,9 @@ here only as placeholders.
   shortcut (it hands the app containers the node's process
   table). Fallback to `privileged` (which must not set
   `allowPrivilegeEscalation: false`; the API refuses the pair):
-  a kernel before 5.8; a runtime that rejects the newer
-  capability names; an SELinux-enforcing node whose policy has
+  a runtime that rejects the newer capability names (a kernel
+  before 5.8 was one more, until #50 raised every tracer's
+  floor); an SELinux-enforcing node whose policy has
   no `spc_t` (or denies it what the tracer needs); an AppArmor
   or seccomp default that cannot be relaxed per container; a
   node-level debug pod. Privileged does not help under kernel

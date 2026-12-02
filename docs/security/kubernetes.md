@@ -164,9 +164,12 @@ Part of [Security & scope](../security.md).
     answer implies before any segment arrives — never by what
     the pod's own segments claim (task af4);
   `privileged: true` is the fallback where the minimal profile
-  cannot run (old kernels, an SELinux policy without `spc_t`,
+  cannot run (an SELinux policy without `spc_t`,
   runtimes without the newer capability names; it cannot be combined
-  with `allowPrivilegeEscalation: false`); it widens what a
+  with `allowPrivilegeEscalation: false`; a kernel below the
+  floor (5.12; on arm64 a JIT without compare-and-exchange) runs
+  no tracer at all, decision
+  #50); it widens what a
   compromised tracer could do to the whole node, so use it only
   where the minimal set was tried. On an SELinux-enforcing node
   a `container_t` tracer is refused `bpf { prog_load }`; the

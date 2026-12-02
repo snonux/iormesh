@@ -104,6 +104,15 @@ then the features and changes of the latest round.
 
 ### Changed
 
+- The tracer needs Linux 5.12 or later on x86_64, and on arm64 a
+  kernel whose BPF JIT has compare-and-exchange (upstream 5.18),
+  which it probes for. It refuses a kernel without, or a
+  tick-resolution clocksource, before it loads anything
+  (decisions.md #50, #51).
+- A `-pattern` now has to match the program that runs, not only a
+  wrapper that execs it: if a process execs again before its match
+  is applied (`sh -c 'exec java …'`, jspawnhelper), its later exec
+  is judged on its own (decisions.md #51, #23).
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).

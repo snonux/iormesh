@@ -22,6 +22,10 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   tried turned out worse than that code in some sequence. This entry
   keeps the reasons, and `internal/cli/adoptorder_test.go` keeps the
   sequences, so that nobody tries the same ideas again.
+  *Settled by [#51](activation.md) (task kq4):* the kernel puts an
+  activation record before the first traced record of a process
+  taken on, and the switch is made there. What follows is the
+  history.
 
   - **What goes wrong.**
     - *With pid reuse.* The queued records are P1's. Some are
@@ -211,7 +215,9 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   **Nothing uses it yet.** Identities, adoptions, hops and the trace
   are as before. A stamp says only *whose* a record is. It does not
   say where in the ring a pid switches from one process to the next:
-  that needs kq4's activation record.
+  that needs kq4's activation record. *Amended by [#51](activation.md):*
+  the activation record carries the exact start, and userspace uses
+  the stamps to settle whose a record is.
 
   - **Which records, and whose start.** The exec record and both
     argv records carry the exec'ing process's start, the exit record
@@ -231,8 +237,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     read needs, if a read failed, or if the tracer cannot be sure of
     the process. Each field has its own existence check, so such a
     kernel still loads the programs. `real_start_time`, the name
-    before Linux 5.5, is not read: the ring buffer and the seeding
-    iterators need 5.8.
+    before Linux 5.5, is not read: iormesh needs 5.12
+    ([#50](layout-release.md)).
   - **A saved start must pass a check.** An owner's pid, start and
     check are written in one map update. The map is an LRU hash: the
     kernel can reuse a replaced element at once, with no grace period
