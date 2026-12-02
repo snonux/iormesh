@@ -166,11 +166,11 @@ A JVM running at start is tried once; one that starts later in
 the session — a later `-pattern` match, a traced process that
 execs `java`, a restarted `-listen-port` owner — is tried every
 250 ms for up to 30 s from its exec (late attach,
-[java-attach.md](java-attach.md#live-attach)) and named once.
+[java-attach.md](java-attach/live-attach.md#live-attach)) and named once.
 
 | Message contains | Meaning and fix |
 |---|---|
-| `no Java attribution for pid …: … dynamic agent loading is disabled in the target JVM (start it with -XX:+EnableDynamicAgentLoading, or use -javaagent)` | The JVM was started with `-XX:-EnableDynamicAgentLoading`. Start it with `-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/run/iormesh/spool/<project>` instead ([java-attach.md](java-attach.md#on-hosts-iormeshctl-deploys-to)). |
+| `no Java attribution for pid …: … dynamic agent loading is disabled in the target JVM (start it with -XX:+EnableDynamicAgentLoading, or use -javaagent)` | The JVM was started with `-XX:-EnableDynamicAgentLoading`. Start it with `-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/run/iormesh/spool/<project>` instead ([java-attach.md](java-attach/deploy.md#on-hosts-iormeshctl-deploys-to)). |
 | `the JVM runs with -XX:+DisableAttachMechanism` | No live attach possible: use `-javaagent`. |
 | `the JVM has no SIGQUIT handler (still starting, or -Xrs)` | Started with `-Xrs`, or attached too early: use `-javaagent`. |
 | `the JVM is in another PID namespace than the tracer` | A containerised JVM seen from the host. Trace it from inside the pod ([kubernetes.md](kubernetes.md)). |
@@ -179,8 +179,8 @@ execs `java`, a restarted `-listen-port` owner — is tried every
 | `no Java attribution for pid …: its JVM did not accept the agent within 30s (…)` | A late JVM did not get its SIGQUIT handler ready in time (a very slow start, or `-Xrs`). Use `-javaagent`. |
 | `no Java attribution for pid …: it exited before its JVM accepted the agent` | A short-lived JVM; nothing to fix. |
 | `64 processes wait for the agent already; pid … gets no agent, nor does any other process exec'd before one of them is done (start them with -javaagent)` | An exec storm filled the late-attach queue. The processes exec'd until a slot frees get no agent; later ones are tried again. Start such JVMs with `-javaagent`. |
-| `agent loaded into pid …; its I/O before now stays unattributed` | Not an error: live attach never sees what happened before it — for a late JVM, its start-up, up to 30 s after its exec. An accepted limit iormesh does not close for you: give a JVM whose start matters `-javaagent`, e.g. a systemd drop-in setting `JAVA_TOOL_OPTIONS` that you add to the app's unit ([java-attach.md](java-attach.md#a-late-jvms-start-up)). |
-| `iormesh-agent: disabled: …` (the JVM's own stderr, e.g. its unit's journal) | A JVM started with `-javaagent` found no usable spool — typically no session of the project has run since boot, so `/run/iormesh/spool/<project>` does not exist yet, or a hardened unit cannot write it. It runs on without the agent; the next session's `-agent` loads it live. See [java-attach.md](java-attach.md#a-late-jvms-start-up). |
+| `agent loaded into pid …; its I/O before now stays unattributed` | Not an error: live attach never sees what happened before it — for a late JVM, its start-up, up to 30 s after its exec. An accepted limit iormesh does not close for you: give a JVM whose start matters `-javaagent`, e.g. a systemd drop-in setting `JAVA_TOOL_OPTIONS` that you add to the app's unit ([java-attach.md](java-attach/deploy.md#a-late-jvms-start-up)). |
+| `iormesh-agent: disabled: …` (the JVM's own stderr, e.g. its unit's journal) | A JVM started with `-javaagent` found no usable spool — typically no session of the project has run since boot, so `/run/iormesh/spool/<project>` does not exist yet, or a hardened unit cannot write it. It runs on without the agent; the next session's `-agent` loads it live. See [java-attach.md](java-attach/deploy.md#a-late-jvms-start-up). |
 | `agent loaded into pid …, but it wrote no ring …: no Java attribution (its reason, iormesh-agent: …, is on the JVM's stderr)` | The agent loaded but did not start (an unsupported JDK, an unwritable spool). The JVM's own stderr says why. |
 | `agent loaded into pid …, but its ring could not be verified: the JVM is in another mount namespace …` | An `iormesh attach` into a containerised JVM; the line names the ways that work ([java-attach.md](java-attach.md)). |
 
@@ -279,7 +279,7 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   HTTP requests and DNS lookups a JVM's agent recorded before the
   session traced that JVM — while no session ran, or before the
   first one. Left out on purpose, not lost
-  ([java-attach.md](java-attach.md#only-the-sessions-own-requests)).
+  ([java-attach.md](java-attach/sessions.md#only-the-sessions-own-requests)).
 
 A drop on a host can leave a connection without its handshake
 or its data messages, so it may stay unresolved or give a
