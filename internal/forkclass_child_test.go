@@ -172,6 +172,8 @@ func runClassWork(in io.Reader, out io.Writer) error {
 //   - "thread-tree" does that from a thread that is not the leader;
 //   - "vfork" runs /bin/true, which Go starts with vfork, and gives its pid;
 //   - "storm N" runs N classThreads processes at once;
+//   - "rename" renames the main thread (and so the process) by a write to
+//     its comm;
 //   - "exec" execs this program again, which then says "ready".
 func classCommand(cmd string) (string, error) {
 	name, arg, _ := strings.Cut(cmd, " ")
@@ -204,6 +206,8 @@ func classCommand(cmd string) (string, error) {
 		return fmt.Sprint(c.ProcessState.Pid()), err
 	case "storm":
 		return "ok", classStorm(n)
+	case "rename":
+		return "ok", os.WriteFile("/proc/thread-self/comm", []byte("renamed"), 0)
 	case "exec":
 		return "", syscall.Exec("/proc/self/exe", []string{os.Args[0], "-test.run=^$"}, os.Environ())
 	}

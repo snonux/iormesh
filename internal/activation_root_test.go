@@ -22,6 +22,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	ibpf "iormesh/internal/bpf"
+	"iormesh/internal/tracepoints"
 	"iormesh/internal/types"
 )
 
@@ -198,6 +199,69 @@ func TestActivationRefused(t *testing.T) {
 	wantWord(t, tr, w.pid, rawTraced)
 	if refused, unbound, err := tr.Activations(); refused != 1 || unbound != 0 || err != nil {
 		t.Errorf("refused %d, unbound %d (%v); want 1 and 0", refused, unbound, err)
+	}
+}
+
+// TestActivationBySignal (review K-NB3 of task kq4): a traced process that
+// userspace takes on again, so that its word is UNANN, makes no event of
+// its own while it waits for a command, and only the signal family and the
+// control probes are attached. A signal the untraced test process sends it
+// activates it: its activation record, with the new bound, comes before
+// the signal record, which names it as a traced target. Taken on again,
+// it renames itself (a write to its comm, which no probe here sees), and
+// the rename hook activates it before the rename record. Both hooks read
+// only TRACED words before, and lost these records without a count.
+func TestActivationBySignal(t *testing.T) {
+	w := newClassWorker(t)
+	tr := openTracerWith(t, ibpf.Config{Followed: 8,
+		Probes: ibpf.ProbesFor([]tracepoints.TraceFamily{tracepoints.FamilySignal})})
+	if _, err := adopt(tr, w.pid, types.ClassTarget); err != nil {
+		t.Fatal(err)
+	}
+	if err := tr.ActivationPass(); err != nil {
+		t.Fatal(err)
+	}
+	wantWord(t, tr, w.pid, rawTraced)
+	activatedBy(t, tr, w.pid, "signal", func() error { return syscall.Kill(int(w.pid), syscall.SIGWINCH) },
+		func(rec any) bool {
+			r, ok := rec.(*types.SignalEvent)
+			return ok && r.TargetPid == w.pid && r.Sig == int32(syscall.SIGWINCH) &&
+				r.Scope&types.SIGNAL_SCOPE_TARGET != 0
+		})
+	activatedBy(t, tr, w.pid, "rename", func() error { _, err := w.do("rename"); return err },
+		func(rec any) bool {
+			r, ok := rec.(*types.TaskRenameEvent)
+			return ok && r.Pid == w.pid
+		})
+}
+
+// activatedBy takes the traced pid on again, runs trigger, and fails t
+// unless a record that is wants comes, after pid's activation record with
+// the new bound.
+func activatedBy(t *testing.T, tr *ibpf.Tracer, pid uint32, name string, trigger func() error, wants func(any) bool) {
+	t.Helper()
+	bound, ok, err := tr.TakeBound()
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
+	if a, err := tr.Adopt(pid, types.ClassTarget, bound); err != nil || a != ibpf.AdoptRearmed {
+		t.Fatalf("%s: take %d on again: %d, %v; want re-armed", name, pid, a, err)
+	}
+	wantWord(t, tr, pid, rawUnann)
+	if err := trigger(); err != nil {
+		t.Fatal(name, err)
+	}
+	var act *types.ActivationEvent
+	_, err = recordsUntil(tr, 5*time.Second, func(rec any) bool {
+		if r, ok := rec.(*types.ActivationEvent); ok && r.Pid == pid && r.EventType == types.ACTIVATION_EVENT &&
+			r.Bound == bound {
+			act = r
+		}
+		return wants(rec)
+	})
+	if err != nil || act == nil {
+		t.Fatalf("%s record of the process taken on again: %v; activation record with bound %d before it: %v",
+			name, err, bound, act != nil)
 	}
 }
 

@@ -16,13 +16,18 @@ import (
 // targethint_harness_test.go, the real functions are compiled with the host
 // C compiler against simulated maps, and each regression below must fail a
 // scenario. That also covers what a root test cannot force: userspace
-// acting between two of the hook's map calls. The activation itself
-// (activate.c) is simulated: a word activates if the process started at or
-// before its time, and is withdrawn otherwise.
+// acting between two of the hook's map calls, and the map reusing an
+// element between a lookup and an exchange. The bound is activate.c's own
+// iormesh_take_bound on a simulated clock whose value repeats eight reads
+// long, so plain clock reads would repeat; the activation itself is
+// simulated: a word activates if the process started at or before its
+// time, and is withdrawn otherwise. The exec watch's words (exec.c) are
+// here too, as they are written with the same map calls.
 
 // forkClassHarnessTemplate simulates target_map and follow_map, which have
-// room for two entries each, and one bit per pid for both hint bitmaps. It
-// reads one line per scenario,
+// room for two entries each, and one bit per pid for both hint bitmaps.
+// target_map's elements are a pool, and each pid's is a slot of it, so that
+// one element can pass to another pid. It reads one line per scenario,
 //
 //	<creator> <creator's entry> <child's entry> <others> <at> <mode>
 //
@@ -32,16 +37,23 @@ import (
 // activations, and the records submitted and discarded. An entry is n
 // (none), t (target), f (followed), p (pending) or b (target and
 // followed), all bare TRACED words with no start as userspace's AddTarget
-// writes them, and a capital N is none with the hint bit set. others is how
-// many other entries there are in each map, as two digits. Before the
-// hook's map call number at (0: never), userspace takes the child on as a
-// target, with a bound after its start. mode is 0, or 1 for a full ring
-// buffer, or 2 for no bound to be had. The child is pid 200 and started at
-// 50; a creator at 45, after the session's epoch (40), but pid 99 at 10.
-// Bounds start at 101.
+// writes them, u (a target taken on, UNANN with a bound), and a capital N
+// is none with the hint bit set. others is how many other entries there
+// are in each map, as two digits. mode is 0, or 1 for a full ring buffer,
+// or 2 for no bound to be had: then before the hook's map call number at
+// (0: never), userspace takes the child on as a target, with a bound after
+// its start. In mode 3, before that map call, userspace takes the creator
+// on again: its TRACED words become UNANN with a bound after its start (an
+// adoption's re-arm). In mode 4, at the at-th exchange on the child's
+// target_map element, the map has reused that element: it was deleted and
+// given to pid 201 with a new bound, and the child's key was inserted
+// again, in another element, with another; the line then ends with = if
+// pid 201's word is untouched, or ! if the hook wrote it. The child is pid
+// 200 and started at 50; a creator at 45, after the session's epoch (40),
+// but pid 99 at 10. Bounds are 101 and later.
 //
 // With the arguments "filter" or "class" and a number, it runs sim_read
-// instead.
+// instead, and with "watch", sim_watch.
 const forkClassHarnessTemplate = `#include <stdio.h>
 #include <string.h>
 
@@ -55,7 +67,10 @@ typedef unsigned long long __u64;
 #define BPF_NOEXIST 1
 #define IOR_E2BIG 7
 #define CHILD 200
+#define OTHER 201
+#define MOVED 300
 #define ROOM 2
+#define EXEC_ARGV_EVENT 1
 
 struct iormesh_target {
     __u64 word;
@@ -65,18 +80,57 @@ struct iormesh_target {
 
 %s
 
-// A word of 0 (NONE at time 0) is no entry here.
-#define SIM_STATE(pid) IORMESH_WORD_STATE(sim_target[pid].word)
+// A word of 0 (NONE at time 0) is no entry here. SIM_T is pid's element.
+#define SIM_T(pid) sim_tpool[sim_tslot[pid]]
+#define SIM_STATE(pid) IORMESH_WORD_STATE(SIM_T(pid).word)
 #define SIM_TRACED IORMESH_WORD(IORMESH_STATE_TRACED, 0)
 
-static int IORMESH_FOLLOWED = 1;
+static int IORMESH_FOLLOWED = 1, IORMESH_EXEC_WATCH = 1;
 static int target_map, follow_map, follow_refused_map;
-static struct iormesh_target sim_target[256];
+static struct iormesh_target sim_tpool[512];
+static int sim_tslot[256];
 static __u64 sim_followed[256];
 static __u32 sim_hint[256];
-static __u64 sim_refused, sim_clock = 100, sim_epoch = 40;
-static int sim_drops, sim_at, sim_calls, sim_mode, sim_act_refused;
+static __u64 sim_refused, sim_last = 100, sim_epoch = 40, sim_reads, sim_other;
+static int sim_drops, sim_at, sim_calls, sim_mode, sim_act_refused, sim_writes, sim_reused, sim_foreign;
 static char sim_user;
+
+// sim_reuse is mode 4's reuse of the child's element (below the functions,
+// as it takes bounds).
+static void sim_reuse(void);
+
+// sim_moment is before each write of a word through a pointer: the at-th
+// one on the child's element in mode 4 finds it reused.
+static void sim_moment(__u64 *p) {
+    if (sim_mode != 4 || sim_reused || p != &SIM_T(CHILD).word || ++sim_writes != sim_at)
+        return;
+    sim_reuse();
+}
+
+// sim_cas is the compare-and-exchange; one that succeeds on the element
+// the child's key had before the reuse wrote another pid's word.
+static __u64 sim_cas(__u64 *p, __u64 old, __u64 new) {
+    __u64 cur;
+
+    sim_moment(p);
+    cur = *p;
+    if (cur != old)
+        return cur;
+    *p = new;
+    if (sim_reused && p == &SIM_T(OTHER).word)
+        sim_foreign = 1;
+    return cur;
+}
+#define __sync_val_compare_and_swap(p, old, new) sim_cas((p), (old), (new))
+
+// The boot clock: each value lasts eight reads, or forever in mode 2.
+static __u64 bpf_ktime_get_boot_ns(void) {
+    return sim_mode == 2 ? 100 : 100 + sim_reads++ / 8;
+}
+
+static void iormesh_act_count(__u32 i) {
+    (void)i;
+}
 
 // What iormesh_on_newtask needs besides the maps. The ring buffer gives one
 // record, or none if it is full.
@@ -104,12 +158,8 @@ static void iormesh_rw_flush(__u32 tid) {
     (void)tid;
 }
 
-static __u64 iormesh_take_bound(void) {
-    return sim_mode == 2 ? 0 : ++sim_clock;
-}
-
 static __u64 *iormesh_clock(__u32 i) {
-    return i == IORMESH_CLOCK_EPOCH ? &sim_epoch : NULL;
+    return i == IORMESH_CLOCK_EPOCH ? &sim_epoch : i == IORMESH_CLOCK_LAST ? &sim_last : NULL;
 }
 
 static void *bpf_ringbuf_reserve(void *map, __u64 size, __u64 flags) {
@@ -133,23 +183,35 @@ static int sim_count(int followed) {
     int n = 0;
 
     for (int i = 0; i < 256; i++)
-        n += followed ? sim_followed[i] != 0 : sim_target[i].word != 0;
+        n += followed ? sim_followed[i] != 0 : SIM_T(i).word != 0;
     return n;
 }
 
-// sim_step is before each map call of the hook. Userspace either takes the
-// child on (a, a bound after its start) or moves it from followed to target
-// (r, for the readers).
+// sim_rearm is an adoption's re-arm of a TRACED word, with a bound after
+// the creator's start.
+static void sim_rearm(__u64 *w) {
+    if (IORMESH_WORD_STATE(*w) == IORMESH_STATE_TRACED)
+        *w = IORMESH_WORD(IORMESH_STATE_UNANN, 70);
+}
+
+// sim_step is before each map call of the hook. Userspace takes the child
+// on (a, a bound after its start), or moves it from followed to target (r,
+// for the readers), or takes the creator on again (c, mode 3).
 static void sim_step(void) {
-    if (++sim_calls != sim_at)
+    if (++sim_calls != sim_at || !sim_user)
         return;
+    if (sim_user == 'c') {
+        sim_rearm(&SIM_T(sim_creator).word);
+        sim_rearm(&sim_followed[sim_creator]);
+        return;
+    }
     sim_hint[CHILD] = 1;
     if (sim_user == 'r') {
-        sim_target[CHILD].word = SIM_TRACED;
+        SIM_T(CHILD).word = SIM_TRACED;
         sim_followed[CHILD] = 0;
         return;
     }
-    sim_target[CHILD].word = IORMESH_WORD(IORMESH_STATE_UNANN, 60);
+    SIM_T(CHILD).word = IORMESH_WORD(IORMESH_STATE_UNANN, 60);
 }
 
 static void *bpf_map_lookup_elem(void *map, const void *key) {
@@ -159,7 +221,7 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
         return &sim_refused;
     sim_step();
     if (map == &target_map)
-        return sim_target[pid].word ? &sim_target[pid] : NULL;
+        return SIM_T(pid).word ? &SIM_T(pid) : NULL;
     return sim_followed[pid] ? &sim_followed[pid] : NULL;
 }
 
@@ -168,7 +230,7 @@ static long bpf_map_update_elem(void *map, const void *key, const void *value, _
     int followed = map == &follow_map, there;
 
     sim_step();
-    there = followed ? sim_followed[pid] != 0 : sim_target[pid].word != 0;
+    there = followed ? sim_followed[pid] != 0 : SIM_T(pid).word != 0;
     if (there && flags == BPF_NOEXIST)
         return -IOR_EEXIST;
     if (!there && sim_count(followed) >= ROOM)
@@ -176,7 +238,7 @@ static long bpf_map_update_elem(void *map, const void *key, const void *value, _
     if (followed)
         sim_followed[pid] = *(const __u64 *)value;
     else
-        sim_target[pid] = *(const struct iormesh_target *)value;
+        SIM_T(pid) = *(const struct iormesh_target *)value;
     return 0;
 }
 
@@ -187,7 +249,7 @@ static long bpf_map_delete_elem(void *map, const void *key) {
     if (map == &follow_map)
         sim_followed[pid] = 0;
     else
-        sim_target[pid].word = 0;
+        SIM_T(pid).word = 0;
     return 0;
 }
 
@@ -201,6 +263,16 @@ static void iormesh_hint_set(__u32 pid) {
 
 static void ior_count_ringbuf_drop(void) {
     sim_drops++;
+}
+
+// iormesh_emit_argv is the exec watch's record: it fails, counted as a
+// drop, if the ring is full.
+static int iormesh_emit_argv(void *ctx, __u32 fname_off, __u32 pid, __u32 tid, __u32 type, __u64 now) {
+    (void)ctx, (void)fname_off, (void)pid, (void)tid, (void)type, (void)now;
+    if (sim_mode != 1)
+        return 0;
+    ior_count_ringbuf_drop();
+    return -1;
 }
 
 // sim_act_word is activate.c's check of one word for a process that
@@ -222,7 +294,7 @@ static int sim_act_word(__u64 *wp) {
 // iormesh_activate is activate.c's, simulated.
 static __u32 iormesh_activate(__u32 pid, __u64 task) {
     (void)task;
-    if (sim_act_word(&sim_target[pid].word))
+    if (sim_act_word(&SIM_T(pid).word))
         return IORMESH_CLASS_TARGET;
     if (sim_act_word(&sim_followed[pid]))
         return IORMESH_CLASS_FOLLOWED;
@@ -231,12 +303,27 @@ static __u32 iormesh_activate(__u32 pid, __u64 task) {
 
 %s
 
+// sim_reuse: the map gives the child's element to pid 201, with a new
+// bound, and inserts the child's key again in another element, with
+// another.
+static void sim_reuse(void) {
+    sim_reused = 1;
+    sim_tslot[OTHER] = sim_tslot[CHILD];
+    sim_hint[OTHER] = 1;
+    SIM_T(OTHER).word = IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound());
+    sim_other = SIM_T(OTHER).word;
+    sim_tslot[CHILD] = MOVED;
+    SIM_T(CHILD).word = IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound());
+}
+
 static void sim_put(__u32 pid, char entry) {
     sim_hint[pid] = entry != 'n';
     if (entry == 't' || entry == 'b')
-        sim_target[pid].word = SIM_TRACED;
+        SIM_T(pid).word = SIM_TRACED;
     if (entry == 'p')
-        sim_target[pid].word = IORMESH_WORD(IORMESH_STATE_PENDING, 1);
+        SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_PENDING, 1);
+    if (entry == 'u')
+        SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound());
     if (entry == 'f' || entry == 'b')
         sim_followed[pid] = SIM_TRACED;
 }
@@ -264,7 +351,24 @@ static int sim_read(int filter, int at) {
     got = filter ? iormesh_filter_tgid(CHILD) : iormesh_entry_class(CHILD);
     if (sim_at > sim_calls)
         printf("userspace did not act in the reader's %%d map calls: ", sim_calls);
-    printf("%%u %%u\n", got, sim_target[CHILD].gap);
+    printf("%%u %%u\n", got, SIM_T(CHILD).gap);
+    return 0;
+}
+
+// sim_watch runs the exec watch for the child, which has the entry given,
+// and in which userspace takes the child on before map call number at. It
+// prints the child's target_map word and the drops.
+static int sim_watch(void) {
+    char entry;
+
+    if (scanf(" %%c %%d %%d", &entry, &sim_at, &sim_mode) != 3)
+        return 1;
+    sim_put(CHILD, entry);
+    sim_user = 'a';
+    iormesh_watch_exec(NULL, 0, CHILD, CHILD);
+    if (sim_at > sim_calls)
+        printf("userspace did not act in the watch's %%d map calls: ", sim_calls);
+    printf("%%c %%d\n", sim_letter(SIM_T(CHILD).word, 'T'), sim_drops);
     return 0;
 }
 
@@ -272,8 +376,12 @@ int main(int argc, char **argv) {
     char creator_entry, child_entry, targets, followed;
     __u32 creator, child;
 
+    for (int i = 0; i < 256; i++)
+        sim_tslot[i] = i;
     if (argc == 3)
         return sim_read(argv[1][0] == 'f', argv[2][0] - '0');
+    if (argc == 2)
+        return sim_watch();
     if (scanf("%%u %%c %%c %%c%%c %%d %%d", &creator, &creator_entry, &child_entry, &targets, &followed, &sim_at,
               &sim_mode) != 7)
         return 1;
@@ -284,18 +392,23 @@ int main(int argc, char **argv) {
     for (int i = 0; i < followed - '0'; i++)
         sim_put(240 + i, 'f');
     sim_creator = creator;
-    sim_user = 'a';
+    sim_user = sim_mode == 3 ? 'c' : sim_mode == 4 ? 0 : 'a';
     iormesh_on_newtask(0, CHILD);
-    if (sim_at > sim_calls)
+    if (sim_user && sim_at > sim_calls)
         printf("userspace did not act in the hook's %%d map calls: ", sim_calls);
+    if (sim_mode == 4 && !sim_reused)
+        printf("the element was not reused in the hook's %%d exchanges on it: ", sim_writes);
     sim_at = 0;
     if (sim_cls < 0)
         printf("x ");
     else
         printf("%%d ", sim_cls);
-    printf("%%c%%c ", sim_letter(sim_target[CHILD].word, 'T'), sim_letter(sim_followed[CHILD], 'F'));
+    printf("%%c%%c ", sim_letter(SIM_T(CHILD).word, 'T'), sim_letter(sim_followed[CHILD], 'F'));
     child = iormesh_gate(CHILD);
-    printf("%%u %%llu %%d %%d %%d %%d\n", child, sim_refused, sim_drops, sim_act_refused, sim_emitted, sim_discarded);
+    printf("%%u %%llu %%d %%d %%d %%d", child, sim_refused, sim_drops, sim_act_refused, sim_emitted, sim_discarded);
+    if (sim_mode == 4)
+        printf(" %%c", !sim_foreign && SIM_T(OTHER).word == sim_other ? '=' : '!');
+    printf("\n");
     return 0;
 }
 `
@@ -308,7 +421,8 @@ type forkClassScenario struct{ name, in, want string }
 // decision #51's words: a child's word is UNANN with the hook's bound, and
 // a bare word a child has before its hook is an earlier process's,
 // re-armed and refused. The fifth number of in is the map call before
-// which userspace takes the child on.
+// which userspace takes the child on (in mode 4, the exchange at which
+// the child's element is reused).
 var forkClassScenarios = []forkClassScenario{
 	{"target creator", "100 t n 00 0 0", "2 U- 2 0 0 0 1 0"},
 	{"target creator, followed child", "100 t f 00 0 0", "2 U- 2 0 0 0 1 0"},
@@ -348,6 +462,34 @@ var forkClassScenarios = []forkClassScenario{
 	{"reserve fails, refused child", "100 f n 01 0 1", "x -- 0 1 0 0 0 0"},
 	{"reserve fails, full target_map", "100 t n 10 0 1", "x -- 0 0 1 0 0 0"},
 	{"full ring, no entries", "100 n n 00 0 1", "x -- 0 0 0 0 0 0"},
+	// Review K-NB4 of task kq4: the child's element is reused at the
+	// hook's first exchange on it. The exchange loses (words are unique),
+	// the key is looked up again, and pid 201's word stays.
+	{"reused element", "100 t u 00 1 4", "2 U- 2 0 0 0 1 0 ="},
+}
+
+// forkCreatorRace is review K1 of task kq4: userspace takes a traced
+// creator on again (its word UNANN) before each map call of the hook, so
+// also between the gate and the class read after the reserve. The child
+// still gets the creator's class, its word and its record.
+var forkCreatorRace = map[string]struct {
+	in, want string
+	calls    int
+}{
+	"creator taken on again, target":   {"100 t n 00 %d 3", "2 U- 2 0 0 0 1 0", 6},
+	"creator taken on again, followed": {"100 f n 00 %d 3", "3 -U 3 0 0 0 1 0", 8},
+}
+
+// forkWatchScenarios are the exec watch's words (sim_watch): its line is
+// <child's entry> <at> <mode>, its output the child's target_map word and
+// the drops. An unreported exec (mode 1, a full ring) withdraws only its
+// own PENDING word, so a take-on userspace wrote before that stays (review
+// K-NB1 of task kq4).
+var forkWatchScenarios = []forkClassScenario{
+	{"watch: reported", "n 0 0", "P 0"},
+	{"watch: live entry", "t 0 0", "T 0"},
+	{"watch: unreported", "n 0 1", "N 1"},
+	{"watch: taken on before the withdrawal", "n 3 1", "U 1"},
 }
 
 // forkClassRace is a followed creator's child that userspace takes on as a
@@ -366,9 +508,35 @@ var forkClassRace = struct {
 // a gap. A followed process found at once ends the reader after two calls.
 var forkReadRace = map[string]string{"class": "2 0", "filter": "1 0"}
 
-// forkClassMutations are regressions of exec.c or filter.c, each with what
-// must catch it.
+// forkPutAnchor is iormesh_put_target's exchange, which two mutations
+// replace.
+const forkPutAnchor = "            if (__sync_val_compare_and_swap(&t->word, w, nw) == w)\n" +
+	"                return 0;\n            continue;"
+
+// forkClassMutations are regressions of exec.c, filter.c or activate.c,
+// each with what must catch it.
 var forkClassMutations = map[string]struct{ from, to, catch string }{
+	"the creator's class forgets the gate": {"    creator_cls = iormesh_creator_class(creator_pid, creator_cls);",
+		"    creator_cls = iormesh_entry_class(creator_pid);", "creator taken on again, target"},
+	"a target creator taken on again has no class": {
+		"        if (t && IORMESH_WORD_STATE(*(volatile __u64 *)&t->word) == IORMESH_STATE_UNANN)\n" +
+			"            return IORMESH_CLASS_TARGET;\n", "", "creator taken on again, target"},
+	"a followed creator taken on again has no class": {
+		"    if (f && IORMESH_WORD_STATE(*(volatile __u64 *)f) == IORMESH_STATE_UNANN)\n" +
+			"        return IORMESH_CLASS_FOLLOWED;\n", "", "creator taken on again, followed"},
+	"the watch deletes by key": {"        iormesh_unput_pending(pid, now);",
+		"        bpf_map_delete_elem(&target_map, &pid);", "watch: taken on before the withdrawal"},
+	// sim_moment marks where the exchange was, so the reuse comes there.
+	"a blind write of the child's word": {forkPutAnchor,
+		"            sim_moment(&t->word);\n            t->word = nw;\n            return 0;", "reused element"},
+	"the old pointer after a lost exchange": {forkPutAnchor,
+		"            if (__sync_val_compare_and_swap(&t->word, w, nw) == w)\n                return 0;\n" +
+			"            w = *(volatile __u64 *)&t->word;\n            __sync_val_compare_and_swap(&t->word, w, nw);\n" +
+			"            return 0;", "reused element"},
+	"bounds from plain clock reads": {
+		"        __u64 old = *(volatile __u64 *)last, now = bpf_ktime_get_boot_ns();\n\n        if (now <= old)\n" +
+			"            continue;\n        if (__sync_val_compare_and_swap(last, old, now) == old)\n            return now;",
+		"        return bpf_ktime_get_boot_ns();", "reused element"},
 	"nothing is inherited": {"        iormesh_make_target(child, *bound);\n        return cls;", "        return cls;",
 		"target creator"},
 	"target is always inherited": {"        return iormesh_make_followed(child, *bound);",
@@ -402,7 +570,7 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 		"    return t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;",
 		"    return IORMESH_CLASS_UNKNOWN;", "class"},
 	"a failed reserve returns before the class and the insert": {
-		"    // The class for good is read after the reserve (fq4's order, above).\n",
+		"    // The class for good is read after the reserve (fq4's order, above),\n",
 		"    if (!ev) {\n        ior_count_ringbuf_drop();\n        return;\n    }\n",
 		"reserve fails, followed creator"},
 	"a failed reserve is no drop": {"        if (scope_flags != IORMESH_NEWTASK_SILENT)\n            ior_count_ringbuf_drop();",
@@ -421,24 +589,33 @@ var (
 	forkClassHead    = regexp.MustCompile(`(?m)^(static __always_inline \w+)\n`)
 	forkClassDefines = regexp.MustCompile(`(?m)^#define ((IORMESH_(CLASS|STATE)_[A-Z]+|IOR_CLONE_(THREAD|FILES)|` +
 		`IOR_NEWTASK_CHILD_OUT_OF_SCOPE|IORMESH_NEWTASK_SILENT|IORMESH_CLOCK_[A-Z]+|IORMESH_ACT_LOST|IOR_EEXIST|` +
-		`IORMESH_PUT_TRIES) \w+|IORMESH_(TIME_MASK|WORD|WORD_STATE|WORD_TIME)\b.*)$`)
+		`IORMESH_PUT_TRIES|IORMESH_ACT_NOBOUND|IORMESH_BOUND_TRIES|IORMESH_PENDING_[A-Z]+) \w+|` +
+		`IORMESH_(TIME_MASK|WORD|WORD_STATE|WORD_TIME)\b.*)$`)
 )
+
+// forkClassFileOrder is the order in which the harness's functions are cut
+// out: a function comes after those it calls.
+var forkClassFileOrder = []string{"activate.c", "filter.c", "exec.c"}
 
 // forkClassFunctions are the functions the harness cuts out, by file.
 var forkClassFunctions = map[string][]string{
+	"activate.c": {"iormesh_take_bound"},
 	"filter.c": {"iormesh_entry_class", "iormesh_pid_targeted", "iormesh_word_live", "iormesh_target_live",
 		"iormesh_entry_live", "iormesh_gate", "iormesh_filter_tgid"},
-	"exec.c": {"iormesh_put_target", "iormesh_put_followed", "iormesh_rearm_word", "iormesh_rearm",
-		"iormesh_make_target", "iormesh_make_followed", "iormesh_raise", "iormesh_older_than_session",
-		"iormesh_inherit", "iormesh_tid_in_scope", "iormesh_newtask_scope", "iormesh_on_newtask"},
+	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_watch_exec", "iormesh_put_target",
+		"iormesh_put_followed", "iormesh_rearm_word", "iormesh_rearm", "iormesh_make_target",
+		"iormesh_make_followed", "iormesh_raise", "iormesh_older_than_session", "iormesh_inherit",
+		"iormesh_tid_in_scope", "iormesh_newtask_scope", "iormesh_creator_class", "iormesh_on_newtask"},
 }
 
-// forkClassSource cuts the functions out of filter.c and exec.c, and the
-// defines they need out of these and maps.h.
-func forkClassSource(mapsH, filterC, execC string) (string, error) {
+// forkClassSource cuts the functions out of the sources (by file name),
+// and the defines they need out of these and maps.h.
+func forkClassSource(mapsH string, sources map[string]string) (string, error) {
 	var functions []string
-	for _, file := range []string{"filter.c", "exec.c"} {
-		code := map[string]string{"filter.c": filterC, "exec.c": execC}[file]
+	defines := mapsH
+	for _, file := range forkClassFileOrder {
+		code := sources[file]
+		defines += "\n" + code
 		for _, name := range forkClassFunctions[file] {
 			fn := extractCFunction(forkClassHead.ReplaceAllString(stripCComments(code), "$1 "), name)
 			if fn == "" {
@@ -447,24 +624,26 @@ func forkClassSource(mapsH, filterC, execC string) (string, error) {
 			functions = append(functions, fn)
 		}
 	}
-	defines := forkClassDefines.FindAllString(mapsH+"\n"+filterC+"\n"+execC, -1)
-	return fmt.Sprintf(forkClassHarnessTemplate, strings.Join(defines, "\n"), strings.Join(functions, "\n\n")), nil
+	found := forkClassDefines.FindAllString(defines, -1)
+	return fmt.Sprintf(forkClassHarnessTemplate, strings.Join(found, "\n"), strings.Join(functions, "\n\n")), nil
 }
 
-// forkClassFiles returns exec.c and filter.c.
-func forkClassFiles(t *testing.T) (execC, filterC string) {
+// forkClassFiles returns the sources the harness cuts from, by file name.
+func forkClassFiles(t *testing.T) map[string]string {
 	t.Helper()
-	execC, err1 := readCSource("exec.c")
-	filterC, err2 := readCSource("filter.c")
-	if err1 != nil || err2 != nil {
-		t.Fatal(err1, err2)
+	sources := map[string]string{}
+	for _, file := range forkClassFileOrder {
+		code, err := readCSource(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources[file] = code
 	}
-	return execC, filterC
+	return sources
 }
 
-// compileForkClass compiles the harness on the sources, execC and filterC
-// in place of exec.c and filter.c.
-func compileForkClass(t *testing.T, execC, filterC string) string {
+// compileForkClass compiles the harness on the sources, by file name.
+func compileForkClass(t *testing.T, sources map[string]string) string {
 	t.Helper()
 	cc, err := exec.LookPath("cc")
 	if err != nil {
@@ -474,7 +653,7 @@ func compileForkClass(t *testing.T, execC, filterC string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, err := forkClassSource(mapsH, filterC, execC)
+	src, err := forkClassSource(mapsH, sources)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -500,8 +679,8 @@ func runForkClass(binary, in string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// forkClassProblems runs every scenario and both races, and returns what
-// failed, by name ("race" for forkClassRace, the reader for forkReadRace).
+// forkClassProblems runs every scenario and race, and returns what failed,
+// by name ("race" for forkClassRace, the reader for forkReadRace).
 func forkClassProblems(binary string) map[string]string {
 	problems := map[string]string{}
 	for _, sc := range forkClassScenarios {
@@ -509,10 +688,30 @@ func forkClassProblems(binary string) map[string]string {
 			problems[sc.name] = fmt.Sprintf("%q printed %q, want %q", sc.in, got, sc.want)
 		}
 	}
+	for _, sc := range forkWatchScenarios {
+		if got := runForkClass(binary, sc.in, "watch"); got != sc.want {
+			problems[sc.name] = fmt.Sprintf("%q printed %q, want %q", sc.in, got, sc.want)
+		}
+	}
+	forkRaceProblems(binary, problems)
+	return problems
+}
+
+// forkRaceProblems adds the races' problems to problems: forkClassRace,
+// forkCreatorRace and forkReadRace.
+func forkRaceProblems(binary string, problems map[string]string) {
 	for at := 1; at <= forkClassRace.calls; at++ {
 		in := fmt.Sprintf(forkClassRace.in, at)
 		if got := runForkClass(binary, in); got != forkClassRace.want {
 			problems["race"] += fmt.Sprintf("%q printed %q, want %q; ", in, got, forkClassRace.want)
+		}
+	}
+	for name, race := range forkCreatorRace {
+		for at := 1; at <= race.calls; at++ {
+			in := fmt.Sprintf(race.in, at)
+			if got := runForkClass(binary, in); got != race.want {
+				problems[name] += fmt.Sprintf("%q printed %q, want %q; ", in, got, race.want)
+			}
 		}
 	}
 	for reader, want := range forkReadRace {
@@ -522,12 +721,10 @@ func forkClassProblems(binary string) map[string]string {
 			}
 		}
 	}
-	return problems
 }
 
 func TestForkClassScenarios(t *testing.T) {
-	execC, filterC := forkClassFiles(t)
-	for name, problem := range forkClassProblems(compileForkClass(t, execC, filterC)) {
+	for name, problem := range forkClassProblems(compileForkClass(t, forkClassFiles(t))) {
 		t.Errorf("%s: %s", name, problem)
 	}
 }
@@ -535,14 +732,18 @@ func TestForkClassScenarios(t *testing.T) {
 // TestForkClassScenariosCatchRegressions compiles each mutation and
 // requires the scenario it names to fail.
 func TestForkClassScenariosCatchRegressions(t *testing.T) {
-	execC, filterC := forkClassFiles(t)
+	sources := forkClassFiles(t)
 	for name, m := range forkClassMutations {
 		t.Run(name, func(t *testing.T) {
-			if n := strings.Count(execC, m.from) + strings.Count(filterC, m.from); n != 1 {
-				t.Fatalf("mutation anchor occurs %d times in exec.c and filter.c, want once: %q", n, m.from)
+			mutated, n := map[string]string{}, 0
+			for file, code := range sources {
+				n += strings.Count(code, m.from)
+				mutated[file] = strings.Replace(code, m.from, m.to, 1)
 			}
-			problems := forkClassProblems(compileForkClass(t, strings.Replace(execC, m.from, m.to, 1),
-				strings.Replace(filterC, m.from, m.to, 1)))
+			if n != 1 {
+				t.Fatalf("mutation anchor occurs %d times in %v, want once: %q", n, forkClassFileOrder, m.from)
+			}
+			problems := forkClassProblems(compileForkClass(t, mutated))
 			if problems[m.catch] == "" {
 				t.Fatalf("%q did not catch it; what did: %v", m.catch, problems)
 			}
@@ -551,7 +752,7 @@ func TestForkClassScenariosCatchRegressions(t *testing.T) {
 }
 
 // TestForkClassOrder: the fork hook reserves its record before it reads the
-// creator's class for good (iormesh_entry_class; its gate before only
+// creator's class for good (iormesh_creator_class; its gate before only
 // activates the creator and spares untraced forks the reserve), and submits
 // it after the child has its entry. A promotion that changes the class and
 // then reserves its own record relies on that (trial fq4, decision #48).
@@ -564,7 +765,7 @@ func TestForkClassOrder(t *testing.T) {
 	}
 	body := extractCFunction(stripCComments(execC), "iormesh_on_newtask")
 	pos := 0
-	for _, call := range []string{"iormesh_rearm(", "iormesh_gate(", "bpf_ringbuf_reserve(", "iormesh_entry_class(",
+	for _, call := range []string{"iormesh_rearm(", "iormesh_gate(", "bpf_ringbuf_reserve(", "iormesh_creator_class(",
 		"iormesh_inherit(", "iormesh_newtask_scope(", "ior_emit_task_newtask("} {
 		at := strings.Index(body[pos:], call)
 		if at < 0 || strings.Count(body, call) != 1 {

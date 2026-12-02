@@ -20,7 +20,9 @@
 // exec and exit hooks activate their process first, a child gets an UNANN
 // word with the fork's bound, written by compare-and-exchange, a stale
 // TRACED word is re-armed, and the fork record's time is the bound (decision
-// #51, task kq4).
+// #51, task kq4); after kq4's review, the fork hook keeps the gate's class of
+// a creator taken on again, the rename and the exit record's class activate
+// their process, and an unreported exec withdraws only its own word.
 
 //+build ignore
 
@@ -271,6 +273,24 @@ static __always_inline int iormesh_put_pending(__u32 pid, __u64 now) {
     return IORMESH_PENDING_FULL;
 }
 
+// iormesh_unput_pending withdraws the word PENDING(now) the exec watch has
+// just written for pid, by a compare-and-exchange to NONE. A delete by key,
+// as before review K-NB1 of task kq4, also removed a word userspace wrote
+// after iormesh_put_pending, an adoption's UNANN(bound), and the process
+// taken on went untraced without a report. Words are unique (the exec's
+// time is a bound), so the exchange cannot match another exec's word, nor
+// another pid's element the map reused; a word that changed stays. A NONE
+// entry goes as any other (decision #51: with the pid's next group-dead
+// exit, or a fork hook or an exec watch replaces it); its gap stays with
+// it, and a PENDING word that replaces it counts on from there.
+static __always_inline void iormesh_unput_pending(__u32 pid, __u64 now) {
+    struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
+
+    if (t)
+        __sync_val_compare_and_swap(&t->word, IORMESH_WORD(IORMESH_STATE_PENDING, now),
+                                    IORMESH_WORD(IORMESH_STATE_NONE, now));
+}
+
 // iormesh_watch_exec marks the exec'ing, untraced process PENDING and reports
 // the exec with its exe and argv (see above). The entry goes in before the
 // record is submitted, because userspace may judge the record at once and its
@@ -280,8 +300,9 @@ static __always_inline int iormesh_put_pending(__u32 pid, __u64 now) {
 // live keeps it and is not reported: it is taken on already. No bound, a
 // full map or a failed reserve is counted as a ring-buffer drop: the
 // process cannot be adopted with a counted gap, and the trace must show
-// that something was lost. The entry of an unreported exec is removed
-// again, so nothing waits for a verdict that cannot come.
+// that something was lost. The word of an unreported exec is withdrawn
+// again (iormesh_unput_pending), so nothing waits for a verdict that cannot
+// come.
 static __always_inline void
 iormesh_watch_exec(void *ctx, __u32 fname_off, __u32 pid, __u32 tid) {
     __u64 now;
@@ -303,7 +324,7 @@ iormesh_watch_exec(void *ctx, __u32 fname_off, __u32 pid, __u32 tid) {
         break;
     }
     if (iormesh_emit_argv(ctx, fname_off, pid, tid, EXEC_ARGV_EVENT, now))
-        bpf_map_delete_elem(&target_map, &pid);
+        iormesh_unput_pending(pid, now);
 }
 
 // ior_emit_process_exec submits the process_exec_event of an exec in scope
@@ -617,8 +638,16 @@ ior_exit_tid_inherited(__u32 pid, __u32 tid) {
 }
 
 // ior_emit_process_exit submits the process_exit_event of an in-scope exit.
+// The class is the gate's (iormesh_gate), read before the reserve: the exit
+// hook runs in the exiting process, and if userspace took it on again after
+// filter() (its word UNANN, decision #51), the gate activates it once more,
+// so that activation record comes first. iormesh_entry_class, which counts
+// only TRACED words, gave such an exit the class unknown (review K-NB3 of
+// task kq4). It is read before iormesh_forget_target removes the entry;
+// unknown if another thread already has.
 static __always_inline void
 ior_emit_process_exit(__u32 pid, __u32 tid, __u32 group_dead) {
+    __u32 cls = iormesh_gate(pid);
     struct process_exit_event *ev;
 
     ev = bpf_ringbuf_reserve(&event_map, sizeof(struct process_exit_event), 0);
@@ -635,9 +664,8 @@ ior_emit_process_exit(__u32 pid, __u32 tid, __u32 group_dead) {
     ev->time = bpf_ktime_get_boot_ns();
     ev->group_dead = group_dead;
     // Always written, so no stale ring-buffer bytes reach userspace through
-    // the former tail pad. The class is read before iormesh_forget_target
-    // removes the entry; UNKNOWN if another thread already has.
-    ev->exit_flags = ior_exit_tid_inherited(pid, tid) | iormesh_entry_class(pid) << IORMESH_CLASS_SHIFT;
+    // the former tail pad. The class is the gate's, read above.
+    ev->exit_flags = ior_exit_tid_inherited(pid, tid) | cls << IORMESH_CLASS_SHIFT;
     // The leader may have exited, but it cannot be released before this
     // thread, which has not been yet.
     ev->leader_start = iormesh_current_start();
@@ -771,19 +799,21 @@ int handle_sched_process_exit(void *ctx) {
 #define IOR_NEWTASK_CHILD_OUT_OF_SCOPE 0x1U
 
 // ior_task_in_scope is filter() applied to an explicitly named task rather than
-// to the current one. The task_newtask handler runs in the parent's context, so
-// filter() itself would judge the parent, but what decides whether the child's
-// syscalls are traced is the child's own tgid and tid: a fork() child of a -pid
-// target has a different tgid and is out of scope, a new thread of a -pid target
-// is in scope. The task_rename handler judges the renamed task the same way
-// (it can run in a sibling thread's context). ior itself stays excluded - by the
-// task's tgid, so its own threads produce no records, while a subprocess it
-// spawns (a new tgid) is judged like any other process.
+// to the current one: the task_rename handler judges the renamed task, which
+// can be a sibling of the current thread (in ior, the task_newtask handler
+// used it for the child too; iormesh_newtask_scope does that now). ior itself
+// stays excluded - by the task's tgid, so its own threads produce no records,
+// while a subprocess it spawns (a new tgid) is judged like any other process.
+// Like filter(), it activates a process taken on and not announced yet
+// (iormesh_gate_task, decision #51), so the activation record comes before
+// the rename's: a test of TRACED words only lost the rename of a process
+// userspace had just taken on again, without a count (review K-NB3 of task
+// kq4).
 static __always_inline int
-ior_task_in_scope(__u32 child_pid, __u32 child_tid) {
+ior_task_in_scope(__u32 child_pid, __u32 child_tid, struct task_struct *task) {
     if (child_pid == IOR_PID_FILTER)
         return 0;
-    if (!iormesh_pid_targeted(child_pid))
+    if (!iormesh_gate_task(child_pid, task))
         return 0;
     if (-1 != TID_FILTER && child_tid != TID_FILTER)
         return 0;
@@ -1074,6 +1104,43 @@ iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
     return IOR_NEWTASK_CHILD_OUT_OF_SCOPE;
 }
 
+// iormesh_creator_class is the creator's class for good, read after the
+// fork hook's reserve: iormesh_entry_class, except that a word of the class
+// the gate gave (gated) that is UNANN now still counts as that class.
+// Between the gate and this read, userspace can take the creator on again
+// (an adoption's re-arm, decision #51: a port's owner, say), which makes its
+// TRACED word UNANN(bound). iormesh_entry_class counts only TRACED words, so
+// the child would get no class, no entry and no record: a target's
+// descendant untraced without a drop (review K1 of task kq4). The creator
+// is the current process, and the gate found it traced, so an UNANN word
+// on its pid now was written for it by userspace after the gate (an
+// adoption checks its pidfd; a verdict acts on its own exec's word; no fork
+// hook re-arms a pid that runs), and it passes that bound at its next
+// event. A creator the gate did not trace gets nothing from this: its
+// activation record must come first. The extra lookup costs only a fork
+// whose class changed since the gate.
+static __always_inline __u32 iormesh_creator_class(__u32 tgid, __u32 gated) {
+    struct iormesh_target *t;
+    __u32 cls = iormesh_entry_class(tgid);
+    __u64 *f;
+
+    if (cls == gated || !gated)
+        return cls;
+    if (gated == IORMESH_CLASS_TARGET) {
+        t = bpf_map_lookup_elem(&target_map, &tgid);
+        if (t && IORMESH_WORD_STATE(*(volatile __u64 *)&t->word) == IORMESH_STATE_UNANN)
+            return IORMESH_CLASS_TARGET;
+        return cls;
+    }
+    // A followed creator: a TARGET now is a move to target_map, which wins.
+    if (cls != IORMESH_CLASS_UNKNOWN || !IORMESH_FOLLOWED)
+        return cls;
+    f = bpf_map_lookup_elem(&follow_map, &tgid);
+    if (f && IORMESH_WORD_STATE(*(volatile __u64 *)f) == IORMESH_STATE_UNANN)
+        return IORMESH_CLASS_FOLLOWED;
+    return cls;
+}
+
 // iormesh_on_newtask is the body both task_newtask handlers share: child_tid
 // is the new task's tid as the tracer names it (pidns.c, M7).
 //
@@ -1121,8 +1188,9 @@ static __always_inline void iormesh_on_newtask(__u64 clone_flags, __u32 child_ti
     if (!creator_cls && !iormesh_entry_live(child_pid))
         return;
     ev = bpf_ringbuf_reserve(&event_map, sizeof(struct task_newtask_event), 0);
-    // The class for good is read after the reserve (fq4's order, above).
-    creator_cls = iormesh_entry_class(creator_pid);
+    // The class for good is read after the reserve (fq4's order, above),
+    // keeping the gate's class if userspace re-armed the creator since.
+    creator_cls = iormesh_creator_class(creator_pid, creator_cls);
     if (thread)
         cls = creator_cls;
     else
@@ -1259,7 +1327,7 @@ int handle_task_rename(void *ctx) {
     __u32 pid = iormesh_task_tgid(task);
     __u32 tid = iormesh_task_tid(task);
 
-    if (!pid || !ior_task_in_scope(pid, tid))
+    if (!pid || !ior_task_in_scope(pid, tid, task))
         return 0;
 
     ev = bpf_ringbuf_reserve(&event_map, sizeof(struct task_rename_event), 0);
