@@ -70,7 +70,7 @@ ior source and what changed:
   subtest reports PASS; the test's own log names each attempt's
   verdict. The checks before the mark fail plainly; none of the
   runs so far missed a record there without a forced skip. On
-  this laptop about 1 run in 10 had such skips. In the failing
+  this laptop 3 of 60 runs (2, 1 and 0 of 20) had such skips. In the failing
   runs they were 2 per missing close, and 2 per missing close
   plus 1 in one attempt that saw no close at all, which
   matches each socket's FIN_WAIT2 and CLOSE runs and the
