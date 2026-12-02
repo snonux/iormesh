@@ -69,9 +69,11 @@ static __always_inline int iormesh_signal_from_task(__u64 info) {
 // userspace had just taken on again (its word UNANN until its next event)
 // without a count (review K-NB3 of task kq4). The sender is the current
 // process, so iormesh_gate activates it with its own start. The target is
-// not current: iormesh_gate_task activates it as the activation pass does,
-// with its start read under the same checks; the kernel holds its siglock
-// here, so it cannot be released meanwhile.
+// not current: iormesh_gate_event_task activates it as the activation pass
+// does, with its start read under the same checks; the kernel holds its
+// siglock here, so it cannot be released meanwhile. A target whose last
+// thread has passed signal->live cannot be activated: then its side of
+// the signal is lost and counted as a drop (review item 11 of task os4).
 static __always_inline __u32 iormesh_signal_scope(__u32 sender, __u32 target, struct task_struct *task, __u64 info) {
     __u32 scope = 0;
 
@@ -80,7 +82,7 @@ static __always_inline __u32 iormesh_signal_scope(__u32 sender, __u32 target, st
         if (sender != IOR_PID_FILTER && iormesh_gate(sender))
             scope |= SIGNAL_SCOPE_SENDER;
     }
-    if (iormesh_gate_task(target, task))
+    if (iormesh_gate_event_task(target, task))
         scope |= SIGNAL_SCOPE_TARGET;
     return scope;
 }

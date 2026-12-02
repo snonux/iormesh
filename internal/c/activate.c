@@ -220,6 +220,23 @@ static __always_inline __u32 iormesh_gate_task(__u32 pid, struct task_struct *ta
     return class == IORMESH_ACT_LOST ? 0 : class;
 }
 
+// iormesh_gate_event_task is iormesh_gate_task for a hook whose record is
+// about task's process, which is not current: the signal hook's recipient,
+// the rename hook's renamed task. A process whose last thread has passed
+// signal->live, with an UNANN entry, cannot be activated here, so the
+// record about it is lost: counted as a drop (review item 11 of task os4;
+// it was lost without a count). Its exit hook activates it after that, as
+// it does for every process. The iterators do not count: they make no
+// record a dying process would have had (the pass), or only a snapshot of
+// it (the seeding).
+static __always_inline __u32 iormesh_gate_event_task(__u32 pid, struct task_struct *task) {
+    __u32 class = iormesh_gate_task(pid, task);
+
+    if (!class && !iormesh_task_live(task) && iormesh_entry_live(pid))
+        ior_count_ringbuf_drop();
+    return class;
+}
+
 // iormesh_iter_task_ctx is the iter/task context: its meta and the task.
 struct iormesh_iter_task_ctx {
     __u64 meta;

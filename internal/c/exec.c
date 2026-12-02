@@ -22,7 +22,9 @@
 // TRACED word is re-armed, and the fork record's time is the bound (decision
 // #51, task kq4); after kq4's review, the fork hook keeps the gate's class of
 // a creator taken on again, the rename and the exit record's class activate
-// their process, and an unreported exec withdraws only its own word.
+// their process, and an unreported exec withdraws only its own word; the
+// rename of a process past signal->live with an UNANN entry is a counted
+// drop (task os4).
 
 //+build ignore
 
@@ -805,15 +807,16 @@ int handle_sched_process_exit(void *ctx) {
 // stays excluded - by the task's tgid, so its own threads produce no records,
 // while a subprocess it spawns (a new tgid) is judged like any other process.
 // Like filter(), it activates a process taken on and not announced yet
-// (iormesh_gate_task, decision #51), so the activation record comes before
-// the rename's: a test of TRACED words only lost the rename of a process
-// userspace had just taken on again, without a count (review K-NB3 of task
-// kq4).
+// (iormesh_gate_event_task, decision #51), so the activation record comes
+// before the rename's: a test of TRACED words only lost the rename of a
+// process userspace had just taken on again, without a count (review K-NB3
+// of task kq4). One whose last thread has passed signal->live cannot be
+// activated, and its rename is counted as a drop (task os4).
 static __always_inline int
 ior_task_in_scope(__u32 child_pid, __u32 child_tid, struct task_struct *task) {
     if (child_pid == IOR_PID_FILTER)
         return 0;
-    if (!iormesh_gate_task(child_pid, task))
+    if (!iormesh_gate_event_task(child_pid, task))
         return 0;
     if (-1 != TID_FILTER && child_tid != TID_FILTER)
         return 0;
@@ -1114,10 +1117,11 @@ iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
 // descendant untraced without a drop (review K1 of task kq4). The creator
 // is the current process, and the gate found it traced, so an UNANN word
 // on its pid now was written for it by userspace after the gate (an
-// adoption checks its pidfd; a verdict acts on its own exec's word; no fork
-// hook re-arms a pid that runs), and it passes that bound at its next
-// event. A creator the gate did not trace gets nothing from this: its
-// activation record must come first. The extra lookup costs only a fork
+// adoption checks its pidfd; no verdict wrote it, as a verdict acts only on
+// a PENDING word, and the exec watch never makes a TRACED word one, task
+// os4; no fork hook re-arms a pid that runs), and it passes that bound at
+// its next event. A creator the gate did not trace gets nothing from this:
+// its activation record must come first. The extra lookup costs only a fork
 // whose class changed since the gate.
 static __always_inline __u32 iormesh_creator_class(__u32 tgid, __u32 gated) {
     struct iormesh_target *t;

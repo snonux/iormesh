@@ -134,7 +134,15 @@ It settles what [#46](process-order.md) left open, uses
       userspace had just taken on again (its word `UNANN` until its
       next event) without a count; activating there is the smaller
       change, as the gate is already in every other hook, and keeps
-      the records, where a count would only name their loss.
+      the records, where a count would only name their loss. Not
+      all of them (*os4*): a recipient or renamed task whose last
+      thread has passed `signal->live` cannot be activated there
+      (`iormesh_task_live`), so its record is lost; with an
+      `UNANN` entry that is counted as a drop
+      (`iormesh_gate_event_task`), where it went uncounted. Its
+      exit hook activates it afterwards. The iterators count
+      nothing there: they make no record of their own that the
+      process would have had.
     - *The fork hook's class* is read again after its reserve
       (#48's order). A creator the gate found traced keeps the
       gate's class if its word is `UNANN` by then: only userspace
@@ -467,7 +475,8 @@ It settles what [#46](process-order.md) left open, uses
   | *review:* an unreported exec whose pid is taken on meanwhile (fork harness, `watch: …`) | the exchange from the exec's own `PENDING` word |
   | *review:* a signal or a rename of a process taken on again (root `TestActivationBySignal`) | the activation in the signal and rename hooks |
   | *review:* the exit record's class of a process taken on again between `filter()` and the class read (**untested**: no test can put userspace's write in that window of the exit hook; the harness does not include the exit hook) | the exit hook's second gate, before its reserve |
-  | *review:* an element reused between a lookup and an exchange (fork harness, `reused element`) | unique words, and a fresh lookup after a lost exchange |
+  | *review:* an element reused between a lookup and an exchange (fork harness, `reused element`; every other writer since *os4*: the exec watch's two, the followed child's, the activation and refusal, the adoption, verdict and withdrawal, `TestWordReuseScenarios`, each with a blind-write mutation) | unique words, and a fresh lookup after a lost exchange |
+  | *os4:* a signal or rename of a process past `signal->live` with an `UNANN` entry (`TestWordReuseScenarios`, `recipient dying`) | the drop counted by `iormesh_gate_event_task` |
   | *review:* the parent's fds change while its child's fork record is held [`TestActHeldForkCopiesParentAtRecord`; the rebuild's parity since *os4*: `TestRebuiltGraphIsTheCorrelators`, `a held fork record copies…`] | the copy of the parent's table at the fork record, and the fork event queued at the record |
   | *review:* an earlier process's exit within the live one's tick [`TestActStampWithinTick`] | the exit's leader start: the earlier state's, not the live one's |
   | *review:* a refused process the session counted [`TestActRefusalLeavesLive`] | the refusal record, and the pid's next record |
