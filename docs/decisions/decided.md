@@ -46,3 +46,6 @@ Each part is its own file; open only the one you need.
   process is taken on: the open bug, the rejected fixes and what the
   kernel has to provide; #47 the kernel stamps internal records with
   an exact process start, which nothing uses yet.
+- [Rows of a peer lookup](decided/peer-lookup.md) — #49 a socket
+  listed twice in a TCP table is one socket, if its rows are equal
+  and have an inode; all others with the same ends stay ambiguous.
