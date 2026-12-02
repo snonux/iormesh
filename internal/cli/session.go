@@ -86,14 +86,16 @@ type session struct {
 	// activated (refusedLive).
 	unsure map[uint32]uint64
 	// bounds are the bounds of take-ons whose attach has not been made yet
-	// (boundOf).
-	bounds map[uint32]uint64
+	// (boundOf). taken keeps, by pid, the bound of the session's last
+	// take-on of the pid, until that process's exit, so that a refusal of
+	// an earlier word does not drop it (refusedLive).
+	bounds, taken map[uint32]uint64
 }
 
 func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 	s := &session{tr: tr, c: c, spec: cfg.spec, live: map[uint32]uint64{}, log: io.Discard,
-		local: newLocalFollow(cfg), bounds: map[uint32]uint64{}, noStart: map[uint32]bool{},
-		unsure: map[uint32]uint64{}}
+		local: newLocalFollow(cfg), bounds: map[uint32]uint64{}, taken: map[uint32]uint64{},
+		noStart: map[uint32]bool{}, unsure: map[uint32]uint64{}}
 	s.isSelf = s.tracerProcess
 	if s.local != nil || cfg.spec.Mode() == target.ModePattern {
 		s.selfExe = target.HostProcFS().Exe(uint32(os.Getpid()))
@@ -221,7 +223,7 @@ func (s *session) addRunning(pid uint32, start uint64) (bool, error) {
 	if err != nil || !a.Taken() {
 		return false, err
 	}
-	s.bounds[pid] = bound
+	s.bounds[pid], s.taken[pid] = bound, bound
 	s.java.tracedFrom(pid, start, monoNow())
 	return true, nil
 }
@@ -338,7 +340,10 @@ func (s *session) exit(r *types.ProcessExitEvent) bool {
 		return false
 	}
 	if !earlier {
+		// A take-on's bound no longer matters: a later process of the
+		// pid started after it (refusedLive), so this only frees it.
 		delete(s.live, r.Pid)
+		delete(s.taken, r.Pid)
 	}
 	return true
 }

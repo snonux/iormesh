@@ -440,37 +440,99 @@ func TestActRefusalReported(t *testing.T) {
 	}
 }
 
-// TestActRefusalLeavesLive (review of task kq4): a target's child that the
-// kernel refused, a stranger or a child the clocks refused, is untraced, so
-// it leaves the live set and no longer keeps the session going. A refused
-// followed entry drops it at once; a refused target entry at the pid's next
-// record, unless that is the same process's activation of its followed
-// entry, which keeps it.
+// refusalCase is one of TestActRefusalLeavesLive's sequences: pid 30, whose
+// /proc start is 5 ticks, gets the records of recs in turn, in a session
+// that follows local peers or not. fork, if not 0, is the class of its fork
+// record by pid 20, made first, at 5 ticks + 8: that is the bound the hook
+// gave the child (#51). takeOn, if not 0, is the class as which the session
+// takes the process on first, with the bound 5 ticks + 1000.
+type refusalCase struct {
+	name         string
+	follow       bool
+	takeOn, fork types.Class
+	recs         []any
+	stays        bool
+}
+
+// refusalCases are the records the kernel makes (activate.c): a refusal's
+// bound is the refused word's, a fork child's is its fork record's time,
+// and a refused real child started after it by the clocks' difference. A
+// target entry the process refuses is followed, in the same hook run, by
+// the look at its followed entry: an activation record if the process
+// passes that, nothing if it has none. Review items 1 to 4 of task os4.
+func refusalCases() []refusalCase {
+	at := func(n uint64) uint64 { return 5*startTick + n }
+	late := tcpRecord(30, types.TCP_STATE_INITIAL_CLIENT, tcpEstablishedRec, 40000, 8080)
+	late.Time, late.OwnerStart = at(150), at(2) // the pid's earlier process's
+	target, followed := types.ClassTarget, types.ClassFollowed
+	return []refusalCase{
+		{"target child, the kernel follows nothing", false, 0, target,
+			[]any{refusalAt(30, at(9), at(8), target)}, false},
+		{"target child, not a followed process", true, 0, target,
+			[]any{refusalAt(30, at(9), at(8), target)}, false},
+		{"followed child", true, 0, followed, []any{refusalAt(30, at(9), at(8), followed)}, false},
+		{"followed child, a stale target entry, then its followed activation", true, 0, followed,
+			[]any{refusalAt(30, at(7), at(2), target), actAt(30, at(7), at(120), followed)}, true},
+		{"followed child, a stale target entry, a late record of the earlier process", true, 0, followed,
+			[]any{refusalAt(30, at(7), at(2), target), late, actAt(30, at(7), at(160), followed)}, true},
+		{"a followed refusal from before the take-on", true, target, 0,
+			[]any{refusalAt(30, at(5), at(3), followed)}, true},
+		{"a target refusal from before the take-on", false, target, 0,
+			[]any{refusalAt(30, at(5), at(3), target)}, true},
+		{"a target refusal from before a followed take-on", true, followed, 0,
+			[]any{refusalAt(30, at(5), at(3), target)}, true},
+		{"a stranger refuses the take-on's word", false, target, 0,
+			[]any{refusalAt(30, at(1005), at(1000), target)}, false},
+	}
+}
+
+// takeOnAs has the session take pid, whose /proc start is start, on as
+// class: a target as a port's new owner is, a followed process as a peer.
+func (ot *orderTest) takeOnAs(pid uint32, start uint64, class types.Class) {
+	ot.t.Helper()
+	taken := false
+	if class == types.ClassTarget {
+		added, err := ot.s.addRunning(pid, start)
+		taken = added && err == nil
+	} else {
+		taken = ot.s.followPeer(incarnation{pid, start})
+	}
+	if !taken {
+		ot.t.Fatalf("pid %d not taken on as %s", pid, classWord(class))
+	}
+	if err := ot.s.takeOn(pid, attachIdentity(pid)); err != nil {
+		ot.t.Fatal(err)
+	}
+}
+
+// TestActRefusalLeavesLive (review of task kq4): a process the kernel
+// refused, a stranger or a child the clocks refused, is untraced, so it
+// leaves the live set and no longer keeps the session going. A refused
+// followed entry drops it at once, and so does a refused target entry of a
+// process the session does not follow; one it follows waits for the pid's
+// next record, which keeps it if it is that process's activation of its
+// followed entry. A record stamped as an earlier process's does not settle
+// that. A refusal of a process the session took on since, with a bound
+// after that process's start, is of an earlier word: the process passes
+// the take-on's own, so it stays (task os4).
 func TestActRefusalLeavesLive(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		class types.Class
-		next  any
-		stays bool
-	}{
-		{"followed entry", types.ClassFollowed, nil, false},
-		{"target entry, then another record", types.ClassTarget, readOf(30, 3, 5*startTick+300)[0], false},
-		{"target entry, then its followed entry's activation", types.ClassTarget,
-			actAt(30, 5*startTick+3, 5*startTick+200, types.ClassFollowed), true},
-	} {
+	for _, c := range refusalCases() {
 		t.Run(c.name, func(t *testing.T) {
-			ot := newOwnerTest(t)
+			ot := newOrderTest(t, c.follow)
 			ot.starts[30] = 5 * startTick
-			ot.handle(forkClassAt(10, 30, 5*startTick+9, types.ClassTarget))
-			ot.handle(refusalAt(30, 5*startTick+3, 5*startTick+2, c.class))
-			if c.next != nil {
-				ot.handle(c.next)
+			if c.fork != 0 {
+				ot.handle(forkClassAt(20, 30, 5*startTick+8, c.fork))
 			}
+			if c.takeOn != 0 {
+				ot.tr.bound = 5*startTick + 1000
+				ot.takeOnAs(30, 5*startTick, c.takeOn)
+			}
+			ot.handle(c.recs...)
 			if _, live := ot.s.live[30]; live != c.stays {
 				t.Errorf("pid 30 live %v, want %v", live, c.stays)
 			}
 			ot.live[10] = false
-			if over := ot.s.over(); over != !c.stays {
+			if over := ot.s.over(); !c.follow && over == c.stays {
 				t.Errorf("over %v, want %v", over, !c.stays)
 			}
 		})

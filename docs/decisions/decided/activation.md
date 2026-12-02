@@ -370,9 +370,21 @@ It settles what [#46](process-order.md) left open, uses
       - A refused process leaves the session's live set (the live
         process of its pid with the refused one's `/proc` start), so
         a stranger counted as a target does not keep a PID or port
-        session going. A refused followed entry drops it at once; a
-        refused target entry at the pid's next record, unless that
-        is the same process's activation of its followed entry.
+        session going. A refused followed entry drops it at once,
+        and so does a refused target entry of a process the session
+        does not follow: it has no followed entry, makes no record,
+        and stayed until it exited (*task os4*). One the session
+        follows is dropped at the pid's next record, unless that is
+        the same process's activation of its followed entry; a
+        record stamped with an earlier start (a late socket or
+        activation record of the pid's earlier process) does not
+        settle that (*os4*). A refusal of a process that started at
+        or before the bound of the session's last take-on of its pid
+        changes nothing: the take-on was of that process, which
+        passes the take-on's own word, so the refused word was an
+        earlier one, its record still queued when the session took
+        the process on (*os4*: it dropped a process the kernel
+        traced).
       - stderr: one line per refusal record (the first ten, then one
         line that more follow), one line for the first followed
         process raised for an unknown creator, one line for the
@@ -452,6 +464,7 @@ It settles what [#46](process-order.md) left open, uses
   | *review:* the parent's fds change while its child's fork record is held [`TestActHeldForkCopiesParentAtRecord`] | the copy of the parent's table at the fork record |
   | *review:* an earlier process's exit within the live one's tick [`TestActStampWithinTick`] | the exit's leader start: the earlier state's, not the live one's |
   | *review:* a refused process the session counted [`TestActRefusalLeavesLive`] | the refusal record, and the pid's next record |
+  | *os4:* a refusal queued past a take-on, a target refusal of a process not followed, a late record of the earlier process [`TestActRefusalLeavesLive`] | the take-on's bound against the refused start, the session's follow graph, the record's stamp |
 
   - **Cost.** One activation record per traced process, in every
     session: its children are activated, too, and port and
