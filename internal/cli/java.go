@@ -36,7 +36,18 @@ type javaOutput struct {
 	seg     *segOutput
 	stderr  io.Writer
 	skipped int
+	// from tells the join when the session began to trace a process (the
+	// join's TracedFrom, task yr4); tests record the calls instead.
+	from func(pid uint32, start, mono uint64)
 }
+
+// monoNow and monoOffset read CLOCK_MONOTONIC and sample boot − mono
+// (correlate.MonoNow, MonoOffset): variables, so tests choose the moments
+// a session stamps.
+var (
+	monoNow    = correlate.MonoNow
+	monoOffset = correlate.MonoOffset
+)
 
 // javaMarker probes a JVM's natives for the Java mark (task td4);
 // *bpf.Tracer implements it.
@@ -112,7 +123,17 @@ func (o *javaOutput) sink(next schema.Sink) schema.Sink {
 	}
 	o.join = correlate.NewJavaJoin(correlate.JavaJoinConfig{Next: next, Tables: o,
 		Scan: o.scan, AttachMarks: o.attachMarks, Warn: o.warn})
+	o.from = o.join.TracedFrom
 	return o.join
+}
+
+// tracedFrom tells the join that the session traces pid, started at
+// start, from mono (CLOCK_MONOTONIC) on. Without -spool it does nothing.
+func (o *javaOutput) tracedFrom(pid uint32, start, mono uint64) {
+	if o == nil || o.from == nil {
+		return
+	}
+	o.from(pid, start, mono)
 }
 
 // attachMarks probes one JVM's natives through the tracer, in the
@@ -270,7 +291,9 @@ func (o *javaOutput) close() error {
 // many of them a virtual thread's), why the others of those JVMs stayed
 // none, how many (joined or not) left by the timeout rather than a
 // watermark, the http events (and how many found no connection), the dns
-// events (task wd4), and what the agents lost.
+// events (task wd4), the HTTP and DNS records that completed before the
+// session traced their JVM, which got no event and are no loss (task yr4),
+// and what the agents lost.
 func (o *javaOutput) summary() string {
 	if o == nil || o.join == nil {
 		return ""
@@ -280,8 +303,8 @@ func (o *javaOutput) summary() string {
 		"attributed %d (carrier %d; none: unmarked %d, other native %d, unbracketed %d "+
 		"(stale %d), "+
 		"other kind %d, ambiguous %d, no stack %d), released by timeout %d, http %d "+
-		"(no connection %d), dns %d, agent lost %d",
+		"(no connection %d), dns %d, before the session %d, agent lost %d",
 		s.Rings, o.skipped, s.Corrupt, s.MarkFailed, s.Brackets, s.Attributed, s.Carrier,
 		s.Unmarked, s.OtherNative, s.Unbracketed, s.Stale, s.OtherKind, s.Ambiguous, s.NoStack,
-		s.TimedOut, s.HTTP, s.HTTPNoConn, s.DNS, s.Lost.Total())
+		s.TimedOut, s.HTTP, s.HTTPNoConn, s.DNS, s.BeforeSession, s.Lost.Total())
 }

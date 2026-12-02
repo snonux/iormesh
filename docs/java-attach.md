@@ -7,7 +7,9 @@ JVM. It gets into a JVM in one of two ways (decision #2):
 - **`-javaagent` at launch — the primary path.** The JVM starts
   with `-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=DIR` and
   `iormesh run -spool DIR` joins its I/O from the first syscall
-  on. Silent, nothing missed.
+  on. Silent, nothing missed. A session shows only what the JVM
+  did while it traced it, even if the JVM started earlier (see
+  "Only the session's own requests").
 - **Live attach to a running JVM** — for "trace this PID now"
   without a restart, at the cost of the caveats below.
 
@@ -96,7 +98,9 @@ then `sudo systemctl restart shop.service`. Before that:
   (`-agent`) then loads it live, from that point on. A JVM
   started while no session runs but the spool exists keeps its
   ring there (full, it drops and counts), and the next session
-  of the project picks the ring up.
+  of the project picks the ring up; it shows only the JVM's
+  requests from its own start on ("Only the session's own
+  requests").
 - **Every JVM in the unit.** All JVMs the unit starts inherit
   the variable (see the `Picked up` note above), traced or not.
 
@@ -230,16 +234,6 @@ the JVM's own socket: the tracer still listens on nothing.
 
 ## Second sessions
 
-**Known problem (task yr4, not fixed):** a later session's trace can
-contain HTTP events from before that session started. This is a bug.
-By reading the code, not yet shown by a test: the agent also records
-while no session traces the JVM, and the next one turns what is left
-in the ring into events without checking their time. DNS events are
-affected the same way, and so is the first session of a JVM that was
-started with `-javaagent` earlier
-([el9.md](testing/el9.md#corretto-21-on-el9-full-gate-and-services-task-bq4-2026-12-01)
-has the run that showed it).
-
 A JVM outlives tracer sessions: a session ends (after 4 h by
 default), the tracer restarts or is redeployed, and the JVM keeps
 its agent. The ring is consume-once, and the agent writes its
@@ -350,6 +344,51 @@ as duplicate HOOK rows. The first newer session after old ones
 still gets a resync: the agent sees the epoch move after the
 ring's tail already had, so some earlier reader consumed the
 dictionary.
+
+### Only the session's own requests
+
+The agent records while no session reads its ring (until it is
+full), and the next reader drains it all: a later session, or the
+first one on a JVM that has had the agent since its start. A
+session shows an HTTP or DNS record only if it completed at or
+after the moment it began to trace that JVM (task yr4, decisions.md
+#27): for the `-pid` targets and the port's owners at the start,
+when the tracer had attached its programs; for a running JVM taken
+on later (a `-pattern`'s match at the start, a port's new owner),
+right after the tracer added it; for a `-pattern` match at its
+exec, the exec; for a child followed from its fork, all of it. Not
+the session's header nor the `attach` event: they come up to a
+second after the first traced syscall. The moment is compared on
+the agent's clock (CLOCK_MONOTONIC), so a suspend changes nothing.
+
+A request that began before and completed after it is in the trace
+whole, with its real start, latency and `held`: the only event that
+may begin earlier. The others are left out — no event, no method
+row — and counted in the summary line (`, before the session N`),
+not as loss. They still take their ordinals (`req_seq`), so both
+ends count alike, and an earlier `sendAsync` still stops the
+numbering. So the first session on a JVM started earlier with
+`-javaagent` no longer shows what it served before, and a host name
+resolved only then has no `dns` event until its next new mapping.
+Thread names the agent wrote meanwhile stay in the thread table:
+the session's events need them. A JVM in another time namespace
+has another CLOCK_MONOTONIC, which the tracer does not correct, so
+this rule is off by its offset there. A JVM stamps its own records:
+it can hide or show only its own requests
+([security.md](security.md)).
+
+Three edges remain. A JVM that execs and matches a `-pattern`
+between the session's exec watch and its start scan is adopted by
+the scan first, at the scan's moment, and its exec record lowers
+that to the exec only when handled; records read in between are
+judged by the later moment, so requests between the exec and the
+scan can be left out (its syscalls then are in the attach gap
+anyway). When the tracer cannot read the clock offset to convert
+an exec's time, it takes the moment it adopts the JVM instead: later,
+so it may leave out more, never show older. And a JVM that was
+SIGKILLed or crashed within about 50 ms (one spool scan) of creating
+its ring, and is adopted while still an unreaped zombie, gets no
+moment at all, so its older records can still appear.
 
 ## Caveats
 
@@ -560,8 +599,10 @@ after each had started:
 In each, the agent joined with no lost records, and the same process
 of the service kept working. For b to d, which have their own mount
 namespaces, the jar and spool were staged in the private `/tmp`. A
-second session on a joined too, but its trace showed the problem
-described in "Second sessions". All four JVMs ran as
+second session on a joined too, but its trace held 4854 HTTP events
+from before it started, all from the eight minutes between the
+sessions: the bug task yr4 fixed since ("Only the session's own
+requests"; that run predates the fix). All four JVMs ran as
 `unconfined_service_t`, so this says nothing about a confined one.
 
 **Not everything after the attach is attributed.** From the first

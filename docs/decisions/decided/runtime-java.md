@@ -114,3 +114,36 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   (Retain past the watermark); its agent rewrites its THREAD
   record after 5 s without one, so the thread is known again
   before its next bracket.
+  *Amended 2026-12-02 (task yr4): only records of the session.*
+  The agent records while no session reads the ring, and the
+  next reader drains all of it: a later session, or the first
+  one on a JVM that has had the agent since its start. An HTTP or
+  DNS record gets an event only if it completed (its exit stamp)
+  at or after the moment the session began to trace its process,
+  compared on the agent's clock, CLOCK_MONOTONIC, so a suspend
+  changes nothing. That moment is when the tracer had attached its
+  programs, for the start targets; right after its insert into
+  the target map, for a running process taken on later (a
+  pattern's start scan, a port's new owner); its exec, for a
+  pattern's exec match; and none for a followed child, whose
+  birth the session saw. Not the session or attach event: they
+  come up to a second after the first traced syscall. The owner
+  decided (2026-12-02) that a late first reader follows the rule
+  too, so no trace shows activity from before tracing began. A
+  request that began earlier and completed later is kept whole,
+  the only event that may begin before the start. An earlier
+  record still takes its request ordinal and still stops
+  numbering as before (a retried or unordered request, a
+  sendAsync marker): both ends of a connection must count the
+  same requests. Brackets and the dictionary are left alone. The
+  skipped records are no loss: the summary line counts them
+  (`, before the session N`), and the schema does not change.
+  Names from THREAD records the agent wrote meanwhile stay in the
+  thread table: new events need them. A JVM in another time
+  namespace has another monotonic clock, a documented limit. The
+  rule is the tracer's alone, so agents already loaded keep
+  working. Rejected: skipping the ring's content at open (it
+  holds the dictionary and the session's first records, and the
+  tracer cannot tell old from new without their times), and an
+  agent that records nothing without a reader (no help for the
+  agents already loaded, nor for a first reader).

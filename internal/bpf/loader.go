@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 
 	bpf "github.com/aquasecurity/libbpfgo"
+	"golang.org/x/sys/unix"
 
 	"iormesh/internal"
 )
@@ -107,11 +108,14 @@ type Tracer struct {
 	// seedMu keeps two seedings (seedsock.go) from emptying and filling
 	// seed_listen_map under each other.
 	seedMu sync.Mutex
+	// from is CLOCK_MONOTONIC once every probe was attached (TracingFrom).
+	from uint64
 }
 
 // Open loads the object, excludes the tracer itself, fills target_map,
 // attaches cfg.Probes - the syscall ones through the raw_syscalls dispatch
-// (dispatch.go) - and starts delivering records. On any error
+// (dispatch.go) -, notes when tracing began (TracingFrom) and starts
+// delivering records. On any error
 // everything acquired so far is released again.
 func Open(cfg Config) (_ *Tracer, err error) {
 	quietLibbpf()
@@ -140,6 +144,7 @@ func Open(cfg Config) (_ *Tracer, err error) {
 	if err := t.attachDispatchers(); err != nil {
 		return nil, err
 	}
+	t.from = monoNow()
 	if err := t.startReader(cfg.Buffer); err != nil {
 		return nil, err
 	}
@@ -211,6 +216,28 @@ func quietLibbpf() {
 // never does, for good). The channel is closed by Close.
 func (t *Tracer) Records() <-chan []any {
 	return t.records
+}
+
+// TracingFrom is when the tracer began to trace the targets it was opened
+// with (Config.Pids), on CLOCK_MONOTONIC, the Java agent's clock: read
+// right after the last program was attached, the syscall dispatchers. The
+// Java join shows an agent's HTTP or DNS record of such a target only if
+// it completed at or after this moment (task yr4). Read after the attach,
+// not before, so no record from before tracing passes; a request that
+// completed in the microseconds between the attach and the read is the
+// cost. 0 when the clock could not be read: no cutoff.
+func (t *Tracer) TracingFrom() uint64 {
+	return t.from
+}
+
+// monoNow reads CLOCK_MONOTONIC in ns, 0 on a failure (impossible on
+// Linux).
+func monoNow() uint64 {
+	var ts unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts); err != nil {
+		return 0
+	}
+	return uint64(ts.Nano())
 }
 
 // Skipped lists the probes whose tracepoint this kernel lacks; they were

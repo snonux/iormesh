@@ -97,6 +97,11 @@ func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 // — adopt takes it once. A port session also remembers its owners'
 // keys, by which it recognises them after a restart (portFollow). Last,
 // the targets' already open TCP sockets are seeded (seedSockets).
+//
+// The Java join learns when the session began to trace each process it
+// takes on (javaOutput.tracedFrom, task yr4) before the process's attach
+// event, with which the join reads its agent's ring: for the targets the
+// tracer was opened with, the moment it had attached its programs.
 func (s *session) start(pids []uint32) error {
 	if s.follow != nil {
 		s.follow.remember(pids)
@@ -109,6 +114,7 @@ func (s *session) start(pids []uint32) error {
 		if id.StartNS == 0 {
 			continue
 		}
+		s.java.tracedFrom(pid, id.StartNS, s.tr.TracingFrom())
 		if err := s.c.Seed(pid, id); err != nil {
 			return err
 		}
@@ -169,14 +175,19 @@ func (s *session) adoptRunning(pid uint32) error {
 // the insert and the liveness checked after: a process that exited in
 // between had its exit handled before the entry existed, so nothing
 // would ever remove the entry, and a later process under the PID would
-// be traced. Such an entry is removed again.
+// be traced. Such an entry is removed again. A process still there is
+// traced from just after the insert on (the clock is read after it, so no
+// record of its JVM from before passes, task yr4); every caller seeds it
+// only after this, so the Java join learns that moment first.
 func (s *session) addRunning(pid uint32, start uint64) (bool, error) {
 	if err := s.tr.AddTarget(pid); err != nil {
 		return false, err
 	}
+	from := monoNow()
 	if !processAlive(pid, start) {
 		return false, s.tr.RemoveTarget(pid)
 	}
+	s.java.tracedFrom(pid, start, from)
 	return true, nil
 }
 
@@ -290,11 +301,30 @@ func (s *session) judgeExec(ev *types.ExecArgvEvent) error {
 		// kernel already dropped its entry. It is no incarnation.
 		return err
 	}
-	if err := s.adopt(ev.Pid, processIdentity(ev.Pid), gap); err != nil {
+	// The session watched the process from its exec on: its agent's
+	// records since are the session's, those of the attach gap included
+	// (task yr4). A ring cannot be older than the exec's new image.
+	id := processIdentity(ev.Pid)
+	s.java.tracedFrom(ev.Pid, id.StartNS, execMono(ev.Time))
+	if err := s.adopt(ev.Pid, id, gap); err != nil {
 		return err
 	}
 	s.late.execBoot(ev.Pid, ev.Time)
 	return s.c.Exec(execInfo(ev, argv, cut))
+}
+
+// execMono is an exec record's boot time on CLOCK_MONOTONIC, the Java
+// agent's clock, by an offset sampled now; between the exec and now the
+// two clocks part only by a suspend, which makes the result earlier, never
+// later than the exec. Without an offset it is now: later than the exec,
+// so the Java join drops more of the process's records, never shows one
+// from before it.
+func execMono(boot uint64) uint64 {
+	off, err := monoOffset()
+	if err != nil || int64(boot) <= off {
+		return monoNow()
+	}
+	return uint64(int64(boot) - off)
 }
 
 // execAlive returns IgnoreExec's liveness check: whether the process that

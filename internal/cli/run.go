@@ -96,6 +96,7 @@ type tracer interface {
 	DetachJavaMarks(pid uint32) error
 	MarkDrain() error
 	Skipped() []bpf.Probe
+	TracingFrom() uint64
 	PidNS() uint32
 	Close() error
 }

@@ -55,6 +55,10 @@ type fakeTracer struct {
 	// records already in the channel, else the test sends it itself.
 	marks     int
 	sendMarks bool
+	// tracingFrom is what TracingFrom reports; onAdd, when set, runs inside
+	// each AddTarget (a test's clock moves there).
+	tracingFrom uint64
+	onAdd       func(pid uint32)
 }
 
 func (f *fakeTracer) MarkDrain() error {
@@ -72,6 +76,9 @@ func (f *fakeTracer) markCount() int {
 	defer f.mu.Unlock()
 	return f.marks
 }
+
+// TracingFrom reports when the fake began to trace its start targets.
+func (f *fakeTracer) TracingFrom() uint64 { return f.tracingFrom }
 
 func newFakeTracer() *fakeTracer { return &fakeTracer{records: make(chan []any, 16)} }
 
@@ -95,6 +102,9 @@ func (f *fakeTracer) AddTarget(pid uint32) error {
 	f.targeted = append(f.targeted, pid)
 	if f.inserted != nil {
 		f.inserted(pid)
+	}
+	if f.onAdd != nil {
+		f.onAdd(pid)
 	}
 	return nil
 }
