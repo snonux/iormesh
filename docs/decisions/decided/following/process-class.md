@@ -251,7 +251,9 @@ Part of [Following local peers](../following.md), in
     - pid 1 forks a process whose pid has a stale followed entry that
       the session does not know. The kernel keeps it followed, while
       the session counts it as a target.
-  - **Open, for kq4:**
+  - **Open, for kq4** (*settled by [#51](../activation.md), except
+    the first and the last point:* `none` stays pid 1's, and the
+    last case is the drain's, nq4):
     - `none` for creators other than pid 1, so #46's
       `TestAdoptedBeforeItsForkRecord` unless pid 1 made the child;
     - a stale followed entry, which makes the pid's next process a

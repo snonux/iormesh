@@ -11,6 +11,11 @@ pinned to `v0.9.2-libbpf-1.5.1` and built with `make -C ../libbpfgo libbpfgo-sta
 bpftool; mage ≥ v1.17 (older mage breaks on the backquotes in
 the magefiles' doc comments); and non-interactive `sudo` for the two root reads
 (`/sys/kernel/tracing` formats, `/sys/kernel/btf/vmlinux`).
+The tracer runs on Linux 5.12 or later (on arm64, a kernel whose
+JIT has compare-and-exchange, upstream 5.18) and
+refuses an older
+kernel before it loads anything (decision #50), so the root
+suites need such a kernel too.
 
 `../libbpfgo` is relative to the main checkout, not to the
 working tree: in a linked worktree (`git worktree add`, e.g.

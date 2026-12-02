@@ -196,3 +196,64 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   false release; an explicit `VERSION` override for `mage
   release` — the stamp is compiled from the source, so the
   override would name a version the binaries do not carry.
+- **#50 Linux 5.12 is iormesh's kernel floor** — task kq4
+  (2026-12-02), the owner's decision. The question was: raise
+  the minimum for all of iormesh from 5.8 to 5.12, or keep 5.8
+  and require 5.12 only for following, with two variants of the
+  kernel code. The owner's answer: "5.12 for all
+  (Recommended)".
+  - **Why.** [#51](process-order.md) activates a process's entry
+    exactly once, with one compare-and-exchange on the entry's
+    word in the kernel. `BPF_CMPXCHG`, `BPF_XCHG` and the fetching
+    or and and (`BPF_ATOMIC`) came with Linux 5.12. Port and
+    pattern sessions take on running processes also without
+    following (#46), so the need is not following's alone. A 5.8
+    variant would be a second set of programs, verified and
+    tested apart.
+  - **What changes.** The floors that named 5.8 (the ring buffer,
+    the seeding iterators, `CAP_BPF` and `CAP_PERFMON` in #13,
+    the atomic add of the target hint) still hold, but none of
+    them is the floor any more. The target hint's bits are set
+    and cleared with the atomic or and and, which #51 needs to
+    clear a bit safely. el9's 5.14 on x86_64 is above the floor;
+    whether
+    its backports and verifier take the new instructions is not
+    tested yet ([el9](../../testing/el9.md)).
+  - **On arm64 the floor is 5.18** — a technical fact under the
+    owner's "5.12 for all", not a new decision; *noted here for
+    the owner*. Upstream arm64's JIT refuses every atomic but the
+    add up to v5.17 ("unknown atomic op code" in
+    `arch/arm64/net/bpf_jit_comp.c`) and emits compare-and-exchange
+    from v5.18 (`CASAL`, or `LDXR`/`STLXR` and `DMB` without LSE).
+    Both are upstream versions; a distribution kernel may carry
+    backports. *Note for the owner:* el9 aarch64 is 5.14 by its
+    version. Whether its JIT has the atomics is not known, so it is
+    not claimed to work; its arm64 release was not verified on el9
+    yet ([build](../../build.md), "arm64 status").
+  - **The loader refuses a kernel without them.** Before it loads
+    the object:
+    - *on x86_64* it reads the kernel release
+      (`/proc/sys/kernel/osrelease`), and one before 5.12 ends the
+      run with `iormesh needs Linux 5.12 or later on x86_64 (BPF
+      compare-and-exchange, decision #50); this kernel is
+      <release>`. A release it cannot parse is not refused: the
+      load decides then. A distribution kernel below 5.12 is
+      refused even if it has the instructions backported: the
+      version is the rule the docs state and a test checks. Every
+      x86_64 JIT from 5.12 emits them;
+    - *on arm64* the version says too little, as a backported JIT
+      may have them and the version is 5.14. So it loads a minimal
+      program with one compare-and-exchange, and if the kernel
+      refuses it, ends the run with the same message, naming 5.18
+      and arm64. So el9 aarch64 runs if its JIT has the atomics
+      backported, and is refused with that message if not.
+    The unit test fakes the probe's result; nothing has run on
+    arm64.
+  - **The clocksource** is checked at the same place:
+    [#51](activation.md) refuses a tick-resolution one.
+  - Rejected: 5.12 only for following, as two kernel variants
+    (above); a probe on x86_64 too — one more load where the
+    version already tells; a version check on arm64 — it would
+    refuse el9 aarch64 even with the atomics backported; no check
+    at all — an old
+    kernel's verifier log is long and does not say why.

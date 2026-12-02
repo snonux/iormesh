@@ -34,7 +34,8 @@ then open only the part you need.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27.
   - [Repository layout, BPF C, release and
-    Go](decisions/decided/layout-release.md) — #30–#33, #38, #40.
+    Go](decisions/decided/layout-release.md) — #30–#33, #38, #40,
+    #50.
   - [Container ids, pre-session connections, docs and
     agents](decisions/decided/tracing-docs-agents.md) — #34–#37,
     #41, #42.
@@ -44,6 +45,8 @@ then open only the part you need.
   - [Which process a queued record belongs
     to](decisions/decided/process-order.md) — #46, #47.
   - [Rows of a peer lookup](decisions/decided/peer-lookup.md) — #49.
+  - [Taking on a running process
+    exactly](decisions/decided/activation.md) — #51.
 - [Open — built on the default](decisions/open.md) — open questions raised for
   M2, M3 and M4, each with the default built.
   - [Open — raised for M2 (built on the
@@ -59,7 +62,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #50.
+next free number is #52.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -141,3 +144,7 @@ next free number is #50.
   class](decisions/decided/following/process-class.md) — decided
 - **#49** [A socket listed twice is one
   socket](decisions/decided/peer-lookup.md) — decided
+- **#50** [Linux 5.12 is iormesh's kernel
+  floor](decisions/decided/layout-release.md) — decided
+- **#51** [The kernel activates a process it is given, behind a
+  record](decisions/decided/activation.md) — decided

@@ -65,6 +65,13 @@ Part of [Decisions](../decisions.md).
   M2 steps 1–3 (task pa4) implement the default: the glob runs
   over argv and the exe path, never the comm, and the
   exec-to-attach window is written as an `attach_gap` drop.
+  *Amended by [#51](decided/activation.md) (task kq4):* a match
+  adopts the process only for the exec it judged. If the process
+  has exec'd again before the verdict (a wrapper that execs the
+  app, `sh -c 'exec java …'`, jspawnhelper), that later exec is
+  judged on its own record, so the pattern has to match the
+  program that runs. A wrapper whose match is applied before its
+  next exec stays traced through it, as before.
   Task mh4 settles the listening-port target: *follow the port
   across restarts, conservatively.* Every host `expand -apply`
   enrolls is bound by port, so ending at the first restart lost
