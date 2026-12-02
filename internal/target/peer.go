@@ -108,7 +108,11 @@ type PeerSockets struct {
 // proof of who serves it: a child forked for it, or an old instance
 // beside a new one that listens, holds it and not the listener. An
 // outbound connection that is closed, or not accepted yet, leads to its
-// listener; a closed inbound one to nobody.
+// listener; a closed inbound one to nobody. A read can leave out a row of
+// a socket that exists throughout, so the resolver names no process on
+// one read alone (decision #49): it reads again after the search for the
+// holders, or before it takes a listener's remembered ones, and once more
+// for a read that contradicts itself (readAgain).
 func (v *netView) sockets(q PeerQuery) (PeerSockets, error) {
 	q.Local, q.Remote = unmapped(q.Local), unmapped(q.Remote)
 	if !q.Local.IsValid() || !q.Remote.IsValid() || q.Local == q.Remote {
@@ -149,6 +153,8 @@ func (v *netView) find(q PeerQuery) (PeerSockets, error) {
 		return PeerSockets{}, ErrPeerAmbiguous
 	case found && mirror.inode != "0":
 		return PeerSockets{Inodes: map[string]bool{mirror.inode: true}}, nil
+	case !found && v.liveHere(q):
+		return PeerSockets{}, missedRow(q)
 	case q.Inbound: // closed: at most a TIME_WAIT entry nobody holds
 		return PeerSockets{}, ErrPeerGone
 	case isLinkLocal(q.Remote.Addr()): // which link a listener is on is not shown
@@ -160,6 +166,37 @@ func (v *netView) find(q PeerQuery) (PeerSockets, error) {
 	}
 	inodes, err := pickListener(v.socks, q.Remote, found, mirror.v6)
 	return PeerSockets{Inodes: inodes, Listener: true}, err
+}
+
+// readAgain is the error of a read that contradicts itself (liveHere): it
+// wraps the lookup's reason, and the resolver reads the tables once more
+// before it gives that reason (decision #49, amended by task xr4).
+type readAgain struct{ error }
+
+func (e readAgain) Unwrap() error { return e.error }
+
+// missedRow is why q has no peer when its read listed q's own end as
+// established but left out the other: the client is gone inbound, the
+// peer not proven outbound, unless another read shows the other end.
+func missedRow(q PeerQuery) error {
+	if q.Inbound {
+		return readAgain{ErrPeerGone}
+	}
+	return readAgain{ErrPeerUnproven}
+}
+
+// liveHere reports whether v lists q's own end as established and q's
+// connection did not leave the host: its remote address is loopback, or
+// both ends have one address (closedHere). Its other end is then a socket
+// of the namespace while it lives, unless NAT put it elsewhere, so a read
+// that leaves it out has most likely left out a row: the kernel resumes
+// each read call within a hash bucket and skips a row there if a socket
+// before it closed meanwhile. Under NAT the one read more finds nothing,
+// and the reason stays.
+func (v *netView) liveHere(q PeerQuery) bool {
+	own, ok := v.ends[[2]netip.AddrPort{q.Local, q.Remote}]
+	return ok && own.state == tcpEstablishedState &&
+		(q.Remote.Addr().IsLoopback() || q.Local.Addr() == q.Remote.Addr())
 }
 
 // holdsOwnEnd reports whether v's process, q's own, holds the socket that
@@ -218,7 +255,8 @@ func sameSocket(a, b tcpSocket) bool {
 
 // closedHere returns nil if q's connection, whose other end is not among
 // v's sockets, was one that ended in this namespace and is closed by now.
-// One still established must have its other end somewhere else. A closed
+// One still established must have its other end somewhere else (over
+// loopback, or one address, find took it for a row left out). A closed
 // one leaves no such trace. Then owning its remote address is not
 // enough: a device-bound socket, a VRF or a policy rule may have sent it
 // to another host with that address. Loopback never leaves the host, and

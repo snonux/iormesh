@@ -55,3 +55,6 @@ Each part is its own file; open only the one you need.
 - [Rows of a peer lookup](decided/peer-lookup.md) — #49 a socket
   listed twice in a TCP table is one socket, if its rows are equal
   and have an inode; all others with the same ends stay ambiguous.
+  Amended: a row one read leaves out never makes a lookup name a
+  process; a listener needs a second read, and a read that
+  contradicts itself is read again once.

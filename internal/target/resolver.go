@@ -2,6 +2,7 @@ package target
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -33,12 +34,19 @@ type PeerResult struct {
 	Err     error
 }
 
-// PeerResolver answers rounds of PeerQuery. A round reads each network
-// namespace once and scans all processes' fd tables at most once. A round
-// that scanned reads the sockets again, to check that they are still the
-// connections', and repeats both once for those that changed. Repeated
-// connections to a known listener that are closed, or not accepted yet,
-// cost no scan. The end of a live connection is always searched for:
+// PeerResolver answers rounds of PeerQuery. A pass of a round reads each
+// network namespace once and scans all processes' fd tables at most once.
+// A pass that scanned, or took a known listener's holders, reads the
+// sockets again, to check that they are still the connections', and the
+// round repeats the pass once for those that changed, and for those whose
+// read contradicted itself (readAgain): no lookup names a process on one
+// read, which can leave out a row (decision #49). A pass reads a namespace
+// at most twice through each process it is read through; a view is read
+// anew only when that process exited or left the namespace (view), so
+// never more than twice per lookup per pass, and a round has resolveTries
+// passes. Repeated connections to a known listener that are
+// closed, or not accepted yet, cost no scan, only the second read. The end
+// of a live connection is always searched for:
 // other processes than a known one may hold it too, a forked child say,
 // and only a scan shows that there are none. One goroutine uses it.
 type PeerResolver struct {
@@ -95,7 +103,7 @@ func (r *PeerResolver) Round(qs []PeerQuery, step func() bool) []PeerResult {
 	}
 	left := looks
 	for try := 0; try < resolveTries && len(left) > 0; try++ {
-		left = r.pass(left)
+		left = r.pass(left, try == resolveTries-1)
 	}
 	if r.stopped {
 		return nil
@@ -111,22 +119,19 @@ func (r *PeerResolver) Round(qs []PeerQuery, step func() bool) []PeerResult {
 	return res
 }
 
-// pass looks up looks and returns those whose sockets were no longer the
-// connection's after the search for their holders: a holder found by a
-// socket's inode may hold another socket by then, whose inode it is now.
-func (r *PeerResolver) pass(looks []*lookup) []*lookup {
-	views := map[string]*netView{}
+// pass looks up looks and returns those to look up again: whose sockets
+// were no longer the connection's after the search for their holders (a
+// holder found by a socket's inode may hold another socket by then, whose
+// inode it is now), or after a known listener's holders were taken (the
+// first read may have left out the connection's rows, or the listener's),
+// and, unless the pass is the last, those whose read contradicted itself.
+func (r *PeerResolver) pass(looks []*lookup, last bool) []*lookup {
+	searched, checked, changed := r.firstRead(looks, last)
+	if r.stopped {
+		return nil
+	}
 	missing := map[string]bool{}
-	var searched []*lookup
-	for _, l := range looks {
-		if !r.goOn() {
-			return nil
-		}
-		l.holders = nil
-		if l.socks, l.err = r.sockets(views, l.q); l.err != nil || r.known(l) {
-			continue
-		}
-		searched = append(searched, l)
+	for _, l := range searched {
 		for ino := range l.socks.Inodes {
 			missing[ino] = true
 		}
@@ -136,22 +141,67 @@ func (r *PeerResolver) pass(looks []*lookup) []*lookup {
 		return nil
 	}
 	after := map[string]*netView{}
-	var changed []*lookup
 	for _, l := range searched {
 		if !r.goOn() {
 			return nil
 		}
-		socks, serr := r.sockets(after, l.q)
 		switch {
 		case err != nil:
 			l.err = err
-		case serr != nil || socks.Listener != l.socks.Listener || !maps.Equal(socks.Inodes, l.socks.Inodes):
+		case !r.unchanged(after, l):
 			changed = append(changed, l)
 		default:
 			r.settle(l, found)
 		}
 	}
+	for _, l := range checked {
+		if !r.goOn() {
+			return nil
+		}
+		if !r.unchanged(after, l) {
+			changed = append(changed, l)
+		}
+	}
 	return changed
+}
+
+// firstRead reads the sockets of looks, through views of its own. It
+// returns those to search for, those answered with a known listener's
+// holders, which a second read must confirm, and those whose read
+// contradicted itself (readAgain), to read again unless the pass is the
+// last. Those keep the reason, as all other failed ones do.
+func (r *PeerResolver) firstRead(looks []*lookup, last bool) (searched, checked, again []*lookup) {
+	views := map[string]*netView{}
+	for _, l := range looks {
+		if !r.goOn() {
+			return nil, nil, nil
+		}
+		l.holders = nil
+		l.socks, l.err = r.sockets(views, l.q)
+		var ra readAgain
+		switch {
+		case errors.As(l.err, &ra):
+			l.err = ra.error
+			if !last {
+				again = append(again, l)
+			}
+		case l.err != nil:
+		case r.known(l):
+			if len(l.holders) > 0 {
+				checked = append(checked, l)
+			}
+		default:
+			searched = append(searched, l)
+		}
+	}
+	return searched, checked, again
+}
+
+// unchanged reports whether a read through after gives l the sockets the
+// first read gave it.
+func (r *PeerResolver) unchanged(after map[string]*netView, l *lookup) bool {
+	socks, err := r.sockets(after, l.q)
+	return err == nil && socks.Listener == l.socks.Listener && maps.Equal(socks.Inodes, l.socks.Inodes)
 }
 
 // goOn takes the round's next step and reports whether it may go on.
@@ -208,7 +258,9 @@ func (r *PeerResolver) view(views map[string]*netView, q PeerQuery) *netView {
 
 // known answers l without a scan, if it can, as a scan would: that
 // nobody held any of the sockets a moment ago, or with the holders of
-// all of them, listeners found lately. It changes l only if it can.
+// all of them, listeners found lately. It changes l only if it can. An
+// answer with holders rests on one read of the tables, so pass takes it
+// only if a second read leads to the same listeners (decision #49).
 func (r *PeerResolver) known(l *lookup) bool {
 	var holders []Holder
 	var failed error

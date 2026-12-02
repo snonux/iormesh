@@ -40,13 +40,20 @@ func hexAddr(t *testing.T, a string, v6 bool) string {
 // table writes a process's view of its namespace's TCP table.
 func (f fakeProc) table(pid uint32, name string, rows ...sockRow) {
 	f.t.Helper()
+	f.net(pid, name, tableText(f.t, name, rows...))
+}
+
+// tableText is the content of the TCP table name ("tcp" or "tcp6") with
+// rows, as the kernel prints it.
+func tableText(t *testing.T, name string, rows ...sockRow) string {
+	t.Helper()
 	var sb strings.Builder
 	sb.WriteString("  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n")
 	for i, r := range rows {
 		fmt.Fprintf(&sb, "%4d: %s %s %s 00000000:00000000 00:00000000 00000000 %5d        0 %s 1\n", i,
-			hexAddr(f.t, r.local, name == "tcp6"), hexAddr(f.t, r.remote, name == "tcp6"), r.state, r.uid, r.inode)
+			hexAddr(t, r.local, name == "tcp6"), hexAddr(t, r.remote, name == "tcp6"), r.state, r.uid, r.inode)
 	}
-	f.net(pid, name, sb.String())
+	return sb.String()
 }
 
 func (f fakeProc) net(pid uint32, name, content string) {
