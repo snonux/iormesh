@@ -243,7 +243,8 @@ Part of [Following local peers](../following.md), in
     device-bound socket, a VRF or a policy rule can send a packet
     for any owned address elsewhere.
     - A *live* connection needs its exact mirrored socket, and
-      only one. For IPv6 link-local addresses, both ends must also
+      only one (#49 says which of its rows count as one).
+      For IPv6 link-local addresses, both ends must also
       belong to one and the same interface, and no other may have
       either. The kernel lets a link-local source out only on the
       link that has it, so that is the connection's link.

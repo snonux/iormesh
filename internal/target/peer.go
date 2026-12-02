@@ -15,7 +15,9 @@ var (
 	// ErrPeerUnproven: the address is local, but the connection may go
 	// through NAT, a proxy or another namespace.
 	ErrPeerUnproven = errors.New("target: not proven to end in this network namespace")
-	// ErrPeerAmbiguous: equally good listeners of different users.
+	// ErrPeerAmbiguous: equally good listeners of different users, or rows
+	// with the peer's ends that are not shown to be one socket's
+	// (sameSocket).
 	ErrPeerAmbiguous = errors.New("target: more than one listener may own the connection")
 	// ErrPeerGone: the traced process, the peer's socket or its holder is
 	// not there (any more), or no process holds it (a kernel socket).
@@ -67,8 +69,9 @@ type netView struct {
 	bootNow func() uint64
 	// addrs are the addresses the namespace owns, besides loopback ones;
 	// nil until the first lookup of one. ends indexes socks by both
-	// ends, and twice are those that several sockets have; nil until the
-	// sockets are first needed, which a remote peer's lookup never does.
+	// ends, and twice are those whose rows may be several sockets'
+	// (sameSocket); nil until the sockets are first needed, which a
+	// remote peer's lookup never does.
 	addrs *ownedAddrs
 	socks []tcpSocket
 	ends  map[[2]netip.AddrPort]tcpSocket
@@ -196,12 +199,21 @@ func (v *netView) loadSockets() error {
 	v.twice = map[[2]netip.AddrPort]bool{}
 	for _, s := range socks {
 		key := [2]netip.AddrPort{s.local, s.remote}
-		if _, ok := v.ends[key]; ok {
+		if seen, ok := v.ends[key]; ok && !sameSocket(seen, s) {
 			v.twice[key] = true
 		}
 		v.ends[key] = s
 	}
 	return nil
+}
+
+// sameSocket reports whether two rows of one view are one socket's: they
+// are equal and have an inode. The kernel can list a socket twice if
+// others are added while its table is read. Any other rows with the same
+// ends may be two sockets, and which is the peer is never guessed
+// (decision #49).
+func sameSocket(a, b tcpSocket) bool {
+	return a == b && a.inode != "0"
 }
 
 // closedHere returns nil if q's connection, whose other end is not among
