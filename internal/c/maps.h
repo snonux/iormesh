@@ -125,11 +125,15 @@ struct {
 //                        difference refused; the kernel cannot tell)
 //   IORMESH_ACT_NOBOUND  bounds not taken: 16 tries found no unique one,
 //                        so a child was lost (also counted as a drop)
+//   IORMESH_ACT_WITHDRAWN UNANN words userspace's sweep withdrew: never
+//                        activated, and no process at their pid could
+//                        (userop.c, IORMESH_OP_WITHDRAW)
 #define IORMESH_ACT_REFUSED 0
 #define IORMESH_ACT_NOBOUND 1
+#define IORMESH_ACT_WITHDRAWN 2
 struct {
     __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
-    __uint(max_entries, 2);
+    __uint(max_entries, 3);
     __type(key, __u32);
     __type(value, __u64);
 } activation_stat_map SEC(".maps");

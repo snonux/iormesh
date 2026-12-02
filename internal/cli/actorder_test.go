@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"iormesh/internal/bpf"
 	"iormesh/internal/target"
 )
 
@@ -54,6 +55,24 @@ func TestActExactVerdict(t *testing.T) {
 	}
 	if !slices.Equal(tr.verdicts, []uint64{50, 60}) || len(tr.adopted) != 1 {
 		t.Errorf("verdicts for %v, adopted %v; want each exec's own time and one adoption", tr.verdicts, tr.adopted)
+	}
+}
+
+// TestSessionSweeps: the session has the tracer sweep the words that never
+// activate (#51, flaw C) once per bpf.SweepAge, not at every poll.
+func TestSessionSweeps(t *testing.T) {
+	ot := newOrderTest(t, false)
+	for range 3 {
+		if err := ot.s.poll(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ot.s.swept = ot.s.swept.Add(-bpf.SweepAge)
+	if err := ot.s.poll(); err != nil {
+		t.Fatal(err)
+	}
+	if ot.tr.sweeps != 2 {
+		t.Errorf("%d sweeps in four polls, the last one a sweep's age later; want 2", ot.tr.sweeps)
 	}
 }
 

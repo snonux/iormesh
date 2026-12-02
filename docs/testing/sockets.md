@@ -537,6 +537,16 @@ checks is not the host's before it forces a pid with clone3's
   as the exec record had no room either, removed it: the process was
   never traced. `TestPendingOnFollowed` now matches with a real bound
   as the exec's time, and the followed entry stays (`UF`, then `TF`).
+- **`TestAdoptSweep`** (flaw C): three words that never activated. The
+  one whose pid has no process and the one whose process started after
+  the bound (forked after the boot clock passed the next `/proc` tick)
+  are withdrawn by exchange (`N-`, `-N`) and counted (2); the one whose
+  process started before the bound and blocks is left (`U-`) and the
+  activation pass activates it (`T-`); with an age of an hour nothing
+  is withdrawn. A delete instead of the exchange leaves `--` and no
+  count; a sweep that does not ask `/proc` withdraws the waiting one
+  too. `TestSessionSweeps` (`internal/cli`): one sweep per
+  `bpf.SweepAge` (10 s), from the loop's poll.
 - **The session** (`internal/cli`): the fake tracer's `TakeOn` keeps
   the real order (identity, bound, pidfd check, word). A failed take-on
   removes nothing (`TestFailedAdoptionKeepsFollowedChild`,

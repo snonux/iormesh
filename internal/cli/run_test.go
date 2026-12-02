@@ -62,6 +62,8 @@ type fakeTracer struct {
 	bound    uint64
 	taken    []uint32
 	noStarts bool
+	// sweeps counts Sweep's calls.
+	sweeps int
 	// marks counts MarkDrain's calls. With sendMarks each mark follows the
 	// records already in the channel, else the test sends it itself.
 	marks     int
@@ -152,6 +154,14 @@ func (f *fakeTracer) StartTarget(pid uint32) bool {
 // StartsKnown is false for a fake that plays a kernel without exact
 // starts.
 func (f *fakeTracer) StartsKnown() bool { return !f.noStarts }
+
+// Sweep withdraws nothing: the fake has no words. It counts its calls.
+func (f *fakeTracer) Sweep(time.Duration, bpf.ProcStart) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sweeps++
+	return 0, nil
+}
 
 func (f *fakeTracer) RemoveTarget(pid uint32) error {
 	f.mu.Lock()

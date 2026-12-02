@@ -47,6 +47,13 @@
 // #51). Pending words are unique (exec.c), so a stale verdict can never
 // match another exec's word, even in an element the map gave another pid.
 #define IORMESH_OP_VERDICT 6
+// IORMESH_OP_WITHDRAW is the sweep's (internal/bpf, Sweep): pid's word of
+// class (args[2]) must be exactly the UNANN word w (args[3]) userspace read,
+// and becomes NONE, by a compare-and-exchange, never a delete (a delete by
+// key could take a newer entry). It returns 1 and counts the withdrawal
+// (IORMESH_ACT_WITHDRAWN), or 0 if the word changed: activated, re-armed,
+// or the element went to another pid, whose word, unique, is another.
+#define IORMESH_OP_WITHDRAW 7
 
 // IORMESH_OP_ADOPT's answers, by the word it found:
 //   WRITTEN  none, NONE or PENDING: the word is UNANN(bound) now
@@ -165,6 +172,26 @@ static __always_inline int iormesh_verdict(__u32 pid, __u64 t) {
     return __sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_UNANN, t)) == w;
 }
 
+// iormesh_withdraw is IORMESH_OP_WITHDRAW.
+static __always_inline int iormesh_withdraw(__u32 pid, __u64 class, __u64 w) {
+    __u64 *wp = NULL;
+
+    if (IORMESH_WORD_STATE(w) != IORMESH_STATE_UNANN)
+        return 0;
+    if (class == IORMESH_CLASS_TARGET) {
+        struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
+
+        if (t)
+            wp = &t->word;
+    } else if (class == IORMESH_CLASS_FOLLOWED && IORMESH_FOLLOWED) {
+        wp = bpf_map_lookup_elem(&follow_map, &pid);
+    }
+    if (!wp || __sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_NONE, IORMESH_WORD_TIME(w))) != w)
+        return 0;
+    iormesh_act_count(IORMESH_ACT_WITHDRAWN);
+    return 1;
+}
+
 // iormesh_op_clock takes a bound into clock_map's slot i: always for the
 // output slot, only once for the epoch.
 static __always_inline int iormesh_op_clock(__u32 i) {
@@ -202,6 +229,8 @@ int iormesh_user_op(struct bpf_raw_tracepoint_args *ctx) {
         return iormesh_start_known();
     case IORMESH_OP_VERDICT:
         return iormesh_verdict(pid, bound);
+    case IORMESH_OP_WITHDRAW:
+        return iormesh_withdraw(pid, class, bound);
     case IORMESH_OP_ADOPT:
         // The hint first: an entry filter() could not see would never
         // activate.

@@ -18,7 +18,10 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	ibpf "iormesh/internal/bpf"
+	tspec "iormesh/internal/target"
 	"iormesh/internal/types"
 )
 
@@ -44,6 +47,7 @@ var adoptChecks = map[string]func(first *classWorker) error{
 	"raise":        checkRaise,
 	"start-gone":   checkStartGone,
 	"verdict":      checkVerdict,
+	"sweep":        checkSweep,
 }
 
 // runAdoptCheck runs the check name in a private PID namespace.
@@ -416,6 +420,95 @@ func checkVerdict(first *classWorker) error {
 			"want false, P-, true, T-", stale, waiting, own, traced)
 	}
 	return nil
+}
+
+// TestAdoptSweep (flaw C of decision #51): three words that never
+// activated. One whose pid has no process and one whose pid's process
+// started after the bound are withdrawn, by exchange (NONE, not deleted)
+// and counted; one whose pid's process started before the bound and makes
+// no event is left, and the activation pass then activates it. Words
+// younger than the sweep's age are left alone.
+func TestAdoptSweep(t *testing.T) { runAdoptCheck(t, "sweep") }
+
+func checkSweep(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	gone, stranger, waiting := uint32(adoptPid), uint32(adoptOther), uint32(adoptOther+1)
+	err = errors.Join(staleWord(tr, first, gone, types.ClassTarget),
+		staleWord(tr, first, stranger, types.ClassFollowed), nextTick(tr))
+	if err != nil {
+		return err
+	}
+	if _, err := first.do("hold %d", stranger); err != nil {
+		return err
+	}
+	if _, err := first.do("hold %d", waiting); err != nil {
+		return err
+	}
+	if _, _, err := tr.TakeOn(waiting, types.ClassTarget, func() bool { return true }); err != nil {
+		return err
+	}
+	young, err1 := tr.Sweep(time.Hour, procStart)
+	swept, err2 := tr.Sweep(0, procStart)
+	counted, err3 := tr.Withdrawn()
+	entries, err4 := sweptEntries(tr, gone, stranger, waiting)
+	_, err5 := first.do("kill %d", stranger)
+	_, err6 := first.do("kill %d", waiting)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+		return err
+	}
+	if young != 0 || swept != 2 || counted != 2 || entries != "N- -N U- T-" {
+		return fmt.Errorf("withdrawn %d young, %d old, %d counted; entries %s; want 0, 2, 2, N- -N U- T-",
+			young, swept, counted, entries)
+	}
+	return nil
+}
+
+// procStart is the sweep's view of a pid in this namespace: /proc's start.
+func procStart(pid uint32) (uint64, bool) {
+	st, err := tspec.HostProcFS().Stat(pid)
+	return st.StartNS, err == nil
+}
+
+// nextTick waits until the boot clock has passed the next tick of /proc's
+// start times after a bound taken now, so a process forked afterwards has a
+// /proc start after that bound. It polls every millisecond for at most a
+// second, the condition being the clock itself.
+func nextTick(tr *ibpf.Tracer) error {
+	bound, ok, err := tr.TakeBound()
+	if err != nil || !ok {
+		return fmt.Errorf("take a bound: %v, %w", ok, err)
+	}
+	const tick = uint64(10 * time.Millisecond)
+	next := (bound/tick + 1) * tick
+	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		var now unix.Timespec
+		if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &now); err != nil {
+			return err
+		}
+		if uint64(now.Nano()) > next {
+			return nil
+		}
+	}
+	return errors.New("the boot clock did not pass the next tick within a second")
+}
+
+// sweptEntries are the entries of the sweep's three pids, and the waiting
+// one's again after the activation pass.
+func sweptEntries(tr *ibpf.Tracer, gone, stranger, waiting uint32) (string, error) {
+	var all []string
+	for _, pid := range []uint32{gone, stranger, waiting} {
+		e, err := rawEntries(tr, pid)
+		if err != nil {
+			return "", err
+		}
+		all = append(all, e)
+	}
+	e, err := settled(tr, waiting)
+	return strings.Join(append(all, e), " "), err
 }
 
 // execAt has first fork a child at pid that execs, and returns that exec's

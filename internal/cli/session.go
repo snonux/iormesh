@@ -65,6 +65,12 @@ type session struct {
 	// followed or refused port owner, a late attach): run's stderr,
 	// io.Discard in tests.
 	log io.Writer
+	// swept is when the last sweep ran, withdrawn how many words the
+	// sweeps withdrew, sweepFailed whether a failure was named (run.go,
+	// sweep).
+	swept       time.Time
+	withdrawn   uint64
+	sweepFailed bool
 }
 
 func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {

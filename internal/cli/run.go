@@ -85,6 +85,7 @@ type tracer interface {
 	TakeOn(pid uint32, class types.Class, same func() bool) (bound uint64, a bpf.Adoption, err error)
 	StartTarget(pid uint32) bool
 	StartsKnown() bool
+	Sweep(age time.Duration, proc bpf.ProcStart) (int, error)
 	RemoveTarget(pid uint32) error
 	AdoptExec(pid uint32, at uint64) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error
@@ -610,6 +611,7 @@ func (s *session) poll() error {
 		return err
 	}
 	s.nameRefused(losses)
+	s.sweep()
 	if len(s.tr.Records()) == 0 {
 		if err := s.c.Tick(); err != nil {
 			return err
@@ -620,6 +622,31 @@ func (s *session) poll() error {
 		return err
 	}
 	return s.seg.tick()
+}
+
+// sweep has the tracer withdraw, every bpf.SweepAge, the words of take-ons
+// that will never activate (decision #51): a process that passed its exit
+// hook while its word was written. It counts them; a failure costs only
+// that sweep and is named once on stderr.
+func (s *session) sweep() {
+	now := time.Now()
+	if now.Sub(s.swept) < bpf.SweepAge {
+		return
+	}
+	s.swept = now
+	n, err := s.tr.Sweep(bpf.SweepAge, sweptProc)
+	s.withdrawn += uint64(n)
+	if err != nil && !s.sweepFailed {
+		s.sweepFailed = true
+		_, _ = fmt.Fprintf(s.log, "iormesh: words of processes that ended while they were taken on stay: %v\n", err)
+	}
+}
+
+// sweptProc is the sweep's view of a pid: whether a process has it now
+// and when that one started, as /proc says.
+func sweptProc(pid uint32) (uint64, bool) {
+	start := processStart(pid)
+	return start, start != 0
 }
 
 // ctxReason is the end reason of a run whose context is done: its
