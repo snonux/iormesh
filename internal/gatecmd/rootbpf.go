@@ -127,6 +127,12 @@ func RootBPFTests() []string {
 		"TestActivationFullRing",
 		"TestActivationSeedsBlocked",
 		"TestActivationOutsideCreator",
+		"TestAdoptStranger",
+		"TestAdoptZombie",
+		"TestAdoptSkippedExit",
+		"TestAdoptSharedBound",
+		"TestAdoptRaise",
+		"TestAdoptStartGone",
 	}
 }
 

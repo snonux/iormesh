@@ -17,8 +17,8 @@ import (
 )
 
 // The processes of forkkinds_root_test.go and forkrows_root_test.go
-// (decision #48), and activation_root_test.go's classSpin and classOutside
-// (decision #51):
+// (decision #48), activation_root_test.go's classSpin and classOutside and
+// adoption_root_test.go's classAdopt (decision #51):
 // the test binary re-run with classRoleEnv set to one of the roles below
 // (TestMain).
 
@@ -34,9 +34,16 @@ const (
 	// classInit is pid 1 of a private PID namespace. It starts
 	// classTracer and then runs its commands, as classWork does.
 	classInit = "init"
-	// classTracer is the tracer in that namespace (runClassTracer).
+	// classTracer is the tracer in that namespace (runClassTracer),
+	// unless nsTracerEnv names another role.
 	classTracer = "tracer"
+	// classAdopt is the tracer of adoption_root_test.go's checks
+	// (runClassAdopt).
+	classAdopt = "adopt"
 )
+
+// nsTracerEnv names the role of the tracer classInit starts.
+const nsTracerEnv = "IORMESH_NS_TRACER"
 
 // stormThreads is how many threads a classThreads process has, besides
 // those of the Go runtime.
@@ -66,6 +73,8 @@ func classMain(role string) int {
 		err = runClassSpin()
 	case classOutside:
 		err = runClassOutside(os.Stdin, os.Stdout)
+	case classAdopt:
+		err = runClassAdopt()
 	default:
 		err = errors.New("unknown role")
 	}
@@ -100,7 +109,11 @@ func runClassInit() error {
 	if err := errors.Join(err1, err2); err != nil {
 		return err
 	}
-	cmd := classCmd(classTracer)
+	role := os.Getenv(nsTracerEnv)
+	if role == "" {
+		role = classTracer
+	}
+	cmd := classCmd(role)
 	cmd.Stdout, cmd.ExtraFiles = os.Stdout, []*os.File{cmdW, answerR}
 	if err := cmd.Start(); err != nil {
 		return err
@@ -152,6 +165,7 @@ func runClassWork(in io.Reader, out io.Writer) error {
 // classCommand runs one command and returns its answer:
 //   - "hold PID" forks a child that waits, with that pid, and gives its pid;
 //   - "kill PID" kills that child and waits for it;
+//   - "zap PID" kills it and leaves it a zombie until "reap PID";
 //   - "tree" forks a child that forks one itself, waits until both have
 //     exited, and gives the child's pid;
 //   - "thread-tree" does that from a thread that is not the leader;
@@ -172,6 +186,10 @@ func classCommand(cmd string) (string, error) {
 		return fmt.Sprint(pid), err
 	case "kill":
 		return "ok", errors.Join(unix.Kill(n, unix.SIGKILL), classWait(n))
+	case "zap":
+		return "ok", unix.Kill(n, unix.SIGKILL)
+	case "reap":
+		return "ok", classWait(n)
 	case "tree":
 		return classTree()
 	case "thread-tree":

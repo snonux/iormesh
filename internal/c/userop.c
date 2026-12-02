@@ -34,6 +34,11 @@
 // first entry (exec.c, iormesh_older_than_session). It returns 1, or 0 if
 // no bound could be taken.
 #define IORMESH_OP_EPOCH 4
+// IORMESH_OP_STARTS returns 1 if this kernel's BTF has the fields of an
+// exact start (activate.c, iormesh_start_known), else 0: then every start
+// is 0, the activation checks no bound, and userspace takes no running
+// peer or port owner on (decision #51).
+#define IORMESH_OP_STARTS 5
 
 // IORMESH_OP_ADOPT's answers, by the word it found:
 //   WRITTEN  none, NONE or PENDING: the word is UNANN(bound) now
@@ -43,12 +48,20 @@
 //            one whose exit was skipped; UNANN(bound) now, so its next event
 //            activates it again, with one more record of the same identity
 //   STALE    TRACED(s), s after bound: a newer process has the pid
-//   FAILED   no write: a full map, or the exchange lost every try
+//   FULL     no write: the map has no room (a followed one's is the budget)
+//   BUSY     no write, a followed adoption only: pid's target entry is
+//            traced or pending, so the process is a target or is judged
+//            soon; userspace asks again later. An UNANN target entry is no
+//            reason: it may be an earlier process's, which its own bound
+//            refuses (one bound per class, kr4)
+//   FAILED   no write: the exchange lost every try
 #define IORMESH_ADOPT_FAILED 0
 #define IORMESH_ADOPT_WRITTEN 1
 #define IORMESH_ADOPT_KEPT 2
 #define IORMESH_ADOPT_REARMED 3
 #define IORMESH_ADOPT_STALE 4
+#define IORMESH_ADOPT_FULL 5
+#define IORMESH_ADOPT_BUSY 6
 // IORMESH_ADOPT_LOST is an exchange that lost: look the key up again.
 #define IORMESH_ADOPT_LOST 0xff
 
@@ -68,6 +81,14 @@ static __always_inline int iormesh_adopt_word(__u64 *wp, __u64 bound) {
     return state == IORMESH_STATE_UNANN ? IORMESH_ADOPT_KEPT : IORMESH_ADOPT_WRITTEN;
 }
 
+// iormesh_adopt_insert is an insert's answer: WRITTEN, FULL, or LOST if
+// another write came first (look the key up again).
+static __always_inline int iormesh_adopt_insert(long err) {
+    if (!err)
+        return IORMESH_ADOPT_WRITTEN;
+    return err == -IOR_E2BIG ? IORMESH_ADOPT_FULL : IORMESH_ADOPT_LOST;
+}
+
 // iormesh_adopt_target is IORMESH_OP_ADOPT for target_map: in place, or an
 // insert if pid has no entry.
 static __always_inline int iormesh_adopt_target(__u32 pid, __u64 bound) {
@@ -78,8 +99,9 @@ static __always_inline int iormesh_adopt_target(__u32 pid, __u64 bound) {
         int r;
 
         if (!t) {
-            if (!bpf_map_update_elem(&target_map, &pid, &v, BPF_NOEXIST))
-                return IORMESH_ADOPT_WRITTEN;
+            r = iormesh_adopt_insert(bpf_map_update_elem(&target_map, &pid, &v, BPF_NOEXIST));
+            if (r != IORMESH_ADOPT_LOST)
+                return r;
             continue;
         }
         r = iormesh_adopt_word(&t->word, bound);
@@ -89,17 +111,33 @@ static __always_inline int iormesh_adopt_target(__u32 pid, __u64 bound) {
     return IORMESH_ADOPT_FAILED;
 }
 
-// iormesh_adopt_followed is iormesh_adopt_target for follow_map.
+// iormesh_target_busy says whether pid's target entry makes a followed
+// adoption wait (IORMESH_ADOPT_BUSY).
+static __always_inline int iormesh_target_busy(__u32 pid) {
+    struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
+    __u64 state;
+
+    if (!t)
+        return 0;
+    state = IORMESH_WORD_STATE(*(volatile __u64 *)&t->word);
+    return state == IORMESH_STATE_TRACED || state == IORMESH_STATE_PENDING;
+}
+
+// iormesh_adopt_followed is iormesh_adopt_target for follow_map. A target
+// entry that is traced or pending comes first (BUSY).
 static __always_inline int iormesh_adopt_followed(__u32 pid, __u64 bound) {
     __u64 v = IORMESH_WORD(IORMESH_STATE_UNANN, bound);
 
+    if (iormesh_target_busy(pid))
+        return IORMESH_ADOPT_BUSY;
     for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
         __u64 *f = bpf_map_lookup_elem(&follow_map, &pid);
         int r;
 
         if (!f) {
-            if (!bpf_map_update_elem(&follow_map, &pid, &v, BPF_NOEXIST))
-                return IORMESH_ADOPT_WRITTEN;
+            r = iormesh_adopt_insert(bpf_map_update_elem(&follow_map, &pid, &v, BPF_NOEXIST));
+            if (r != IORMESH_ADOPT_LOST)
+                return r;
             continue;
         }
         r = iormesh_adopt_word(f, bound);
@@ -142,6 +180,8 @@ int iormesh_user_op(struct bpf_raw_tracepoint_args *ctx) {
         return iormesh_op_clock(IORMESH_CLOCK_OUT);
     case IORMESH_OP_EPOCH:
         return iormesh_op_clock(IORMESH_CLOCK_EPOCH);
+    case IORMESH_OP_STARTS:
+        return iormesh_start_known();
     case IORMESH_OP_ADOPT:
         // The hint first: an entry filter() could not see would never
         // activate.

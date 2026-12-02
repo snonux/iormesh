@@ -1,0 +1,377 @@
+package internal_test
+
+// Root tests of taking a running process on (decision #51, task kq4): the
+// pidfd, the bound, the check, then the word; a stranger that gets the pid
+// of a process whose word was left behind is refused; each class has its
+// own bound. Each check runs in a private PID namespace of its own, where it
+// forces pid reuse with clone3's set_tid (classFork checks the namespace),
+// and traces only the processes it starts there. Listed in
+// gatecmd.RootBPFTests; `mage bpfRootTest` runs them.
+
+import (
+	"bufio"
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	ibpf "iormesh/internal/bpf"
+	"iormesh/internal/types"
+)
+
+// adoptCheckEnv names the check runClassAdopt runs.
+const adoptCheckEnv = "IORMESH_ADOPT_CHECK"
+
+// adoptPid is the pid the checks force; adoptOther a second one.
+const (
+	adoptPid   = 31000
+	adoptOther = 31001
+)
+
+// adoptNSLimit is how long one check may take in its namespace.
+const adoptNSLimit = time.Minute
+
+// adoptChecks are runClassAdopt's checks, by name. Each gets pid 1 of the
+// namespace as a worker and opens its own tracer.
+var adoptChecks = map[string]func(first *classWorker) error{
+	"stranger":     checkStranger,
+	"zombie":       checkZombie,
+	"skipped-exit": checkSkippedExit,
+	"shared-bound": checkSharedBound,
+	"raise":        checkRaise,
+	"start-gone":   checkStartGone,
+}
+
+// runAdoptCheck runs the check name in a private PID namespace.
+func runAdoptCheck(t *testing.T, name string) {
+	requireRoot(t)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := []string{classRoleEnv + "=" + classInit, nsTracerEnv + "=" + classAdopt, adoptCheckEnv + "=" + name}
+	out, err := runInPidNS(t, adoptNSLimit, env, self, "-test.run=^$")
+	if err != nil || !bytes.Contains(out, []byte("ok: "+name)) {
+		t.Fatalf("namespace tracer: %v\n%s", err, out)
+	}
+}
+
+// runClassAdopt is the role classAdopt. Fds 3 and 4 are for pid 1's
+// commands and answers (runClassInit).
+func runClassAdopt() error {
+	if err := inPrivatePidNS(); err != nil {
+		return err
+	}
+	name := os.Getenv(adoptCheckEnv)
+	check, ok := adoptChecks[name]
+	if !ok {
+		return fmt.Errorf("no check %q", name)
+	}
+	first := &classWorker{in: os.NewFile(3, "commands"), out: bufio.NewScanner(os.NewFile(4, "answers")), pid: 1}
+	if err := first.ready(); err != nil {
+		return err
+	}
+	if err := check(first); err != nil {
+		return err
+	}
+	fmt.Println("ok: " + name)
+	return nil
+}
+
+// openAdoptTracer opens a tracer that follows, in the namespace.
+func openAdoptTracer(cfg ibpf.Config) (*ibpf.Tracer, error) {
+	cfg.Followed = 8
+	tr, err := ibpf.Open(cfg)
+	if err == nil && tr.PidNS() == 0 {
+		err = errors.Join(errors.New("the tracer reports the initial PID namespace"), tr.Close())
+	}
+	return tr, err
+}
+
+// settled runs the activation pass, so a process taken on that makes no
+// event has its entries settled, and returns them (rawEntries).
+func settled(tr *ibpf.Tracer, pid uint32) (string, error) {
+	if err := tr.ActivationPass(); err != nil {
+		return "", err
+	}
+	return rawEntries(tr, pid)
+}
+
+// TestAdoptStranger (flaw A of decision #51): the process taken on exits
+// and is reaped after its identity was checked, and a stranger gets its
+// pid before the bound. The pidfd check after the bound sees the first one
+// gone, so nothing is written, and the stranger, which started before the
+// bound, is not traced. Writing the word before that check traces it.
+func TestAdoptStranger(t *testing.T) { runAdoptCheck(t, "stranger") }
+
+func checkStranger(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if _, err := first.do("hold %d", adoptPid); err != nil {
+		return err
+	}
+	var reused error
+	_, a, err := tr.TakeOn(adoptPid, types.ClassTarget, func() bool {
+		_, err1 := first.do("kill %d", adoptPid)
+		_, err2 := first.do("hold %d", adoptPid)
+		reused = errors.Join(err1, err2)
+		return true
+	})
+	if err := errors.Join(err, reused); err != nil {
+		return err
+	}
+	entries, err := settled(tr, adoptPid)
+	if err != nil {
+		return err
+	}
+	if a.Taken() || entries != "--" {
+		return fmt.Errorf("taken %v (%d), entries %s; want not taken and none", a.Taken(), a, entries)
+	}
+	_, err = first.do("kill %d", adoptPid)
+	return err
+}
+
+// TestAdoptZombie: a process that has exited but is not reaped yet still
+// has its pid and its /proc identity, but its exit hook ran, so nothing
+// would remove a word written for it. Its pidfd says it ended, so nothing
+// is written (decision #51's pidfd check).
+func TestAdoptZombie(t *testing.T) { runAdoptCheck(t, "zombie") }
+
+func checkZombie(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if err := zombieAt(first, adoptPid); err != nil {
+		return err
+	}
+	_, a, err := tr.TakeOn(adoptPid, types.ClassTarget, func() bool { return true })
+	if err != nil {
+		return err
+	}
+	entries, err := settled(tr, adoptPid)
+	if err != nil {
+		return err
+	}
+	if a != ibpf.AdoptGone || entries != "--" {
+		return fmt.Errorf("adoption %d, entries %s; want gone and none", a, entries)
+	}
+	_, err = first.do("reap %d", adoptPid)
+	return err
+}
+
+// zombieAt has first fork a child at pid and kill it without reaping it,
+// and waits until it is a zombie. It polls /proc every 10ms, for at most
+// 5 s: the exit runs on its own after the signal.
+func zombieAt(first *classWorker, pid uint32) error {
+	if _, err := first.do("hold %d", pid); err != nil {
+		return err
+	}
+	if _, err := first.do("zap %d", pid); err != nil {
+		return err
+	}
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+		if err != nil {
+			return err
+		}
+		if _, rest, ok := strings.Cut(string(stat), ") "); ok && strings.HasPrefix(rest, "Z") {
+			return nil
+		}
+	}
+	return fmt.Errorf("pid %d is no zombie after 5 s", pid)
+}
+
+// TestAdoptSkippedExit: a process was taken on, as a target or followed,
+// and its word stayed behind (its exit hook was skipped; here the word is
+// written after the exit). A stranger that gets its pid started after the
+// word's bound and is refused, counted and withdrawn (NONE).
+func TestAdoptSkippedExit(t *testing.T) { runAdoptCheck(t, "skipped-exit") }
+
+func checkSkippedExit(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	for _, c := range []struct {
+		class types.Class
+		want  string
+	}{{types.ClassTarget, "N-"}, {types.ClassFollowed, "-N"}} {
+		if err := staleWord(tr, first, adoptPid, c.class); err != nil {
+			return err
+		}
+		if err := strangerRefused(tr, first, c.want); err != nil {
+			return fmt.Errorf("class %d: %w", c.class, err)
+		}
+	}
+	return nil
+}
+
+// staleWord leaves pid a word of class whose bound an earlier process of
+// pid passed: it is taken while that process lives and written after it
+// has exited and been reaped.
+func staleWord(tr *ibpf.Tracer, first *classWorker, pid uint32, class types.Class) error {
+	if _, err := first.do("hold %d", pid); err != nil {
+		return err
+	}
+	bound, ok, err := tr.TakeBound()
+	if err != nil || !ok {
+		return fmt.Errorf("take a bound: %v, %w", ok, err)
+	}
+	if _, err := first.do("kill %d", pid); err != nil {
+		return err
+	}
+	return adoptWith(tr, pid, class, bound)
+}
+
+// strangerRefused forks a stranger at adoptPid, and checks that its
+// entries are want once the activation pass has refused it, which is
+// counted once; then it kills it.
+func strangerRefused(tr *ibpf.Tracer, first *classWorker, want string) error {
+	before, _, err := tr.Activations()
+	if err != nil {
+		return err
+	}
+	if _, err := first.do("hold %d", adoptPid); err != nil {
+		return err
+	}
+	entries, err1 := settled(tr, adoptPid)
+	refused, _, err2 := tr.Activations()
+	_, err3 := first.do("kill %d", adoptPid)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		return err
+	}
+	if entries != want || refused-before != 1 {
+		return fmt.Errorf("entries %s, refused %d; want %s and 1", entries, refused-before, want)
+	}
+	return nil
+}
+
+// TestAdoptSharedBound: a stranger has the pid of a target whose word was
+// left behind, and is then taken on as a followed peer. Each class has its
+// own bound (decision #51): the target word refuses it, and it is traced
+// as followed only, with its followed activation record. One bound for
+// both would have made it a target (kr4: 200 of 200).
+func TestAdoptSharedBound(t *testing.T) { runAdoptCheck(t, "shared-bound") }
+
+func checkSharedBound(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if err := staleWord(tr, first, adoptPid, types.ClassTarget); err != nil {
+		return err
+	}
+	if _, err := first.do("hold %d", adoptPid); err != nil {
+		return err
+	}
+	_, a, err := tr.TakeOn(adoptPid, types.ClassFollowed, func() bool { return true })
+	if err != nil || !a.Taken() {
+		return fmt.Errorf("take the stranger on as followed: %d, %w", a, err)
+	}
+	entries, err := settled(tr, adoptPid)
+	if err != nil {
+		return err
+	}
+	var act *types.ActivationEvent
+	_, err = recordsUntil(tr, 5*time.Second, func(rec any) bool {
+		if r, ok := rec.(*types.ActivationEvent); ok && r.Pid == adoptPid && r.EventType == types.ACTIVATION_EVENT {
+			act = r
+		}
+		return act != nil
+	})
+	if err != nil || entries != "NF" || types.Class(act.Class) != types.ClassFollowed {
+		return fmt.Errorf("entries %s, activation %+v (%v); want NF and a followed activation", entries, act, err)
+	}
+	_, err = first.do("kill %d", adoptPid)
+	return err
+}
+
+// TestAdoptRaise: a followed word was left behind at a pid, and a creator
+// the kernel knows nothing of, younger than the session, forks a stranger
+// there. The fork hook raises the followed word to a target (decision
+// #48), with that word's own bound (#51), which the stranger does not pass:
+// it is not traced. The raise with the fork's bound traced it (kr4: 200).
+func TestAdoptRaise(t *testing.T) { runAdoptCheck(t, "raise") }
+
+func checkRaise(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if err := staleWord(tr, first, adoptPid, types.ClassFollowed); err != nil {
+		return err
+	}
+	young, err := startClassWorker()
+	if err != nil {
+		return err
+	}
+	defer young.stop()
+	if _, err := young.do("hold %d", adoptPid); err != nil {
+		return err
+	}
+	entries, err1 := settled(tr, adoptPid)
+	refused, _, err2 := tr.Activations()
+	_, err3 := young.do("kill %d", adoptPid)
+	if err := errors.Join(err1, err2, err3); err != nil {
+		return err
+	}
+	if strings.ContainsAny(entries, "TFU") || refused == 0 {
+		return fmt.Errorf("entries %s, refused %d; want none traced or waiting, and a refusal", entries, refused)
+	}
+	return nil
+}
+
+// TestAdoptStartGone: a start target that has exited when the tracer
+// loads (a zombie: its pid and identity are still there) is not taken on,
+// and leaves no entry, so the process that gets its pid next is not
+// traced. A live one is taken on and activated. A bare TRACED word for a
+// start target, as before decision #51, stays behind (N-, as the next
+// process's fork hook re-arms and refuses it; a skipped fork hook would
+// leave it traced).
+func TestAdoptStartGone(t *testing.T) { runAdoptCheck(t, "start-gone") }
+
+func checkStartGone(first *classWorker) error {
+	if err := zombieAt(first, adoptPid); err != nil {
+		return err
+	}
+	if _, err := first.do("hold %d", adoptOther); err != nil {
+		return err
+	}
+	tr, err := openAdoptTracer(ibpf.Config{Pids: []uint32{adoptPid, adoptOther}})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if tr.StartTarget(adoptPid) || !tr.StartTarget(adoptOther) {
+		return fmt.Errorf("start targets taken on: gone %v, live %v; want false, true",
+			tr.StartTarget(adoptPid), tr.StartTarget(adoptOther))
+	}
+	if _, err := first.do("reap %d", adoptPid); err != nil {
+		return err
+	}
+	if _, err := first.do("hold %d", adoptPid); err != nil {
+		return err
+	}
+	gone, err1 := settled(tr, adoptPid)
+	live, err2 := rawEntries(tr, adoptOther)
+	_, err3 := first.do("kill %d", adoptPid)
+	_, err4 := first.do("kill %d", adoptOther)
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
+		return err
+	}
+	if gone != "--" || live != "T-" {
+		return fmt.Errorf("entries of the next process %s, of the live target %s; want -- and T-", gone, live)
+	}
+	return nil
+}

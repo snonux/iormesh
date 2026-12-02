@@ -29,6 +29,8 @@ const (
 	opAdopt = 3
 	// opEpoch is IORMESH_OP_EPOCH: take the session's epoch once.
 	opEpoch = 4
+	// opStarts is IORMESH_OP_STARTS: whether the kernel reads exact starts.
+	opStarts = 5
 	// clockMapName and clockOut are clock_map and its IORMESH_CLOCK_OUT
 	// slot, where opBound leaves the bound.
 	clockMapName = "clock_map"
@@ -53,7 +55,27 @@ const (
 	// AdoptStale: a TRACED word of a process that started after bound;
 	// nothing written.
 	AdoptStale
+	// AdoptFull: no room in the class's map; nothing written.
+	AdoptFull
+	// AdoptBusy: a followed adoption of a pid whose target entry is traced
+	// or pending; nothing written, ask again later.
+	AdoptBusy
 )
+
+// TakeOn's answers that the kernel never gives: nothing was written.
+const (
+	// AdoptGone: the process had exited, or was not the one meant, by the
+	// time its word would have been written.
+	AdoptGone Adoption = 100 + iota
+	// AdoptUnbound: no bound could be taken (counted, Activations); ask
+	// again later.
+	AdoptUnbound
+)
+
+// Taken says whether the adoption's word lets the process activate it.
+func (a Adoption) Taken() bool {
+	return a == AdoptWritten || a == AdoptKept || a == AdoptRearmed
+}
 
 // TakeBound returns a bound for an adoption (decision #51): the kernel's
 // boot clock, above every bound taken before, so no two words are equal.
@@ -100,6 +122,17 @@ func (t *Tracer) takeEpoch() error {
 	if err != nil {
 		return fmt.Errorf("take the session's epoch: %w", err)
 	}
+	return nil
+}
+
+// readStartsKnown asks the loaded object whether the kernel reads exact
+// starts (IORMESH_OP_STARTS).
+func (t *Tracer) readStartsKnown() error {
+	ret, err := t.userOp(opStarts)
+	if err != nil {
+		return fmt.Errorf("ask for exact starts: %w", err)
+	}
+	t.startsKnown = ret == 1
 	return nil
 }
 

@@ -21,8 +21,10 @@ import (
 // Config is what a tracing session asks of the kernel side.
 type Config struct {
 	// Pids are the initial target processes (tgids), numbered in the
-	// tracer's PID namespace like every pid here (pidns.go). More can be added
-	// with AddTarget; an empty set traces nothing (filter.c).
+	// tracer's PID namespace like every pid here (pidns.go). Each is taken
+	// on before the probes attach (TakeOn, decision #51); one that has
+	// exited by then is not (StartTarget). More can be taken on with
+	// TakeOn; an empty set traces nothing (filter.c).
 	Pids []uint32
 	// Probes is the attach set; nil means DefaultProbes().
 	Probes []Probe
@@ -113,6 +115,11 @@ type Tracer struct {
 	// opMu keeps two TakeBound calls (userop.go) from reading each other's
 	// bound out of clock_map.
 	opMu sync.Mutex
+	// startsKnown says whether the kernel reads exact starts (StartsKnown);
+	// started are the start targets taken on at load (StartTarget). Both
+	// are written before Open returns.
+	startsKnown bool
+	started     map[uint32]bool
 	// from is CLOCK_MONOTONIC once every probe was attached (TracingFrom).
 	from uint64
 }
@@ -207,11 +214,12 @@ func (t *Tracer) load(cfg Config) error {
 	}
 	// Before the first entry: a creator that started before the epoch was
 	// forked before any entry existed (decision #51).
-	if err := t.takeEpoch(); err != nil {
+	if err := errors.Join(t.takeEpoch(), t.readStartsKnown()); err != nil {
 		return err
 	}
+	t.started = map[uint32]bool{}
 	for _, pid := range cfg.Pids {
-		if err := t.AddTarget(pid); err != nil {
+		if err := t.addStartTarget(pid); err != nil {
 			return err
 		}
 	}

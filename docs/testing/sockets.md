@@ -491,5 +491,37 @@ fork harness and table above check that word, not `TRACED`:
   maps of the classes and reserve their own records, but no
   subprogram may insert or delete.
 
-Not tested yet (the next steps of the plan): adoptions with a pidfd
-(step 6), and el9.
+## Taking a running process on (task kq4, step 6)
+
+`internal/adoption_root_test.go`: each test runs in a private PID
+namespace of its own (pid 1 a worker, the tracer its child), which it
+checks is not the host's before it forces a pid with clone3's
+`set_tid`; it traces only the processes it starts there.
+
+- **`TestAdoptStranger`** (flaw A): `TakeOn`'s identity check is where
+  the test kills and reaps the process and forks a stranger at its pid,
+  before the bound. The pidfd check after the bound sees the first one
+  gone: nothing is written (`--`). Writing the word before that check
+  traces the stranger (`T-`).
+- **`TestAdoptZombie`**: a zombie keeps its pid and `/proc` identity,
+  but its exit hook ran; its pidfd says it ended, so nothing is
+  written. The same mutation leaves `U-`, a word nothing removes.
+- **`TestAdoptSkippedExit`**: a word whose bound an earlier process of
+  the pid passed, written after that one's exit (as a skipped exit
+  hook leaves it), as a target and as followed: the stranger at the pid
+  is refused once and withdrawn (`N-`, `-N`).
+- **`TestAdoptSharedBound`**: a stale target word, then the stranger
+  taken on as followed: the target word refuses it and it is traced as
+  followed (`NF`, a followed activation record). Raising the target
+  word with the followed adoption's bound (one bound for both) makes it
+  a target (`TU`).
+- **`TestAdoptRaise`**: a stale followed word, and a creator younger
+  than the session forks a stranger there: the raise keeps the word's
+  own bound and the stranger is refused. Raising with a fresh bound
+  traces it (`T-`).
+- **`TestAdoptStartGone`**: a start target that is a zombie at load is
+  not taken on (`StartTarget` false) and leaves no entry; a live one is
+  activated (`T-`). The bare `TRACED(0)` word of before #51 stays
+  behind (`N-`: the next process's fork hook re-arms and refuses it).
+
+Not tested yet: el9 (task vq4).
