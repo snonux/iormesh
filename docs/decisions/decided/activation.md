@@ -461,7 +461,7 @@ It settles what [#46](process-order.md) left open, uses
   | *review:* a signal or a rename of a process taken on again (root `TestActivationBySignal`) | the activation in the signal and rename hooks |
   | *review:* the exit record's class of a process taken on again between `filter()` and the class read (**untested**: no test can put userspace's write in that window of the exit hook; the harness does not include the exit hook) | the exit hook's second gate, before its reserve |
   | *review:* an element reused between a lookup and an exchange (fork harness, `reused element`) | unique words, and a fresh lookup after a lost exchange |
-  | *review:* the parent's fds change while its child's fork record is held [`TestActHeldForkCopiesParentAtRecord`] | the copy of the parent's table at the fork record |
+  | *review:* the parent's fds change while its child's fork record is held [`TestActHeldForkCopiesParentAtRecord`; the rebuild's parity since *os4*: `TestRebuiltGraphIsTheCorrelators`, `a held fork record copies…`] | the copy of the parent's table at the fork record, and the fork event queued at the record |
   | *review:* an earlier process's exit within the live one's tick [`TestActStampWithinTick`] | the exit's leader start: the earlier state's, not the live one's |
   | *review:* a refused process the session counted [`TestActRefusalLeavesLive`] | the refusal record, and the pid's next record |
   | *os4:* a refusal queued past a take-on, a target refusal of a process not followed, a late record of the earlier process [`TestActRefusalLeavesLive`] | the take-on's bound against the refused start, the session's follow graph, the record's stamp |

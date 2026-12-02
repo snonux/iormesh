@@ -156,6 +156,25 @@ func activationRebuildCases() []rebuildCase {
 			c.activation(1025) // its own: kept, with the parent's fds
 			c.rename("/d/a", "/d/b")
 		}},
+		// Review item 5 of task os4: the parent reuses fd 4 while its
+		// child's fork record is held. The child has fd 4 as the record
+		// found it, and so has the rebuild, whose fork event is at the
+		// record's place: the rename moves the child's fd.
+		{"a held fork record copies the parent's fds at the record", func(p, c feeder) {
+			p.open("/d/a", 0, 4)
+			id := testIdentity(20)
+			id.Bound = 1500
+			if err := p.c.Seed(20, id); err != nil {
+				p.t.Fatal(err)
+			}
+			*p.now = 2000
+			c.activation(1025)
+			p.fork(20) // held
+			p.close(4)
+			p.open("/d/later", 0, 4)
+			c.activation(1025) // its own: kept, with fd 4 of the record's time
+			c.rename("/d/a", "/d/b")
+		}},
 		{"an activation switches the pid", func(p, c feeder) {
 			p.fork(20)
 			c.activation(*p.now - 5)
