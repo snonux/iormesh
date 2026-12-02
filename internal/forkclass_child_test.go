@@ -172,8 +172,9 @@ func runClassWork(in io.Reader, out io.Writer) error {
 //   - "thread-tree" does that from a thread that is not the leader;
 //   - "vfork" runs /bin/true, which Go starts with vfork, and gives its pid;
 //   - "storm N" runs N classThreads processes at once;
-//   - "rename" renames the main thread (and so the process) by a write to
-//     its comm;
+//   - "rename" renames the thread the command runs on by a write to
+//     /proc/thread-self/comm: a Go thread, not always the leader, so the
+//     process's name changes only if it is the leader (task os4);
 //   - "exec" execs this program again, which then says "ready".
 func classCommand(cmd string) (string, error) {
 	name, arg, _ := strings.Cut(cmd, " ")

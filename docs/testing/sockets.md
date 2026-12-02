@@ -490,15 +490,16 @@ fork harness and table above check that word, not `TRACED`:
 - **`TestActivationBySignal`** (review K-NB3): a traced worker, blocked
   reading its commands with only the signal family attached, is taken
   on again (its word `UNANN`). A signal from the test activates it, its
-  activation record with the new bound before the signal record; taken
-  on again, it renames itself, and the rename hook activates it the
+  activation record with the new bound right before the signal record
+  (no record of the process between, os4); taken on again, it renames
+  the thread its command runs on, and the rename hook activates it the
   same way. The hooks that read only `TRACED` words lost both records.
   The fork harness (`internal/generate`) covers the kernel's other
   review items: a creator taken on again between the fork hook's gate
   and its class read, an unreported exec's withdrawal, and an element
   reused between a lookup and an exchange, with mutations for a blind
   write, the old pointer after a lost exchange and bounds from plain
-  clock reads.
+  clock reads; `wordreuse_harness_test.go` (os4) every other writer's.
 - `TestForkOrderObject` lets subprograms, the activation, look up the
   maps of the classes and reserve their own records, but no
   subprogram may insert or delete.
