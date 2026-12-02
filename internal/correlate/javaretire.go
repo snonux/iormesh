@@ -35,7 +35,9 @@ import (
 // waiting, is retired once nothing can ask for it. A ring whose process
 // started after at is a later process under the pid and stays. The
 // session calls it for every group-dead exit it handles, before the
-// record reaches the correlator.
+// record reaches the correlator. The moment the session began to trace
+// the process is forgotten too (forgetFrom): a ring read before keeps its
+// own copy, and the spool scan refuses one of a process gone.
 func (j *JavaJoin) Exited(pid uint32, at uint64) {
 	mark := func(v *jvm) {
 		if v == nil || v.exited != 0 || v.start > at {
@@ -50,6 +52,7 @@ func (j *JavaJoin) Exited(pid uint32, at uint64) {
 			mark(v)
 		}
 	}
+	j.forgetFrom(pid, at)
 }
 
 // retire closes and removes the rings of exited processes that nothing

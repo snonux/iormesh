@@ -44,7 +44,12 @@ Part of [Security & scope](../security.md).
   process is gone — through the spool directory's descriptor,
   without following a symlink, and only while the name still
   names the regular single-link inode meant, so root never
-  removes a planted symlink or a reused pid's new ring.
+  removes a planted symlink or a reused pid's new ring. A ring
+  also holds what its agent recorded before the session traced
+  the JVM; only the HTTP and DNS records that completed once it
+  did become events (task yr4), judged by the record's own
+  stamp, which the JVM writes: a JVM can hide or show only its
+  own requests that way, never another process's.
 - **Live attach touches the target only as `jcmd` would.**
   `run -agent` and `iormesh attach` create a trigger file in the
   JVM's working directory (or `/tmp`), send it one SIGQUIT — only

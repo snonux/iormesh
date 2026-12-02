@@ -126,11 +126,21 @@ leaves no I/O inside it and keeps no `conn_id`, nor `req_seq`. A
 proxy set up with another header (`RemoteIpValve`'s
 `remoteIpHeader`) is not recognised.
 
+A trace has only the requests that completed once its session traced
+the JVM, even when the agent recorded earlier ones (it records while no
+session reads its ring; task yr4,
+[java-attach.md](../java-attach.md#only-the-sessions-own-requests),
+decisions.md #27). A request that was running when the session began
+is in it whole: its `boot_ns` may come before the session's other
+events. The summary line counts the records left out (`, before the
+session N`); no field marks them.
+
 The tracer numbers a connection's requests per process and end
 (client or server — a same-process loopback call has both on one
 `conn_id`) in completion order (`req_seq`), so the client's and the
 server's event of one HTTP/1 request pair by (`conn_id`,
-`req_seq`). It leaves `req_seq` out
+`req_seq`); a request that completed before the session still takes
+its ordinal, so both ends count alike. It leaves `req_seq` out
 
 - over HTTP/2 (multiplexed, decision #22), and without a `conn_id`;
 - for every request of a JVM that may have lost an HTTP record —
@@ -236,8 +246,11 @@ with the latest mapping of the same process that contains it. In
 the ring a mapping is a DNS record (format 5 on: exit stamp, stack
 id, Java thread id, kernel tid, string count, OTEL span ids, then
 host and addresses); one the ring dropped is counted (`agent
-lost`) and not sent again. The summary line counts the dns
-events.
+lost`) and not sent again. Like a request, a lookup that returned
+before the session traced the JVM is left out (counted in `, before
+the session N`), and as the agent records a mapping once, that name
+has no `dns` event in the session until its address set changes. The
+summary line counts the dns events.
 
 
 ## OpenTelemetry span context (M3)

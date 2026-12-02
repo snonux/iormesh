@@ -266,19 +266,27 @@ file calls and both ends of its requests, in `LiveApp#readFile`,
 namespaces, so the jar and spool were staged in their private `/tmp`,
 as [java-attach.md](../java-attach.md#caveats) describes. In a's second
 session, the JVM logged `already installed, resyncing its ring`, and
-the tracer counted one unpaired exit, whose cause is not known.
+the tracer counted one unpaired exit, whose cause is not known. (Task
+yr4's tests on the laptop later saw one unpaired exit in every session
+that started while a JVM thread was blocked in a read: the tracer
+attaches its exit program before its enter program, so a syscall in
+flight at the start has an exit without an enter. That is the likely
+cause here too, not shown for this run.)
 
 42.1% to 42.7% of the events counted in the table have no Java method.
 About 65% of those are `read`s and `write`s, about 28% `fcntl`s.
 The causes were not checked (task jr4).
 
-**A bug, not fixed (task yr4)**: the trace of a's second session has
+**A bug, fixed since (task yr4)**: the trace of a's second session has
 4854 HTTP events from before its command started at 20:58:12 UTC. They
 date from 20:49:59 to 20:58:11, all are `none`, and all come before the
 table's events. The first session had ended, and no session was tracing
-that JVM. The other four traces have no such events. The likely cause,
-found by reading the code, is in
-[java-attach.md](../java-attach.md#second-sessions).
+that JVM. The other four traces have no such events. The agent had
+recorded them while no session read its ring, and the next session
+turned them into events. A session now shows only the records that
+completed once it traced the JVM
+([java-attach.md](../java-attach.md#only-the-sessions-own-requests)).
+This run predates the fix and was not repeated on el9.
 
 **Left on the host while the JVMs ran** (what is left after a JVM with
 the agent exits was not checked):

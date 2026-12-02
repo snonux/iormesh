@@ -325,10 +325,17 @@ func (j *JavaJoin) httpReady() bool {
 	return j.maxEnd >= h.boot+j.cfg.Grace
 }
 
-// emitHTTP sends the next queued record as an http (or dns) event.
+// emitHTTP sends the next queued record as an http (or dns) event, unless
+// it completed before the session traced its process (skipOld). Records
+// are judged here, in completion order, not when read: an earlier request
+// still takes its ordinal before the session's own on its connection.
 func (j *JavaJoin) emitHTTP() error {
 	h := j.https[0]
 	j.https = slices.Delete(j.https, 0, 1)
+	if j.beforeSession(h) {
+		j.skipOld(h)
+		return nil
+	}
 	if h.dns != nil {
 		ev, err := j.dnsEvent(h)
 		if err != nil {

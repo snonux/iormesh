@@ -94,6 +94,7 @@ type tracer interface {
 	AttachJavaMarks(pid uint32, natives []bpf.JavaNative) ([]string, error)
 	DetachJavaMarks(pid uint32) error
 	Skipped() []bpf.Probe
+	TracingFrom() uint64
 	PidNS() uint32
 	Close() error
 }

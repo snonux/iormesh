@@ -273,6 +273,11 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   exec and the tracer attaching to it. Expected once per match.
 - **unattributed**: folded reads or writes no single descriptor
   explains.
+- **before the session** (a `-spool` run's line, after `dns N`):
+  HTTP requests and DNS lookups a JVM's agent recorded before the
+  session traced that JVM — while no session ran, or before the
+  first one. Left out on purpose, not lost
+  ([java-attach.md](java-attach.md#only-the-sessions-own-requests)).
 
 A drop on a host can leave a connection without its handshake
 or its data messages, so it may stay unresolved or give a

@@ -45,6 +45,10 @@ type jvm struct {
 	// begins before it.
 	createdMono uint64
 	failed      bool // the ring is corrupt: decide with what was read
+	// from is when the session began to trace the process, CLOCK_
+	// MONOTONIC, 0 for a process it saw born (JavaJoin.TracedFrom): an
+	// HTTP or DNS record that completed earlier gets no event.
+	from uint64
 	// tableRead: a record other than HOOK was read. The agent writes its
 	// whole hook table into the empty ring first and only then anything
 	// else (Agent.prepare: warmUp's THREAD and WATERMARK follow the

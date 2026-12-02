@@ -41,7 +41,14 @@ type fakeTracer struct {
 	// then; seedErr is what each call returns.
 	seeded  []int
 	seedErr error
+	// tracingFrom is what TracingFrom reports; onAdd, when set, runs inside
+	// each AddTarget (a test's clock moves there).
+	tracingFrom uint64
+	onAdd       func(pid uint32)
 }
+
+// TracingFrom reports when the fake began to trace its start targets.
+func (f *fakeTracer) TracingFrom() uint64 { return f.tracingFrom }
 
 func newFakeTracer() *fakeTracer { return &fakeTracer{records: make(chan []any, 16)} }
 
@@ -59,6 +66,9 @@ func (f *fakeTracer) AddTarget(pid uint32) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.added = append(f.added, pid)
+	if f.onAdd != nil {
+		f.onAdd(pid)
+	}
 	return nil
 }
 

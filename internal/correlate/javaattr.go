@@ -223,6 +223,18 @@ func MonoOffset() (int64, error) {
 	return bestOffset(offsetSamples, clockTriple)
 }
 
+// MonoNow reads CLOCK_MONOTONIC in nanoseconds: the agent's clock
+// (System.nanoTime), on which a session's start is compared with the
+// agent's records (JavaJoin.TracedFrom). A failing read (impossible on
+// Linux) yields 0, which TracedFrom ignores.
+func MonoNow() uint64 {
+	var ts unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts); err != nil {
+		return 0
+	}
+	return uint64(ts.Nano())
+}
+
 // clockTriple reads monotonic, boot, monotonic time in nanoseconds.
 func clockTriple() (m1, b, m2 int64, err error) {
 	var t1, tb, t2 unix.Timespec

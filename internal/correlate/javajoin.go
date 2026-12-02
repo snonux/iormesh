@@ -44,7 +44,9 @@ import (
 // The agent's HTTP hooks add events of their own: each request becomes an
 // http event, merged into the stream by time (javahttp.go). Because it
 // inserts events, the joiner numbers what it emits itself: seq stays
-// gap-free and in emission order.
+// gap-free and in emission order. Of the HTTP and DNS records, only those
+// that completed once the session traced their process become events: the
+// ring also holds what the agent wrote before (javasession.go, task yr4).
 //
 // One goroutine owns a JavaJoin, like the Correlator feeding it: Event,
 // Poll and Close must not run concurrently.
@@ -61,6 +63,10 @@ type JavaJoin struct {
 	traced  map[uint32][]uint64
 	lastPID uint32
 	lastInc uint64
+	// from is, per pid, when the session began to trace each incarnation
+	// (TracedFrom, javasession.go, task yr4), kept until the process exits
+	// (Exited); a ring copies it when it is found (addRing).
+	from map[uint32][]traceStart
 	// exiting counts the rings (accepted or waiting) whose process
 	// exited and that retire has not closed yet (javaretire.go); it may
 	// count one a later ring replaced, which retire's next pass drops.
@@ -220,6 +226,9 @@ type JavaStats struct {
 	HTTP, HTTPNoConn uint64
 	// DNS counts the dns events emitted (task wd4).
 	DNS uint64
+	// BeforeSession counts the HTTP and DNS records that completed before
+	// the session traced their process: no event (task yr4).
+	BeforeSession uint64
 	// MarkSkipped counts marks passed over unclaimed because an event of
 	// their thread entered later: their own event never asked (not
 	// joinable, no ring) or never came (a lost exit). The join assumes a
@@ -266,6 +275,7 @@ func NewJavaJoin(cfg JavaJoinConfig) *JavaJoin {
 	cfg.Retain = orDefault(cfg.Retain, defaultRetain)
 	cfg.UpstreamHold = orDefault(cfg.UpstreamHold, defaultFuseWindowNS)
 	return &JavaJoin{cfg: cfg, jvms: map[uint32]*jvm{}, traced: map[uint32][]uint64{},
+		from:    map[uint32][]traceStart{},
 		methods: map[methodKey]uint64{},
 		classes: map[schema.Class]uint64{},
 		conns:   newConnIndex(), policy: redact.Default(),
@@ -400,6 +410,7 @@ func (j *JavaJoin) addRing(r AgentRing) {
 	// The comm from /proc until a joined event brings the traced one: an
 	// http event may come before any of its JVM's syscall events.
 	v.comm = comm
+	v.from = j.fromOf(pid, start)
 	if j.isTraced(v) {
 		j.accept(v)
 		return

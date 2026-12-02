@@ -109,11 +109,20 @@ then the features and changes of the latest round.
   the root build artifacts too ([build.md](docs/build.md)).
 - `mage test` builds the jars and binaries its tests need
   ([build.md](docs/build.md)).
+- The first session on a JVM started earlier with `-javaagent` no
+  longer shows the HTTP requests and DNS lookups that JVM made
+  before the session; the summary line counts them (`before the
+  session N`) ([java-attach.md](docs/java-attach.md#only-the-sessions-own-requests),
+  decisions.md #27).
 
 ### Fixed
 
 - Unix-socket accepts of a reused socket no longer fuse into one
   connection ([schema.md](docs/schema.md)).
+- A later session on a running JVM no longer shows the HTTP and
+  DNS events its agent recorded while no session ran: only those
+  that completed once the session traced the JVM
+  ([java-attach.md](docs/java-attach.md#only-the-sessions-own-requests)).
 - Start-time and late attach never send one JVM a second SIGQUIT
   ([java-attach.md](docs/java-attach.md)).
 - The agent jar rebuilds to the same bytes from the same commit

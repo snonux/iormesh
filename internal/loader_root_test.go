@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/sys/unix"
+
 	ibpf "iormesh/internal/bpf"
 	"iormesh/internal/tracepoints"
 	"iormesh/internal/types"
@@ -73,6 +75,16 @@ func (tg *target) poke(t *testing.T) {
 	}
 }
 
+// monotonic reads CLOCK_MONOTONIC in ns.
+func monotonic(t *testing.T) uint64 {
+	t.Helper()
+	var ts unix.Timespec
+	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts); err != nil {
+		t.Fatal(err)
+	}
+	return uint64(ts.Nano())
+}
+
 func openTracer(t *testing.T, pids ...uint32) *ibpf.Tracer {
 	t.Helper()
 	return openTracerWith(t, ibpf.Config{Pids: pids})
@@ -125,10 +137,15 @@ func opensOf(tr *ibpf.Tracer, pid uint32, wait time.Duration) []string {
 // for every syscall on the host and the kernel skips them before the
 // target filter, so other BPF activity makes them grow during any trace
 // (691 on a two-record load, task vd4). They are possible loss, reported
-// as skipped_runs drops, not loss of this target.
+// as skipped_runs drops, not loss of this target. Open notes when it began
+// to trace (TracingFrom, task yr4) on CLOCK_MONOTONIC, within its own run.
 func TestLoaderDeliversRecords(t *testing.T) {
 	tg := startTarget(t)
+	before := monotonic(t)
 	tr := openTracer(t, tg.pid())
+	if from, after := tr.TracingFrom(), monotonic(t); from <= before || from > after {
+		t.Fatalf("TracingFrom %d, want in (%d, %d], the Open call", from, before, after)
+	}
 	tg.poke(t)
 	if paths := opensOf(tr, tg.pid(), 2*time.Second); !contains(paths, probePath) {
 		t.Fatalf("no open of %s from pid %d; opens seen: %v", probePath, tg.pid(), paths)
