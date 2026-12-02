@@ -149,11 +149,13 @@ var startFields = []string{"group_leader", "start_boottime", "sighand"}
 
 // startPrograms read a process's start, and startFieldPrograms says which
 // of them read each field. They are always attached, or run at the start of
-// every session (the seeding).
+// every session (the seeding). handle_sys_enter_close stands for every
+// syscall handler: since decision #51 each one's target-set test
+// (filter.c's iormesh_gate) reads the start on its activation path.
 var (
 	startPrograms = []string{"handle_sched_process_exec", "handle_sched_process_exit", "handle_task_newtask",
 		"handle_task_newtask_ns", "handle_sys_enter_connect", "handle_sys_exit_accept",
-		"handle_sys_exit_accept4", "iormesh_seed_sock"}
+		"handle_sys_exit_accept4", "iormesh_seed_sock", "handle_sys_enter_close"}
 	startFieldPrograms = map[string][]string{"group_leader": startPrograms, "start_boottime": startPrograms,
 		"sighand": {"iormesh_seed_sock"}}
 )
@@ -259,27 +261,31 @@ func poisonSites(insns []byte) []int {
 }
 
 // netnsPrograms read the socket's network namespace (sock.c,
-// iormesh_sock_netns), from fields the trimmed el9 BTF lacks, as a kernel
-// may. They are always attached.
+// iormesh_sock_netns), from fields a kernel may lack. They are always
+// attached.
 var netnsPrograms = []string{"handle_inet_sock_set_state", "handle_sys_exit_accept", "handle_sys_exit_accept4"}
 
 // TestNetnsFallback (phase 2 review of #45): relocated against a BTF
-// without the fields of the socket's network namespace, the programs that
-// read it cannot reach an instruction libbpf poisoned (reachablePoison).
-// The verifier then never sees it, as it does not check code behind a
-// branch it knows is not taken, and the programs report namespace 0.
-// libbpf leaves the poison in the guarded read, which is dead code, so
-// looking for poison alone (checkRelocatesClean) would not tell; the test
-// also wants it there, or it would not test the fallback. Against the
-// host's BTF, which has the fields, there is none. This tests the
-// fallback. That a real el9 kernel loads the programs, with the fields of
-// its full BTF, is not tested.
+// without one of the fields of the socket's network namespace, the
+// programs that read it cannot reach an instruction libbpf poisoned
+// (reachablePoison). The verifier then never sees it, as it does not
+// check code behind a branch it knows is not taken, and the programs
+// report namespace 0. libbpf leaves the poison in the guarded read, which
+// is dead code, so looking for poison alone (checkRelocatesClean) would
+// not tell; the test also wants it there, or it would not test the
+// fallback. The BTF without the field is the host's with skc_net renamed
+// (btfWithout), since task kq4 regenerated the trimmed el9 BTF, which has
+// the fields, as el9's full BTF does. ns.inum is not renamed: pidns.c
+// reads it unchecked for the PID namespace (as every kernel since 3.19
+// has it), so its poison would be in reach for that read, not this one.
+// Against the host's and el9's BTF there is no poison. That a real el9
+// kernel loads the programs is not tested.
 func TestNetnsFallback(t *testing.T) {
 	requireRoot(t)
 	for _, c := range []struct {
 		name, btf string
 		poison    bool
-	}{{"el9", el9BTF(t), true}, {"host", "", false}} {
+	}{{"el9", el9BTF(t), false}, {"host", "", false}, {"without skc_net", btfWithout(t, "skc_net"), true}} {
 		res, err := corereloc.Relocate(internal.EmbeddedBPFObject(), "iormesh.bpf.o", c.btf, netnsPrograms)
 		if err != nil {
 			t.Fatalf("relocate against the %s BTF: %v", c.name, err)

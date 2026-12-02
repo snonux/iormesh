@@ -333,6 +333,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     second read path, with guards of its own, for kernels without
     that helper. Neither was built or timed.
   - **Not proven on el9.** No el9 kernel has loaded these programs.
-    The trimmed el9 BTF lacks `group_leader` and `sighand`, so it
-    only tests that fallback. Whether the full el9 BTF has the fields
-    has not been checked ([el9](../../testing/el9.md)).
+    The trimmed el9 BTF lacked `group_leader` and `sighand`, so it
+    only tested that fallback. Task kq4 checked the full x86_64 el9
+    BTF, which has all three fields, and regenerated the trimmed one
+    from it: relocation against el9's types, not a run there
+    ([el9](../../testing/el9.md)).
