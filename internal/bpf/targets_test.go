@@ -89,8 +89,11 @@ func encodeTarget(v targetValue) []byte {
 }
 
 func pending(since uint64, gap uint32) targetValue {
-	return targetValue{State: targetPending, Gap: gap, Since: since}
+	return targetValue{Word: word(statePending, since), Gap: gap}
 }
+
+// tracedValue is a TRACED entry with an unknown start, as AddTarget writes.
+var tracedValue = targetValue{Word: word(stateTraced, 0)}
 
 const execPid = 4242
 
@@ -133,11 +136,11 @@ func TestIgnoreExecKeepsLaterExec(t *testing.T) {
 // its syscalls in that window would be lost without a count.
 func TestIgnoreExecKeepsTraced(t *testing.T) {
 	f := newFakeTargets()
-	f.m[execPid] = targetValue{State: targetTraced}
+	f.m[execPid] = tracedValue
 	if err := ignoreExec(f, execPid, 1, alwaysAlive); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.m[execPid]; got.State != targetTraced || f.takeOuts != 0 {
+	if got := f.m[execPid]; got.State() != stateTraced || f.takeOuts != 0 {
 		t.Fatalf("traced entry after a dismissal = %+v (%d take-outs): want traced, never taken out",
 			got, f.takeOuts)
 	}
@@ -195,12 +198,12 @@ func TestIgnoreExecExitedWhilePutBack(t *testing.T) {
 	}
 }
 
-// fakeFollowed is a follow_map in memory. Its values are 4 bytes, so it
-// has its own insert.
+// fakeFollowed is a follow_map in memory. Its values are one 8-byte word,
+// so it has its own insert, which keeps the word in a targetValue.
 type fakeFollowed struct{ fakeTargets }
 
-func (f *fakeFollowed) UpdateValueFlags(key, _ unsafe.Pointer, flags bpf.MapFlag) error {
-	v := targetValue{}
+func (f *fakeFollowed) UpdateValueFlags(key, value unsafe.Pointer, flags bpf.MapFlag) error {
+	v := targetValue{Word: *(*uint64)(value)}
 	return f.fakeTargets.UpdateValueFlags(key, unsafe.Pointer(&v), flags)
 }
 
@@ -212,10 +215,11 @@ func (f *fakeFollowed) UpdateValueFlags(key, _ unsafe.Pointer, flags bpf.MapFlag
 func TestAddFollowed(t *testing.T) {
 	m, f := newFakeTargets(), &fakeFollowed{*newFakeTargets()}
 	m.full = true
-	if added, err := addFollowed(m, f, 1); !added || err != nil || len(f.m) != 1 || len(m.m) != 0 {
+	if added, err := addFollowed(m, f, 1); !added || err != nil || len(f.m) != 1 || len(m.m) != 0 ||
+		f.m[1].Word != word(stateTraced, 0) {
 		t.Fatalf("new pid: %v, %v, followed %v, targets %v", added, err, f.m, m.m)
 	}
-	m.m[2], m.m[3] = pending(7, 3), targetValue{State: targetTraced}
+	m.m[2], m.m[3] = pending(7, 3), tracedValue
 	for _, pid := range []uint32{1, 2, 3} {
 		before := m.m[pid]
 		if added, err := addFollowed(m, f, pid); added || err != nil || m.m[pid] != before || len(f.m) != 1 {
@@ -248,7 +252,7 @@ func TestAdoptFollowedGap(t *testing.T) {
 			follow = f
 		}
 		gap, adopted, err := adoptEntries(m, follow, execPid)
-		if err != nil || !adopted || gap != c.gap || m.m[execPid].State != targetTraced || len(f.m) != 0 {
+		if err != nil || !adopted || gap != c.gap || m.m[execPid].State() != stateTraced || len(f.m) != 0 {
 			t.Errorf("%+v: gap %d, adopted %v (%v), target %+v, followed %v; want gap %d and a target alone",
 				c, gap, adopted, err, m.m[execPid], f.m, c.gap)
 		}
@@ -259,7 +263,7 @@ func TestAdoptFollowedGap(t *testing.T) {
 // or a pending exec, between the first look and the insert. That entry
 // decides, so the insert is taken back, and its room is free again.
 func TestAddFollowedRace(t *testing.T) {
-	for _, v := range []targetValue{{State: targetTraced}, pending(7, 0)} {
+	for _, v := range []targetValue{tracedValue, pending(7, 0)} {
 		m, f := newFakeTargets(), &fakeFollowed{*newFakeTargets()}
 		m.after = func(m *fakeTargets) { m.m[1] = v }
 		if added, err := addFollowed(m, f, 1); added || err != nil || m.m[1] != v || len(f.m) != 0 {

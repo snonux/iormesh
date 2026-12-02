@@ -71,8 +71,9 @@ var sockTracepoints = [][3]string{
 	{"handle_raw_sys_enter", "raw_syscalls", "sys_enter"},
 }
 
-// targetTraced is IORMESH_TARGET_TRACED, the state filter() traces (maps.h).
-const targetTraced = 1
+// targetTraced is the word of a TRACED entry with an unknown start
+// (IORMESH_WORD(IORMESH_STATE_TRACED, 0), maps.h), which filter() traces.
+const targetTraced = 2 << 62
 
 // targetValue mirrors struct iormesh_target (maps.h): 16 bytes, no padding.
 // The map update copies the map's full value size from the pointer it is
@@ -81,9 +82,9 @@ const targetTraced = 1
 // now and then made state something other than TRACED, and filter() then
 // dropped every syscall of the test process (task ld4).
 type targetValue struct {
-	State uint32
-	Gap   uint32
-	Since uint64
+	Word uint64
+	Gap  uint32
+	Pad  uint32
 }
 
 // sockTracer is the loaded object with the ring buffer drained into events.
@@ -174,7 +175,7 @@ func (tr *sockTracer) setTarget(t *testing.T, tgid uint32, on bool) {
 		}
 		return
 	}
-	traced := targetValue{State: targetTraced}
+	traced := targetValue{Word: targetTraced}
 	if size := int(unsafe.Sizeof(traced)); targets.ValueSize() != size {
 		t.Fatalf("target_map value is %d bytes, targetValue %d", targets.ValueSize(), size)
 	}

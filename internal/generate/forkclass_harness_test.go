@@ -49,17 +49,22 @@ typedef unsigned long long __u64;
 #define ROOM 2
 
 struct iormesh_target {
-    __u32 state;
+    __u64 word;
     __u32 gap;
-    __u64 since;
+    __u32 pad;
 };
 
 %s
 
+// A word of 0 (NONE at time 0) is no entry here.
+#define SIM_STATE(pid) IORMESH_WORD_STATE(sim_target[pid].word)
+#define SIM_TRACED IORMESH_WORD(IORMESH_STATE_TRACED, 0)
+
 static int IORMESH_FOLLOWED = 1;
 static int target_map, follow_map, follow_refused_map;
 static struct iormesh_target sim_target[256];
-static __u32 sim_followed[256], sim_hint[256];
+static __u64 sim_followed[256];
+static __u32 sim_hint[256];
 static __u64 sim_refused;
 static int sim_drops, sim_at, sim_calls, sim_had, sim_gap;
 
@@ -98,14 +103,14 @@ static void ior_emit_task_newtask(__u32 child_pid, __u32 child_tid, __u64 clone_
 }
 
 static int sim_traced(__u32 pid) {
-    return sim_target[pid].state == IORMESH_TARGET_TRACED || sim_followed[pid];
+    return SIM_STATE(pid) == IORMESH_STATE_TRACED || sim_followed[pid];
 }
 
 static int sim_count(int followed) {
     int n = 0;
 
     for (int i = 0; i < 256; i++)
-        n += followed ? sim_followed[i] != 0 : sim_target[i].state != 0;
+        n += followed ? sim_followed[i] != 0 : sim_target[i].word != 0;
     return n;
 }
 
@@ -113,7 +118,7 @@ static int sim_count(int followed) {
 static void sim_step(void) {
     if (++sim_calls == sim_at) {
         sim_hint[CHILD] = 1;
-        sim_target[CHILD].state = IORMESH_TARGET_TRACED;
+        sim_target[CHILD].word = SIM_TRACED;
         sim_followed[CHILD] = 0;
     }
     if (sim_had && !sim_traced(CHILD))
@@ -127,7 +132,7 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
         return &sim_refused;
     sim_step();
     if (map == &target_map)
-        return sim_target[pid].state ? &sim_target[pid] : NULL;
+        return sim_target[pid].word ? &sim_target[pid] : NULL;
     return sim_followed[pid] ? &sim_followed[pid] : NULL;
 }
 
@@ -137,10 +142,10 @@ static long bpf_map_update_elem(void *map, const void *key, const void *value, _
 
     (void)flags;
     sim_step();
-    if (!(followed ? sim_followed[pid] : sim_target[pid].state) && sim_count(followed) >= ROOM)
+    if (!(followed ? sim_followed[pid] : sim_target[pid].word) && sim_count(followed) >= ROOM)
         return -IOR_E2BIG;
     if (followed)
-        sim_followed[pid] = *(const __u32 *)value;
+        sim_followed[pid] = *(const __u64 *)value;
     else
         sim_target[pid] = *(const struct iormesh_target *)value;
     return 0;
@@ -153,7 +158,7 @@ static long bpf_map_delete_elem(void *map, const void *key) {
     if (map == &follow_map)
         sim_followed[pid] = 0;
     else
-        sim_target[pid].state = 0;
+        sim_target[pid].word = 0;
     return 0;
 }
 
@@ -174,11 +179,16 @@ static void ior_count_ringbuf_drop(void) {
 static void sim_put(__u32 pid, char entry) {
     sim_hint[pid] = entry != 'n';
     if (entry == 't' || entry == 'b')
-        sim_target[pid].state = IORMESH_TARGET_TRACED;
+        sim_target[pid].word = SIM_TRACED;
     if (entry == 'p')
-        sim_target[pid].state = IORMESH_TARGET_PENDING;
+        sim_target[pid].word = IORMESH_WORD(IORMESH_STATE_PENDING, 1);
     if (entry == 'f' || entry == 'b')
-        sim_followed[pid] = 1;
+        sim_followed[pid] = SIM_TRACED;
+}
+
+// sim_letter shows the child's target_map entry: T, P or -.
+static char sim_letter(void) {
+    return SIM_STATE(CHILD) == IORMESH_STATE_TRACED ? 'T' : SIM_STATE(CHILD) == IORMESH_STATE_PENDING ? 'P' : '-';
 }
 
 // sim_read reads a followed process that userspace makes a target before
@@ -202,14 +212,13 @@ static int sim_hook(__u32 creator, int full) {
     sim_creator = creator;
     sim_full = full;
     iormesh_on_newtask(0, CHILD);
-    printf("%%c%%c %%d %%llu %%d %%d\n", "-TP"[sim_target[CHILD].state], sim_followed[CHILD] ? 'F' : '-',
+    printf("%%c%%c %%d %%llu %%d %%d\n", sim_letter(), sim_followed[CHILD] ? 'F' : '-',
            sim_drops, sim_refused, sim_emitted, sim_discarded);
     return 0;
 }
 
 int main(int argc, char **argv) {
     char creator_entry, child_entry, targets, followed;
-    const char *names = "-PT";
     __u32 creator, cls, child;
     int gap, last;
 
@@ -233,9 +242,7 @@ int main(int argc, char **argv) {
         printf("userspace did not act in the hook's %%d map calls: ", sim_calls);
     sim_at = 0;
     child = iormesh_entry_class(CHILD);
-    printf("%%u %%c%%c %%u %%llu %%d %%d\n", cls,
-           names[sim_target[CHILD].state == IORMESH_TARGET_TRACED ? 2 :
-                 sim_target[CHILD].state == IORMESH_TARGET_PENDING],
+    printf("%%u %%c%%c %%u %%llu %%d %%d\n", cls, sim_letter(),
            sim_followed[CHILD] ? 'F' : '-', child, sim_refused, sim_drops, gap);
     return 0;
 }
@@ -335,7 +342,7 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 		"        bpf_map_delete_elem(&follow_map, &child);\n        return IORMESH_CLASS_TARGET;\n    }",
 		"", "race"},
 	"no second target_map read in the class": {"    t = bpf_map_lookup_elem(&target_map, &tgid);\n" +
-		"    return t && t->state == IORMESH_TARGET_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;",
+		"    return t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;",
 		"    return IORMESH_CLASS_UNKNOWN;", "class"},
 	"a failed reserve returns before the class and the insert": {
 		"    if (clone_flags & IOR_CLONE_THREAD)\n        cls = iormesh_entry_class(creator_pid);",
@@ -348,15 +355,15 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 		"        if (scope_flags != IORMESH_NEWTASK_SILENT)\n            ior_count_ringbuf_drop();",
 		"        ior_count_ringbuf_drop();", "reserve fails, refused child"},
 	"no second target_map read in the filter": {"        t = bpf_map_lookup_elem(&target_map, &tgid);\n" +
-		"        if (t && t->state == IORMESH_TARGET_TRACED)\n            return 1;\n    }", "    }", "filter"},
+		"        if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED)\n            return 1;\n    }", "    }", "filter"},
 }
 
 var (
 	// forkClassHead is the start of a function whose name is on the next
 	// line, which extractCFunction does not find.
 	forkClassHead    = regexp.MustCompile(`(?m)^(static __always_inline \w+)\n`)
-	forkClassDefines = regexp.MustCompile(`(?m)^#define (IORMESH_(CLASS|TARGET)_[A-Z]+|IOR_CLONE_(THREAD|FILES)|` +
-		`IOR_NEWTASK_CHILD_OUT_OF_SCOPE|IORMESH_NEWTASK_SILENT) \w+$`)
+	forkClassDefines = regexp.MustCompile(`(?m)^#define ((IORMESH_(CLASS|STATE)_[A-Z]+|IOR_CLONE_(THREAD|FILES)|` +
+		`IOR_NEWTASK_CHILD_OUT_OF_SCOPE|IORMESH_NEWTASK_SILENT) \w+|IORMESH_(TIME_MASK|WORD|WORD_STATE|WORD_TIME)\b.*)$`)
 )
 
 // forkClassSource cuts the functions out of filter.c and exec.c, and the

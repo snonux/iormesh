@@ -343,11 +343,12 @@ func TestEveryHandWrittenProgramIsAttached(t *testing.T) {
 // struct iormesh_target's layout, and a value of another size (a map
 // declared differently from maps.h) is an error, not garbage.
 func TestDecodeTargetValue(t *testing.T) {
-	raw := binary.NativeEndian.AppendUint32(nil, targetPending)
+	raw := binary.NativeEndian.AppendUint64(nil, 3<<62|123456789)
 	raw = binary.NativeEndian.AppendUint32(raw, 7)
-	raw = binary.NativeEndian.AppendUint64(raw, 123456789)
+	raw = binary.NativeEndian.AppendUint32(raw, 0)
 	v, ok, err := decodeTargetValue(raw)
-	if err != nil || !ok || v != (targetValue{State: targetPending, Gap: 7, Since: 123456789}) {
+	if err != nil || !ok || v != (targetValue{Word: word(statePending, 123456789), Gap: 7}) ||
+		v.State() != statePending || v.Time() != 123456789 {
 		t.Fatalf("decodeTargetValue = %+v, %v, %v", v, ok, err)
 	}
 	if _, _, err := decodeTargetValue(raw[:8]); err == nil {
@@ -564,7 +565,29 @@ func TestReleaseRecyclesOnReader(t *testing.T) {
 	}
 }
 
-// TestUserOpMatchesC: userspace's operations (userop.go) name the program,
+// TestWordMatchesC: an entry's states and time mask are maps.h's
+// (decision #51); a mismatch would make userspace read a pending exec as
+// traced, or write a word the kernel reads as another state.
+func TestWordMatchesC(t *testing.T) {
+	src, err := os.ReadFile("../c/maps.h")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, v := range map[string]int{"NONE": stateNone, "UNANN": stateUnann, "TRACED": stateTraced,
+		"PENDING": statePending} {
+		if want := fmt.Sprintf("#define IORMESH_STATE_%s %dULL\n", name, v); !strings.Contains(string(src), want) {
+			t.Errorf("maps.h lacks %q", want)
+		}
+	}
+	if !strings.Contains(string(src), "#define IORMESH_TIME_MASK ((1ULL << 62) - 1)\n") || timeMask != 1<<62-1 {
+		t.Errorf("maps.h's IORMESH_TIME_MASK is not timeMask (%#x)", uint64(timeMask))
+	}
+	if w := word(stateTraced, 1<<63|5); w>>62 != stateTraced || w&timeMask != 5 {
+		t.Errorf("word(TRACED, 1<<63|5) = %#x: the time spilled into the state", w)
+	}
+}
+
+// TestUserOpMatchesC:userspace's operations (userop.go) name the program,
 // the codes and the argument count of userop.c; a mismatch would run
 // another operation or read past the arguments it was given.
 func TestUserOpMatchesC(t *testing.T) {

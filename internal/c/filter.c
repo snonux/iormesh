@@ -849,18 +849,20 @@ static __always_inline void ior_emit_second_name_fixup(__u32 tid, __u32 enter_tr
 // (Not shown for weakly ordered CPUs, which may reorder these reads.)
 static __always_inline __u32 iormesh_entry_class(__u32 tgid) {
     struct iormesh_target *t;
+    __u64 *f;
 
     if (!iormesh_target_hint(tgid))
         return IORMESH_CLASS_UNKNOWN;
     t = bpf_map_lookup_elem(&target_map, &tgid);
-    if (t && t->state == IORMESH_TARGET_TRACED)
+    if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED)
         return IORMESH_CLASS_TARGET;
     if (!IORMESH_FOLLOWED)
         return IORMESH_CLASS_UNKNOWN;
-    if (bpf_map_lookup_elem(&follow_map, &tgid))
+    f = bpf_map_lookup_elem(&follow_map, &tgid);
+    if (f && IORMESH_WORD_STATE(*f) == IORMESH_STATE_TRACED)
         return IORMESH_CLASS_FOLLOWED;
     t = bpf_map_lookup_elem(&target_map, &tgid);
-    return t && t->state == IORMESH_TARGET_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;
+    return t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;
 }
 
 // iormesh_pid_targeted reports whether tgid is one of the traced processes.
@@ -891,17 +893,19 @@ static __always_inline int iormesh_pid_targeted(__u32 tgid) {
 // most records, and again for the reason iormesh_entry_class gives.
 static __always_inline int iormesh_filter_tgid(__u32 tgid) {
     struct iormesh_target *t;
+    __u64 *f;
 
     if (!iormesh_target_hint(tgid))
         return 0;
     t = bpf_map_lookup_elem(&target_map, &tgid);
-    if (t && t->state == IORMESH_TARGET_TRACED)
+    if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED)
         return 1;
     if (IORMESH_FOLLOWED) {
-        if (bpf_map_lookup_elem(&follow_map, &tgid))
+        f = bpf_map_lookup_elem(&follow_map, &tgid);
+        if (f && IORMESH_WORD_STATE(*f) == IORMESH_STATE_TRACED)
             return 1;
         t = bpf_map_lookup_elem(&target_map, &tgid);
-        if (t && t->state == IORMESH_TARGET_TRACED)
+        if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED)
             return 1;
     }
     if (!t)

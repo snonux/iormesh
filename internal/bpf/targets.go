@@ -13,11 +13,18 @@ import (
 
 const targetMapName = "target_map"
 
-// Target states of a target_map value (maps.h, IORMESH_TARGET_*).
+// The states of an entry's word (maps.h, IORMESH_STATE_*; decision #51), in
+// its top two bits, and the mask of its time below them.
 const (
-	targetTraced  = 1
-	targetPending = 2
+	stateNone    = 0
+	stateUnann   = 1
+	stateTraced  = 2
+	statePending = 3
+	timeMask     = 1<<62 - 1
 )
+
+// word is an entry's word of state and time.
+func word(state, time uint64) uint64 { return state<<62 | time&timeMask }
 
 // errENOTSUPP is the kernel's internal ENOTSUPP (524), which the bpf
 // syscall leaks to userspace for a command a map type lacks; package
@@ -27,10 +34,17 @@ const errENOTSUPP = syscall.Errno(524)
 // targetValue mirrors struct iormesh_target (maps.h): 16 bytes, no
 // padding, so its memory is the kernel's value byte for byte.
 type targetValue struct {
-	State uint32
-	Gap   uint32
-	Since uint64
+	Word uint64
+	Gap  uint32
+	Pad  uint32
 }
+
+// State is the word's state, one of the state* constants.
+func (v targetValue) State() uint64 { return v.Word >> 62 }
+
+// Time is the word's time: a PENDING exec's, a TRACED start or an UNANN
+// bound.
+func (v targetValue) Time() uint64 { return v.Word & timeMask }
 
 // AddTarget starts tracing pid as a target, also if it was followed: its
 // target_map entry comes first, so it is always in one of the maps. Its
@@ -106,10 +120,10 @@ func adoptExec(m targetStore, pid uint32) (gap uint64, adopted bool, err error) 
 	if err != nil || !ok {
 		return 0, false, err
 	}
-	if v.State == targetPending {
+	if v.State() == statePending {
 		gap = uint64(v.Gap)
 	}
-	traced := targetValue{State: targetTraced}
+	traced := targetValue{Word: word(stateTraced, 0)}
 	err = m.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&traced), bpf.MapFlagUpdateExist)
 	if errors.Is(err, syscall.ENOENT) {
 		return 0, false, nil // exited between the read and the update
@@ -145,7 +159,7 @@ func (t *Tracer) IgnoreExec(pid uint32, since uint64, alive func() bool) error {
 // ignoreExec is IgnoreExec on m.
 func ignoreExec(m targetStore, pid uint32, since uint64, alive func() bool) error {
 	v, ok, err := lookupTarget(m, pid)
-	if err != nil || !ok || v.State != targetPending || v.Since != since {
+	if err != nil || !ok || v.State() != statePending || v.Time() != since&timeMask {
 		return err
 	}
 	raw, err := m.GetValueAndDeleteKey(unsafe.Pointer(&pid))
@@ -158,7 +172,7 @@ func ignoreExec(m targetStore, pid uint32, since uint64, alive func() bool) erro
 		return fmt.Errorf("dismiss exec of %d: %w", pid, err)
 	}
 	v, _, err = decodeTargetValue(raw)
-	if err != nil || (v.State == targetPending && v.Since == since) {
+	if err != nil || (v.State() == statePending && v.Time() == since&timeMask) {
 		return err
 	}
 	return putBackTarget(m, pid, v, alive)
@@ -256,9 +270,10 @@ func (t *Tracer) targetMap() (targetStore, error) {
 	return m, nil
 }
 
-// updateTarget makes pid a traced entry, replacing a pending one.
+// updateTarget makes pid a traced entry with an unknown start (TRACED(0)),
+// replacing a pending one.
 func updateTarget(m targetStore, pid uint32) error {
-	v := targetValue{State: targetTraced}
+	v := targetValue{Word: word(stateTraced, 0)}
 	if err := m.Update(unsafe.Pointer(&pid), unsafe.Pointer(&v)); err != nil {
 		return fmt.Errorf("add target %d: %w", pid, err)
 	}

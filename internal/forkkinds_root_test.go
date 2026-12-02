@@ -322,16 +322,21 @@ func tracerMap(tr *ibpf.Tracer, name string) (*bpf.BPFMap, error) {
 	return (*bpf.Module)(module.UnsafePointer()).GetMap(name)
 }
 
-// rawTarget mirrors struct iormesh_target (maps.h).
+// rawTarget mirrors struct iormesh_target (maps.h): a word of state (bits
+// 62 and 63) and time, the gap and a pad.
 type rawTarget struct {
-	State, Gap uint32
-	Since      uint64
+	Word     uint64
+	Gap, Pad uint32
 }
 
+// The states of a word (maps.h, IORMESH_STATE_*).
 const (
-	rawTraced  = 1
-	rawPending = 2
+	rawTraced  = 2
+	rawPending = 3
 )
+
+// rawWord is the word of state and time.
+func rawWord(state, time uint64) uint64 { return state<<62 | time&(1<<62-1) }
 
 // putPending gives pid a pending entry, as its exec in a pattern session
 // does. The caller has set its hint bit.
@@ -340,7 +345,7 @@ func putPending(tr *ibpf.Tracer, pid uint32, gap uint32, since uint64) error {
 	if err != nil {
 		return err
 	}
-	v := rawTarget{State: rawPending, Gap: gap, Since: since}
+	v := rawTarget{Word: rawWord(rawPending, since), Gap: gap}
 	return m.Update(unsafe.Pointer(&pid), unsafe.Pointer(&v))
 }
 
@@ -366,7 +371,7 @@ func rawEntries(tr *ibpf.Tracer, pid uint32) (string, error) {
 	s := "-"
 	v, ok, err := getTarget(tr, pid)
 	if ok {
-		s = map[uint32]string{rawTraced: "T", rawPending: "P"}[v.State]
+		s = map[uint64]string{rawTraced: "T", rawPending: "P"}[v.Word>>62]
 	}
 	f, err2 := tracerMap(tr, "follow_map")
 	if err := errors.Join(err, err2); err != nil {

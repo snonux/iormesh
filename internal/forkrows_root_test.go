@@ -347,7 +347,7 @@ func fillTargets(tr *ibpf.Tracer) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	v := rawTarget{State: rawTraced}
+	v := rawTarget{Word: rawWord(rawTraced, 0)}
 	for n := uint32(0); ; n++ {
 		pid := firstFakePid + n
 		err := m.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&v), bpf.MapFlagUpdateNoExist)

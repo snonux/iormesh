@@ -8,9 +8,27 @@
 // comments say what iormesh's userspace does with them (task gj4);
 // iormesh_index_mask added (verifier-safe slot index, task il4);
 // iormesh_index_clamp added (non-power-of-two bounds, task ll4);
-// follow_map and follow_refused_map added (task jq4).
+// follow_map and follow_refused_map added (task jq4); both maps' values carry
+// one word of state and time (task kq4).
 
 //+build ignore
+
+// An entry's word (decision #51): a state in bits 62 and 63 and a time in
+// bits 0 to 61, on the boot clock in nanoseconds. One word, so a state and
+// its time change together in one atomic write.
+//   NONE     withdrawn; nothing may activate it
+//   UNANN    not announced yet; the time is a bound (decision #51)
+//   TRACED   a traced process; the time is its exact start, or 0 if unknown
+//   PENDING  target_map only: an exec waiting for the pattern's verdict; the
+//            time is that exec's
+#define IORMESH_STATE_NONE 0ULL
+#define IORMESH_STATE_UNANN 1ULL
+#define IORMESH_STATE_TRACED 2ULL
+#define IORMESH_STATE_PENDING 3ULL
+#define IORMESH_TIME_MASK ((1ULL << 62) - 1)
+#define IORMESH_WORD(state, time) (((__u64)(state) << 62) | ((__u64)(time) & IORMESH_TIME_MASK))
+#define IORMESH_WORD_STATE(word) ((__u64)(word) >> 62)
+#define IORMESH_WORD_TIME(word) ((__u64)(word) & IORMESH_TIME_MASK)
 
 // struct iormesh_target is one target_map value. A TRACED entry is a process
 // whose syscalls are traced: a session target userspace inserted, or a child
@@ -21,18 +39,16 @@
 // userspace matches the target pattern against. Until userspace decides,
 // filter() counts every record the process would have produced in gap - the
 // attach gap (docs/implementation.md M2 step 2) - and userspace either turns
-// the entry TRACED and reports gap as an attach_gap drop, or deletes it. since
-// is the exec's boot-clock time, also the record's time, so userspace deletes
-// only the pending entry of the exec it judged and never a newer one (a
-// posix_spawn child exec's jspawnhelper and then the app, two execs of one
-// pid in quick succession). The value is 16 bytes with no implicit padding;
-// internal/bpf writes it with the same layout.
-#define IORMESH_TARGET_TRACED 1
-#define IORMESH_TARGET_PENDING 2
+// the entry TRACED and reports gap as an attach_gap drop, or deletes it. A
+// PENDING word's time is the exec's boot-clock time, also the record's time,
+// so userspace deletes only the pending entry of the exec it judged and never
+// a newer one (a posix_spawn child exec's jspawnhelper and then the app, two
+// execs of one pid in quick succession). The value is 16 bytes with no
+// implicit padding; internal/bpf writes it with the same layout.
 struct iormesh_target {
-    __u32 state;
+    __u64 word;
     __u32 gap;
-    __u64 since;
+    __u32 pad;
 };
 
 // target_map is the set of TGIDs being traced as targets or, in a pattern
@@ -56,13 +72,14 @@ struct {
 // (iormesh_entry_class, filter.c). max_entries is the budget of the
 // followed processes: the kernel gives a preallocated hash exactly that
 // many elements, so nothing counts them, and they never take target_map's
-// room. Only the key means anything. Userspace shrinks the map to one entry
-// if the session does not follow (internal/bpf, Config.Followed).
+// room. The value is the entry's word (above; never PENDING), 8 bytes as the
+// u32 it replaced took. Userspace shrinks the map to one entry if the session
+// does not follow (internal/bpf, Config.Followed).
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 8192);
     __type(key, __u32);
-    __type(value, __u32);
+    __type(value, __u64);
 } follow_map SEC(".maps");
 
 // follow_refused_map counts the children of followed processes that

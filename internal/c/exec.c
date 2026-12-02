@@ -241,8 +241,7 @@ iormesh_watch_exec(void *ctx, __u32 fname_off, __u32 pid, __u32 tid) {
     if (!IORMESH_EXEC_WATCH)
         return;
     now = bpf_ktime_get_boot_ns();
-    pending.state = IORMESH_TARGET_PENDING;
-    pending.since = now;
+    pending.word = IORMESH_WORD(IORMESH_STATE_PENDING, now);
     // The hint first: an entry filter() could not see would lose the gap.
     iormesh_hint_set(pid);
     if (bpf_map_update_elem(&target_map, &pid, &pending, BPF_ANY))
@@ -737,7 +736,8 @@ ior_task_in_scope(__u32 child_pid, __u32 child_tid) {
 static __always_inline void iormesh_make_target(__u32 child) {
     struct iormesh_target traced = {};
 
-    traced.state = IORMESH_TARGET_TRACED;
+    // TRACED with an unknown start, as before decision #51's activation.
+    traced.word = IORMESH_WORD(IORMESH_STATE_TRACED, 0);
     // The hint first, so the child's first syscall finds both.
     iormesh_hint_set(child);
     if (bpf_map_update_elem(&target_map, &child, &traced, BPF_ANY))
@@ -758,14 +758,14 @@ static __always_inline void iormesh_make_target(__u32 child) {
 // again, or it would use up the budget for a target. If it does so later,
 // it removes the entry itself.
 static __always_inline __u32 iormesh_make_followed(__u32 child) {
-    __u32 zero = 0, one = 1;
-    __u64 *refused;
+    __u64 traced = IORMESH_WORD(IORMESH_STATE_TRACED, 0), *refused;
+    __u32 zero = 0;
     long err;
 
     if (iormesh_entry_class(child) == IORMESH_CLASS_TARGET)
         return IORMESH_CLASS_TARGET;
     iormesh_hint_set(child);
-    err = bpf_map_update_elem(&follow_map, &child, &one, BPF_ANY);
+    err = bpf_map_update_elem(&follow_map, &child, &traced, BPF_ANY);
     if (iormesh_entry_class(child) == IORMESH_CLASS_TARGET) {
         bpf_map_delete_elem(&follow_map, &child);
         return IORMESH_CLASS_TARGET;

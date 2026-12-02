@@ -1,6 +1,7 @@
 package bpf
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"syscall"
@@ -84,8 +85,8 @@ func addFollowed(m, f targetStore, pid uint32) (bool, error) {
 	if _, ok, err := lookupTarget(m, pid); ok || err != nil {
 		return false, err
 	}
-	one := uint32(1)
-	err := f.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&one), bpf.MapFlagUpdateNoExist)
+	traced := word(stateTraced, 0)
+	err := f.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&traced), bpf.MapFlagUpdateNoExist)
 	switch {
 	case errors.Is(err, syscall.EEXIST):
 		return false, nil
@@ -136,22 +137,37 @@ func (t *Tracer) EntryClass(pid uint32) (types.Class, error) {
 	switch {
 	case err != nil:
 		return types.ClassUnknown, err
-	case ok && v.State == targetTraced:
+	case ok && v.State() == stateTraced:
 		return types.ClassTarget, nil
 	case f == nil:
 		return types.ClassUnknown, nil
 	}
-	switch followed, err := hasEntry(f, pid); {
+	switch w, followed, err := lookupFollowed(f, pid); {
 	case err != nil:
 		return types.ClassUnknown, err
-	case followed:
+	case followed && w>>62 == stateTraced:
 		return types.ClassFollowed, nil
 	}
 	// It may have moved between the two lookups.
-	if v, ok, err = lookupTarget(m, pid); err == nil && ok && v.State == targetTraced {
+	if v, ok, err = lookupTarget(m, pid); err == nil && ok && v.State() == stateTraced {
 		return types.ClassTarget, nil
 	}
 	return types.ClassUnknown, err
+}
+
+// lookupFollowed reads pid's follow_map word; ok is false when there is
+// none.
+func lookupFollowed(f targetStore, pid uint32) (w uint64, ok bool, err error) {
+	raw, err := f.GetValue(unsafe.Pointer(&pid))
+	switch {
+	case errors.Is(err, syscall.ENOENT):
+		return 0, false, nil
+	case err != nil:
+		return 0, false, fmt.Errorf("look up the followed entry of %d: %w", pid, err)
+	case len(raw) < 8:
+		return 0, false, fmt.Errorf("followed entry of %d bytes, want 8", len(raw))
+	}
+	return binary.NativeEndian.Uint64(raw), true, nil
 }
 
 // readRefused returns follow_refused_map's count, or 0 for a tracer that
