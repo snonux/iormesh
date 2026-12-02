@@ -133,6 +133,8 @@ func RootBPFTests() []string {
 		"TestAdoptSharedBound",
 		"TestAdoptRaise",
 		"TestAdoptStartGone",
+		"TestAdoptExactVerdict",
+		"TestWatchKeepsTakenOn",
 	}
 }
 

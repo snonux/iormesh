@@ -523,6 +523,20 @@ checks is not the host's before it forces a pid with clone3's
   not taken on (`StartTarget` false) and leaves no entry; a live one is
   activated (`T-`). The bare `TRACED(0)` word of before #51 stays
   behind (`N-`: the next process's fork hook re-arms and refuses it).
+- **`TestAdoptExactVerdict`** (flaw B): P execs and is killed before
+  its verdict; Q gets the pid and execs. The verdict on P's exec leaves
+  Q's pending word (`P-`); Q's own adopts Q (`T-`). A verdict on any
+  pending word (both the Go check and the kernel's exchange loosened)
+  makes Q's word `UNANN` with P's time: Q is refused and its own
+  verdict finds nothing (`U-`, then `N-`). `TestVerdictExact`
+  (`internal/bpf`) and `TestActExactVerdict` (`internal/cli`) check the
+  same in the store and the session.
+- **`TestWatchKeepsTakenOn`**: a process taken on execs while the ring
+  is full, so its activation is lost at the exec. The watch keeps its
+  `UNANN` word. The old watch (`BPF_ANY`) wrote `PENDING` over it and,
+  as the exec record had no room either, removed it: the process was
+  never traced. `TestPendingOnFollowed` now matches with a real bound
+  as the exec's time, and the followed entry stays (`UF`, then `TF`).
 - **The session** (`internal/cli`): the fake tracer's `TakeOn` keeps
   the real order (identity, bound, pidfd check, word). A failed take-on
   removes nothing (`TestFailedAdoptionKeepsFollowedChild`,

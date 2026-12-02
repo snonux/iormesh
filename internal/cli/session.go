@@ -301,10 +301,11 @@ func (s *session) judgeExec(ev *types.ExecArgvEvent) error {
 	if !s.match.Match(exe, argv) || s.isTracer(ev.Pid, exe) {
 		return s.tr.IgnoreExec(ev.Pid, ev.Time, execAlive(ev))
 	}
-	gap, adopted, err := s.tr.AdoptExec(ev.Pid)
+	gap, adopted, err := s.tr.AdoptExec(ev.Pid, ev.Time)
 	if err != nil || !adopted {
 		// Not adopted: the process exited before the verdict, and the
-		// kernel already dropped its entry. It is no incarnation.
+		// kernel already dropped its entry, or it exec'd again, and that
+		// exec's own record decides (decision #51). It is no incarnation.
 		return err
 	}
 	// The session watched the process from its exec on: its agent's

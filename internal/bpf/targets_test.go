@@ -99,6 +99,37 @@ const execPid = 4242
 
 func alwaysAlive() bool { return true }
 
+// kernelVerdict is the kernel's IORMESH_OP_VERDICT on f: pid's word, if it
+// is exactly PENDING(at), becomes UNANN(at).
+func kernelVerdict(f *fakeTargets, pid uint32, at uint64) func() (bool, error) {
+	return func() (bool, error) {
+		v, ok := f.m[pid]
+		if !ok || v.Word != word(statePending, at) {
+			return false, nil
+		}
+		v.Word = word(stateUnann, at)
+		f.m[pid] = v
+		return true, nil
+	}
+}
+
+// TestVerdictExact (decision #51): a verdict acts only on the pending word
+// of the exec it judged. One on an earlier exec leaves a later exec's word
+// alone, gap and all; the later exec's own verdict adopts it.
+func TestVerdictExact(t *testing.T) {
+	f := newFakeTargets()
+	f.m[execPid] = pending(2, 3)
+	if gap, adopted, err := adoptExec(f, execPid, 1, kernelVerdict(f, execPid, 1)); adopted || gap != 0 ||
+		err != nil || f.m[execPid] != pending(2, 3) {
+		t.Fatalf("stale verdict: %d, %v, %v, entry %+v; want nothing changed", gap, adopted, err, f.m[execPid])
+	}
+	gap, adopted, err := adoptExec(f, execPid, 2, kernelVerdict(f, execPid, 2))
+	if !adopted || gap != 3 || err != nil || f.m[execPid].Word != word(stateUnann, 2) {
+		t.Fatalf("own verdict: %d, %v, %v, entry %+v; want adopted with gap 3, UNANN(2)",
+			gap, adopted, err, f.m[execPid])
+	}
+}
+
 // TestIgnoreExecRacingNextExec: the process execs again (jspawnhelper,
 // then the JVM) right after the dismissal of its first exec read the
 // entry. The second exec's pending entry must survive, so the verdict on
@@ -110,7 +141,7 @@ func TestIgnoreExecRacingNextExec(t *testing.T) {
 	if err := ignoreExec(f, execPid, 1, alwaysAlive); err != nil {
 		t.Fatal(err)
 	}
-	gap, adopted, err := adoptExec(f, execPid)
+	gap, adopted, err := adoptExec(f, execPid, 2, kernelVerdict(f, execPid, 2))
 	if err != nil || !adopted || gap != 7 {
 		t.Fatalf("adoptExec after a racing exec = %d, %v, %v: want adopted with gap 7", gap, adopted, err)
 	}
@@ -193,7 +224,7 @@ func TestIgnoreExecExitedWhilePutBack(t *testing.T) {
 	if _, ok := f.m[execPid]; ok {
 		t.Fatalf("entry of an exited process left behind: %+v", f.m[execPid])
 	}
-	if _, adopted, err := adoptExec(f, execPid); err != nil || adopted {
+	if _, adopted, err := adoptExec(f, execPid, 2, kernelVerdict(f, execPid, 2)); err != nil || adopted {
 		t.Fatalf("adoptExec of an exited process = %v, %v: want not adopted", adopted, err)
 	}
 }
@@ -235,8 +266,10 @@ func TestAddFollowed(t *testing.T) {
 
 // TestAdoptFollowedGap (decision #48): a followed process is traced, so the
 // gap in its pending entry is that of the pid's earlier process, whose
-// exit hook was skipped. The match makes it a target without that gap.
-// Without following, and for a process that is not followed, the gap stays.
+// exit hook was skipped. The match makes it a target without that gap; its
+// followed entry stays (decision #51: no removal by pid), as the target
+// class wins. Without following, and for a process that is not followed,
+// the gap stays.
 func TestAdoptFollowedGap(t *testing.T) {
 	for _, c := range []struct {
 		followed, off bool
@@ -251,9 +284,13 @@ func TestAdoptFollowedGap(t *testing.T) {
 		if !c.off {
 			follow = f
 		}
-		gap, adopted, err := adoptEntries(m, follow, execPid)
-		if err != nil || !adopted || gap != c.gap || m.m[execPid].State() != stateTraced || len(f.m) != 0 {
-			t.Errorf("%+v: gap %d, adopted %v (%v), target %+v, followed %v; want gap %d and a target alone",
+		kept := 0
+		if c.followed {
+			kept = 1
+		}
+		gap, adopted, err := adoptEntries(m, follow, execPid, 1, kernelVerdict(m, execPid, 1))
+		if err != nil || !adopted || gap != c.gap || m.m[execPid].Word != word(stateUnann, 1) || len(f.m) != kept {
+			t.Errorf("%+v: gap %d, adopted %v (%v), target %+v, followed %v; want gap %d, UNANN(1), followed kept",
 				c, gap, adopted, err, m.m[execPid], f.m, c.gap)
 		}
 	}

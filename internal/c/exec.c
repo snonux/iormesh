@@ -229,27 +229,79 @@ iormesh_emit_argv(void *ctx, __u32 fname_off, __u32 pid, __u32 tid, __u32 type, 
     return 0;
 }
 
+// IORMESH_PUT_TRIES bounds the lookups of one write of a word: an exec's
+// (below), a child's (iormesh_put_target), an adoption's (userop.c).
+#define IORMESH_PUT_TRIES 3
+
+// iormesh_put_pending's answers: the word is PENDING(now), or the pid's
+// entry is live (UNANN or TRACED) and stays, or the map had no room.
+#define IORMESH_PENDING_PUT 0
+#define IORMESH_PENDING_LIVE 1
+#define IORMESH_PENDING_FULL 2
+
+// iormesh_put_pending gives pid the word PENDING(now) (decision #51): an
+// insert if it has no entry, else a compare-and-exchange of a PENDING or
+// NONE word. It never replaces UNANN or TRACED: that is a process taken on
+// (an explicit target among them) whose activation was lost here, and an
+// exec must not overwrite or dismiss it. A replaced PENDING word is an
+// earlier exec's of the same process (jspawnhelper's): its gap counts on,
+// as those are this process's lost records too.
+static __always_inline int iormesh_put_pending(__u32 pid, __u64 now) {
+    struct iormesh_target v = {.word = IORMESH_WORD(IORMESH_STATE_PENDING, now)};
+
+    for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
+        struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
+        __u64 w;
+        long err;
+
+        if (!t) {
+            err = bpf_map_update_elem(&target_map, &pid, &v, BPF_NOEXIST);
+            if (!err)
+                return IORMESH_PENDING_PUT;
+            if (err == -IOR_E2BIG)
+                return IORMESH_PENDING_FULL;
+            continue;
+        }
+        w = *(volatile __u64 *)&t->word;
+        if (iormesh_word_live(w))
+            return IORMESH_PENDING_LIVE;
+        if (__sync_val_compare_and_swap(&t->word, w, v.word) == w)
+            return IORMESH_PENDING_PUT;
+    }
+    return IORMESH_PENDING_FULL;
+}
+
 // iormesh_watch_exec marks the exec'ing, untraced process PENDING and reports
 // the exec with its exe and argv (see above). The entry goes in before the
 // record is submitted, because userspace may judge the record at once and its
-// verdict acts on the entry. A failed insert (map full) or a failed reserve
-// is counted as a ring-buffer drop: either way the process cannot be adopted
-// with a counted gap, and the trace must show that something was lost. The
-// entry of an unreported exec is removed again, so nothing waits for a
-// verdict that cannot come.
+// verdict acts on the entry. The exec's time is a bound (activate.c), so no
+// two pending words are equal, and a verdict, which acts only on the word
+// of the exec it judged, is exact (decision #51). A process whose entry is
+// live keeps it and is not reported: it is taken on already. No bound, a
+// full map or a failed reserve is counted as a ring-buffer drop: the
+// process cannot be adopted with a counted gap, and the trace must show
+// that something was lost. The entry of an unreported exec is removed
+// again, so nothing waits for a verdict that cannot come.
 static __always_inline void
 iormesh_watch_exec(void *ctx, __u32 fname_off, __u32 pid, __u32 tid) {
-    struct iormesh_target pending = {};
     __u64 now;
 
     if (!IORMESH_EXEC_WATCH)
         return;
-    now = bpf_ktime_get_boot_ns();
-    pending.word = IORMESH_WORD(IORMESH_STATE_PENDING, now);
+    now = iormesh_take_bound();
+    if (!now) {
+        ior_count_ringbuf_drop();
+        return;
+    }
     // The hint first: an entry filter() could not see would lose the gap.
     iormesh_hint_set(pid);
-    if (bpf_map_update_elem(&target_map, &pid, &pending, BPF_ANY))
+    switch (iormesh_put_pending(pid, now)) {
+    case IORMESH_PENDING_LIVE:
+        return;
+    case IORMESH_PENDING_FULL:
         ior_count_ringbuf_drop();
+        break;
+    }
     if (iormesh_emit_argv(ctx, fname_off, pid, tid, EXEC_ARGV_EVENT, now))
         bpf_map_delete_elem(&target_map, &pid);
 }
@@ -740,8 +792,6 @@ ior_task_in_scope(__u32 child_pid, __u32 child_tid) {
 
 // EEXIST as a BPF hash map's BPF_NOEXIST insert returns it.
 #define IOR_EEXIST 17
-// IORMESH_PUT_TRIES bounds the lookups of one write of a child's word.
-#define IORMESH_PUT_TRIES 3
 
 // iormesh_put_target gives pid's target_map entry the word nw: in place by
 // a compare-and-exchange from the word just read (decision #51: a blind

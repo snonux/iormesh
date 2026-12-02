@@ -36,6 +36,27 @@ func TestActStartTargetAdopted(t *testing.T) {
 	}
 }
 
+// TestActExactVerdict: a verdict acts only on the pending entry of the
+// exec it judged (#51). Two matching execs of pid 70: the session passes
+// each record's time, and the fake kernel adopts only the one whose
+// pending word it still holds, the later one. Decides: the exec's time as
+// an exact word.
+func TestActExactVerdict(t *testing.T) {
+	fakeProcs(t)
+	tr := newFakeTracer()
+	c := testCorrelator(t, t.TempDir())
+	s := patternSession(t, tr, c)
+	tr.pendingExec = map[uint32]uint64{70: 60}
+	for _, at := range []uint64{50, 60} {
+		if err := s.handle(execRecord(70, at, "/jdk/bin/java", "java", "iormesh.test.NoSuchRestartApp")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !slices.Equal(tr.verdicts, []uint64{50, 60}) || len(tr.adopted) != 1 {
+		t.Errorf("verdicts for %v, adopted %v; want each exec's own time and one adoption", tr.verdicts, tr.adopted)
+	}
+}
+
 // TestNoStartsNoPeer: on a kernel without exact starts no running peer is
 // taken on (#51), and one line says why, however many are found.
 func TestNoStartsNoPeer(t *testing.T) {

@@ -32,8 +32,8 @@
 #define IORMESH_WORD_TIME(word) ((__u64)(word) & IORMESH_TIME_MASK)
 
 // struct iormesh_target is one target_map value. A TRACED entry is a process
-// whose syscalls are traced: a session target userspace inserted, or a
-// process that activated its UNANN entry (filter.c), such as a child the
+// whose syscalls are traced: a process that activated its UNANN entry
+// (filter.c): one userspace took on (userop.c), or a child the
 // task_newtask handler gave one because its creator was traced (M2
 // process-tree following, exec.c). A PENDING entry exists only in pattern
 // sessions (IORMESH_EXEC_WATCH): the sched_process_exec handler inserts it for
@@ -41,12 +41,16 @@
 // userspace matches the target pattern against. Until userspace decides,
 // filter() counts every record the process would have produced in gap - the
 // attach gap (docs/implementation.md M2 step 2) - and userspace either turns
-// the entry TRACED and reports gap as an attach_gap drop, or deletes it. A
-// PENDING word's time is the exec's boot-clock time, also the record's time,
-// so userspace deletes only the pending entry of the exec it judged and never
-// a newer one (a posix_spawn child exec's jspawnhelper and then the app, two
-// execs of one pid in quick succession). The value is 16 bytes with no
-// implicit padding; internal/bpf writes it with the same layout.
+// the entry UNANN with the exec's time as its bound, which the process then
+// activates (decision #51), and reports gap as an attach_gap drop, or deletes
+// it. A PENDING word's time is the exec's, a bound (unique, iormesh_take_bound)
+// that is also the record's time, so userspace's verdict acts only on the
+// pending entry of the exec it judged and never on a newer one (a posix_spawn
+// child exec's jspawnhelper and then the app, two execs of one pid in quick
+// succession: the verdict on the app's exec decides). The watch never
+// replaces an UNANN or TRACED word (exec.c, iormesh_put_pending). The value is
+// 16 bytes with no implicit padding; internal/bpf writes it with the same
+// layout.
 struct iormesh_target {
     __u64 word;
     __u32 gap;

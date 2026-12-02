@@ -39,6 +39,14 @@
 // is 0, the activation checks no bound, and userspace takes no running
 // peer or port owner on (decision #51).
 #define IORMESH_OP_STARTS 5
+// IORMESH_OP_VERDICT adopts the exec the pattern matched: pid's word must
+// be exactly PENDING(t), t (args[3]) the exec's time, and becomes UNANN(t),
+// which the process activates at its next event (it started before its
+// exec). It returns 1, or 0 if the word is any other: a later exec's, which
+// its own verdict judges, or none, as the process has exited (decision
+// #51). Pending words are unique (exec.c), so a stale verdict can never
+// match another exec's word, even in an element the map gave another pid.
+#define IORMESH_OP_VERDICT 6
 
 // IORMESH_OP_ADOPT's answers, by the word it found:
 //   WRITTEN  none, NONE or PENDING: the word is UNANN(bound) now
@@ -147,6 +155,16 @@ static __always_inline int iormesh_adopt_followed(__u32 pid, __u64 bound) {
     return IORMESH_ADOPT_FAILED;
 }
 
+// iormesh_verdict is IORMESH_OP_VERDICT.
+static __always_inline int iormesh_verdict(__u32 pid, __u64 t) {
+    struct iormesh_target *e = bpf_map_lookup_elem(&target_map, &pid);
+    __u64 w = IORMESH_WORD(IORMESH_STATE_PENDING, t);
+
+    if (!e)
+        return 0;
+    return __sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_UNANN, t)) == w;
+}
+
 // iormesh_op_clock takes a bound into clock_map's slot i: always for the
 // output slot, only once for the epoch.
 static __always_inline int iormesh_op_clock(__u32 i) {
@@ -182,6 +200,8 @@ int iormesh_user_op(struct bpf_raw_tracepoint_args *ctx) {
         return iormesh_op_clock(IORMESH_CLOCK_EPOCH);
     case IORMESH_OP_STARTS:
         return iormesh_start_known();
+    case IORMESH_OP_VERDICT:
+        return iormesh_verdict(pid, bound);
     case IORMESH_OP_ADOPT:
         // The hint first: an entry filter() could not see would never
         // activate.

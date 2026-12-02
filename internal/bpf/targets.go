@@ -78,60 +78,59 @@ func (t *Tracer) RemoveTarget(pid uint32) error {
 	return errors.Join(deleteEntry(m, pid), deleteEntry(f, pid))
 }
 
-// AdoptExec turns pid's pending exec (reported by an ExecArgvEvent) into
-// a traced process and returns its attach gap: how many records the
+// AdoptExec adopts pid's exec made at at (an ExecArgvEvent's time) that
+// matched the pattern, and returns its attach gap: how many records the
 // process produced since its pending entry was made, which no trace will
-// ever show (maps.h). The entry is updated only if it still exists
-// (BPF_EXIST): once the process exited, the kernel removed it
-// (iormesh_forget_target), and re-inserting it would leave an entry no
-// exit ever removes — tracing whatever process reuses the PID. adopted is
-// false then, and the caller must not record an incarnation. Any pending
-// entry's gap counts, even one of a later exec of pid (a wrapper that
-// execs the app before the verdict on the wrapper): those are the
-// process's lost records all the same. Records counted between the read
-// and the update are not included, so the gap is a lower bound. A process
-// that was followed is only a target then, as with AddTarget.
-func (t *Tracer) AdoptExec(pid uint32) (gap uint64, adopted bool, err error) {
+// ever show (maps.h). The verdict acts only on exactly that exec's pending
+// word, PENDING(at), which the kernel makes UNANN(at) (IORMESH_OP_VERDICT,
+// decision #51); the process, which started before its exec, activates it
+// at its next event. Any other word stays: a later exec's (a wrapper that
+// exec'd the app before this verdict) is judged by its own record, and
+// none means the process exited, as the kernel removed its entry, so
+// adopted is false and the caller must not record an incarnation. A stale
+// verdict thus never adopts a later process of the pid. The gap is read
+// before the exchange, so it is a lower bound. A followed process's entry
+// is left alone: the target class wins, and a removal by pid could take a
+// later process's entry.
+func (t *Tracer) AdoptExec(pid uint32, at uint64) (gap uint64, adopted bool, err error) {
 	m, f, err := t.entryMaps()
 	if err != nil {
 		return 0, false, err
 	}
-	return adoptEntries(m, f, pid)
+	return adoptEntries(m, f, pid, at, func() (bool, error) {
+		ret, err := t.userOp(opVerdict, uint64(pid), 0, at&timeMask)
+		return ret == 1, err
+	})
 }
 
-// adoptEntries is AdoptExec on target_map m and follow_map f. A followed
-// process is traced, so it counts no gap, and addFollowed adds none to a
-// pending entry. So a gap here is that of the pid's earlier process, whose
-// entry was left behind, and is not reported as this one's.
-func adoptEntries(m, f targetStore, pid uint32) (gap uint64, adopted bool, err error) {
-	if gap, adopted, err = adoptExec(m, pid); err != nil || !adopted {
+// adoptEntries is AdoptExec on target_map m and follow_map f, with verdict
+// the kernel's exchange. A followed process is traced, so it counts no gap.
+// So a gap here is that of the pid's earlier process, whose entry was left
+// behind, and is not reported as this one's.
+func adoptEntries(m, f targetStore, pid uint32, at uint64, verdict func() (bool, error)) (uint64, bool, error) {
+	gap, adopted, err := adoptExec(m, pid, at, verdict)
+	if err != nil || !adopted {
 		return gap, adopted, err
 	}
-	followed, err := hasEntry(f, pid)
-	if followed {
-		gap = 0
+	if followed, err := hasEntry(f, pid); followed || err != nil {
+		return 0, true, err
 	}
-	return gap, true, errors.Join(err, deleteEntry(f, pid))
+	return gap, true, nil
 }
 
 // adoptExec is AdoptExec on m.
-func adoptExec(m targetStore, pid uint32) (gap uint64, adopted bool, err error) {
+func adoptExec(m targetStore, pid uint32, at uint64, verdict func() (bool, error)) (uint64, bool, error) {
 	v, ok, err := lookupTarget(m, pid)
-	if err != nil || !ok {
+	if err != nil || !ok || v.Word != word(statePending, at) {
 		return 0, false, err
 	}
-	if v.State() == statePending {
-		gap = uint64(v.Gap)
+	switch adopted, err := verdict(); {
+	case err != nil:
+		return 0, false, fmt.Errorf("adopt the exec of %d: %w", pid, err)
+	case !adopted:
+		return 0, false, nil // a later exec's word, or exited since the read
 	}
-	traced := targetValue{Word: word(stateTraced, 0)}
-	err = m.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&traced), bpf.MapFlagUpdateExist)
-	if errors.Is(err, syscall.ENOENT) {
-		return 0, false, nil // exited between the read and the update
-	}
-	if err != nil {
-		return 0, false, fmt.Errorf("adopt target %d: %w", pid, err)
-	}
-	return gap, true, nil
+	return uint64(v.Gap), true, nil
 }
 
 // IgnoreExec dismisses the exec reported by an ExecArgvEvent, made at

@@ -152,7 +152,7 @@ func TestExecWatchAdoptAndIgnore(t *testing.T) {
 			argv, ev.ArgvLen, ev.ArgvTotal, types.StringValue(ev.Exe[:]), spec.Pattern)
 	}
 	time.Sleep(200 * time.Millisecond) // sh has run its start-up and blocks in read
-	gap, ok, err := tr.AdoptExec(ev.Pid)
+	gap, ok, err := tr.AdoptExec(ev.Pid, ev.Time)
 	if err != nil || !ok || gap == 0 {
 		t.Fatalf("AdoptExec = %d, %v, %v: want adopted with the start-up syscalls counted as the gap",
 			gap, ok, err)
@@ -194,7 +194,7 @@ func TestExecWatchExitedBeforeAdopt(t *testing.T) {
 	if err := cmd.Wait(); err != nil { // exited and reaped before the verdict
 		t.Fatal(err)
 	}
-	gap, adopted, err := tr.AdoptExec(ev.Pid)
+	gap, adopted, err := tr.AdoptExec(ev.Pid, ev.Time)
 	if err != nil || adopted {
 		t.Fatalf("AdoptExec of exited pid %d = %d, %v, %v: want not adopted", pid, gap, adopted, err)
 	}
@@ -202,7 +202,8 @@ func TestExecWatchExitedBeforeAdopt(t *testing.T) {
 		t.Fatalf("exited pid %d left in target_map (%v, %v)", pid, traced, err)
 	}
 	live := startScript(t, "sh", watchScript(marker)...)
-	if _, adopted, err := tr.AdoptExec(execOf(t, tr, live.pid()).Pid); err != nil || !adopted {
+	ev = execOf(t, tr, live.pid())
+	if _, adopted, err := tr.AdoptExec(ev.Pid, ev.Time); err != nil || !adopted {
 		t.Fatalf("control: running pid %d not adopted (%v, %v)", live.pid(), adopted, err)
 	}
 }

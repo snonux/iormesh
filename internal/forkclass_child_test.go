@@ -166,6 +166,7 @@ func runClassWork(in io.Reader, out io.Writer) error {
 //   - "hold PID" forks a child that waits, with that pid, and gives its pid;
 //   - "kill PID" kills that child and waits for it;
 //   - "zap PID" kills it and leaves it a zombie until "reap PID";
+//   - "exechold PID" forks a child with that pid that execs a sleep;
 //   - "tree" forks a child that forks one itself, waits until both have
 //     exited, and gives the child's pid;
 //   - "thread-tree" does that from a thread that is not the leader;
@@ -190,6 +191,9 @@ func classCommand(cmd string) (string, error) {
 		return "ok", unix.Kill(n, unix.SIGKILL)
 	case "reap":
 		return "ok", classWait(n)
+	case "exechold":
+		pid, err := classExecAt(int32(n))
+		return fmt.Sprint(pid), err
 	case "tree":
 		return classTree()
 	case "thread-tree":
@@ -272,6 +276,39 @@ func classFork(pid int32, tree bool) (int, error) {
 		}
 	}
 	return classClone(pid, tree)
+}
+
+// classExecAt forks a child with pid, in a private PID namespace only,
+// that execs /bin/sleep: an exec the pattern's watch reports. Its child
+// makes raw syscalls only, as classClone's; what it needs is built first.
+func classExecAt(pid int32) (int, error) {
+	if err := inPrivatePidNS(); err != nil {
+		return 0, err
+	}
+	path, err1 := unix.BytePtrFromString("/bin/sleep")
+	arg, err2 := unix.BytePtrFromString("1000")
+	if err := errors.Join(err1, err2); err != nil {
+		return 0, err
+	}
+	argv, envp, tids := []*byte{path, arg, nil}, []*byte{nil}, [1]int32{pid}
+	args := classCloneArgs{flags: unix.CLONE_CLEAR_SIGHAND, exitSignal: uint64(unix.SIGCHLD),
+		setTID: uint64(uintptr(unsafe.Pointer(&tids[0]))), setTIDSize: 1}
+	syscall.ForkLock.Lock()
+	r1, _, errno := syscall.RawSyscall(unix.SYS_CLONE3, uintptr(unsafe.Pointer(&args)), unsafe.Sizeof(args), 0)
+	if errno == 0 && r1 == 0 {
+		_, _, _ = syscall.RawSyscall(unix.SYS_PRCTL, unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0)
+		_, _, _ = syscall.RawSyscall(unix.SYS_EXECVE, uintptr(unsafe.Pointer(path)),
+			uintptr(unsafe.Pointer(&argv[0])), uintptr(unsafe.Pointer(&envp[0])))
+		_, _, _ = syscall.RawSyscall(unix.SYS_EXIT_GROUP, 127, 0, 0)
+	}
+	syscall.ForkLock.Unlock()
+	runtime.KeepAlive(&tids)
+	runtime.KeepAlive(argv)
+	runtime.KeepAlive(envp)
+	if errno != 0 {
+		return 0, errno
+	}
+	return int(r1), nil
 }
 
 // classClone is classFork without the check of the namespace: for a caller

@@ -86,7 +86,7 @@ type tracer interface {
 	StartTarget(pid uint32) bool
 	StartsKnown() bool
 	RemoveTarget(pid uint32) error
-	AdoptExec(pid uint32) (gap uint64, adopted bool, err error)
+	AdoptExec(pid uint32, at uint64) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error
 	StopAggregation() error
 	PendingAggregates() ([]*types.RwAggregateEvent, error)

@@ -29,8 +29,9 @@ guide](../../implementation.md).
    contexts. The exit handler removes a tgid once its whole group
    is dead (`iormesh_forget_target`). Userspace never re-inserts
    an entry the kernel may have removed: a pattern match is
-   adopted only by updating its still-existing pending entry
-   (`AdoptExec`, `BPF_EXIST`), and a match the start scan found is
+   adopted only by exchanging the pending word of exactly the exec
+   it judged (`AdoptExec`; decision #51 since task kq4, before it
+   any pending entry, `BPF_EXIST`), and a match the start scan found is
    taken on as decision #51 says (since task kq4): a pidfd, its
    identity, a bound, the pidfd's check, then its word, which only
    a process started before the bound activates; nothing is removed
@@ -108,7 +109,9 @@ guide](../../implementation.md).
    when it was cut) and marked PENDING in `target_map` first.
    Userspace adopts a match (`bpf.Tracer.AdoptExec`) or dismisses
    it (`IgnoreExec`); a match that exited before the verdict is
-   not adopted and is no incarnation. Processes already running at
+   not adopted and is no incarnation, nor is one that exec'd again
+   before it: that exec's own verdict decides (decision #23 as #51
+   amended it). Processes already running at
    start are found by a `/proc` scan after the probes attached,
    skipping the tracer, its ancestors and every other process
    running the tracer's executable, whose command lines name the

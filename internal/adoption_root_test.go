@@ -43,6 +43,7 @@ var adoptChecks = map[string]func(first *classWorker) error{
 	"shared-bound": checkSharedBound,
 	"raise":        checkRaise,
 	"start-gone":   checkStartGone,
+	"verdict":      checkVerdict,
 }
 
 // runAdoptCheck runs the check name in a private PID namespace.
@@ -374,4 +375,96 @@ func checkStartGone(first *classWorker) error {
 		return fmt.Errorf("entries of the next process %s, of the live target %s; want -- and T-", gone, live)
 	}
 	return nil
+}
+
+// TestAdoptExactVerdict (flaw B of decision #51): P execs at a pid and is
+// killed before its verdict; Q gets the pid and execs. The verdict on P's
+// exec, a match, finds Q's pending word, which has another time, and
+// leaves it alone; Q's own verdict adopts Q, which is then activated. A
+// verdict that acted on any pending word would make Q's word UNANN with
+// P's exec time, which Q, started after it, fails: Q refused, and its own
+// match finds nothing.
+func TestAdoptExactVerdict(t *testing.T) { runAdoptCheck(t, "verdict") }
+
+func checkVerdict(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{ExecWatch: true})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	p, err := execAt(tr, first, adoptPid)
+	if err != nil {
+		return err
+	}
+	if _, err := first.do("kill %d", adoptPid); err != nil {
+		return err
+	}
+	q, err := execAt(tr, first, adoptPid)
+	if err != nil {
+		return err
+	}
+	_, stale, err1 := tr.AdoptExec(adoptPid, p.Time)
+	waiting, err2 := rawEntries(tr, adoptPid)
+	_, own, err3 := tr.AdoptExec(adoptPid, q.Time)
+	traced, err4 := settled(tr, adoptPid)
+	_, err5 := first.do("kill %d", adoptPid)
+	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
+		return err
+	}
+	if stale || waiting != "P-" || !own || traced != "T-" {
+		return fmt.Errorf("stale verdict adopted %v, then entries %s; own verdict adopted %v, then %s; "+
+			"want false, P-, true, T-", stale, waiting, own, traced)
+	}
+	return nil
+}
+
+// execAt has first fork a child at pid that execs, and returns that exec's
+// record, which the watch reports.
+func execAt(tr *ibpf.Tracer, first *classWorker, pid uint32) (*types.ExecArgvEvent, error) {
+	if _, err := first.do("exechold %d", pid); err != nil {
+		return nil, err
+	}
+	var ev *types.ExecArgvEvent
+	_, err := recordsUntil(tr, 5*time.Second, func(rec any) bool {
+		if e, ok := rec.(*types.ExecArgvEvent); ok && e.Pid == pid && e.EventType == types.EXEC_ARGV_EVENT {
+			ev = e
+		}
+		return ev != nil
+	})
+	return ev, err
+}
+
+// TestWatchKeepsTakenOn (decision #51): a process taken on execs while the
+// ring is full, so its activation is lost at the exec, and its word is
+// still UNANN when the exec watch runs. The watch leaves it: no pending
+// word replaces it, and the process activates once there is room. Before,
+// the watch wrote PENDING over it and, as the exec's record had no room
+// either, removed the entry: the process taken on was never traced. The
+// ring is filled as in TestActivationFullRing; a 40-byte activation record
+// does not fit where a close's 32-byte records no longer do.
+func TestWatchKeepsTakenOn(t *testing.T) {
+	requireRoot(t)
+	w := newClassWorker(t)
+	tr := openTracerWith(t, ibpf.Config{Buffer: 1, ExecWatch: true})
+	flood, stopFlood, err := spinProcess()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = adopt(tr, flood, types.ClassTarget)
+	if err == nil {
+		_, err = kernelDropsReach(tr, 1)
+	}
+	stopFlood()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound, err := adopt(tr, w.pid, types.ClassTarget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.must(t, "exec")
+	v, ok, err := getTarget(tr, w.pid)
+	if err != nil || !ok || v.Word != rawWord(rawUnann, bound) {
+		t.Fatalf("pid %d after its exec: word %#x, entry %v (%v); want UNANN(%d)", w.pid, v.Word, ok, err, bound)
+	}
 }

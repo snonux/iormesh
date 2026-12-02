@@ -27,9 +27,13 @@ type fakeTracer struct {
 	lossErr error
 	closed  bool
 	// The target_map calls a session made, and the gap AdoptExec reports.
+	// verdicts are the exec times AdoptExec was given; pendingExec, if it
+	// has a pid, is the time of that pid's one pending exec.
 	added, removed, adopted, ignored []uint32
 	gap                              uint64
 	exited                           map[uint32]bool
+	verdicts                         []uint64
+	pendingExec                      map[uint32]uint64
 	// pending is what PendingAggregates hands finish, pendingErr its error.
 	pending    []*types.RwAggregateEvent
 	pendingErr error
@@ -156,11 +160,14 @@ func (f *fakeTracer) RemoveTarget(pid uint32) error {
 	return f.removeErr
 }
 
-// AdoptExec adopts unless the test marked pid exited before its verdict.
-func (f *fakeTracer) AdoptExec(pid uint32) (uint64, bool, error) {
+// AdoptExec adopts unless the test marked pid exited before its verdict,
+// or gave pid a pending exec of another time (pendingExec): the kernel
+// adopts only the pending word of the exec judged (decision #51).
+func (f *fakeTracer) AdoptExec(pid uint32, at uint64) (uint64, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.exited[pid] {
+	f.verdicts = append(f.verdicts, at)
+	if w, ok := f.pendingExec[pid]; f.exited[pid] || (ok && w != at) {
 		return 0, false, nil
 	}
 	f.adopted = append(f.adopted, pid)

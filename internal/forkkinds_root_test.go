@@ -407,12 +407,19 @@ func hintWord(tr *ibpf.Tracer, name string, word uint32) (uint64, error) {
 // TestPendingOnFollowed: a followed process also has a pending entry, put
 // into the map here, as no exec can be timed to leave one. It is traced,
 // and so are its children, so the entry's gap does not grow. A dismissal
-// removes only that entry. A match makes the process a target, frees its
-// followed entry, and reports no gap, as the entry's gap is not its own.
+// removes only that entry. A match makes the process a target and reports
+// no gap, as the entry's gap is not its own; its followed entry stays
+// (decision #51: no removal by pid), as the target class wins. The
+// exec's time is a bound taken after the worker started, as a real
+// exec's is, so the match's UNANN word lets it activate.
 func TestPendingOnFollowed(t *testing.T) {
-	const since, gap = 5, 7
+	const gap = 7
 	w := newClassWorker(t)
 	tr := openTracerWith(t, ibpf.Config{Followed: 4, ExecWatch: true})
+	since, ok, err := tr.TakeBound()
+	if err != nil || !ok {
+		t.Fatal(ok, err)
+	}
 	want := func(what, entries string) {
 		t.Helper()
 		if got, err := rawEntries(tr, w.pid); err != nil || got != entries {
@@ -451,11 +458,12 @@ func TestPendingOnFollowed(t *testing.T) {
 	want("dismissed", "-F")
 	tree("dismissed", types.ClassFollowed)
 	pending()
-	if got, adopted, err := tr.AdoptExec(w.pid); got != 0 || !adopted || err != nil {
+	if got, adopted, err := tr.AdoptExec(w.pid, since); got != 0 || !adopted || err != nil {
 		t.Fatalf("AdoptExec: gap %d, adopted %v (%v); want it adopted with gap 0", got, adopted, err)
 	}
-	want("matched", "T-")
+	want("matched", "UF")
 	tree("matched", types.ClassTarget)
+	want("activated", "TF")
 }
 
 // mapKeys are the keys of one of tr's maps.

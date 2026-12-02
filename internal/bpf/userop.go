@@ -31,6 +31,9 @@ const (
 	opEpoch = 4
 	// opStarts is IORMESH_OP_STARTS: whether the kernel reads exact starts.
 	opStarts = 5
+	// opVerdict is IORMESH_OP_VERDICT: adopt exactly one exec's pending
+	// word (targets.go, AdoptExec).
+	opVerdict = 6
 	// clockMapName and clockOut are clock_map and its IORMESH_CLOCK_OUT
 	// slot, where opBound leaves the bound.
 	clockMapName = "clock_map"
