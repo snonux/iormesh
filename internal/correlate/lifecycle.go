@@ -32,9 +32,10 @@ const maxCommLen = 15
 //
 // The record is held back if the pid's state may be the child's own,
 // which the session took on before it handled this record (decision #51,
-// activate.go's holds): the child's activation record says which. A held
-// record that an earlier one of the pid still waits for settles that one
-// as a reset first.
+// activate.go's holds): the child's activation record says which. The
+// parent's fd table is copied as the record finds it (activate.go's hold).
+// A held record that an earlier one of the pid still waits for settles
+// that one as a reset first.
 func (c *Correlator) newTask(r *types.TaskNewtaskEvent) {
 	c.advance(r.Time)
 	if r.CloneFlags&cloneThread != 0 || r.ChildOutOfScope() {
@@ -42,7 +43,7 @@ func (c *Correlator) newTask(r *types.TaskNewtaskEvent) {
 	}
 	c.settleHeld(r.Pid, 0)
 	if c.holds(r.Pid, r.Time) {
-		c.held[r.Pid] = &heldFork{r: *r, id: c.childIdentity(r)}
+		c.hold(r, c.childIdentity(r))
 		return
 	}
 	c.applyFork(r, c.childIdentity(r))
@@ -53,14 +54,8 @@ func (c *Correlator) newTask(r *types.TaskNewtaskEvent) {
 func (c *Correlator) applyFork(r *types.TaskNewtaskEvent, id Identity) {
 	child := c.seed(r.Pid, id)
 	child.bound = r.Time
-	ev := c.processEvent(schema.KindFork, r.Pid, child, r.Time)
-	if parent, ok := c.forked(r.CreatorPid, r.CreatorStart, child, r.Pid); ok {
-		// Copies: the record is recycled once Handle returns, and the
-		// queued event must not alias the parent's live state.
-		ppid, pinc := r.CreatorPid, parent.inc
-		ev.Args.ParentPID, ev.Args.ParentInc = &ppid, &pinc
-	}
-	c.enqueue(ev, nil)
+	parent, _ := c.forked(r.CreatorPid, r.CreatorStart, child, r.Pid) // nil: no parent to name
+	c.enqueue(c.forkEvent(r, child, parent), nil)
 }
 
 // processEvent builds a synthetic event of one process (fork, attach,

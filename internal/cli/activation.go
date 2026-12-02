@@ -19,8 +19,13 @@ const maxRefusalLines = 10
 // bound of the entry it found, so the kernel withdrew the entry and does
 // not trace it. It is a later process of a reused pid, or a real child
 // whose start the clocks put after its bound; the kernel cannot tell the
-// two apart, so the count is what shows the second (decision #51).
+// two apart, so the count is what shows the second (decision #51). Its
+// entry can be a fork child's, an exec's or a take-on's. The refused
+// process leaves the live set (refusedLive), so a stranger the session
+// counted as a target no longer keeps a PID or port session going
+// (review of task kq4).
 func (s *session) refusal(r *types.ActivationEvent) {
+	s.refusedLive(r)
 	s.refused++
 	switch {
 	case s.refused == maxRefusalLines+1:
@@ -33,6 +38,50 @@ func (s *session) refusal(r *types.ActivationEvent) {
 		_, _ = fmt.Fprintf(s.log, "iormesh: pid %d not traced: it started %dns after the bound of its %s entry "+
 			"(decision #51): a later process of a reused pid, or a traced process's child the clocks refused\n",
 			r.Pid, margin, classWord(types.Class(r.Class)))
+	}
+}
+
+// refusedLive takes the refused process of r out of the live set: the
+// session's live process of the pid whose /proc start is the refused one's.
+// A refused followed entry is the last the kernel tries (target_map
+// first), so that process is untraced. A refused target entry may be
+// followed by its followed entry's activation, in the same hook run and
+// so as the pid's next record (activate.c): the drop waits for that record
+// (refusalSettled).
+func (s *session) refusedLive(r *types.ActivationEvent) {
+	start, ok := s.live[r.Pid]
+	if !ok || start == 0 || r.Start == 0 || start != r.Start-r.Start%startTick {
+		return
+	}
+	if types.Class(r.Class) == types.ClassTarget {
+		s.unsure[r.Pid] = r.Start
+		return
+	}
+	s.exited(r.Pid, start)
+	delete(s.live, r.Pid)
+}
+
+// refusalSettled settles a refused target entry's drop (refusedLive) at
+// the next record of its pid: an activation record of the same process
+// says that it is traced after all (followed), anything else that it is
+// not, and it leaves the live set.
+func (s *session) refusalSettled(rec any) {
+	p, ok := rec.(interface{ GetPid() uint32 })
+	if !ok {
+		return
+	}
+	refused, ok := s.unsure[p.GetPid()]
+	if !ok {
+		return
+	}
+	pid := p.GetPid()
+	delete(s.unsure, pid)
+	if a, ok := rec.(*types.ActivationEvent); ok && a.EventType == types.ACTIVATION_EVENT && a.Start == refused {
+		return
+	}
+	if start := s.live[pid]; start != 0 && start == refused-refused%startTick {
+		s.exited(pid, start)
+		delete(s.live, pid)
 	}
 }
 
@@ -107,19 +156,21 @@ func (s *session) passFor(pid uint32) {
 	}
 }
 
-// activationText is the summary's part about decision #51: the take-ons
+// activationText is the summary's part about decision #51: the activations
 // the kernel refused (its count, which has those whose record a full ring
 // lost too), the bounds it could not take, the words the sweeps withdrew,
 // and, when there were any, the followed processes raised for an unknown
 // creator and the running processes not taken on without exact starts.
-// Each is counted once. It reads the kernel's counters, so it runs before
-// the tracer closes.
+// The first two count every entry with a bound: a fork's child, an exec's
+// pending word, a take-on; the labels say so, where "take-ons" said less
+// (review of task kq4). Each is counted once. It reads the kernel's
+// counters, so it runs before the tracer closes.
 func (s *session) activationText() string {
 	refused, unbound, err := s.tr.Activations()
 	if err != nil {
 		refused, unbound = s.refused, 0
 	}
-	text := fmt.Sprintf(", refused take-ons %d, take-ons without a bound %d, withdrawn words %d",
+	text := fmt.Sprintf(", activations refused %d, bounds not taken %d, words withdrawn %d",
 		max(refused, s.refused), unbound, s.withdrawn)
 	if s.young > 0 {
 		text += fmt.Sprintf(", followed processes raised for an unknown creator %d", s.young)

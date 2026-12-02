@@ -45,10 +45,60 @@ type nextProc struct {
 
 // heldFork is a fork record held back until the child's first stamped
 // record says whether the pid's state is the child's own (decision #51),
-// with the child's identity read when the record was handled.
+// with the child's identity read when the record was handled. parent is a
+// copy of the parent's fd table as the record found it (nil: no parent to
+// name): the parent goes on while the record is held, and a child must
+// not inherit an fd it opened later, at a number it closed (review U-NB1
+// of task kq4). queued says the fork event is queued already (hold).
 type heldFork struct {
-	r  types.TaskNewtaskEvent
-	id Identity
+	r      types.TaskNewtaskEvent
+	id     Identity
+	parent *procState
+	queued bool
+}
+
+// hold keeps r back (decision #51, holds) with a copy of its parent's fd
+// table. If the pid's state and /proc name the same incarnation, the fork
+// event is the same whichever way the hold is settled, so it is queued at
+// once, at the record's place: the rebuild copies the parent's table where
+// the event is, which is then where the copy was made. Otherwise it is
+// queued when the hold is settled, and the rebuild copies the parent's
+// table there, which can differ from the copy if the parent changed its
+// fds in between (a rare case: the state is an earlier process's, or the
+// child was gone when /proc was read).
+func (c *Correlator) hold(r *types.TaskNewtaskEvent, id Identity) {
+	h := &heldFork{r: *r, id: id}
+	if r.CreatorPid != 0 && r.CreatorPid != r.Pid {
+		h.parent = c.stateOf(r.CreatorPid, r.CreatorStart).fdCopy()
+	}
+	if p := c.procs[r.Pid]; p != nil && id.StartNS != 0 && p.inc == id.StartNS {
+		h.queued = true
+		c.enqueue(c.forkEvent(r, p, h.parent), nil)
+	}
+	c.held[r.Pid] = h
+}
+
+// forkEvent is the fork event of r for child, with parent's pid and
+// incarnation if there is a parent.
+func (c *Correlator) forkEvent(r *types.TaskNewtaskEvent, child, parent *procState) schema.Event {
+	ev := c.processEvent(schema.KindFork, r.Pid, child, r.Time)
+	if parent != nil {
+		// Copies: the record is recycled once Handle returns, and the
+		// queued event must not alias the parent's live state.
+		ppid, pinc := r.CreatorPid, parent.inc
+		ev.Args.ParentPID, ev.Args.ParentInc = &ppid, &pinc
+	}
+	return ev
+}
+
+// fdCopy is a copy of p whose fd tables are p's as they are now: later
+// changes of p do not reach it, nor its changes p.
+func (p *procState) fdCopy() *procState {
+	cp := *p
+	cp.fds, cp.lastGen = maps.Clone(p.fds), maps.Clone(p.lastGen)
+	cp.sockOf, cp.paths = maps.Clone(p.sockOf), maps.Clone(p.paths)
+	cp.cloexec, cp.born, cp.past = maps.Clone(p.cloexec), maps.Clone(p.born), maps.Clone(p.past)
+	return &cp
 }
 
 // activate handles an activation record: it settles a held fork record
@@ -182,7 +232,8 @@ func (c *Correlator) Holds(pid uint32) bool {
 // settleHeld applies pid's held fork record now that a record stamped
 // with start, the child's, came: the same exact start as the pid's state
 // keeps that state and adds the parent; any other, or none (0), resets it
-// from the parent, as a fork record does that is not held.
+// from the parent, as a fork record does that is not held. Either way the
+// parent's fd table is the copy the record found (hold).
 func (c *Correlator) settleHeld(pid uint32, start uint64) {
 	h, ok := c.held[pid]
 	if !ok {
@@ -190,10 +241,26 @@ func (c *Correlator) settleHeld(pid uint32, start uint64) {
 	}
 	delete(c.held, pid)
 	if p := c.procs[pid]; p != nil && start != 0 && p.exact == start {
-		c.keepFork(&h.r, p)
+		c.keepFork(h, p)
 		return
 	}
-	c.applyFork(&h.r, h.id)
+	child := c.seed(pid, h.id)
+	child.bound = h.r.Time
+	c.forkFrom(h, child)
+}
+
+// forkFrom gives child its held fork record's parent: the copy of its fd
+// table, its pod and the forked edge, and queues the fork event unless
+// hold did.
+func (c *Correlator) forkFrom(h *heldFork, child *procState) {
+	if h.parent != nil {
+		child.inherit(h.parent)
+		c.inheritPod(child, h.parent)
+		c.graph.forked(h.r.CreatorPid, h.parent.inc, h.r.Pid, child.inc)
+	}
+	if !h.queued {
+		c.enqueue(c.forkEvent(&h.r, child, h.parent), nil)
+	}
 }
 
 // settleFor settles the held fork record of rec's pid, if rec tells
@@ -222,23 +289,22 @@ func (c *Correlator) settleAll() {
 	}
 }
 
-// keepFork is a fork record of p's own process, handled after the session
-// took it on: p keeps its fds, under the numbers it has used, and gets the
-// parent's others, and the fork event adds the parent. Its own records
-// before its fork record can only be the seeding's (it had not run yet),
-// which name sockets, not paths, so the rebuild's copy of the parent's fd
-// table at the fork event holds the same paths.
-func (c *Correlator) keepFork(r *types.TaskNewtaskEvent, p *procState) {
-	ev := c.processEvent(schema.KindFork, r.Pid, p, r.Time)
-	if r.CreatorPid != 0 && r.CreatorPid != r.Pid {
-		parent := c.stateOf(r.CreatorPid, r.CreatorStart)
-		p.inheritUnder(parent)
-		c.inheritPod(p, parent)
-		c.graph.forked(r.CreatorPid, parent.inc, r.Pid, p.inc)
-		ppid, pinc := r.CreatorPid, parent.inc
-		ev.Args.ParentPID, ev.Args.ParentInc = &ppid, &pinc
+// keepFork is a held fork record of p's own process, handled after the
+// session took it on: p keeps its fds, under the numbers it has used, and
+// gets the others of the parent's table as the record found it, and the
+// fork event adds the parent. Its own records before its fork record can
+// only be the seeding's (it had not run yet), which name sockets, not
+// paths, so the rebuild's copy of the parent's fd table at the fork event
+// holds the same paths.
+func (c *Correlator) keepFork(h *heldFork, p *procState) {
+	if h.parent != nil {
+		p.inheritUnder(h.parent)
+		c.inheritPod(p, h.parent)
+		c.graph.forked(h.r.CreatorPid, h.parent.inc, h.r.Pid, p.inc)
 	}
-	c.enqueue(ev, nil)
+	if !h.queued {
+		c.enqueue(c.forkEvent(&h.r, p, h.parent), nil)
+	}
 }
 
 // inheritUnder gives p its parent's fd tables but for the numbers p has
@@ -315,7 +381,12 @@ func (c *Correlator) exitState(pid uint32, stamp uint64) *procState {
 // stamped with stamp: is it the exit of pid's process whose /proc start
 // is inc? known is false when the stamp or inc is 0, or the exact starts
 // the correlator has seen cannot tell: then the clock ticks decide. One
-// table answers for the session and the correlator (exitState).
+// table answers for the session and the correlator: it says "same" only
+// for a state exitState would end. A stamp of the pid's earlier state, or
+// another exact start than the current state's, is not the current
+// process's exit, also if both started within one tick (review U-NB2 of
+// task kq4: the session dropped the pid's new process there, while the
+// correlator kept it).
 func (c *Correlator) StampOf(pid uint32, inc, stamp uint64) (same, known bool) {
 	if stamp == 0 || inc == 0 {
 		return false, false
@@ -323,8 +394,15 @@ func (c *Correlator) StampOf(pid uint32, inc, stamp uint64) (same, known bool) {
 	if tickOf(stamp) != inc {
 		return false, true
 	}
-	if got, ok := c.IncarnationOf(pid, stamp); ok {
-		return got == inc, true
+	p := c.procs[pid]
+	switch e := c.earlier[pid]; {
+	case p != nil && p.exact == stamp:
+		return p.inc == inc, true
+	case e != nil && e.exact == stamp, p != nil && p.exact != 0:
+		return false, true
+	}
+	if n, ok := c.next[pid]; ok && p == nil && n.exact == stamp {
+		return n.id.StartNS == inc, true
 	}
 	return false, false
 }

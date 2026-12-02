@@ -63,6 +63,11 @@ var errNotFollowing = errors.New("bpf: the tracer follows no processes")
 // verdict; the caller asks again once those records were handled. So a
 // process is taken on once. No room is ErrFollowedFull. pid's target hint
 // bit is set first (setHint).
+//
+// Like AddTarget, it writes a bare TRACED(0) word by a map update from
+// userspace, which has no bound (decision #51): only the root tests call
+// it, for a process they started themselves. A session follows a peer with
+// TakeOn (followPeer), which the kernel checks.
 func (t *Tracer) AddFollowed(pid uint32) (added bool, err error) {
 	m, f, err := t.entryMaps()
 	switch {

@@ -52,6 +52,14 @@ func (v targetValue) Time() uint64 { return v.Word & timeMask }
 // and the kernel drops it from the maps once it exited
 // (iormesh_forget_target). pid's target hint bit is set first (setHint):
 // filter() looks an entry up only behind a set bit.
+//
+// The word is a bare TRACED(0), written by a map update from userspace, not
+// by the kernel's take-on: it has no bound, so whatever process has pid is
+// traced, and a write can land after a check of the process (decision
+// #51). The tracer uses it only for start targets on a kernel without exact
+// starts (addStartTarget), where every word is that, as before #51.
+// Everything else takes running processes on with TakeOn; the root tests
+// call it to set up a traced process they started themselves.
 func (t *Tracer) AddTarget(pid uint32) error {
 	m, f, err := t.entryMaps()
 	if err != nil {

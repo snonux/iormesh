@@ -392,7 +392,9 @@ func TestPortOwnerWithEntry(t *testing.T) {
 //
 // Today the session asks for no mark there. The sequence has one for each
 // try at the same place, as the drain's marks come, which nobody waits
-// for.
+// for. Since decision #51 the take-on re-arms P2's word, and P2's
+// activation record, with its exact start, comes after the queued open:
+// the state the take-on made is P2's, and the record keeps it.
 func TestOwnerWithQueuedRecords(t *testing.T) {
 	for _, failed := range []bool{false, true} {
 		for _, reused := range []bool{false, true} {
@@ -404,6 +406,7 @@ func TestOwnerWithQueuedRecords(t *testing.T) {
 					first = 1
 				}
 				ot.starts[30] = start
+				ot.tr.bound = start + 100
 				if failed {
 					ot.live[30] = false // its leader is exiting
 					ot.takeOwner(30, false)
@@ -413,7 +416,8 @@ func TestOwnerWithQueuedRecords(t *testing.T) {
 				ot.takeOwner(30, true)
 				ot.handle(openOf(30, start+2, "/tmp/a")...) // fd 3, generation 1
 				ot.handle(bpf.DrainMark{})
-				ot.handle(readOf(30, 3, start+4)...)
+				ot.handle(actAt(30, start+1, ot.tr.bound+1, types.ClassTarget)) // the re-arm's
+				ot.handle(readOf(30, 3, ot.tr.bound+4)...)
 				want := []string{fmt.Sprintf("openat of %d, generation 1", start),
 					fmt.Sprintf("read of %d, generation 1", start)}
 				if got := calls(ot.events(30)[first:]); !slices.Equal(got, want) {

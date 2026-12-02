@@ -180,40 +180,7 @@ func Open(cfg Config) (_ *Tracer, err error) {
 // load sets the load-time globals, loads the object into the kernel and
 // seeds target_map.
 func (t *Tracer) load(cfg Config) error {
-	// Before anything names a pid: the kernel side numbers every pid in the
-	// tracer's PID namespace (pidns.go), os.Getpid's below included.
-	if err := t.setPidNS(); err != nil {
-		return err
-	}
-	// The tracer's own I/O (ring buffer, segment writes) must never reach
-	// its trace, even if a target spec ever matched it (filter.c).
-	if err := t.module.InitGlobalVariable("IOR_PID_FILTER", uint32(os.Getpid())); err != nil {
-		return fmt.Errorf("set IOR_PID_FILTER: %w", err)
-	}
-	watch := uint32(0)
-	if cfg.ExecWatch {
-		watch = 1
-	}
-	if err := t.module.InitGlobalVariable("IORMESH_EXEC_WATCH", watch); err != nil {
-		return fmt.Errorf("set IORMESH_EXEC_WATCH: %w", err)
-	}
-	aggregate := uint32(1)
-	if cfg.NoAggregation {
-		aggregate = 0
-	}
-	if err := t.module.InitGlobalVariable("IORMESH_RW_AGGREGATE", aggregate); err != nil {
-		return fmt.Errorf("set IORMESH_RW_AGGREGATE: %w", err)
-	}
-	if err := t.setFollowed(cfg.Followed); err != nil {
-		return err
-	}
-	if err := t.setNativeStacks(cfg.NativeStacks); err != nil {
-		return err
-	}
-	if err := t.setJavaMarks(cfg.JavaMarks); err != nil {
-		return err
-	}
-	if err := setFlag(t.module, "IORMESH_TEST_WIDEN", cfg.TestWiden); err != nil {
+	if err := t.setGlobals(cfg); err != nil {
 		return err
 	}
 	if err := t.module.BPFLoadObject(); err != nil {
@@ -233,6 +200,34 @@ func (t *Tracer) load(cfg Config) error {
 		}
 	}
 	return nil
+}
+
+// setGlobals sets the object's load-time globals from cfg (load).
+func (t *Tracer) setGlobals(cfg Config) error {
+	// Before anything names a pid: the kernel side numbers every pid in the
+	// tracer's PID namespace (pidns.go), os.Getpid's below included.
+	if err := t.setPidNS(); err != nil {
+		return err
+	}
+	// The tracer's own I/O (ring buffer, segment writes) must never reach
+	// its trace, even if a target spec ever matched it (filter.c).
+	if err := t.module.InitGlobalVariable("IOR_PID_FILTER", uint32(os.Getpid())); err != nil {
+		return fmt.Errorf("set IOR_PID_FILTER: %w", err)
+	}
+	if err := errors.Join(setFlag(t.module, "IORMESH_EXEC_WATCH", cfg.ExecWatch),
+		setFlag(t.module, "IORMESH_RW_AGGREGATE", !cfg.NoAggregation)); err != nil {
+		return err
+	}
+	if err := t.setFollowed(cfg.Followed); err != nil {
+		return err
+	}
+	if err := t.setNativeStacks(cfg.NativeStacks); err != nil {
+		return err
+	}
+	if err := t.setJavaMarks(cfg.JavaMarks); err != nil {
+		return err
+	}
+	return setFlag(t.module, "IORMESH_TEST_WIDEN", cfg.TestWiden)
 }
 
 // setFlag sets the load-time switch name to 1 if on, else 0.

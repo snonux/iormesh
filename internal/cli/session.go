@@ -81,6 +81,10 @@ type session struct {
 	refused, young uint64
 	noStart        map[uint32]bool
 	passFailed     bool
+	// unsure holds, by pid, the start of a process whose target entry was
+	// refused, until its pid's next record says whether its followed entry
+	// activated (refusedLive).
+	unsure map[uint32]uint64
 	// bounds are the bounds of take-ons whose attach has not been made yet
 	// (boundOf).
 	bounds map[uint32]uint64
@@ -88,7 +92,8 @@ type session struct {
 
 func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 	s := &session{tr: tr, c: c, spec: cfg.spec, live: map[uint32]uint64{}, log: io.Discard,
-		local: newLocalFollow(cfg), bounds: map[uint32]uint64{}, noStart: map[uint32]bool{}}
+		local: newLocalFollow(cfg), bounds: map[uint32]uint64{}, noStart: map[uint32]bool{},
+		unsure: map[uint32]uint64{}}
 	s.isSelf = s.tracerProcess
 	if s.local != nil || cfg.spec.Mode() == target.ModePattern {
 		s.selfExe = target.HostProcFS().Exe(uint32(os.Getpid()))
@@ -248,44 +253,26 @@ func (s *session) handleAll(batch []any) error {
 // handle routes one record: exec reports to the pattern judge, process
 // lifecycle records to the live set and then, like everything else, to
 // the correlator. A traced process's exec (a target's, a child's) may
-// start a JVM, which -agent's late attach then tries (task lh4).
+// start a JVM, which -agent's late attach then tries (task lh4). A record
+// that settles a refused process's drop does so first (refusalSettled).
 func (s *session) handle(rec any) error {
+	if len(s.unsure) > 0 {
+		s.refusalSettled(rec)
+	}
 	switch r := rec.(type) {
 	case *types.ExecArgvEvent:
-		if r.EventType == types.PROCESS_ARGV_EVENT {
-			argv, cut := execArgv(r)
-			if err := s.execTraced(r, argv); err != nil {
-				return err
-			}
-			s.lateExec(r.Pid, r.Time)
-			return s.c.Exec(execInfo(r, argv, cut))
-		}
-		return s.judgeExec(r)
+		return s.exec(r)
 	case *types.TaskNewtaskEvent:
-		if r.CloneFlags&cloneThread == 0 && !r.ChildOutOfScope() {
-			start := childStart(r)
-			if s.untracedChild(r, start) {
-				return nil
-			}
-			if err := s.forked(r, start); err != nil {
-				return err
-			}
+		if done, err := s.fork(r); done || err != nil {
+			return err
 		}
 	case *types.TcpStateEvent:
 		if err := s.connection(r); err != nil {
 			return err
 		}
 	case *types.ProcessExitEvent:
-		if r.GroupDead != 0 {
-			s.java.exited(r.Pid, r.Time)
-			earlier, byStamp := s.earlierExit(r)
-			s.exitRecord(r.Pid, r.Time, earlier)
-			if earlier && !byStamp {
-				return nil // the correlator would take it for the live one's
-			}
-			if !earlier {
-				delete(s.live, r.Pid)
-			}
+		if !s.exit(r) {
+			return nil
 		}
 	case *types.ActivationEvent:
 		if r.EventType == types.REFUSAL_EVENT {
@@ -305,6 +292,55 @@ func (s *session) handle(rec any) error {
 		return err
 	}
 	return s.handled(rec)
+}
+
+// exec handles an exec record: a traced process's argv goes to the
+// correlator (and may make it a target, or start a JVM for the late
+// attach), an untraced one's to the pattern judge.
+func (s *session) exec(r *types.ExecArgvEvent) error {
+	if r.EventType != types.PROCESS_ARGV_EVENT {
+		return s.judgeExec(r)
+	}
+	argv, cut := execArgv(r)
+	if err := s.execTraced(r, argv); err != nil {
+		return err
+	}
+	s.lateExec(r.Pid, r.Time)
+	return s.c.Exec(execInfo(r, argv, cut))
+}
+
+// fork handles a fork record's part in the session: a new process (not a
+// thread, not out of scope) joins the live set, unless it is an untraced
+// creator's child, whose record then goes no further (done).
+func (s *session) fork(r *types.TaskNewtaskEvent) (done bool, err error) {
+	if r.CloneFlags&cloneThread != 0 || r.ChildOutOfScope() {
+		return false, nil
+	}
+	start := childStart(r)
+	if s.untracedChild(r, start) {
+		return true, nil
+	}
+	return false, s.forked(r, start)
+}
+
+// exit handles a group-dead exit record's part in the session and reports
+// whether the correlator gets it: not an earlier process's exit that only
+// the clock ticks found, which the correlator would take for the live
+// one's.
+func (s *session) exit(r *types.ProcessExitEvent) bool {
+	if r.GroupDead == 0 {
+		return true
+	}
+	s.java.exited(r.Pid, r.Time)
+	earlier, byStamp := s.earlierExit(r)
+	s.exitRecord(r.Pid, r.Time, earlier)
+	if earlier && !byStamp {
+		return false
+	}
+	if !earlier {
+		delete(s.live, r.Pid)
+	}
+	return true
 }
 
 // handled is what the session does once the correlator has a record: a

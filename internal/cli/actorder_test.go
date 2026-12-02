@@ -332,21 +332,148 @@ func TestActHeldForkKeepsLive(t *testing.T) {
 	ot.wantRead(30, 5*startTick, 0)
 }
 
+// TestActHeldForkCopiesParentAtRecord (review U-NB1 of task kq4): the
+// session takes pid 30 on before it handles its fork record, which is then
+// held until the child's activation record. Meanwhile the parent opens
+// another file at the number the child got from it. The child keeps the
+// parent's fd as the fork record found it (generation 1, not 2), and the
+// fork event comes before the parent's second open, where the rebuild
+// copies the parent's table too. Decides: the copy at the fork record.
+func TestActHeldForkCopiesParentAtRecord(t *testing.T) {
+	ot := newOwnerTest(t)
+	tick := 5 * startTick
+	exact := tick + 7
+	ot.handle(openOf(10, 2*startTick, "/tmp/old")...) // fd 3, generation 1
+	ot.starts[30] = tick
+	ot.tr.bound = exact + 100
+	ot.takeOwner(30, true)
+	ot.handle(actAt(30, exact, ot.tr.bound+1, types.ClassTarget))
+	ot.handle(forkClassAt(10, 30, ot.tr.bound+3, types.ClassTarget))
+	if !ot.c.Holds(30) {
+		t.Fatal("the fork record of the process taken on is not held")
+	}
+	ot.handle(openOf(10, ot.tr.bound+4, "/tmp/new")...) // fd 3, generation 2
+	ot.handle(actAt(30, exact, ot.tr.bound+6, types.ClassTarget))
+	ot.handle(readOf(30, 3, ot.tr.bound+7)...)
+	ot.wantRead(30, tick, 1)
+	var forkSeq, newSeq uint64
+	for _, e := range readEvents(t, ot.dir) {
+		switch {
+		case e.PID == 30 && e.Event == schema.KindFork:
+			forkSeq = e.Seq
+		case e.PID == 10 && e.Event == schema.KindOpenat && e.Args.Path != nil && *e.Args.Path == "/tmp/new":
+			newSeq = e.Seq
+		}
+	}
+	if forkSeq == 0 || newSeq == 0 || forkSeq > newSeq {
+		t.Errorf("the fork event is number %d, the parent's second open %d; want the fork first", forkSeq, newSeq)
+	}
+}
+
+// TestActStampWithinTick (review U-NB2 of task kq4): P1 and P2 start under
+// pid 30 within one clock tick, and P1's exit record comes after P2's
+// activation. Its stamp is P1's start, the pid's earlier state's: not the
+// exit of the live process P2, though both have the same /proc start. The
+// session keeps P2 live, as the correlator keeps P2's state, until P2's
+// own exit record. Decides: one table, by the exit's leader start.
+func TestActStampWithinTick(t *testing.T) {
+	ot := newOrderTest(t, false)
+	tick := 5 * startTick
+	p1, p2 := tick+1, tick+9
+	ot.starts[30] = tick
+	ot.handle(forkClassAt(10, 30, p1+1, types.ClassTarget), actAt(30, p1, p1+2, types.ClassTarget))
+	ot.handle(forkClassAt(10, 30, p2+1, types.ClassTarget), actAt(30, p2, p2+2, types.ClassTarget))
+	ot.handle(exitStartAt(30, p2+3, p1))
+	if ot.s.live[30] != tick {
+		t.Fatalf("live[30] = %d after P1's exit record, want P2 (%d)", ot.s.live[30], tick)
+	}
+	ot.handle(readOf(30, 5, p2+4)...)
+	ot.handle(exitStartAt(30, p2+6, p2))
+	if _, ok := ot.s.live[30]; ok {
+		t.Errorf("live[30] = %d after P2's own exit record, want none", ot.s.live[30])
+	}
+	ot.wantRead(30, tick, 0)
+}
+
+// refusalAt is a refusal record of pid's process that started at start,
+// which found an entry of class with bound.
+func refusalAt(pid uint32, start, bound uint64, class types.Class) *types.ActivationEvent {
+	return &types.ActivationEvent{EventType: types.REFUSAL_EVENT, Time: start + 100, Pid: pid, Start: start,
+		Bound: bound, Class: uint32(class)}
+}
+
 // TestActRefusalReported: a refusal record (a process that started after
-// its entry's bound) gives one stderr line with the margin and a count in
-// the summary; the kernel cannot tell a refused real child from a
-// stranger, so the count is what shows it (#51).
+// its entry's bound) gives one stderr line with the margin, for the first
+// ten, then one line that more follow, and a count in the summary, which
+// is the kernel's if that is larger (a full ring lost the record); the
+// kernel cannot tell a refused real child from a stranger, so the count is
+// what shows it (#51). The summary names what it counts.
 func TestActRefusalReported(t *testing.T) {
 	ot := newOrderTest(t, false)
 	var log strings.Builder
 	ot.s.log = &log
-	ot.handle(&types.ActivationEvent{EventType: types.REFUSAL_EVENT, Time: 900, Pid: 31, Start: 800,
-		Bound: 795, Class: uint32(types.ClassTarget)})
+	ot.handle(refusalAt(31, 800, 795, types.ClassTarget))
 	if !strings.Contains(log.String(), "pid 31") || !strings.Contains(log.String(), "5ns after") {
 		t.Errorf("stderr %q, want a line naming pid 31 and the 5ns margin", log.String())
 	}
-	if ot.s.refused != 1 {
-		t.Errorf("refusals counted %d, want 1", ot.s.refused)
+	for pid := uint32(32); pid < 44; pid++ {
+		ot.handle(refusalAt(pid, 800, 790, types.ClassFollowed))
+	}
+	lines := strings.Split(strings.TrimSpace(log.String()), "\n")
+	if len(lines) != maxRefusalLines+1 || !strings.Contains(lines[maxRefusalLines], "more processes refused") ||
+		strings.Contains(log.String(), "pid 41 ") {
+		t.Errorf("stderr has %d lines, want %d lines and the last that more follow:\n%s",
+			len(lines), maxRefusalLines+1, log.String())
+	}
+	if ot.s.refused != 13 {
+		t.Errorf("refusals counted %d, want 13", ot.s.refused)
+	}
+	ot.tr.refusedN, ot.tr.unboundN = 2, 4
+	ot.s.withdrawn = 5
+	want := ", activations refused 13, bounds not taken 4, words withdrawn 5"
+	if got := ot.s.activationText(); got != want {
+		t.Errorf("summary %q, want %q", got, want)
+	}
+	ot.tr.refusedN = 20 // the kernel's count has those a full ring lost
+	if got := ot.s.activationText(); !strings.HasPrefix(got, ", activations refused 20,") {
+		t.Errorf("summary %q, want the kernel's 20 refusals", got)
+	}
+}
+
+// TestActRefusalLeavesLive (review of task kq4): a target's child that the
+// kernel refused, a stranger or a child the clocks refused, is untraced, so
+// it leaves the live set and no longer keeps the session going. A refused
+// followed entry drops it at once; a refused target entry at the pid's next
+// record, unless that is the same process's activation of its followed
+// entry, which keeps it.
+func TestActRefusalLeavesLive(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		class types.Class
+		next  any
+		stays bool
+	}{
+		{"followed entry", types.ClassFollowed, nil, false},
+		{"target entry, then another record", types.ClassTarget, readOf(30, 3, 5*startTick+300)[0], false},
+		{"target entry, then its followed entry's activation", types.ClassTarget,
+			actAt(30, 5*startTick+3, 5*startTick+200, types.ClassFollowed), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			ot := newOwnerTest(t)
+			ot.starts[30] = 5 * startTick
+			ot.handle(forkClassAt(10, 30, 5*startTick+9, types.ClassTarget))
+			ot.handle(refusalAt(30, 5*startTick+3, 5*startTick+2, c.class))
+			if c.next != nil {
+				ot.handle(c.next)
+			}
+			if _, live := ot.s.live[30]; live != c.stays {
+				t.Errorf("pid 30 live %v, want %v", live, c.stays)
+			}
+			ot.live[10] = false
+			if over := ot.s.over(); over != !c.stays {
+				t.Errorf("over %v, want %v", over, !c.stays)
+			}
+		})
 	}
 }
 
