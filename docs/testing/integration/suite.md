@@ -51,19 +51,31 @@ ior source and what changed:
   state in the final snapshot (or that it is not there), and
   reads the runs the kernel skipped, per program
   (`Tracer.ProgramMisses`, the program's `recursion_misses`),
-  before the target connects and after the wait. A missing
-  close fails the test: as INCONCLUSIVE if
+  before the target connects and after the wait. Missing closes
+  fail plainly, whatever other programs were skipped, unless
   `handle_inet_sock_set_state`, the program that makes the close
-  records, was skipped in that window, since a skipped run may
-  have been the close, and plainly if it was not, whatever other
-  programs were skipped. It never skips, which the gate would
-  count as a pass. A kernel before Linux 6.7, unless it carries
-  commit dd8657894c11, counts no skips of a tracepoint program, so
-  there every missing close fails plainly. Skipped runs of that program, forced by sharing a CPU
-  with a thread preempted inside a `bpf()` map lookup, left all
-  closes missing and a matching count, which is the likely cause
-  of the 6 to 89 of 99 closes early runs saw (not proven for
-  those runs). The test asks `target.ProcFS.Ended` and
+  records, was skipped in that window: then a skipped run may
+  have been a close, and the attempt is INCONCLUSIVE. Only then
+  does the test run its whole scenario again, with a new tracer,
+  target and holder, up to 3 attempts in all, each logged in
+  full; it passes only when one attempt sees all 99 closes and
+  passes every other check, and after 3 inconclusive attempts it
+  fails as INCONCLUSIVE with the counts of each. This is not a
+  retry until it passes: it measures again only when the kernel
+  itself reports that it did not run the program, which no test
+  can control, and any other failure ends the test at once. The
+  checks before the mark fail plainly; none of the runs so far
+  missed a record there without a forced skip. On this laptop
+  about 1 run in 10 had such skips, exactly 2 per missing close
+  (its FIN_WAIT2 and CLOSE, made in softirq when the holder's
+  ACK arrives). Skips forced by sharing a CPU with a thread
+  preempted inside a `bpf()` map lookup left all closes missing
+  and a matching count. A kernel before Linux 6.7, unless it
+  carries commit dd8657894c11, counts no skips of a tracepoint
+  program, so there every missing close fails plainly. A real
+  session reports such skips only as its host-wide skipped
+  runs; task hs4 covers naming the program and what may be
+  missing. The test asks `target.ProcFS.Ended` and
   `MarkDrain` directly; the session's use of them is tested
   with fakes in `internal/cli`.
 - `parse.go` — `events.ndjson` + `graph.json`, read strictly.

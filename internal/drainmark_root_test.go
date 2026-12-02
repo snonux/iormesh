@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -68,8 +69,34 @@ const (
 // all but one to close (task gq4). That one is left in FIN_WAIT2: it never
 // reports a close, and only the final snapshot shows it, still named after
 // the target.
+//
+// Each attempt is the whole scenario in a subtest of its own. A second or
+// third one runs only after an inconclusive attempt (drainCloseVerdict):
+// closes missing while the kernel reported, in that attempt's window, that
+// it did not run handle_inet_sock_set_state. That is not a retry until it
+// passes: no test can keep the kernel from skipping a program, and such an
+// attempt measured nothing. Any other failure ends the test at once.
 func TestDrainMarkAfterEnd(t *testing.T) {
 	requireRoot(t)
+	var msgs []string
+	verdicts := runDrainAttempts(func(n int) drainVerdict {
+		v, msg := drainVerdictFailed, ""
+		if t.Run(fmt.Sprintf("attempt_%d", n), func(t *testing.T) { v, msg = drainEndAttempt(t) }) {
+			msgs = append(msgs, msg)
+			return v
+		}
+		return drainVerdictFailed
+	})
+	t.Logf("attempts: %d", len(verdicts))
+	if verdicts[len(verdicts)-1] == drainVerdictInconclusive {
+		t.Errorf("INCONCLUSIVE, not a pass, in all %d attempts: %s", len(verdicts), strings.Join(msgs, "; "))
+	}
+}
+
+// drainEndAttempt is one attempt of TestDrainMarkAfterEnd. Every check but
+// the closes fails t at once; the closes' verdict is returned, and only a
+// plain failure of theirs fails t too.
+func drainEndAttempt(t *testing.T) (drainVerdict, string) {
 	tg, tr, start := startDrainEnd(t)
 	pid := tg.pid()
 	from := readDrainSkips(t, tr)
@@ -96,7 +123,25 @@ func TestDrainMarkAfterEnd(t *testing.T) {
 	}
 	checkLingering(t, pid, finals, before, after)
 	checkDrainLosses(t, tr)
-	checkCloses(t, before, after, finals, skips)
+	return checkCloses(t, before, after, finals, skips)
+}
+
+// drainAttempts bounds TestDrainMarkAfterEnd's attempts.
+const drainAttempts = 3
+
+// runDrainAttempts runs attempt, numbered from 1, until one is not
+// inconclusive, at most drainAttempts times, and returns their verdicts:
+// the last one is the test's.
+func runDrainAttempts(attempt func(n int) drainVerdict) []drainVerdict {
+	var got []drainVerdict
+	for n := 1; n <= drainAttempts; n++ {
+		v := attempt(n)
+		got = append(got, v)
+		if v != drainVerdictInconclusive {
+			break
+		}
+	}
+	return got
 }
 
 // startDrainEnd starts TestDrainMarkAfterEnd's holder and target, and a
@@ -195,11 +240,12 @@ func closedOf(before, after drainRecords) int {
 	return n
 }
 
-// checkCloses requires a close of every connection but the lingering one
-// (drainCloseVerdict). It names each socket of the target that has records
+// checkCloses judges the closes of every connection but the lingering one
+// (drainCloseVerdict): a plain failure fails t, an inconclusive verdict is
+// logged and returned. It names each socket of the target that has records
 // but no close, with its state in finals, the final snapshot, or that it
-// is not in there, and logs the runs skipped in the test's window.
-func checkCloses(t *testing.T, before, after drainRecords, finals []*types.TcpStateEvent, skips drainSkips) {
+// is not in there, and logs the runs skipped in the attempt's window.
+func checkCloses(t *testing.T, before, after drainRecords, finals []*types.TcpStateEvent, skips drainSkips) (drainVerdict, string) {
 	t.Helper()
 	states := map[uint64]int32{}
 	for _, f := range finals {
@@ -219,11 +265,16 @@ func checkCloses(t *testing.T, before, after drainRecords, finals []*types.TcpSt
 	if len(seen) < drainConns {
 		t.Logf("%d of the target's %d connections left no record at all", drainConns-len(seen), drainConns)
 	}
-	t.Logf("closes seen: %d of %d; runs skipped in the test's window, per program: %v",
+	t.Logf("closes seen: %d of %d; runs skipped in the attempt's window, per program: %v",
 		closedOf(before, after), drainConns-1, skips)
-	if msg := drainCloseVerdict(closedOf(before, after), drainConns-1, skips); msg != "" {
+	v, msg := drainCloseVerdict(closedOf(before, after), drainConns-1, skips)
+	switch v {
+	case drainVerdictFailed:
 		t.Error(msg)
+	case drainVerdictInconclusive:
+		t.Log(msg)
 	}
+	return v, msg
 }
 
 // drainCloseProgram makes the target's sockets' state records, their
@@ -268,23 +319,34 @@ func (s drainSkips) since(from drainSkips) drainSkips {
 	return got
 }
 
-// drainCloseVerdict judges the closes seen of the want expected: "" when
-// all came, else why the run fails. One of the missing closes may have been
-// a skipped run of drainCloseProgram, if any was skipped in the window:
-// then the run proves nothing and says INCONCLUSIVE - but it fails, since
-// a skipped test would pass the gate. Skips of other programs cannot have
-// lost a close. A kernel that counts no skips of a tracepoint program
-// (before Linux 6.7, ProgramMisses) reads 0, and every missing close then
-// fails plainly: never a pass.
-func drainCloseVerdict(closed, want int, skips drainSkips) string {
+// drainVerdict is how an attempt's closes are judged.
+type drainVerdict int
+
+const (
+	drainVerdictPass drainVerdict = iota
+	drainVerdictInconclusive
+	drainVerdictFailed
+)
+
+// drainCloseVerdict judges the closes seen of the want expected, and says
+// why when not all came. One of the missing closes may have been a skipped
+// run of drainCloseProgram, if any was skipped in the window: then the
+// attempt measured nothing and is INCONCLUSIVE - never a pass, and never
+// a skip, which the gate would count as a pass. Skips of other programs
+// cannot have lost a close. A kernel that counts no skips of a tracepoint
+// program (before Linux 6.7, ProgramMisses) reads 0, and every missing
+// close then fails plainly.
+func drainCloseVerdict(closed, want int, skips drainSkips) (drainVerdict, string) {
 	if closed >= want {
-		return ""
+		return drainVerdictPass, ""
 	}
 	if n := skips[drainCloseProgram]; n != 0 {
-		return fmt.Sprintf("INCONCLUSIVE, not a pass: %d of %d closes seen, and the kernel skipped %d runs of %s meanwhile",
+		return drainVerdictInconclusive, fmt.Sprintf(
+			"INCONCLUSIVE, not a pass: %d of %d closes seen, and the kernel skipped %d runs of %s meanwhile",
 			closed, want, n, drainCloseProgram)
 	}
-	return fmt.Sprintf("%d of %d closes seen, and the kernel counted no skipped run of %s", closed, want, drainCloseProgram)
+	return drainVerdictFailed, fmt.Sprintf("%d of %d closes seen, and the kernel counted no skipped run of %s",
+		closed, want, drainCloseProgram)
 }
 
 // startDrainProcess starts the test binary with env, as one of
