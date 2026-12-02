@@ -171,11 +171,13 @@ func RootTestBinaries() []RootTestBinary {
 }
 
 // Args are b's arguments. -test.v is not for the reader alone: Verdict
-// reads the verdicts it prints.
+// reads the verdicts it prints. The internal binary's tests take about
+// five minutes since task kq4's namespace tests, so the limit is ten: it
+// stops a hung test, not a slow run.
 func (b RootTestBinary) Args() []string {
 	return []string{
 		"-test.run", "^(" + strings.Join(b.Tests, "|") + ")$",
-		"-test.timeout=5m",
+		"-test.timeout=10m",
 		"-test.count=1",
 		"-test.v",
 	}

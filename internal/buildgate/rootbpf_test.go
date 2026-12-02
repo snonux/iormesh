@@ -115,7 +115,7 @@ func TestRootTestBinaries(t *testing.T) {
 		}
 		outputs[b.Output] = true
 		assertArgvAllowed(t, b.Output, b.Args(), []string{"-test.run", "^(" + strings.Join(b.Tests, "|") + ")$",
-			"-test.timeout=5m", "-test.count=1", "-test.v"})
+			"-test.timeout=10m", "-test.count=1", "-test.v"})
 	}
 	if len(want) != 0 {
 		t.Errorf("no binary for the root tests %v", want)

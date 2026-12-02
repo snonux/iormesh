@@ -124,9 +124,10 @@ type Tracer struct {
 	from uint64
 }
 
-// Open loads the object, excludes the tracer itself, fills target_map,
-// attaches cfg.Probes - the syscall ones through the raw_syscalls dispatch
-// (dispatch.go) -, notes when tracing began (TracingFrom) and starts
+// Open loads the object, excludes the tracer itself, takes the start
+// targets on, attaches cfg.Probes - the syscall ones through the
+// raw_syscalls dispatch (dispatch.go) -, activates the start targets,
+// notes when tracing began (TracingFrom) and starts
 // delivering records. On any error
 // everything acquired so far is released again. A kernel below the floor
 // or a tick-resolution clocksource is refused first (kernelfloor.go), so
@@ -160,6 +161,14 @@ func Open(cfg Config) (_ *Tracer, err error) {
 	}
 	if err := t.attachDispatchers(); err != nil {
 		return nil, err
+	}
+	// The start targets were taken on before the attach (decision #51); a
+	// blocked one makes no event of its own, so it is activated here, and
+	// is traced from Open on, also as the recipient of a signal.
+	if len(t.started) > 0 {
+		if err := t.ActivationPass(); err != nil {
+			return nil, err
+		}
 	}
 	t.from = monoNow()
 	if err := t.startReader(cfg.Buffer); err != nil {
