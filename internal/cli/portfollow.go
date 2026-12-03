@@ -363,12 +363,14 @@ func (s *session) moveHolder(pid uint32, start uint64, what string) (bool, error
 // as id, one of its traced processes: in the live set, with an attach
 // event of this incarnation. The caller schedules its late attach (task
 // lh4), a target's or a followed process's, and asks for the seeding of
-// its open sockets (askSeeding).
+// its open sockets (askSeeding). Its ring is looked for among its
+// mappings, should another session have loaded the agent (decision #58).
 //
 // The take-on's bound goes with the identity: the correlator switches the
 // pid at the activation record that settles it (decision #51).
 func (s *session) takeOn(pid uint32, id correlate.Identity) error {
 	s.setLive(pid, id.StartNS)
+	s.java.lookFor(pid, id.StartNS)
 	id.Bound = s.boundOf(pid)
 	return s.c.Seed(pid, id)
 }

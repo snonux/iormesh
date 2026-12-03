@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"iormesh/internal/agentspool"
 	"iormesh/internal/bpf"
@@ -39,6 +40,13 @@ type javaOutput struct {
 	// from tells the join when the session began to trace a process (the
 	// join's TracedFrom, task yr4); tests record the calls instead.
 	from func(pid uint32, start, mono uint64)
+	// looks are the processes whose ring is looked for among their
+	// mappings (ringlookup.go, decision #58), under lookMu: the late
+	// attacher asks from its own goroutine. lookFull says the overflow
+	// was named.
+	lookMu   sync.Mutex
+	looks    map[lookupKey]*ringLookup
+	lookFull bool
 }
 
 // monoNow and monoOffset read CLOCK_MONOTONIC and sample boot − mono
@@ -128,12 +136,16 @@ func (o *javaOutput) sink(next schema.Sink) schema.Sink {
 }
 
 // tracedFrom tells the join that the session traces pid, started at
-// start, from mono (CLOCK_MONOTONIC) on. Without -spool it does nothing.
+// start, from mono (CLOCK_MONOTONIC) on, and looks for its ring outside
+// the spools (lookFor, decision #58). Without -spool it does nothing.
 func (o *javaOutput) tracedFrom(pid uint32, start, mono uint64) {
-	if o == nil || o.from == nil {
+	if o == nil {
 		return
 	}
-	o.from(pid, start, mono)
+	o.lookFor(pid, start)
+	if o.from != nil {
+		o.from(pid, start, mono)
+	}
 }
 
 // attachMarks probes one JVM's natives through the tracer, in the
@@ -193,10 +205,12 @@ func (o *javaOutput) mark(r *types.JavaMarkEvent) {
 		Cookie: r.Cookie, EntryMono: r.Entry})
 }
 
-// scan hands the joiner the rings that appeared, and reports each file
-// the spool refused (a planted or foreign file) once on stderr.
+// scan hands the joiner the rings that appeared, those of its spools and
+// those its lookups found among traced JVMs' mappings (lookups, decision
+// #58), and reports each file the spool refused (a planted or foreign
+// file) once on stderr.
 func (o *javaOutput) scan() ([]correlate.AgentRing, error) {
-	var out []correlate.AgentRing
+	out := o.lookups()
 	var errs []error
 	for _, d := range o.dirs {
 		rings, skipped, err := d.Scan()
