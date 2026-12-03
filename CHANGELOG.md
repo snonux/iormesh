@@ -147,7 +147,14 @@ then the features and changes of the latest round.
   follows runs one more activation pass when its last target is
   gone, and its grace starts at that pass. The activation record
   grows from 40 to 56 bytes, and `follow_map`'s value from 8 to 32
-  (only when following).
+  (only when following). A matching exec record of a process that has
+  exited no longer makes its pid's next process a target. A fork of a
+  promoted process while another of its threads activates its move is
+  a target's, and the full-room walk no longer counts a later target
+  at an exited ancestor's pid. The summary's `follow_limit` figure is
+  now `children of followed processes refused N`: a target's
+  descendant among them that the session learns of is still moved and
+  traced.
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).

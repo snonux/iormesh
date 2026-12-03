@@ -85,7 +85,9 @@ fork harness and table above check that word, not `TRACED`:
   clock reads; `wordreuse_harness_test.go` (os4) every other writer's.
 - `TestForkOrderObject` lets subprograms, the activation, look up the
   maps of the classes and reserve their own records, but no
-  subprogram may insert or delete.
+  subprogram may insert or delete. *Superseded by oq4:* one delete on
+  `follow_map` is allowed now (see
+  [Promotion](#promotion-task-oq4-2026-12-03)).
 
 ## Taking a running process on (task kq4, step 6)
 
@@ -202,7 +204,17 @@ test and run every time.
   a chain of links of 1 or 8 steps to a target places the child in
   `target_map` (mode 7); 9 steps, or an ancestor whose target word is
   another process's (mode 8), refuse it, counted. Caught: no walk, a
-  walk of 9, a walk without the start compare.
+  walk of 9, a walk without the start compare. Review round 1 (K1):
+  after the promotion before map call 3, another thread of the creator
+  activates its word and deletes its followed element before the
+  promoted look (mode 9): the child is a target, with room and with
+  `follow_map` full (it was followed, or refused); promoted before
+  call 6 and activated before call 8, the walk finds the creator's own
+  word. An exited ancestor's pid with a later target's `UNANN` word
+  (mode 10) refuses the child; a running promoted ancestor whose
+  followed word is still `TRACED` (mode 11) places it. Caught: a
+  promoted creator only while `UNANN`, a walk without the creator's own
+  word, a walk without the ancestor's followed word.
 - **`TestAdoptLink`** (`internal/adoption_root_test.go`, private PID
   namespace, pid 1 the followed creator): the child's activation record
   names pid 1 with the fork record's creator start; taken on again
@@ -250,7 +262,16 @@ test and run every time.
   gone. `TestFollowLimitPattern` no longer expects the message to say
   that refused children can be a matched process's.
   `TestFollowGraphForgetKeepsLineage`: a forgotten process's children
-  are linked to its parent.
+  are linked to its parent. Review round 1: `TestStaleExecMovesNothing`
+  (U1): a matching exec record of an exited process at pid 20 neither
+  moves 20's next process nor its child, nor links it to the app (it
+  moved both); `TestRefusedTargetWordOfFollowedTarget`: a target in
+  the session that the kernel still follows stays live after a refused
+  target word until its followed activation (it left at once);
+  `TestUnknownTargetJoinsLiveNoFollow`: the same as
+  `TestUnknownTargetJoinsLive` without following (an activation
+  without `setLive` fails both). The `follow_limit` texts say
+  "refused" (`TestFollowLimitNamed`).
 - **`args.pattern` on the matched exec**: `TestPatternOnMatchedExec`
   (`internal/schema`), `TestExecPatternLinksApp` (`internal/correlate`)
   and `TestRebuildMatchedExec` (`internal/federate`), which also
@@ -258,8 +279,9 @@ test and run every time.
 
 **Static cost** against 3f56793's object: in
 [#52](../../decisions/decided/following/promotion.md)'s cost entry
-(fork hooks +293 and +307 slots, `iormesh_activate` +46, the syscall
-handlers +1 each, the object 0.39 % larger). The activation record
+(fork hooks +341 and +352 slots, `iormesh_activate` +46, the syscall
+handlers +1 each, the object 0.46 % larger, after review round 1).
+The activation record
 grows from 40 to 56 bytes. Nothing is timed (task uq4).
 
 Not tested: a promotion on el9 or arm64; a real session, with the real

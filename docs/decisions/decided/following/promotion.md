@@ -36,7 +36,13 @@ activation, and settles what both left to task oq4.
       every record of the process waits behind it (#51). So a process
       that makes any record, a fork included, has shown its creator
       first. The session adds such a process under its creator, and to
-      its live set, if it did not know it.
+      its live set, if it did not know it. *Rare misses:* a process
+      whose element has no link of its own (an element of an earlier
+      process, or a re-armed one, names no creator) and whose fork
+      record is lost, and a process whose creator the graph forgot
+      (it exited) before the process's first record came, are not
+      known to the session: they stay followed in the kernel, are not
+      moved, and their children are followed of unknown hop.
     - *Lineage outlives an exit.* When the graph forgets an exited
       process, its children are linked to its parent, so a promotion
       reaches a grandchild whose parent has gone. Until now the link
@@ -71,6 +77,10 @@ activation, and settles what both left to task oq4.
     `target_map` entry (`IORMESH_OP_ADOPT`, unchanged). No process that
     started after the bound passes it, so an old record can never move
     the pid's next process, also within one clock tick of its start.
+    A matching exec record also moves nothing unless the session's live
+    process of its pid is the record's (the tick of its `leader_start`,
+    as for a refusal): an old exec of an exited process neither makes
+    the pid's next process a target nor links it to the app (review U1).
     The pidfd only keeps a word from being written for a process that
     has gone. A word written while the process passes its exit hook is
     withdrawn by #51's sweep. The process activates its target word at
@@ -101,7 +111,11 @@ activation, and settles what both left to task oq4.
     fork hook reads its creator's class after its own reserve; a
     followed creator whose `target_map` word is `UNANN(b)` by then, with
     its exact start at or before `b`, counts as a target, as the
-    creator re-armed by an adoption does since #51's review. So a fork
+    creator re-armed by an adoption does since #51's review; so does one
+    whose word is `TRACED` with its own start already, as another of
+    its threads can activate the word while the fork runs, after the
+    class read saw `UNANN` (review K1: the record, after that
+    activation record, said followed). So a fork
     record that comes after the promotion's activation record always
     says target, and one before it may say followed, which the session
     takes as a target's child, as its creator is at hop 0 (#48). The
@@ -120,7 +134,12 @@ activation, and settles what both left to task oq4.
     not: the pid can be freed and given to another process while it
     runs, and a delete would take that one's entry. A process activated
     there keeps its slot until it exits (known limit, counted
-    nowhere). *As built:* `iormesh_gate_task` answers a `TRACED`
+    nowhere). The own delete's result is not counted either: it is
+    mostly "no entry" (a target never followed), and a failed delete
+    (a bucket locked by a program it interrupted) only keeps the room,
+    as the iterator's limit does; a drop count would report a lost
+    record that was not lost. *As built:* `iormesh_gate_task` answers
+    a `TRACED`
     followed word before it looks at an `UNANN` target word, so the
     activation pass does not activate the moved word of a process
     whose followed word is active; its own next event does, and frees
@@ -130,14 +149,31 @@ activation, and settles what both left to task oq4.
   - **The budget.** A child that a moved process's descendant forks
     before the session has moved that descendant gets the followed
     class, and needs room. If `follow_map` is full, the fork hook
-    walks the links before it refuses the child: the creator's link,
-    then that ancestor's, at most 8 steps, and if one ancestor's
-    `target_map` word is `TRACED(s)` with `s` its link's start, or
-    `UNANN(b)` with that start at or before `b`, the child goes into
-    `target_map` with its bound, and its record says target. Only this
+    walks the links before it refuses the child: first the creator's
+    own `target_map` word (its followed element may be gone, deleted by
+    another thread's activation of its moved word, review K1), then the
+    creator's link, then that ancestor's, at most 8 steps, and if one
+    ancestor's `target_map` word is `TRACED(s)` with `s` its link's
+    start, or `UNANN(b)` with that start at or before `b` while the
+    ancestor still runs (its followed element still `TRACED(s)`), the
+    child goes into `target_map` with its bound, and its record says
+    target. An `UNANN` word alone would also pass a later target at an
+    exited ancestor's pid, whose bound is after its own start. The walk
+    reads the word and the link's bound again after the link, so an
+    element given to another process in between stops it. Only this
     rare path walks; the fast paths and every other fork are unchanged.
     A chain broken by an exit, or longer than 8, refuses the child as
-    before (`follow_limit`).
+    before (`follow_limit`). *Known limits:* a promoted ancestor whose
+    followed word is not `TRACED` (re-armed by a take-on, not active
+    since) is missed, and its descendant's child refused; the re-read
+    holds only if an insert's copy makes the word visible no later than
+    the link, which the kernel's `memcpy` does not promise (an element
+    of an exiting process, reused while a walk reads it; no test forces
+    it). The session cannot tell which children the budget refused: one
+    it learns of all the same (its pid had a live word of an earlier
+    process, so its fork record came) and that descends from a target
+    is moved and traced; the stderr line and the summary say "refused",
+    and that the session may still move such a one.
   - **The app link.** The exec event of a followed process whose exec
     matches the pattern carries `args.pattern`, the session's pattern
     (an appended optional field, task ze4), and the correlator adds the
@@ -161,13 +197,15 @@ activation, and settles what both left to task oq4.
     | --- | --- |
     | the process forks while the session moves it | the record comes before the move's activation record and says followed, so the child moves too; or it says target |
     | a descendant forks before the session moves it | the child is followed until the session moves it (its fork or activation record names the creator); a full `follow_map` walks the links |
-    | a descendant's fork record is lost | its activation record names its creator before any record of its own |
+    | a descendant's fork record is lost | its activation record names its creator before any record of its own, if its element is its own; an earlier process's or a re-armed element names none (a rare miss, above) |
+    | another thread of the moved process activates its word during a fork | the fork hook takes `TRACED` with the creator's own start as a target too; with `follow_map` full the walk looks at the creator's own word first |
+    | an ancestor in the walk has exited, and its pid is a new target's | its followed element no longer holds `TRACED` with its start: no target |
     | a descendant whose fork record is lost makes no record at all | the activation pass of a seeding, or the one before a port session ends, activates it |
     | a descendant exits before its move | the pidfd check writes nothing |
     | it exits after the write | the word never activates; the sweep withdraws it |
     | an intermediate process exited before the promotion | the graph linked its children to its parent |
     | a descendant's pid is reused | the bound (its exact start or its fork bound) refuses the stranger, counted |
-    | the exec record of the match is old | the bound is the exec's `leader_start`: only that process passes |
+    | the exec record of the match is old | the session acts only if its live process of the pid is the record's; the bound is the exec's `leader_start`: only that process passes |
     | a word written for an earlier process meets the creator's fork | the fork hook compares the creator's start with it |
     | `target_map` is full | the descendant stays followed in the kernel, named once |
     | an iterator activates the moved word | the slot stays until the exit (known limit) |
@@ -179,29 +217,30 @@ activation, and settles what both left to task oq4.
     8192 x 24 = 192 KiB more, preallocated, only when following. One
     more `target_map` lookup per fork of a followed process (its class
     for good finds `FOLLOWED`, and the hook asks for a moved word), one
-    start read only if it finds `UNANN`, one delete per moved process,
-    and the walk only when `follow_map` is full. Per moved
-    process userspace makes one test run and opens one pidfd.
-    *Static slots, not time* (`llvm-objdump -t`, slots = bytes / 8;
-    Fedora clang, x86_64): b0a0418's object, built with `mage
-    bpfBuild` on 2026-12-03 at 03:16, against the one built at
-    01:01 in the worktree of 3f56793, whose C sources b0a0418's
-    first parent 0a71516 has unchanged; the orchestrator confirmed
-    that worktree clean at 3f56793 and its object built after the
-    last C commit. The fork hooks grow from
-    1394 to 1687 slots (`tracepoint`, +293) and 1404 to 1711 (PID
-    namespace, +307): the promoted creator's lookup and start
-    compare, the link and the walk; `iormesh_activate` (`.text`)
-    from 318 to 364 (+46): the link in the record and the
-    delete of its own followed entry; 729 syscall handlers by 1
-    each (the call's third argument, `own`), `execveat`'s enter by
-    5 and
-    `recvmmsg`'s enter by -3; the exit hook and the signal hook
-    by 2; the exec hook, the rename hook, the activation pass and
-    the seeding iterator by 1; `iormesh_user_op` by 4. Of 751
-    functions, 741 differ. The object's programs hold 355,840
-    slots, 1,389 or 0.39 % over 354,451. Nothing was loaded or
-    timed for this (task uq4).
+    start read only if it finds `UNANN` or `TRACED`, one delete per
+    moved process, and the walk only when `follow_map` is full. Per
+    moved process userspace makes one test run and opens one pidfd.
+    *Static slots, not time* (`llvm-objdump -t`, slots = bytes / 8 of
+    the function symbols; x86_64): the object of 5ec8a37, whose C
+    sources the final commit of the review has unchanged, built with
+    `mage bpfBuild` on 2026-12-03 at 04:28 (Homebrew clang 22.1.1 on
+    the PATH), against the one built at 01:01 in the worktree of
+    3f56793 (354,451 slots, its fork hooks 1394 and 1404,
+    `iormesh_activate` 318; that build's compiler was not recorded),
+    whose C sources oq4's first commits left unchanged; the
+    orchestrator confirmed that worktree clean at 3f56793 and its
+    object built after the last C commit. The fork hooks grow to 1735
+    slots (`tracepoint`, +341) and 1756 (PID namespace, +352): the
+    promoted creator's lookup and start compare, the link and the walk
+    with its checks; `iormesh_activate` (`.text`) to 364 (+46): the
+    link in the record and the delete of its own followed entry. The
+    other changes, measured on b0a0418's object: 729 syscall handlers
+    by 1 slot each (the call's third argument, `own`), `execveat`'s
+    enter by 5 and `recvmmsg`'s enter by -3; the exit hook and the
+    signal hook by 2; the exec hook, the rename hook, the activation
+    pass and the seeding iterator by 1; `iormesh_user_op` by 4. The
+    object's 751 functions hold 356,068 slots, 1,617 or 0.46 % over
+    354,451. Nothing was loaded or timed for this (task uq4).
   - **Constructions compared** (task oq4's notes):
     - *A kernel walk of the descendants at the move*, from the
       process's children list: forbidden by the identity design, and
@@ -254,9 +293,14 @@ activation, and settles what both left to task oq4.
     no record yet shows itself (its activation record) first. An
     activation record of the target class of a process the session
     does not know (its fork record lost) adds it to the live set, as a
-    target: a gap older than oq4, closed here. The walk stops after 8
-    steps, and a child it does not place is a counted refusal. The 16
-    bytes per activation record are accepted; task uq4 measures.
+    target, also in a session that does not follow: a gap older than
+    oq4, closed here. A refused target word of a process the kernel may
+    still follow waits for the pid's next record (#51's review), judged
+    by the process's class in the kernel, not its hop: a target in the
+    session can be followed in the kernel before its move. The walk
+    stops after 8 steps, and a child it does not place is a counted
+    refusal. The 16 bytes per activation record are accepted; task uq4
+    measures.
   - **Tests** (as planned, built in task oq4; listed in
     [testing/sockets/activation.md](../../../testing/sockets/activation.md#promotion-task-oq4-2026-12-03)):
     the reversed two; the graph's lineage after
@@ -272,4 +316,10 @@ activation, and settles what both left to task oq4.
     forks); no new take-on and no attach event with a pattern
     (seeding and agent load are not checked apart); `args.pattern`
     on a matched exec in the schema, the
-    correlator and the rebuild, and an old trace without it.
+    correlator and the rebuild, and an old trace without it. Review
+    round 1 added: a stale exec record that moves nothing; a refused
+    target word of a target the kernel still follows; an unknown
+    target joining the live set without following; the fork harness's
+    creator whose word another thread activates (with room, with
+    `follow_map` full, and before the walk) and a walk past an exited
+    or to a running promoted ancestor.
