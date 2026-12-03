@@ -51,7 +51,7 @@ func meshNode() error {
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		cmd, arg, _ := strings.Cut(sc.Text(), " ")
-		answer, err := n.do(cmd, arg)
+		answer, err := n.run(cmd, arg)
 		if err != nil {
 			return fmt.Errorf("%s %s: %w", cmd, arg, err)
 		}
@@ -71,6 +71,15 @@ type node struct {
 	udpNode
 }
 
+// run runs one command: a UDP one (meshudp.go), else one of do's.
+func (n *node) run(cmd, arg string) (string, error) {
+	if command, ok := udpCommands[cmd]; ok {
+		return command(&n.udpNode, arg)
+	}
+	return n.do(cmd, arg)
+}
+
+// do runs one of the TCP, file and process commands.
 func (n *node) do(cmd, arg string) (string, error) {
 	switch cmd {
 	case "listen":
@@ -101,9 +110,6 @@ func (n *node) do(cmd, arg string) (string, error) {
 		return "", nil
 	case "setuid":
 		return "", setUser(arg)
-	}
-	if answer, ok, err := n.udp(cmd, arg); ok {
-		return answer, err
 	}
 	return "", errors.New("unknown command")
 }

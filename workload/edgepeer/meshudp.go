@@ -23,7 +23,7 @@ type udpNode struct {
 	held   []*exec.Cmd
 }
 
-// udp runs one UDP command and reports whether cmd is one:
+// udpCommands are the UDP commands, each with its argument:
 //
 //	udpserve A     an unconnected socket bound at A that echoes every
 //	               datagram to its sender (recvfrom, sendto)
@@ -41,30 +41,32 @@ type udpNode struct {
 //	udpping        each socket udpdial made sends a byte again and waits
 //	               for its echo
 //	udpclose       closes every UDP socket, and ends udpshare's children
-func (u *udpNode) udp(cmd, arg string) (answer string, ok bool, err error) {
-	switch cmd {
-	case "udpserve", "udpreuse":
-		return "", true, u.serve(arg, cmd == "udpreuse")
-	case "udpshare":
-		answer, err = u.share(arg)
-	case "udpdial":
+//
+// A table, not a switch: the mesh-node's own dispatch stays as it was.
+var udpCommands = map[string]func(u *udpNode, arg string) (string, error){
+	"udpserve": func(u *udpNode, arg string) (string, error) { return "", u.serve(arg, false) },
+	"udpreuse": func(u *udpNode, arg string) (string, error) { return "", u.serve(arg, true) },
+	"udpshare": (*udpNode).share,
+	"udpdial": func(u *udpNode, arg string) (string, error) {
 		addr, local, _ := strings.Cut(arg, " ")
-		answer, err = u.dial(addr, local, true)
-	case "udppair":
+		return u.dial(addr, local, true)
+	},
+	"udppair": func(u *udpNode, arg string) (string, error) {
 		local, addr, _ := strings.Cut(arg, " ")
-		answer, err = u.dial(addr, local, false)
-	case "udpsend":
-		answer, err = u.send(arg)
-	case "udpping":
-		for _, c := range u.dialed {
-			err = errors.Join(err, pingUDP(c))
-		}
-	case "udpclose":
-		err = u.close()
-	default:
-		return "", false, nil
+		return u.dial(addr, local, false)
+	},
+	"udpsend":  (*udpNode).send,
+	"udpping":  func(u *udpNode, _ string) (string, error) { return "", u.ping() },
+	"udpclose": func(u *udpNode, _ string) (string, error) { return "", u.close() },
+}
+
+// ping has each socket udpdial made send a byte and wait for its echo.
+func (u *udpNode) ping() error {
+	var err error
+	for _, c := range u.dialed {
+		err = errors.Join(err, pingUDP(c))
 	}
-	return answer, true, err
+	return err
 }
 
 // serve binds an unconnected socket at addr and echoes on it.
