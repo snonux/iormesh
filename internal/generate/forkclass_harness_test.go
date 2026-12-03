@@ -125,6 +125,9 @@ struct activation_event {
 // SIM_RACE says mode m promotes the creator and then activates its word
 // from another thread (modes 9 and 13).
 #define SIM_RACE(m) ((m) == 9 || (m) == 13)
+// SIM_DRAIN is mode 14: before map call at, userspace sets the drain switch
+// (decision #53).
+#define SIM_DRAIN 14
 
 static int IORMESH_FOLLOWED = 1, IORMESH_EXEC_WATCH = 1;
 static int target_map, follow_map, follow_refused_map;
@@ -214,7 +217,12 @@ static void iormesh_rw_flush(__u32 tid) {
     (void)tid;
 }
 
+// sim_drain is the drain switch (decision #53), 0 until mode 14 sets it.
+static __u64 sim_drain;
+
 static __u64 *iormesh_clock(__u32 i) {
+    if (i == IORMESH_CLOCK_DRAIN)
+        return &sim_drain;
     return i == IORMESH_CLOCK_EPOCH ? &sim_epoch : i == IORMESH_CLOCK_LAST ? &sim_last : NULL;
 }
 
@@ -269,6 +277,10 @@ static void sim_step(void) {
     }
     if (sim_calls != sim_at || !sim_user)
         return;
+    if (sim_user == 'd') {
+        sim_drain = 101;
+        return;
+    }
     if (sim_user == 'p') {
         SIM_T(sim_creator).word = IORMESH_WORD(IORMESH_STATE_UNANN, sim_mode == 6 ? 40 : 60);
         return;
@@ -540,8 +552,12 @@ int main(int argc, char **argv) {
     for (int i = 0; i < followed - '0'; i++)
         sim_put(240 + i, 'f');
     sim_creator = creator;
-    sim_user = sim_mode == 3 ? 'c' : sim_mode == 4 || (sim_mode >= 7 && !SIM_RACE(sim_mode)) ? 0 : sim_mode >= 5 ? 'p' : 'a';
-    if (sim_mode >= 7 && !SIM_RACE(sim_mode)) {
+    sim_user = sim_mode == SIM_DRAIN ? 'd'
+               : sim_mode == 3 ? 'c'
+               : sim_mode == 4 || (sim_mode >= 7 && !SIM_RACE(sim_mode)) ? 0
+               : sim_mode >= 5 ? 'p'
+                               : 'a';
+    if (sim_mode >= 7 && !SIM_RACE(sim_mode) && sim_mode != SIM_DRAIN) {
         sim_chain(sim_at, sim_mode);
         sim_at = 0;
     }
@@ -655,6 +671,23 @@ var forkClassScenarios = []forkClassScenario{
 	{"promoted creator activated by another thread", "100 f n 00 3 9", "2 U- 2 0 0 0 1 0"},
 	{"promoted creator activated by another thread, full", "100 f n 02 3 9", "2 U- 2 0 0 0 1 0"},
 	{"promoted creator activated before the walk", "100 f n 02 6 13", "2 U- 2 0 0 0 1 0"},
+	// Decision #53: userspace sets the drain switch before map call at
+	// (mode 14) of a followed creator's fork: the gate's two looks (1, 2),
+	// the class read (3, 4), the promoted look (5), the child's insert (6)
+	// or the scope's look at it (9). Once a read saw the switch set, no
+	// record says followed, none says unknown with a followed entry, and
+	// the child never activates (its gate, the fifth field, is 0); a run
+	// that already saw it at the gate reserves nothing. A target creator's
+	// child is the same as without the switch.
+	{"drain: switch before the gate", "100 f n 00 1 14", "x -- 0 0 0 0 0 0"},
+	{"drain: switch before the gate's followed look", "100 f n 00 2 14", "x -- 0 0 0 0 0 0"},
+	{"drain: switch before the class", "100 f n 00 3 14", "x -- 0 0 0 0 0 1"},
+	{"drain: switch before the class's followed look", "100 f n 00 4 14", "x -- 0 0 0 0 0 1"},
+	{"drain: switch before the promoted look", "100 f n 00 5 14", "x -- 0 0 0 0 0 1"},
+	{"drain: switch before the insert", "100 f n 00 6 14", "x -U 0 0 0 0 0 1"},
+	{"drain: switch before the scope", "100 f n 00 9 14", "x -U 0 0 0 0 0 1"},
+	{"drain: stale followed child", "100 f f 00 1 14", "x -U 0 0 0 0 0 0"},
+	{"drain: target creator", "100 t n 00 1 14", "2 U- 2 0 0 0 1 0"},
 }
 
 // forkCreatorRace is review K1 of task kq4: userspace takes a traced
@@ -826,6 +859,14 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 	"a failed reserve is a drop also without a record due": {
 		"        if (scope_flags != IORMESH_NEWTASK_SILENT)\n            ior_count_ringbuf_drop();",
 		"        ior_count_ringbuf_drop();", "reserve fails, refused child"},
+	// Decision #53: a reader that ignores the drain switch.
+	"the gate ignores the drain switch": {"        if (f && iormesh_following()) {\n            w = f->word;",
+		"        if (f) {\n            w = f->word;", "drain: switch before the gate"},
+	"the inheritance ignores the drain switch": {"    if (!iormesh_following())\n        return cls;",
+		"    if (!IORMESH_FOLLOWED)\n        return cls;", "drain: switch before the promoted look"},
+	"a followed word stays live after the drain switch": {
+		"    return f && iormesh_word_live(f->word) && iormesh_following();",
+		"    return f && iormesh_word_live(f->word);", "drain: stale followed child"},
 	"no second target_map read in the filter": {"        t = bpf_map_lookup_elem(&target_map, &tgid);\n" +
 		"        if (t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED)\n            return IORMESH_CLASS_TARGET;\n    }",
 		"    }", "filter"},
@@ -850,8 +891,8 @@ var forkClassFileOrder = []string{"activate.c", "filter.c", "exec.c"}
 var forkClassFunctions = map[string][]string{
 	"activate.c": {"iormesh_take_bound", "iormesh_reserve_act", "iormesh_refuse", "iormesh_act_link",
 		"iormesh_act_word"},
-	"filter.c": {"iormesh_entry_class", "iormesh_pid_targeted", "iormesh_word_live", "iormesh_target_live",
-		"iormesh_entry_live", "iormesh_gate", "iormesh_filter_tgid"},
+	"filter.c": {"iormesh_following", "iormesh_entry_class", "iormesh_pid_targeted", "iormesh_word_live",
+		"iormesh_target_live", "iormesh_entry_live", "iormesh_gate", "iormesh_filter_tgid"},
 	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_watch_exec", "iormesh_put_target",
 		"iormesh_put_followed", "iormesh_rearm_word", "iormesh_rearm", "iormesh_make_target",
 		"iormesh_word_of", "iormesh_target_word_of", "iormesh_walk", "iormesh_make_followed", "iormesh_raise",

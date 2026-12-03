@@ -10,7 +10,9 @@
 // index goes through iormesh_index_mask (task ll4); the target-set tests
 // also accept followed processes, and iormesh_entry_class gives a process's
 // class (task jq4); filter() activates an entry taken on (iormesh_gate,
-// activate.c), and counts the gap of a pending entry only (task kq4).
+// activate.c), and counts the gap of a pending entry only (task kq4); a
+// followed word counts as none once the drain switch is set
+// (iormesh_following, task nq4).
 
 //+build ignore
 
@@ -842,6 +844,27 @@ static __always_inline void ior_emit_second_name_fixup(__u32 tid, __u32 enter_tr
 #define IORMESH_CLASS_FOLLOWED 3
 #define IORMESH_CLASS_SHIFT 8
 
+// iormesh_clock (activate.c) is slot i of clock_map, declared here for
+// iormesh_following.
+static __always_inline __u64 *iormesh_clock(__u32 i);
+
+// iormesh_following says whether the kernel still traces followed
+// processes: the session follows (IORMESH_FOLLOWED) and its drain has not
+// set the switch (decision #53, clock_map's IORMESH_CLOCK_DRAIN). Every
+// reader of a follow_map word asks it only after it has found one, so a
+// target's record and an untraced process pay nothing for it, a followed
+// one an inlined array lookup and a load. Once set, the switch stays, and
+// one CPU's reads of one word never go back in time, so within one
+// program run every read after one that saw it set sees it set too.
+static __always_inline int iormesh_following(void) {
+    __u64 *drain;
+
+    if (!IORMESH_FOLLOWED)
+        return 0;
+    drain = iormesh_clock(IORMESH_CLOCK_DRAIN);
+    return drain && !*(volatile __u64 *)drain;
+}
+
 // iormesh_entry_class is the class of tgid's entry, TARGET or FOLLOWED, or
 // UNKNOWN if it has none that is traced. It activates nothing (an UNANN
 // entry is not traced yet): the hooks that may activate their own process
@@ -850,6 +873,8 @@ static __always_inline void ior_emit_second_name_fixup(__u32 tid, __u32 enter_tr
 // to target_map without a moment in neither, so target_map is read again:
 // a move between the first two lookups would otherwise look like no entry.
 // (Not shown for weakly ordered CPUs, which may reorder these reads.)
+// After the drain switch a followed word counts as none (iormesh_following,
+// decision #53); target_map is read as before.
 static __always_inline __u32 iormesh_entry_class(__u32 tgid) {
     struct iormesh_target *t;
     struct iormesh_followed *f;
@@ -862,7 +887,7 @@ static __always_inline __u32 iormesh_entry_class(__u32 tgid) {
     if (!IORMESH_FOLLOWED)
         return IORMESH_CLASS_UNKNOWN;
     f = bpf_map_lookup_elem(&follow_map, &tgid);
-    if (f && IORMESH_WORD_STATE(f->word) == IORMESH_STATE_TRACED)
+    if (f && IORMESH_WORD_STATE(f->word) == IORMESH_STATE_TRACED && iormesh_following())
         return IORMESH_CLASS_FOLLOWED;
     t = bpf_map_lookup_elem(&target_map, &tgid);
     return t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;
@@ -899,7 +924,8 @@ static __always_inline int iormesh_target_live(__u32 tgid) {
 
 // iormesh_entry_live reports whether tgid has a live entry in either map:
 // the fork hook's test of a child that has not run, which activates
-// nothing.
+// nothing. After the drain switch a followed word is not live: it can no
+// longer activate (decision #53).
 static __always_inline int iormesh_entry_live(__u32 tgid) {
     struct iormesh_followed *f;
 
@@ -910,7 +936,7 @@ static __always_inline int iormesh_entry_live(__u32 tgid) {
     if (!IORMESH_FOLLOWED)
         return 0;
     f = bpf_map_lookup_elem(&follow_map, &tgid);
-    return f && iormesh_word_live(f->word);
+    return f && iormesh_word_live(f->word) && iormesh_following();
 }
 
 // IORMESH_ACT_LOST is iormesh_activate's answer for an event that is lost
@@ -933,7 +959,11 @@ static __always_inline __u64 iormesh_current_start(void);
 // filter() sees. target_map is read first, as targets make most records,
 // and again for the reason iormesh_entry_class gives. The process is the
 // current one, so its activation of a target word frees its followed room
-// (decision #52, iormesh_activate).
+// (decision #52, iormesh_activate). After the drain switch (decision #53)
+// a followed word is neither traced nor activated: the process makes no
+// record unless target_map has it, which is read first, so a promotion in
+// flight activates as a target. The switch is read only once a followed
+// word was found.
 static __always_inline __u32 iormesh_gate(__u32 tgid) {
     struct iormesh_target *t;
     struct iormesh_followed *f;
@@ -952,7 +982,7 @@ static __always_inline __u32 iormesh_gate(__u32 tgid) {
     }
     if (IORMESH_FOLLOWED) {
         f = bpf_map_lookup_elem(&follow_map, &tgid);
-        if (f) {
+        if (f && iormesh_following()) {
             w = f->word;
             if (IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
                 return IORMESH_CLASS_FOLLOWED;

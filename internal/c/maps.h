@@ -11,7 +11,8 @@
 // follow_map and follow_refused_map added (task jq4); both maps' values carry
 // one word of state and time, and clock_map and activation_stat_map are
 // added (task kq4); follow_map's value carries a link to the creator
-// (struct iormesh_followed, task oq4).
+// (struct iormesh_followed, task oq4); clock_map holds the drain switch,
+// and drain_sync_map is its barrier (task nq4).
 
 //+build ignore
 
@@ -127,16 +128,47 @@ struct {
 //                        before it was forked before any entry existed
 //   IORMESH_CLOCK_OUT    the bound userspace's last IORMESH_OP_BOUND took,
 //                        which it reads back (a test run returns 32 bits)
+//   IORMESH_CLOCK_DRAIN  the drain switch (decision #53): 0 while the
+//                        session follows, then the bound at which its drain
+//                        stopped the followed processes, set once
+//                        (IORMESH_OP_DRAIN, userop.c; iormesh_following,
+//                        filter.c)
 // An ARRAY, so each access is an inlined lookup.
 #define IORMESH_CLOCK_LAST 0
 #define IORMESH_CLOCK_EPOCH 1
 #define IORMESH_CLOCK_OUT 2
+#define IORMESH_CLOCK_DRAIN 3
 struct {
     __uint(type, BPF_MAP_TYPE_ARRAY);
-    __uint(max_entries, 3);
+    __uint(max_entries, 4);
     __type(key, __u32);
     __type(value, __u64);
 } clock_map SEC(".maps");
+
+// drain_sync_map is the drain's barrier (decision #53), never read by a
+// program: userspace updates its one element after it set the drain
+// switch, and the kernel answers an update of a map-in-map only after a
+// grace period (maybe_wait_bpf_programs, upstream since 4.20, checked in
+// v5.14), so every program that may have read the switch open has ended
+// by then, and its record has its place in the ring before the mark that
+// follows (internal/bpf, StopFollowed). The element is drain_sync_inner,
+// put there at load and again by each update.
+struct iormesh_sync_inner {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, __u32);
+} drain_sync_inner SEC(".maps");
+
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY_OF_MAPS);
+    __uint(max_entries, 1);
+    __uint(key_size, sizeof(__u32));
+    __uint(value_size, sizeof(__u32));
+    __array(values, struct iormesh_sync_inner);
+} drain_sync_map SEC(".maps") = {
+    .values = {[0] = &drain_sync_inner},
+};
 
 // activation_stat_map counts what the activation refused or could not do
 // (decision #51), per CPU as ringbuf_drop_map:

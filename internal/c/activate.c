@@ -180,7 +180,9 @@ static __always_inline __u32 iormesh_act_once(__u32 pid, __u64 start) {
     if (!IORMESH_FOLLOWED)
         return 0;
     f = bpf_map_lookup_elem(&follow_map, &pid);
-    if (f) {
+    // After the drain switch a followed word is neither activated nor
+    // refused (decision #53).
+    if (f && iormesh_following()) {
         w = *(volatile __u64 *)&f->word;
         if (IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
             return IORMESH_CLASS_FOLLOWED;

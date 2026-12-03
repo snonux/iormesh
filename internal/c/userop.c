@@ -54,6 +54,13 @@
 // (IORMESH_ACT_WITHDRAWN), or 0 if the word changed: activated, re-armed,
 // or the element went to another pid, whose word, unique, is another.
 #define IORMESH_OP_WITHDRAW 7
+// IORMESH_OP_DRAIN sets the drain switch (decision #53): clock_map's
+// IORMESH_CLOCK_DRAIN slot gets a bound, once, by compare-and-exchange from
+// 0, and is never cleared. From then on the kernel treats every followed
+// word as absent (iormesh_following, filter.c). It returns 1 once the
+// switch is set, now or before, or 0 if no bound could be taken (counted).
+// Userspace then waits for a grace period (drain_sync_map, maps.h).
+#define IORMESH_OP_DRAIN 8
 
 // IORMESH_OP_ADOPT's answers, by the word it found:
 //   WRITTEN  none, NONE or PENDING: the word is UNANN(bound) now
@@ -70,6 +77,8 @@
 //            reason: it may be an earlier process's, which its own bound
 //            refuses (one bound per class, kr4)
 //   FAILED   no write: the exchange lost every try
+//   STOPPED  no write, a followed adoption only: the drain switch is set
+//            (decision #53), so the word would never activate
 #define IORMESH_ADOPT_FAILED 0
 #define IORMESH_ADOPT_WRITTEN 1
 #define IORMESH_ADOPT_KEPT 2
@@ -77,6 +86,7 @@
 #define IORMESH_ADOPT_STALE 4
 #define IORMESH_ADOPT_FULL 5
 #define IORMESH_ADOPT_BUSY 6
+#define IORMESH_ADOPT_STOPPED 7
 // IORMESH_ADOPT_LOST is an exchange that lost: look the key up again.
 #define IORMESH_ADOPT_LOST 0xff
 
@@ -197,18 +207,19 @@ static __always_inline int iormesh_withdraw(__u32 pid, __u64 class, __u64 w) {
 }
 
 // iormesh_op_clock takes a bound into clock_map's slot i: always for the
-// output slot, only once for the epoch.
+// output slot, only once for the epoch and the drain switch.
 static __always_inline int iormesh_op_clock(__u32 i) {
     __u64 *slot = iormesh_clock(i), bound;
+    int once = i == IORMESH_CLOCK_EPOCH || i == IORMESH_CLOCK_DRAIN;
 
     if (!slot)
         return 0;
-    if (i == IORMESH_CLOCK_EPOCH && *slot)
+    if (once && *slot)
         return 1;
     bound = iormesh_take_bound();
     if (!bound)
         return 0;
-    if (i == IORMESH_CLOCK_EPOCH)
+    if (once)
         __sync_val_compare_and_swap(slot, 0, bound);
     else
         *slot = bound;
@@ -229,6 +240,8 @@ int iormesh_user_op(struct bpf_raw_tracepoint_args *ctx) {
         return iormesh_op_clock(IORMESH_CLOCK_OUT);
     case IORMESH_OP_EPOCH:
         return iormesh_op_clock(IORMESH_CLOCK_EPOCH);
+    case IORMESH_OP_DRAIN:
+        return iormesh_op_clock(IORMESH_CLOCK_DRAIN);
     case IORMESH_OP_STARTS:
         return iormesh_start_known();
     case IORMESH_OP_VERDICT:
@@ -241,8 +254,10 @@ int iormesh_user_op(struct bpf_raw_tracepoint_args *ctx) {
         iormesh_hint_set(pid);
         if (class == IORMESH_CLASS_TARGET)
             return iormesh_adopt_target(pid, bound);
+        // After the drain switch a followed word would never activate
+        // (decision #53).
         if (class == IORMESH_CLASS_FOLLOWED && IORMESH_FOLLOWED)
-            return iormesh_adopt_followed(pid, bound);
+            return iormesh_following() ? iormesh_adopt_followed(pid, bound) : IORMESH_ADOPT_STOPPED;
         return IORMESH_ADOPT_FAILED;
     }
     return 0;

@@ -27,7 +27,9 @@
 // drop (task os4); a followed child's entry carries a link to its creator,
 // a promoted creator's children are targets, also once another thread
 // activated its word, and a full follow_map walks the links to a running
-// target (decision #52, task oq4 and its review).
+// target (decision #52, task oq4 and its review); after the drain switch a
+// followed creator passes on no class, and the fork hook's window for the
+// switch's root test (decision #53, task nq4).
 
 //+build ignore
 
@@ -1136,7 +1138,11 @@ static __always_inline __u32 iormesh_inherit(__u32 creator, __u32 cls, __u32 chi
         iormesh_make_target(child, *bound);
         return cls;
     }
-    if (!IORMESH_FOLLOWED)
+    // After the drain switch, as without following: no followed child, no
+    // raise, no none (decision #53). A switch set since the class read
+    // leaves the child without an entry; its record, not in scope then, is
+    // discarded.
+    if (!iormesh_following())
         return cls;
     if (cls == IORMESH_CLASS_FOLLOWED)
         return iormesh_make_followed(creator, child, *bound);
@@ -1306,7 +1312,8 @@ static __always_inline __u32 iormesh_creator_class(__u32 tgid, __u32 gated) {
         return cls;
     }
     // A followed creator: a TARGET now is a move to target_map, which wins.
-    if (cls != IORMESH_CLASS_UNKNOWN || !IORMESH_FOLLOWED)
+    // After the drain switch it has no class (decision #53).
+    if (cls != IORMESH_CLASS_UNKNOWN || !iormesh_following())
         return cls;
     f = bpf_map_lookup_elem(&follow_map, &tgid);
     if (f && IORMESH_WORD_STATE(*(volatile __u64 *)&f->word) == IORMESH_STATE_UNANN)
@@ -1355,6 +1362,11 @@ static __always_inline void iormesh_on_newtask(__u64 clone_flags, __u32 child_ti
     if (!creator_pid || !child_pid)
         return;
     creator_cls = iormesh_gate(creator_pid);
+    // TestDrainSwitchStopsFollowed's window (decision #53): a followed
+    // creator's look at the drain switch kept apart from its reserve; pruned
+    // at load unless Config.TestWiden.
+    if (creator_cls == IORMESH_CLASS_FOLLOWED)
+        iormesh_widen();
     // The creator's folded reads and writes precede the child, which
     // inherits its fd table (rwagg.c); a no-op for an untraced creator.
     iormesh_rw_flush(creator_tid);

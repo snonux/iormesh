@@ -146,7 +146,12 @@ static void iormesh_act_count(__u32 i) {
     (void)i;
 }
 
+// sim_drain is the drain switch (decision #53), never set here.
+static __u64 sim_drain;
+
 static __u64 *iormesh_clock(__u32 i) {
+    if (i == IORMESH_CLOCK_DRAIN)
+        return &sim_drain;
     return i == IORMESH_CLOCK_LAST ? &sim_last : NULL;
 }
 
@@ -478,7 +483,8 @@ var wordReuseFileOrder = []string{"filter.c", "activate.c", "exec.c", "userop.c"
 
 // wordReuseFunctions are the functions the harness cuts out, by file.
 var wordReuseFunctions = map[string][]string{
-	"filter.c": {"iormesh_entry_class", "iormesh_word_live", "iormesh_target_live", "iormesh_entry_live"},
+	"filter.c": {"iormesh_following", "iormesh_entry_class", "iormesh_word_live", "iormesh_target_live",
+		"iormesh_entry_live"},
 	"activate.c": {"iormesh_take_bound", "iormesh_start_known", "iormesh_widen", "iormesh_reserve_act",
 		"iormesh_refuse", "iormesh_act_link", "iormesh_act_word", "iormesh_act_once", "iormesh_activate", "iormesh_gate_task",
 		"iormesh_gate_event_task"},

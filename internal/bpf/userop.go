@@ -34,6 +34,9 @@ const (
 	// opVerdict is IORMESH_OP_VERDICT: adopt exactly one exec's pending
 	// word (targets.go, AdoptExec).
 	opVerdict = 6
+	// opDrain is IORMESH_OP_DRAIN: set the drain switch once
+	// (drainswitch.go, StopFollowed; decision #53).
+	opDrain = 8
 	// clockMapName and clockOut are clock_map and its IORMESH_CLOCK_OUT
 	// slot, where opBound leaves the bound.
 	clockMapName = "clock_map"
@@ -63,6 +66,9 @@ const (
 	// AdoptBusy: a followed adoption of a pid whose target entry is traced
 	// or pending; nothing written, ask again later.
 	AdoptBusy
+	// AdoptStopped: a followed adoption after the drain switch (decision
+	// #53); nothing written, as the word would never activate.
+	AdoptStopped
 )
 
 // TakeOn's answers that the kernel never gives: nothing was written.
