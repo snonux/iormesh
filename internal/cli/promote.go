@@ -18,9 +18,17 @@ import (
 // correlator keeps its state at the extra activation record.
 
 // promoteDue moves p and those of its descendants that the session must
-// move (followGraph.due).
+// move (followGraph.due). Once a drain has begun it moves nothing
+// (decision #53): after the drain switch a moved word would stop the
+// followed one's records, and the children forked between the switch and
+// the word would get no entry, no record and no count. In the final
+// drain's first part the followed processes are still traced, and the
+// session waits for a target in it to end, as before; the switch then
+// stops them. This one guard covers every path to a move: an activation
+// record (activatedFollowed, activatedTarget), a fork record (forked) and
+// setTarget.
 func (s *session) promoteDue(p incarnation) {
-	if s.local == nil {
+	if s.local == nil || s.draining {
 		return
 	}
 	for _, m := range s.local.graph.due(p) {

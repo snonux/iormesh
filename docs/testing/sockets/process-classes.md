@@ -211,7 +211,11 @@ worktree.
   part 2) and `TestDrainSwitchFails` (a failed switch not reported).
   `TestDrainUnfollowed` also checks that a session that does not follow
   sets no switch; that check has no old behaviour to revert to, as
-  there was no switch before #53.
+  there was no switch before #53. Review round 1:
+  `TestStopDrainPromotesNothing` (a matching exec, and a followed
+  child's activation record, during the drain after a stop) was red on
+  38f1c72, `moved [{20 10000003}], want []`, and each of its two guards
+  removed alone fails it (log `nq4-09`).
 - **End to end** (`TestFollowLocalDrainSwitch`): the target exits with
   eight connections while a followed server forks without pause; the
   session ends `targets_exited` within 15 s, without a cut-off.

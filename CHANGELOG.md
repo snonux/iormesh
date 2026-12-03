@@ -165,8 +165,8 @@ then the features and changes of the latest round.
   meanwhile was traced until its fork record was handled, and a pid a
   followed process had left to a target's child could take that
   target's entry with it. The drain after a signal or the duration
-  sets the switch too, and no drain takes a matching exec on any
-  more. A failed switch is a cut-off, on stderr and as a drop event.
+  sets the switch too, and no drain takes a matching exec on or
+  makes a followed process a target any more. A failed switch is a cut-off, on stderr and as a drop event.
   Targets are traced as before.
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;

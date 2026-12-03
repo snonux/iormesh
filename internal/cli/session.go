@@ -412,9 +412,11 @@ func (s *session) earlierExit(r *types.ProcessExitEvent) (earlier, byStamp bool)
 // record's (execOfLive): an old record of an exited process neither makes
 // the pid's next process a target in the session nor links it to the app,
 // nor moves its children (review U1 of task oq4). A process that is a
-// target already, a target's child, stays unlinked, as before.
+// target already, a target's child, stays unlinked, as before. Once a
+// drain has begun no exec promotes (decision #53): the process stays
+// followed, and its exec is recorded without the app link.
 func (s *session) execTraced(r *types.ExecArgvEvent, argv []string) (promoted bool, err error) {
-	if s.local == nil || s.pattern == "" || !s.match.Match(types.StringValue(r.Exe[:]), argv) {
+	if s.local == nil || s.pattern == "" || s.draining || !s.match.Match(types.StringValue(r.Exe[:]), argv) {
 		return false, nil
 	}
 	p := incarnation{r.Pid, s.live[r.Pid]}

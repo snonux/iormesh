@@ -214,6 +214,33 @@ func TestStopDrainTakesNothingOn(t *testing.T) {
 	}
 }
 
+// TestStopDrainPromotesNothing (decision #53, review round 1 of nq4): once
+// a drain has begun, no followed process becomes a target. A matching
+// exec of the followed 20 neither makes it a target in the session nor
+// moves it; and, 20 promoted before the drain, the activation record of
+// its followed child 21 that comes during the drain moves nothing. After
+// the switch, a move's word could only stop the followed one's records,
+// and children forked between the switch and the word would have none.
+func TestStopDrainPromotesNothing(t *testing.T) {
+	const pattern = "*iormesh.test.NoSuchRestartApp*"
+	ft := patternFollowTest(t, pattern, 20)
+	ft.tr.records <- []any{matchedExec()}
+	if err := drainStopped(ft.s); err != nil {
+		t.Fatal(err)
+	}
+	ft.wantPromoted()
+	ft.wantHop(20, 1)
+
+	ft = patternFollowTest(t, pattern, 20, 21)
+	ft.handle(matchedExec())
+	ft.wantPromoted(promotion{20, startTick + 3})
+	ft.tr.records <- []any{actLinked(21, startTick+5, 20, startTick+3)}
+	if err := drainStopped(ft.s); err != nil {
+		t.Fatal(err)
+	}
+	ft.wantPromoted(promotion{20, startTick + 3})
+}
+
 // TestDrainSwitchFails (decision #53): a switch or barrier that fails may
 // leave the followed processes traced, so their records may come after
 // the mark and be lost at the end. The drain still goes on to its mark

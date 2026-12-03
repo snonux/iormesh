@@ -117,25 +117,39 @@ Part of [Following local peers](../following.md), in
 
     The child runs only after the hook returns, so a child whose word
     activated before the switch made its records before the barrier
-    ended; one whose word did not activate never will. A creator
-    promoted to a target (#52) keeps its class: the fork hook asks for
-    its target word before the switch can matter. If the child's pid
+    ended; one whose word did not activate never will. A creator whose
+    move to `target_map` (#52) was written before the drain began
+    keeps the target class: the fork hook asks for its target word
+    before the switch can matter. No move is written once a drain has
+    begun (below). If the child's pid
     has a live target word (an earlier process's, left by a skipped
     exit, re-armed by the hook), the record is the child's, of class
     unknown as for any untraced creator, and the child refuses that
     word at its first event (#51). The session, past part 1, does not
     wait for it.
-  - **Promotions in flight (#52).** A process the session is moving to
-    `target_map` has an `UNANN` target word, which the gate reads
-    before the switch: it activates as a target at its next event, and
-    its records and its children's come after the mark as a target's.
-    Part 1 has waited until every target in the session has ended,
-    the moved ones too, so at the switch only #52's rare misses (a
-    descendant the session never learned of) are still followed in
+  - **Promotions in flight (#52).** A process whose move the session
+    wrote before its drain began has an `UNANN` target word, which the
+    gate reads before the switch: it activates as a target at its next
+    event, and its records and its children's come after the mark as a
+    target's. Part 1 has waited until every target in the session has
+    ended, the moved ones too, so at the switch only #52's rare misses
+    (a descendant the session never learned of) are still followed in
     the kernel. The switch stops them; the old removal left them
     traced. The activation pass may now activate a moved word of a
     process whose followed word is traced, as the switch hides that
     word (#52's note on the pass).
+  - **No promotion once a drain has begun** (*review round 1*). A
+    matching exec of a followed process no longer makes it a target
+    (`execTraced`), and no record moves a process to `target_map`
+    (`promoteDue`, the one step every move goes through: an activation
+    record, a fork record, `setTarget`). Before, a move written during
+    the drain after a stop, after the switch, let the followed process
+    activate as a target, while its children forked between the switch
+    and the word got no entry, no record and no count. In the final
+    drain's first part the followed processes are still traced; a
+    target in the session that the kernel follows keeps the drain
+    waiting until it ends, as before, and the switch comes after.
+    Found by both reviewers; `TestStopDrainPromotesNothing`.
   - **`UNANN` words after the switch.** A target word activates or is
     refused as before. A followed word neither activates nor is
     refused: no activation or refusal record comes, and a claim the
@@ -166,7 +180,8 @@ Part of [Following local peers](../following.md), in
     | a followed process forks while the switch flips | the table above: no record after the mark; the child is traced only if it activated before the switch |
     | a followed child's fork record is still queued at the switch | it is before the mark; the child never activates; no call to remove it |
     | a followed process exits and a target's child takes its pid | no removal by pid, so the target keeps its entry |
-    | a promotion's word is written before or after the switch | target_map is read first: it activates as a target |
+    | a promotion's word was written before the drain began | target_map is read first: it activates as a target |
+    | a record during a drain would promote a followed process | no move, and a matching exec makes no target in the session: it stays followed, and the switch stops it |
     | the session takes a peer on during the drain | it does not (`takePeers` returns at the drain); the kernel refuses a followed adoption after the switch |
     | a matching exec is judged during the drain | no verdict: nothing is taken on |
     | a signal or rename of a followed process after the switch | the gate answers 0: no record, no drop counted (`iormesh_entry_live` hides the word too) |

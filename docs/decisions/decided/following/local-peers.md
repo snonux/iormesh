@@ -356,7 +356,8 @@ Part of [Following local peers](../following.md), in
        included, and a barrier puts every record they made before it
        ahead of the mark; nothing is removed one by one. The drain
        after a stop sets it too. Nothing new is followed from the
-       switch on, and no drain judges a matching exec.
+       switch on, and no drain judges a matching exec or makes a
+       followed process a target.
     3. Only the targets' sockets can make records now. As without
        following, it ends after 300 ms without a state change of
        theirs, 2 s at most. The followed processes' sockets do not
