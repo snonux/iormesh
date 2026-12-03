@@ -93,9 +93,6 @@ type portFollow struct {
 	// the one line about a kernel without exact starts was printed.
 	refused map[uint32]bool
 	noStart bool
-	// passed says the activation pass ran since the last target went
-	// (passBeforeEnd).
-	passed bool
 	// activation is the listener pinned when only the service manager
 	// held the port at start (portActivation, task lk4): until its
 	// activated service is adopted the session has no owner key, and
@@ -150,44 +147,38 @@ func (f *portFollow) remember(pids []uint32) {
 }
 
 // ended reports whether the session is done: over() says nothing is left
-// to trace, and a port session also found no new owner within its grace
-// (followPort). Only a port session waits; a pattern session is never
-// over, a PID session ends at once.
+// to trace, the end check found no target it had not seen (endChecked,
+// decision #57), and a port session also found no new owner within its
+// grace (followPort). Only a port session waits; a pattern session is never
+// over, a PID session ends once the check has. A session whose only targets
+// left wait for their pid's next record after a refusal (onlyUnsureLeft)
+// runs the check too, which may let them go.
 func (s *session) ended() (bool, error) {
-	if !s.over() {
+	if !s.over() && !s.onlyUnsureLeft() {
 		if s.follow != nil {
-			s.follow.since, s.follow.passed = time.Time{}, false
+			s.follow.since = time.Time{}
 		}
+		s.check = endCheck{}
 		return false, nil
 	}
 	// Once the end has begun, the grace has run out: it is not asked (or
 	// named on stderr) again while the targets' records come.
-	if s.follow == nil || s.settling() {
+	if s.settling() {
 		return true, nil
 	}
-	if !s.follow.passed && s.local != nil {
-		return false, s.passBeforeEnd()
+	if s.follow != nil && s.follow.since.IsZero() {
+		s.follow.since = s.follow.now() // the grace starts with the check
+	}
+	if done, err := s.endChecked(); !done || err != nil {
+		return false, err
+	}
+	if !s.over() {
+		return false, nil // only processes that passed a word of theirs (settleUnsure)
+	}
+	if s.follow == nil {
+		return true, nil
 	}
 	return s.followPort()
-}
-
-// passBeforeEnd runs the activation pass once when a port session that
-// follows has no target left, before it may end (decision #52, the
-// orchestrator's answer): a target's descendant whose fork record was lost
-// and that has made no record yet then shows itself, by its activation
-// record and its link, and keeps the session going. The grace starts
-// now. A failed pass is named, as passFor names one, and ends nothing.
-func (s *session) passBeforeEnd() error {
-	f := s.follow
-	f.passed = true
-	if f.since.IsZero() {
-		f.since = f.now()
-	}
-	if err := s.tr.ActivationPass(); err != nil && !s.passFailed {
-		s.passFailed = true
-		_, _ = fmt.Fprintf(s.log, "iormesh: activation pass: %v\n", err)
-	}
-	return nil
 }
 
 // recognises reports whether o, a new holder's owner key, is the app of
@@ -245,7 +236,8 @@ func (s *session) followPort() (bool, error) {
 		}
 	}
 	if s.hasTarget() {
-		f.since = time.Time{}
+		// A new owner: its end gets a check of its own (decision #57).
+		f.since, s.check = time.Time{}, endCheck{}
 	}
 	return false, nil
 }

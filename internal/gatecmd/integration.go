@@ -94,6 +94,8 @@ func IntegrationTests() []string {
 		"TestClockSkewRecovered",
 		"TestClockSkewBeyondWindow",
 		"TestPIDReuse",
+		"TestLostForkKeepsSession",
+		"TestLostForkBriefEnds",
 		"TestListenPortFollowsRestart",
 		"TestSocketRaces",
 		"TestFollowLocalOff",

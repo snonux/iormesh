@@ -77,10 +77,20 @@ func claimedLine(n *meshNodeProc) string {
 
 // twoSessions runs two following sessions whose targets connect to one
 // server at once, and returns how many of them followed it. env goes to
-// both tracers. With the claims, the one that did not says why.
+// both tracers. With the claims, the one that did not says why. A run with
+// env (the claims off) runs serially: see newSerialFollowRig.
 func twoSessions(t *testing.T, env ...string) int {
 	t.Helper()
-	f := newFollowRig(t, "-follow-local")
+	f := newFollowRig
+	if len(env) > 0 {
+		f = newSerialFollowRig
+	}
+	return countFollowers(t, f(t, "-follow-local"), env)
+}
+
+// countFollowers is twoSessions on rig f.
+func countFollowers(t *testing.T, f *followRig, env []string) int {
+	t.Helper()
 	f.h.TracerEnv = env
 	a, b, p := f.local(), f.local(), f.local()
 	const server = "127.0.0.1:" + followPort
@@ -263,7 +273,8 @@ func TestFollowLocalClaimsForked(t *testing.T) {
 // always.
 func TestFollowLocalClaimsScanFails(t *testing.T) {
 	dir := t.TempDir()
-	f := newFollowRig(t, "-follow-local")
+	// A lock file of its own: serial, see newSerialFollowRig.
+	f := newSerialFollowRig(t, "-follow-local")
 	f.h.TracerEnv = []string{claims.TestLockEnv + "=" + filepath.Join(dir, "follow.lock")}
 	if err := os.Chmod(dir, 0o777); err != nil {
 		t.Fatal(err)

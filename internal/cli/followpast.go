@@ -73,7 +73,7 @@ func (s *session) whoseOf(pid uint32, bootNS uint64, may func(incarnation) bool)
 		if !may(old.p) {
 			continue
 		}
-		waiting := sameTick && old.p.start < live && !old.handled(s.local.came)
+		waiting := sameTick && old.p.start < live && !old.handled(s.marks.came)
 		if old.p.start <= bootNS && (old.p.start > found.start || waiting) {
 			found = old.p
 			sameTick = false
@@ -90,6 +90,17 @@ func (s *session) setLive(pid uint32, start uint64) {
 		s.exited(pid, old)
 	}
 	s.live[pid] = start
+}
+
+// targetJoined notes that a target the session did not have joined it: any
+// end check begins afresh (decision #57), as the target may have left lost
+// children of its own the last check could not see, also if it exits
+// before the session looks again. Only targets: a followed process does
+// not keep a session going, and a busy followed server forks without
+// pause, which would begin the check again and again and never let it end
+// (TestFollowLocalDrainSwitch).
+func (s *session) targetJoined() {
+	s.check = endCheck{}
 }
 
 // exited notes that pid, traced since start, has exited.
@@ -130,24 +141,36 @@ func (s *session) exitRecord(pid uint32, bootNS uint64, later bool) {
 	}
 }
 
+// markCounts counts the marks a session asked for and those that have come.
+// At most one is on its way (askMark). The session's, not the following's:
+// the end check (decision #57) asks for marks in every PID or port session,
+// and its marks and #45's drain parts must not move each other's.
+type markCounts struct {
+	asked, came int
+}
+
 // askMark asks for a mark behind every record that has its place in the
 // queue now (bpf.Tracer.MarkDrain), unless one is still to come: a later
 // call would move that one, and whoever waits for it would wait longer.
-// It is also the mark of every past process known to have ended that has
-// none yet. It reports whether it asked; asked is then the mark's number.
+// In a session that follows, it is also the mark of every past process
+// known to have ended that has none yet. It reports whether it asked;
+// s.marks.asked is then the mark's number.
 func (s *session) askMark() (bool, error) {
-	l := s.local
-	if l.asked > l.came {
+	m := &s.marks
+	if m.asked > m.came {
 		return false, nil
 	}
 	if err := s.tr.MarkDrain(); err != nil {
 		return false, err
 	}
-	l.asked++
-	for _, olds := range l.past {
+	m.asked++
+	if s.local == nil {
+		return true, nil
+	}
+	for _, olds := range s.local.past {
 		for _, old := range olds {
 			if old.ended && old.mark == 0 {
-				old.mark = l.asked
+				old.mark = m.asked
 			}
 		}
 	}
@@ -156,15 +179,18 @@ func (s *session) askMark() (bool, error) {
 
 // markCame notes that the mark asked for has come.
 func (s *session) markCame() {
-	l := s.local
-	if l == nil || l.asked == l.came {
+	m := &s.marks
+	if m.asked == m.came {
 		return // nobody asked for it
 	}
-	l.came = l.asked
-	for _, olds := range l.past {
+	m.came = m.asked
+	if s.local == nil {
+		return
+	}
+	for _, olds := range s.local.past {
 		for _, old := range olds {
-			if old.mark == l.came {
-				old.at = l.now()
+			if old.mark == m.came {
+				old.at = s.local.now()
 			}
 		}
 	}
@@ -180,7 +206,7 @@ func (s *session) checkPast() error {
 	for _, olds := range l.past {
 		for _, old := range olds {
 			old.ended = old.ended || processEnded(old.p.pid, old.p.start)
-			done := old.handled(l.came) && (old.ended || !s.isTarget(old.p.pid, old.p.start))
+			done := old.handled(s.marks.came) && (old.ended || !s.isTarget(old.p.pid, old.p.start))
 			if done && l.now().Sub(old.at) >= exitedPeerFor {
 				l.forget(old.p)
 			} else if old.ended && !old.left && old.mark == 0 {

@@ -51,55 +51,100 @@ func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 	}
 	limit := uint64(now.Nano()) - uint64(age)
 	withdrawn := 0
-	for _, w := range unannWords(m, f) {
-		if w.bound() > limit || !w.stranded(proc) {
-			continue
-		}
-		ret, err := t.userOp(opWithdraw, uint64(w.pid), uint64(w.class), w.word)
+	for _, w := range stranded(liveWords(m, f), limit, proc) {
+		ret, err := t.userOp(opWithdraw, uint64(w.Pid), uint64(w.Class), w.word())
 		if err != nil {
-			return withdrawn, fmt.Errorf("withdraw the word of %d: %w", w.pid, err)
+			return withdrawn, fmt.Errorf("withdraw the word of %d: %w", w.Pid, err)
 		}
 		withdrawn += int(ret)
 	}
 	return withdrawn, nil
 }
 
-// sweptWord is an UNANN word the sweep read, with its pid and class.
-type sweptWord struct {
-	pid   uint32
-	class types.Class
-	word  uint64
+// stranded is the words of words that Sweep withdraws: UNANN words whose
+// bound is at or before limit and that no process at their pid can
+// activate (Word.stranded).
+func stranded(words []Word, limit uint64, proc ProcStart) []Word {
+	var out []Word
+	for _, w := range words {
+		if w.Unann() && w.Time <= limit && w.stranded(proc) {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
-func (w sweptWord) bound() uint64 { return w.word & timeMask }
+// Word is a live word of one of the maps (decision #51): an UNANN or a
+// TRACED one, of pid Pid and of Class's map, with its Time, an UNANN word's
+// bound or a TRACED word's exact start (0 if unknown).
+type Word struct {
+	Pid   uint32
+	Class types.Class
+	State uint64
+	Time  uint64
+}
+
+// Unann says the word is UNANN: a process at or before its bound may
+// activate it.
+func (w Word) Unann() bool { return w.State == stateUnann }
+
+// Traced says the word is TRACED: its process is traced.
+func (w Word) Traced() bool { return w.State == stateTraced }
+
+// word is w as the kernel holds it.
+func (w Word) word() uint64 { return word(w.State, w.Time) }
 
 // stranded says whether no process at w's pid can activate w.
-func (w sweptWord) stranded(proc ProcStart) bool {
-	start, exists := proc(w.pid)
-	return !exists || start > w.bound()
+func (w Word) stranded(proc ProcStart) bool {
+	start, exists := proc(w.Pid)
+	return !exists || start > w.Time
 }
 
-// unannWords reads the UNANN words of target_map m and of follow_map f,
-// which may be nil (entryMaps). Keys are collected first, so the reads
-// never disturb the walk.
-func unannWords(m, f targetStore) []sweptWord {
-	var words []sweptWord
-	for _, c := range []struct {
-		store targetStore
-		class types.Class
-	}{{m, types.ClassTarget}, {f, types.ClassFollowed}} {
-		bm, ok := c.store.(*bpf.BPFMap)
-		if !ok || bm == nil {
+// Words reads the live words of target_map and, in a session that follows,
+// of follow_map: what the kernel traces, or would at the process's next
+// event (decision #57). A NONE or PENDING word is no live one. It is one read
+// of each key, out of the ring's order: a word can change right after.
+func (t *Tracer) Words() ([]Word, error) {
+	m, f, err := t.entryMaps()
+	if err != nil {
+		return nil, err
+	}
+	return liveWords(m, f), nil
+}
+
+// liveWords reads the UNANN and TRACED words of target_map m and of
+// follow_map f, which may be nil (entryMaps). A follow_map value starts with
+// its word, as a target_map value does. Keys are collected first, so the
+// reads never disturb the walk.
+func liveWords(m, f targetStore) []Word {
+	return append(mapWords(m, types.ClassTarget), mapWords(f, types.ClassFollowed)...)
+}
+
+// mapWords is liveWords for one map, of class; nothing for a store that is
+// no kernel map (nil, or a unit test's fake).
+func mapWords(store targetStore, class types.Class) []Word {
+	bm, ok := store.(*bpf.BPFMap)
+	if !ok || bm == nil {
+		return nil
+	}
+	return wordsOf(mapPids(bm), class, func(pid uint32) ([]byte, error) {
+		return bm.GetValue(unsafe.Pointer(&pid))
+	})
+}
+
+// wordsOf reads the value of each of pids with get and keeps the live words
+// of class: UNANN and TRACED. A value that cannot be read, gone since the
+// walk, or shorter than a word is skipped.
+func wordsOf(pids []uint32, class types.Class, get func(pid uint32) ([]byte, error)) []Word {
+	var words []Word
+	for _, pid := range pids {
+		raw, err := get(pid)
+		if err != nil || len(raw) < 8 {
 			continue
 		}
-		for _, pid := range mapPids(bm) {
-			raw, err := bm.GetValue(unsafe.Pointer(&pid))
-			if err != nil || len(raw) < 8 {
-				continue // gone since the walk
-			}
-			if w := binary.NativeEndian.Uint64(raw); w>>62 == stateUnann {
-				words = append(words, sweptWord{pid, c.class, w})
-			}
+		w := binary.NativeEndian.Uint64(raw)
+		if s := w >> 62; s == stateUnann || s == stateTraced {
+			words = append(words, Word{Pid: pid, Class: class, State: s, Time: w & timeMask})
 		}
 	}
 	return words

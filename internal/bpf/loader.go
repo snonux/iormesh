@@ -69,6 +69,11 @@ type Config struct {
 	// backpressure: the ring buffer then fills and the kernel counts
 	// drops (Losses.Kernel) instead of blocking the traced app.
 	Buffer int
+	// TestLoseForks drops every fork record of a new process the reader
+	// decodes, and counts it as lost (Losses.Forced), as a full ring loses
+	// one: the session's end-to-end test of decision #57 (the test-only
+	// IORMESH_TEST_LOSE_FORKS, internal/cli). Never set otherwise.
+	TestLoseForks bool
 }
 
 const (
@@ -128,6 +133,8 @@ type Tracer struct {
 	started     map[uint32]bool
 	// from is CLOCK_MONOTONIC once every probe was attached (TracingFrom).
 	from uint64
+	// loseForks is Config.TestLoseForks, set before the reader starts.
+	loseForks bool
 }
 
 // Open loads the object, excludes the tracer itself, takes the start
@@ -147,7 +154,7 @@ func Open(cfg Config) (_ *Tracer, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", step, err)
 	}
-	t := &Tracer{module: module, done: make(chan struct{})}
+	t := &Tracer{module: module, done: make(chan struct{}), loseForks: cfg.TestLoseForks}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, t.Close())
@@ -321,6 +328,7 @@ func (t *Tracer) Losses() (Losses, error) {
 		Unknown:   t.losses.unknown.Load(),
 		Malformed: t.losses.malformed.Load(),
 		Short:     t.losses.short.Load(),
+		Forced:    t.losses.forced.Load(),
 	}
 	m, err := t.module.GetMap(ringbufDropMapName)
 	if err != nil {

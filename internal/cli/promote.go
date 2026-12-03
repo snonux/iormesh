@@ -65,13 +65,16 @@ func (s *session) promote(m movable) {
 // process becomes a target in the session, its descendants too: the
 // kernel raised it (a child of an unknown creator, decision #48), its fork
 // hook gave it a target's word, or the session moved it. A record of an
-// earlier process of pid than the live one changes nothing.
+// earlier process of pid than the live one changes nothing. One the session
+// did not have is counted and the first named (foundNoFork, decision #57).
 func (s *session) activatedTarget(pid uint32, inc uint64) error {
-	switch live := s.live[pid]; {
+	switch live, had := s.live[pid]; {
 	case live > inc:
 		return nil
 	case live != inc:
+		s.foundNoFork(pid, had && live == 0)
 		s.setLive(pid, inc)
+		s.targetJoined()
 	}
 	if s.local == nil {
 		return nil

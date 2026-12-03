@@ -302,3 +302,63 @@ Not tested: a promotion on el9 or arm64; a real session, with the real
 tracer, that moves descendants forked before the promotion (the
 session's tests use fakes; the root tests call `Promote` and `TakeOn`
 themselves).
+
+## Lost fork records (task pq4, 2026-12-03)
+
+Decision #57: before a PID or port session ends it runs the activation
+pass, a mark and a look at the kernel's maps. Logs `bin/pq4-01` to
+`pq4-06` of the task's worktree; Fedora 7.3.4, x86_64.
+
+- **The kernel** (`internal/lostfork_root_test.go`,
+  `TestLostForkFound`): the reader held (`Config.Buffer` 1) and a
+  flooding target fill the ring; the worker, activated first, forks a
+  child that waits in ppoll. Nothing of the child comes before a mark
+  once the flood ends, the lost records grew, and `Tracer.Words` shows
+  its `UNANN` target word; the activation pass then puts its activation
+  record (target class, its exact start at or before the word's bound)
+  before a mark asked after the pass, and the word is `TRACED` with that
+  start. Red: it did not compile without `Words`. Caught: `Words` without
+  `UNANN` words; a pass that does nothing (the worker itself then stays
+  `UNANN` and its child gets no entry, so it fails at the first check).
+  Three runs with `TestActivationFullRing` and `TestAdoptSweep` (the
+  sweep reads the same walk now): 9 of 9.
+- **The session** (`internal/cli/endcheck_test.go`, fakes): a lost
+  fork's child found by the pass keeps a PID session going (red: it
+  ended at once, with no pass); the verdict waits for the mark; an
+  unknown `UNANN` word begins up to three rounds, then is named once
+  and counted; a stale `TRACED` word, a stranger's `UNANN` word and a
+  word without a process end the session after one round, unnamed; a
+  mark that never comes is a cut-off; a process waiting after a
+  refusal with no word it passes leaves the live set (red: no check
+  ran while it was live), one with a word stays; a port session that
+  does not follow runs the check; a target that joins and exits
+  between two looks begins the check again, a followed process's
+  forks do not (`TestEndCheckIgnoresFollowedForks`, found by
+  `TestFollowLocalDrainSwitch` timing out in the final checks); a
+  round takes the first mark asked after its pass, by anyone, and the
+  bound holds without one (`TestEndCheckSharesMark`,
+  `TestEndCheckBoundWithoutMark`: the same test timed out again in the
+  full `TestFollowLocal*` run, as the following's own marks starved the
+  check's);
+  `finish` names and counts
+  what the maps still hold (`TestFinishNamesUnknown`). Eight mutations,
+  one at a time, each caught; the last (no new check after a new live
+  process) only once `TestEndCheckAgainAfterNewTarget` was added. The
+  helpers that call `ended` hand the check's marks in at once
+  (`mustEnded`), and `TestDrainRevealsTarget` counts the drain's marks
+  apart from the check's: a child that ends lets its own mark
+  (`checkPast`) go before the drain's, one more.
+- **End to end** (`integrationtests/lostfork_test.go`, root): the
+  test-only `IORMESH_TEST_LOSE_FORKS` drops every fork record of a new
+  process in the reader and counts it as lost. `TestLostForkKeepsSession`:
+  edgepeer's `lost-fork` forks a child that waits in ppoll and exits;
+  the session goes on while the child runs, says so, counts it, and
+  ends as `targets_exited` once the test kills it, with a `drop` in the
+  trace. Red with the check's verdict ignored for PID sessions: the
+  tracer ended while the child ran. `TestLostForkBriefEnds`: a child
+  that exits at once lets the session end within seconds. 3 runs of
+  each: 6 of 6.
+
+Not tested: el9 and arm64; a real full ring at the moment of a real
+session's end (the root test holds the reader itself; the session's
+test forces the loss in the reader).

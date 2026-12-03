@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"iormesh/internal/bpf"
 	"iormesh/internal/correlate"
 	"iormesh/internal/schema"
 	"iormesh/internal/target"
@@ -94,15 +95,34 @@ func portSession(t *testing.T, f *fakePort, c *correlate.Correlator, tr *fakeTra
 }
 
 // mustEnded calls ended and fails the test on an error or the wrong
-// verdict.
+// verdict. The end check's marks (decision #57) come at once here: while
+// the check runs and a mark is on its way (its own, or one asked before
+// that it waits behind), the mark is handed to the session and ended is
+// asked again. endcheck_test.go's tests, which hand the marks themselves,
+// call ended directly (endedNow).
 func mustEnded(t *testing.T, s *session, want bool, why string) {
 	t.Helper()
-	got, err := s.ended()
+	got, err := endedWithMarks(s)
 	s.flushSeeding() // the round's end: its seeding (decision #54)
 	if err != nil || got != want {
 		t.Fatalf("%s: ended() = %v, %v; want %v", why, got, err, want)
 	}
 }
+
+// endedWithMarks is ended, with the end check's marks handed in at once
+// (mustEnded).
+func endedWithMarks(s *session) (bool, error) {
+	got, err := s.ended()
+	for err == nil && !got && checking(s) && s.marks.asked > s.marks.came {
+		if err = s.handle(bpf.DrainMark{}); err == nil {
+			got, err = s.ended()
+		}
+	}
+	return got, err
+}
+
+// checking reports whether s's end check has begun and not said the end.
+func checking(s *session) bool { return !s.check.by.IsZero() && !s.check.done }
 
 // TestPortSessionFollowsRestart (task mh4): the port's owner exits; the
 // session waits instead of ending, ignores a holder that runs another

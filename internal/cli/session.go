@@ -101,6 +101,13 @@ type session struct {
 	// seeds is the seeding of the sockets of the processes taken on, once
 	// per round of the trace loop and beside it (seeding.go, decision #54).
 	seeds *seeding
+	// marks counts the marks asked for and come (askMark); check is the
+	// end check before a PID or port session ends, and lost what it and the
+	// activation records found of targets the session did not see
+	// (endcheck.go, decision #57).
+	marks markCounts
+	check endCheck
+	lost  lostTargets
 }
 
 func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {

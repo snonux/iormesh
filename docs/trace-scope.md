@@ -218,8 +218,15 @@ it proposes peers on other hosts.
   drop event). A closed socket can wait much longer for its other
   end. It then has only its last state in the trace, not its close,
   and stderr says how many sockets that concerns. Records the
-  kernel drops stay lost and are counted where it can. So nothing
-  promises that a trace is complete. A pattern session keeps its
+  kernel drops stay lost and are counted where it can. A target's
+  child whose fork record was dropped is traced all the same: it
+  joins the session at its activation record, and before a `-pid`
+  or `-listen-port` session ends it runs the activation pass and
+  waits for a mark behind it, so such a child that made no record
+  yet keeps the session going. One the session still cannot place
+  after three tries is named on stderr and counted, and the session
+  ends without it (decisions.md #57). So nothing promises that a
+  trace is complete. A pattern session keeps its
   followed processes until it ends. A followed process that
   restarts is found at its next connection with a traced one.
 - **Bounds.** Lookups run beside the trace, on a thread of their
@@ -249,9 +256,10 @@ it proposes peers on other hosts.
   following them has done is repeated: no attach event, seeding or
   agent load. Their new children are targets. The session knows a
   descendant also when its fork record was lost, as the first record
-  of a followed process names its creator. A `-listen-port` session
-  runs one more activation pass when its last target is gone, so
-  such a descendant that has made no record yet shows itself; the
+  of a followed process names its creator. Every `-pid` or
+  `-listen-port` session runs one more activation pass when its last
+  target is gone, with a mark after it (decisions.md #57), so such a
+  descendant that has made no record yet shows itself; a port's
   grace starts at that pass. The exec event of the match carries
   `args.pattern` and links the process to the app; a port's new
   owner gets no such link (a port session names no app).

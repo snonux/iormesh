@@ -519,7 +519,9 @@ It settles what [#46](process-order.md) left open, uses
     nq4: the drain's switch, and a removal while a fork hook runs
     (#48's last open point; done,
     [#53](following/drain-switch.md)); qq4: claims between sessions; sq4:
-    UDP; xr4: a row missing from one read.
+    UDP; xr4: a row missing from one read; pq4: a target the session
+    never learned of, its fork record lost (done,
+    [#57](lost-records.md)).
 
   Rejected: undoing a failed take-on (above); writing the word
   before the second pidfd check (above); one bound per pid for

@@ -2,7 +2,7 @@
 // Changes: the counter is folded into Losses beside the userspace decode
 // losses; reading takes a module map directly; the attached programs'
 // recursion misses are read beside it as possible loss (Missed,
-// progmiss.go), outside Total.
+// progmiss.go), outside Total; a test's forced loss (Forced) is in it.
 
 package bpf
 
@@ -51,20 +51,23 @@ type Losses struct {
 	// decoded: an event type without decoder, a decoder that rejected the
 	// record's length, or a record too short to carry its type.
 	Unknown, Malformed, Short uint64
+	// Forced is the fork records a test's forced loss dropped
+	// (Config.TestLoseForks); 0 outside that test.
+	Forced uint64
 }
 
 // Total is every record known lost, kernel- and userspace-side: failed
-// ring reservations and undecodable records, all of them the trace's own.
-// Skipped program runs (Missed) and refused children (Refused) are not in
-// it.
+// ring reservations and undecodable records, all of them the trace's own,
+// and a test's forced loss. Skipped program runs (Missed) and refused
+// children (Refused) are not in it.
 func (l Losses) Total() uint64 {
-	return l.Kernel + l.Unknown + l.Malformed + l.Short
+	return l.Kernel + l.Unknown + l.Malformed + l.Short + l.Forced
 }
 
 // decodeLosses are the userspace-side counters; the poll goroutine bumps
 // them while Losses reads them concurrently.
 type decodeLosses struct {
-	unknown, malformed, short atomic.Uint64
+	unknown, malformed, short, forced atomic.Uint64
 }
 
 func (d *decodeLosses) count(e decodeError) {

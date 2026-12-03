@@ -210,7 +210,8 @@ func (s *session) passFor(pid uint32) {
 // lost too), the bounds it could not take, the words the sweeps withdrew,
 // and, when there were any, the followed processes raised for an unknown
 // creator, the running processes not taken on without exact starts and
-// the targets' descendants not moved to target_map (decision #52).
+// the targets' descendants not moved to target_map (decision #52), and
+// decision #57's figures (lostText), which read the kernel's maps once more.
 // The first two count every entry with a bound: a fork's child, an exec's
 // pending word, a take-on; the labels say so, where "take-ons" said less
 // (review of task kq4). Each is counted once. It reads the kernel's
@@ -231,5 +232,5 @@ func (s *session) activationText() string {
 	if s.unmoved > 0 {
 		text += fmt.Sprintf(", descendants not moved to the targets %d", s.unmoved)
 	}
-	return text
+	return text + s.lostText()
 }

@@ -120,6 +120,7 @@ func TestPortSeedsOncePerRound(t *testing.T) {
 	app := target.Owner{Exe: "/usr/bin/app", UID: 1000}
 	f.live[10], f.owners[10], f.holders = true, app, []uint32{10}
 	tr := newFakeTracer()
+	tr.sendMarks = true // the end check's mark (decision #57) before the look at the port
 	c := testCorrelator(t, t.TempDir())
 	s, _ := portSession(t, f, c, tr, time.Minute, 10)
 	f.live[10], f.holders = false, []uint32{22, 23, 24}

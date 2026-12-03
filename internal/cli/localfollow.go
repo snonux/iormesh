@@ -270,10 +270,15 @@ func (s *session) forked(r *types.TaskNewtaskEvent, start uint64) error {
 		from = s.creator(r)
 		s.youngCreator(r)
 	}
-	if s.live[r.Pid] <= r.Time {
+	old, had := s.live[r.Pid]
+	joined := old <= r.Time && (!had || old != start)
+	if old <= r.Time {
 		s.setLive(r.Pid, start)
 	}
 	if s.local == nil {
+		if joined {
+			s.targetJoined() // without following every process is a target
+		}
 		return nil
 	}
 	child := incarnation{r.Pid, start}
@@ -291,6 +296,9 @@ func (s *session) forked(r *types.TaskNewtaskEvent, start uint64) error {
 		s.local.graph.setBound(child, r.Time, false)
 	}
 	if s.isTarget(r.Pid, start) {
+		if joined {
+			s.targetJoined() // a followed child, as the graph places it, does not
+		}
 		s.late.promote(r.Pid)
 		s.promoteDue(child)
 	}

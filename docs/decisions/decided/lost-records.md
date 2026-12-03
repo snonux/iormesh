@@ -1,0 +1,316 @@
+# Decided — a session's end looks for the targets it did not see
+
+Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
+It closes what [#51](activation.md) and [#52](following/promotion.md)
+left of lost records: a target's descendant the kernel traces but the
+session never learned of.
+
+- **#57 A session's end looks for the targets it did not see** — task
+  pq4, 2026-12-03. Designed by reading, with the orchestrator's
+  answers to its open questions; decided before the code. (#56 is
+  held for task sq4.)
+
+  **What it settles.** A record the ring has no room for is dropped
+  and counted (`lost records`), and the trace has a `drop` event for
+  it. Most such records only leave a gap. One kind changes who the
+  session thinks it traces: the fork record of a target's child. The
+  fork hook gives the child its entry whether or not the record's
+  reserve succeeded: a failed reserve changes nothing for the child
+  (`iormesh_on_newtask`), so the child is traced, but the session does
+  not know it. Since #52
+  its activation record adds it to the live set (the orchestrator's
+  answer there), and a port session that follows runs an activation
+  pass before it ends. Three holes stay:
+  - *A PID session, and a port session that does not follow,* run no
+    pass. A child that makes no record before its creator exits (one
+    blocked in a call no family traces, or one whose first records
+    the full ring lost too) is not in the live set when `over()` says
+    every target has gone. The session ends while the kernel traces
+    the child, and only a plain drop says that something was lost:
+    an explicit target's child lost without a word.
+  - *A record that comes after the end has begun is too late.* A
+    session that does not follow drains until it is quiet
+    (`drainQuiet`) and never asks `over()` again: an activation record
+    of a child handled there adds it to the live set, and the session
+    still ends as `targets_exited` while the child runs.
+  - *A refused target word of a followed process* waits for the pid's
+    next record (`unsure`, #51, os4). If the process makes none, a PID
+    or port session keeps it live until `/proc` says it has gone
+    (task ps4): open for a process the kernel no longer traces as a
+    target.
+
+  **What can be lost, and what it does today** (upstream v5.14's
+  order, as built on 5df913b plus fbf0b7c):
+
+  | record lost | the kernel | the session today |
+  | --- | --- | --- |
+  | a target's child's fork record | the child's word is `UNANN(bound)` | learns of the child at its activation record (#52), never if it makes none before the end |
+  | a followed child's fork record | the same, in `follow_map`, with its link | learns of it at its activation record, which names the creator (#52), but for #52's rare misses |
+  | an activation record | never lost while the process is traced: the word stays `UNANN`, the event is a counted drop, and the next event tries again (#51) | nothing to learn: nothing of the process is traced |
+  | an exit record | the entries go | `over()` asks `/proc` (ps4) |
+  | a refusal record | the word is `NONE`, the kernel counts the refusal | the stranger was never live, unless `unsure` (above) |
+  | a pattern's exec record | the exec's `PENDING` word is withdrawn (#51) | nothing: the process is not traced |
+
+  So the only target the kernel can trace without the session knowing
+  is a descendant whose fork record was lost, until its activation
+  record is handled. A skipped fork hook (not counted on v5.14) gives
+  the child no entry at all: it is untraced, not unknown (#51's known
+  limit).
+
+  **The end check.** When `over()` first says that a PID or port
+  session has nothing left to trace (in `ended()`, before the port's
+  grace and before #45's first drain part), the session does not end
+  yet. In every PID or port session, following or not:
+  1. *The activation pass* (#51), on the loop: every live process with
+     an `UNANN` target word activates it, with its activation record,
+     or is refused, with its refusal record. A process whose word is
+     `TRACED` already put its activation record into the ring before
+     its exchange (#51), so before the pass read it.
+  2. *A mark* (`bpf.Tracer.MarkDrain`), asked when the pass has
+     returned: it comes after every record the pass made and after
+     every activation record of a word the pass found `TRACED`.
+  3. *When the mark has come,* every target the kernel traces at the
+     pass has shown itself: an unknown one joined the live set at its
+     activation record (#52), and `over()` is asked again. If it says
+     a target runs, the session goes on, as after any record that
+     reveals one, and the check is asked for again at the next end.
+  4. *The map check,* only if `over()` still says the end: userspace
+     reads `target_map`'s and `follow_map`'s words
+     (`bpf.Tracer.Words`, the sweep's walk for every state). A
+     `TRACED(s)` or `UNANN(b)` word of a pid that has a running
+     process, as `/proc` shows (`processAlive`, not exiting), that the
+     session does not have (live set, follow graph), with `/proc`'s
+     start the tick of `s`, or at or before `b`, is *unknown*. An
+     unknown target word sends the check back to step 1, at most
+     three rounds in all: the ring may have been full at the pass
+     (its activation a counted drop), or the word activated after the
+     pass and its record is still queued. After the third round each
+     unknown target is named on stderr (the first ten, then one line
+     that more follow), counted in the summary, and the session ends:
+     the trace has the drop events of its records.
+  5. *An unsure process* (a refused target word, waiting for its
+     pid's next record) whose pid has no word it passes in
+     `target_map` (none, `NONE`, `PENDING`, or `UNANN`/`TRACED` of
+     another start) leaves the live set at the map check: the kernel
+     no longer traces it as a target, whatever it is followed as.
+
+  The check waits at most `followedDrainMax` (30 s) for its marks; past
+  that the session gives up as #45's first part does: a cut-off line
+  and drop event, and the end goes on.
+
+  **Only exact sources keep a session open.** A process joins the live
+  set only at a record the kernel made for it at its place in the ring
+  (a fork record, an activation record), as before. The map check
+  never adds one: its evidence is `/proc`'s rounded start and a read
+  out of the ring's order, which can take a stranger of the same tick,
+  or a stale `TRACED` word left by a skipped exit hook, for a target.
+  It only asks for another round, names and counts, and drops an
+  unsure process. So a lost record never keeps a session open, and the
+  check itself can delay an end by three rounds at most.
+
+  **The report at the end of every session.** `finish` runs the map
+  check once more before the tracer closes, after any drain, also of
+  a pattern session and after a stop or the duration: what it finds
+  unknown is counted in the summary (targets and followed processes
+  apart) and, for targets, named as in step 4. A followed process the
+  session never knew (#52's rare misses) is stopped by the drain switch
+  (#53) and does not keep a session open; it is counted, not named.
+
+  **Unknown processes in the session and the trace.** A target's
+  child whose fork record was lost is in the session from its
+  activation record on, live and, with following, at hop 0. In the
+  correlator its state starts at its first record after that, with the
+  activation record's exact start and the name `/proc` shows for that
+  start (#51's switch): its events have the right `pid_incarnation`.
+  It has no `fork` event, so the graph has no `forked` edge to it: a
+  process node without a parent, beside a plain `drop`. That stays as
+  it is (the owner's choice, below); the summary counts these
+  processes (`targets found without their fork record`), one stderr
+  line names the first. The activation record of a target word names
+  no creator (only a followed word has a link, #52), so the session
+  cannot add the edge either.
+
+  **The output.** Nothing new in the trace: the lost records have their
+  `drop` events already, and an unknown target's records, if any, are
+  in it under their own identity. stderr and the summary, as #51's
+  figures (troubleshooting), gain, each shown only when not zero:
+  `targets found without their fork record N`, `targets not known at
+  the end N`, `followed processes not known at the end N`. The exit
+  code does not change: loss is data, as everywhere in the contract.
+
+  **Order with #53, #54 and the drain's marks.**
+  - *#45's first part and #53's switch.* The check runs in `ended()`,
+    on the main loop, before `readyToDrain`: its pass and mark come
+    before the first part's mark, so the switch has not been set, and
+    the pass still activates followed words (a peer taken on that made
+    no event). A followed activation record whose link names a target
+    makes a target's descendant (#52) and keeps the session going, as
+    any. After the switch no pass runs: the drain takes nothing on,
+    and a followed word no longer activates.
+  - *#54's seeding beside the loop* may run its own activation pass at
+    the same time (the tracer attaches iterators under its lock). Both
+    passes exchange the same words: whichever wins reserved its record
+    before its exchange, so before the other pass read `TRACED`, so
+    before the mark. A pass that runs after the mark is a take-on's,
+    and in a PID session nothing is taken on at its end.
+  - *The marks.* `MarkDrain` keeps one mark on its way; a later call
+    moves it. The session's mark counters move from the following's
+    drain state to the session, so the check's mark and #45's marks
+    share them and never move each other's.
+  - *The drain after a stop* (signal, duration) has no check: the user
+    ended the session. Its report is `finish`'s.
+  - *A port session* replaces #52's pass before its end
+    (`passBeforeEnd`, following only) with the check, following or
+    not; its grace starts at the check, as it did at the pass.
+
+  **Races, and what decides each.**
+
+  | race | result |
+  | --- | --- |
+  | the unknown child activates by its own event during the pass | either exchange wins; the record was reserved before it, so before the mark |
+  | its activation record is still queued at the pass | it is before the mark: the session handles it first |
+  | the ring is full during the pass | the activation is a counted drop, the word stays `UNANN`; the map check finds it, and the next round tries again; after three, named and counted |
+  | the child exits between the pass and the mark | its exit record or `over()`'s `/proc` check ends it, as for any target |
+  | the child forks during the check | its creator is live after the mark, so `over()` says no end; the new child's record or activation comes later |
+  | a stranger has the child's pid (child gone before it activated) | the pass refuses it exactly (#51): no live process, no unknown word |
+  | a stale `TRACED` word (skipped exit hook) of a pid without a process, or with one of another start | not unknown: `/proc` shows no such process |
+  | a stranger within the stale word's start tick | the map check may call it unknown; it only retries and names, never keeps the session open (known limit) |
+  | the word activates after the pass, its record after the mark | unknown at the map check, the next round's mark is after it |
+  | a seeding's pass at the same time | the winner's record is before the mark (above) |
+  | a refused target word, and the process makes no more records | step 5: no word it passes, so it leaves the live set |
+  | the mark does not come within 30 s | cut-off line and drop; the end goes on |
+  | the pass fails | named once (`activation pass: …`, as today); the map check still runs, and finds what the pass would have activated |
+  | a kernel without exact starts (#51: every word `TRACED(0)` or `UNANN`) | a `TRACED(0)` word cannot be placed: not unknown, not counted (known limit) |
+
+  As in #51 to #53, the orders are shown on x86_64 only.
+
+  **Cost and bounds.**
+  - *The pass* is one task iterator over every task of the tracer's
+    PID namespace, the first of #54's three (2.3 to 3.6 ms for all
+    three on this laptop with about 1540 tasks; one is less). It runs
+    once per check round, at most three per end, and a port session
+    has an end each time its last target goes.
+  - *The mark* costs one wait for the reader to pass the ring's
+    position: within `pollTimeoutMs` (50 ms) on an idle ring, longer
+    behind a backlog.
+  - *The map check* reads every key of `target_map` (at most 16,384)
+    and `follow_map` (at most 8,192 when following), two syscalls each:
+    tens of milliseconds at worst, as the sweep's walk every 10 s
+    already is. It skips `NONE` and `PENDING` words first, so a pattern
+    session's burst of pending execs costs one lookup each, and places a
+    `TRACED` word whose exact start's tick is its live process of the
+    pid without `/proc` (review round 1 of task pq4: it read `/proc` for
+    every word first). It reads `/proc` (one stat, and one more for a
+    process that fits the word) for every other word: an `UNANN` word, a
+    followed process's, one of a pid the session has no live process of.
+    An `UNANN` word always gets the look: its bound is after the start of
+    any process of the pid that may activate it, also a later one, so a
+    stale live entry (its exit record lost) would place a later process's
+    word and hide a lost fork's child (review round 2).
+  - *Per session end* at most three passes, three marks and four map
+    walks (three rounds and `finish`); nothing per record, nothing in
+    the kernel. A busy host pays the pass's walk, which grows with its
+    tasks, not with its traffic.
+
+  **Constructions compared.**
+  - *The map check alone, adding what it finds to the live set:* out
+    of the ring's order, and inexact (`/proc`'s tick, stale words):
+    a stranger or a stale word would keep a session open. Rejected as
+    a source of liveness; kept as the check behind the pass.
+  - *The pass and the mark alone:* exact, but a full ring during the
+    pass loses the activation and nothing says which target it was,
+    so the child is lost with only a plain drop. Kept, with the map
+    check after it.
+  - *A census iterator:* a new task iterator that puts one record per
+    traced process into the ring, which the session reads in order.
+    Exact too, but a new record type, program and decoder, one record
+    per traced process at every check, and its records are lost to a
+    full ring as the pass's are. The activation records the pass
+    already makes say the same for every process the session can miss.
+    Rejected.
+  - *A kernel count of live target entries,* the session ending only
+    at 0: a stale entry (a skipped exit hook) never goes, so the count
+    keeps a session open for good. Rejected.
+  - *Re-checking `over()` in `drainQuiet`* and going back to tracing:
+    the check before the drain makes that unneeded for an unknown
+    target, and the drain's structure stays. Not done.
+  - *Chosen:* pass, mark, then the map check, at most three rounds,
+    before any drain; the map check also at `finish`, to report.
+
+  **Tests** (as planned, built in task pq4). Red first.
+  - *Userspace (fake tracer):* a PID session without following whose
+    target exits after a child whose fork record is lost: the check's
+    pass reveals the child, the session goes on until it exits (red:
+    it ends at the first tick, with no pass); the same with following
+    (the check's mark before #45's first mark and the switch); the
+    end waits for the mark; a full ring at the pass (an unknown
+    `UNANN` word after the mark): a second round finds it, three
+    rounds without it end with one named and counted; no keep-open:
+    a stale `TRACED` word and a stranger's `UNANN` word end the
+    session at once, unnamed; an unsure process with no word leaves
+    the live set (red: it stays until `/proc` says it has gone); the
+    mark that never comes is a cut-off; a port session without
+    following runs the check too; the summary's three figures.
+  - *Kernel (root, real full ring):* the reader held (`Config.Buffer`
+    1, as `TestActivationFullRing`) and a flooding target fill the
+    ring; a target forks a child that makes no traced call; the
+    child's fork record is lost and counted, `Words` shows its `UNANN`
+    target word; the pass then puts its activation record, with its
+    exact start, before a mark asked after it.
+  - *End to end (root):* a PID session with a test-only forced loss,
+    `IORMESH_TEST_LOSE_FORKS` (the reader drops every decoded fork
+    record of a new process and counts it as lost; refused under sudo
+    and announced loudly, as `IORMESH_TEST_CLOCK_SKEW`): its target
+    forks a quiet child and exits; the session keeps tracing until the
+    child is killed, then ends as `targets_exited`, with the drop in
+    the trace and the summary's figure (red: it ends while the child
+    runs); and a child that exits at once ends the session within the
+    check's bound (never kept open).
+
+  **What changes elsewhere.** #52: the pass before a port session's
+  end becomes this check, for every port session. #51: the summary's
+  figures (troubleshooting) gain three. #45's first part comes after
+  the check. The trace, its schema and the exit code do not change.
+
+  **As built** (task pq4; `internal/cli/endcheck.go`):
+  - A session whose only targets left are unsure processes (step 5)
+    runs the check too: otherwise they would keep `over()` from ever
+    saying the end, and the check from ever running. A check that let
+    such a process stay (it passes a word) is not run again until
+    something changes.
+  - A target that joins the session (its activation or fork record) or
+    a port's new owner begins the check afresh: one that joined and
+    exited between two looks may have left lost children of its own
+    (`TestEndCheckAgainAfterNewTarget`; without it no test failed). A
+    followed process does not: a followed server that forks without
+    pause began the check again at every child, and
+    `TestFollowLocalDrainSwitch`'s session never ended
+    (`TestEndCheckIgnoresFollowedForks`), when any new live process
+    began it.
+  - A round's mark is the first one asked after its pass, by the check
+    or anyone else: a mark asked earlier and still on its way does not
+    count, and the check asks one as soon as none is on its way. Had the
+    round asked its own and begun again with a new pass whenever one was
+    on its way, a session that follows would never get its turn: its
+    `checkPast` asks a mark every tick while a busy followed server's
+    children end (`TestEndCheckSharesMark`; `TestFollowLocalDrainSwitch`
+    timed out). The 30 s bound holds also while no mark could be asked.
+  - In a session that follows, the check's look can let the mark of an
+    ended past process (#45) be asked before the first drain part's
+    own, which then comes one mark later.
+  - Nothing in the kernel changed: the BPF object is the one of the
+    commit before (no static cost). The forced loss of the end-to-end
+    test is in the reader (`bpf.Config.TestLoseForks`), counted as
+    `Losses.Forced` within the lost records.
+
+  **The orchestrator's answers** (the compatible choice each time):
+  - *No mark in the trace for a process whose fork record was lost:*
+    the trace has the plain `drop` and a process node without a
+    parent. Rejected: an optional field (say `args.parent_lost` on the
+    process's first event), which would need a reader of this version,
+    as #52's `args.pattern` on an exec does.
+  - *An unknown target after three rounds is named, counted, and the
+    session ends.* Rejected: keeping a PID or port session open while
+    `/proc` shows that process, on inexact evidence (above).
+  - *The exit code is unchanged,* 0 for `targets_exited` with loss.
+    Rejected: a non-zero code when a target was not traced to its end.

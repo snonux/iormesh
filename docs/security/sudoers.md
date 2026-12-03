@@ -292,6 +292,10 @@ Part of [Security & scope](../security.md).
     ([testing.md](../testing.md)) is refused, by `start` always —
     so a sudoer cannot have a root session record falsified
     timestamps (sudo's `env_reset` normally drops it anyway).
+  - the test-only forced loss `IORMESH_TEST_LOSE_FORKS` (decision
+    #57: the reader drops every fork record of a new process) is
+    refused the same way, so a sudoer cannot make a root session
+    lose records.
 
   Every directory the tracer creates is set 0755; one that
   already exists is never chmod'ed. `start`, `stop`, `status`
