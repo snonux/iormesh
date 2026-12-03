@@ -131,8 +131,9 @@ has no sender.
 
 A session traces its targets and their forked children. With
 `iormesh run -follow-local` it also follows the processes of the
-same server that its traced processes talk to over TCP, and
-theirs in turn (decision #45). It is off unless asked for: the
+same server that its traced processes talk to over TCP, or over
+UDP where a connect ties them (below), and theirs in turn (decision
+#45). It is off unless asked for: the
 decision wants it on by default, but only once sessions on one
 host keep out of each other's way. `-follow-local=false` turns
 it off in any case, for the whole session; the session's start
@@ -288,15 +289,38 @@ says why, and the line is
 `following pid N, but connections it had open may be missing (hop
 H)`. In both cases the process may have exited by then.
 
-Only TCP is followed: not UDP, and not unix sockets or pipes, which
-are not network traffic. A connection open before its process was
-followed is fused only if its socket was still open when the session
-looked, and that was within the 5 s fuse window. A short connection
-can close before that, even if it revealed the process and the
-process was found in time. It then has only one end in the trace,
-and nothing says so or counts it. *This cannot be ruled out*: a
-socket can always close before the session looks. What the process
-did before it was followed is not in the trace.
+TCP and UDP are followed, not unix sockets or pipes, which are not
+network traffic. A UDP peer is followed only where a connect ties
+the two sockets ([decisions #56](decisions/decided/following/udp.md)):
+- both are connected to each other, at any address the namespace owns;
+- the traced process's socket is connected to a service, and the
+  service's socket is the one the kernel hands its datagrams to; or
+- a client's socket is connected to the traced process's socket, and
+  that socket is the one the kernel hands the client's datagrams to.
+
+The last two hold only over loopback or with one address at both
+ends, which a client that binds no address has at the host's own
+addresses, eth0's and a VIP's among them. Several sockets count as one
+peer when the same processes hold each, as a server with one
+`SO_REUSEPORT` socket per thread has. NAT must be ruled out, as for a
+closed TCP connection. *Not followed, and why:* neither socket
+connected (a `sendto` client of a `recvfrom` server, statsd, syslog):
+nothing in the kernel ties the two, and a socket that takes a closed
+one's port looks the same; multicast and broadcast; sockets of
+different processes the kernel may pick from; two different own
+addresses without the mirror. A connected socket that only writes and
+reads shows the session its connect alone, so its lookup is repeated
+for up to 10 s until the flow is proven. The datagram that revealed a
+peer is only in the traced process's part of the trace.
+
+A connection open before its process was followed is fused only if
+its socket was still open when the session looked, and that was
+within the 5 s fuse window. A short connection can close before
+that, even if it revealed the process and the process was found in
+time. It then has only one end in the trace, and nothing says so or
+counts it. *This cannot be ruled out*: a socket can always close
+before the session looks. What the process did before it was
+followed is not in the trace.
 
 A session never follows a process another live session on the host
 traces, as a target, a child of one, or a followed process

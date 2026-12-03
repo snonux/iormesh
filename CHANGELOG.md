@@ -64,7 +64,9 @@ then the features and changes of the latest round.
 - `-listen-port` sessions follow the port to a restarted owner
   within `-listen-grace` ([trace-scope.md](docs/trace-scope.md)).
 - `iormesh run -follow-local`: also trace the local processes the
-  targets talk to over TCP, in both directions, with
+  targets talk to over TCP, and over UDP where a connect ties the
+  two sockets (#56; unconnected pairs, multicast and broadcast are
+  left out), in both directions, with
   `-follow-local-hops` and `-follow-local-max` as optional
   limits. Off by default for now, and never in sessions
   `iormeshctl` deploys, on hosts or in pods, whose containers set
