@@ -133,9 +133,10 @@ func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 // exec'ing meanwhile is seen by the scan, by its exec record, or by both
 // — adopt takes it once. A port session also remembers its owners'
 // keys, by which it recognises them after a restart (portFollow). Last,
-// the targets' already open TCP sockets are seeded (decision #35), with
-// those of every peer followed meanwhile, and start waits for that
-// seeding: it comes before the ready file, as it did before decision #54.
+// the targets' already open TCP sockets are seeded (decision #35): start
+// asks for that seeding itself, as nothing has asked for one before it,
+// and waits for it, so it comes before the ready file, as it did before
+// decision #54.
 //
 // The Java join learns when the session began to trace each process it
 // takes on (javaOutput.tracedFrom, task yr4) before the process's attach

@@ -52,6 +52,11 @@ where the seeding runs and how often").
     before the ready file; before the drain switch (#53); and at the
     session's end, before the tracer closes. There it waits for the
     running seeding and runs the waiting one, so at most two passes.
+    A port session that does not follow has no switch: if a signal or
+    the duration ends it while one pass runs and another waits, the
+    waiting one starts only at the end, after the drain stopped
+    reading, so its records are lost to `Close`, uncounted (task qs4).
+    Its sockets still come through `FinalSockets`.
   - *The lines.* A followed peer's line (#45, task hr4) is printed by
     the loop once a seeding that began after the peer's take-on has
     ended: the plain form if it worked, else the error, then the
