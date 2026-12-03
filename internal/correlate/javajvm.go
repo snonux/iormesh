@@ -46,6 +46,9 @@ type jvm struct {
 	createdMono uint64
 	failed      bool // the ring is corrupt: decide with what was read
 	busy        bool // waits, and was named, because another session reads it
+	// released: the ring was handed over to another session (Release,
+	// decision #58); it is read no more until Retake.
+	released bool
 	// from is when the session began to trace the process, CLOCK_
 	// MONOTONIC, 0 for a process it saw born (JavaJoin.TracedFrom): an
 	// HTTP or DNS record that completed earlier gets no event.
@@ -158,9 +161,10 @@ func (v *jvm) owns(ev *schema.Event) bool {
 // writing THREAD records to the thread table, and forgets brackets the
 // watermark has left Retain behind. A corrupt ring is read up to the
 // damage and then only counted: its JVM's events are decided with what
-// was read, so a broken agent cannot stall the trace.
+// was read, so a broken agent cannot stall the trace. A ring handed over
+// to another session (Release) is not read.
 func (j *JavaJoin) drain(v *jvm) error {
-	if v.failed {
+	if v.failed || v.released {
 		return nil
 	}
 	d := drainer{j: j, v: v}

@@ -23,6 +23,7 @@ func (r *lookupRing) DrainTo(agentspool.Visitor) (int, error) { return 0, nil }
 func (r *lookupRing) Losses() agentspool.Losses               { return agentspool.Losses{} }
 func (r *lookupRing) Close() error                            { return nil }
 func (r *lookupRing) Remove() error                           { return nil }
+func (r *lookupRing) Give() error                             { return nil }
 
 var _ correlate.AgentRing = (*lookupRing)(nil)
 

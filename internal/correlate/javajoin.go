@@ -124,9 +124,11 @@ type JavaJoin struct {
 // AgentRing is what the joiner reads of one agent ring; *agentspool.Ring
 // implements it, tests fake it. Take comes before the first DrainTo. ID
 // is the ring file's inode (the zero ID: unknown), by which the join
-// keeps one ring found twice once (addRing).
+// keeps one ring found twice once (addRing). Give hands a taken ring over
+// to another session (Release, decision #58); Take takes it again.
 type AgentRing interface {
 	Take() error
+	Give() error
 	ID() agentspool.RingID
 	Header() agentspool.Header
 	DrainTo(v agentspool.Visitor) (int, error)
@@ -234,6 +236,10 @@ type JavaStats struct {
 	// BeforeSession counts the HTTP and DNS records that completed before
 	// the session traced their process: no event (task yr4).
 	BeforeSession uint64
+	// HandedOver counts the events of JVMs whose ring the session handed
+	// over to another session (Release, decision #58), decided none at
+	// once past the ring's last watermark.
+	HandedOver uint64
 	// MarkSkipped counts marks passed over unclaimed because an event of
 	// their thread entered later: their own event never asked (not
 	// joinable, no ring) or never came (a lost exit). The join assumes a
@@ -375,6 +381,9 @@ func (j *JavaJoin) poll(now uint64) error {
 	// A traced process's ring only waits while another session reads it.
 	j.adoptWaiting()
 	for _, v := range j.jvms {
+		if v.released {
+			continue // handed over: another session reads it (Release)
+		}
 		if err := j.drain(v); err != nil {
 			return err
 		}
@@ -576,7 +585,14 @@ func (j *JavaJoin) pending(ev *schema.Event) (v *jvm, wait bool) {
 	}
 	// Decidable: the ring failed, the watermark passed, or the syscall
 	// ended before the ring existed (JVM startup: no bracket can hold it).
-	if mono := j.mono(end); v.failed || v.watermark >= mono+j.cfg.Grace || mono < v.createdMono {
+	mono := j.mono(end)
+	if v.failed || v.watermark >= mono+j.cfg.Grace || mono < v.createdMono {
+		return v, false
+	}
+	// A ring handed over (Release) is read no more: nothing past its last
+	// watermark will come.
+	if v.released {
+		j.stats.HandedOver++
 		return v, false
 	}
 	if j.scanned >= end+j.cfg.Timeout {

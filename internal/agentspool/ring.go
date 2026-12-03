@@ -142,6 +142,23 @@ func (r *Ring) Take() error {
 	return nil
 }
 
+// Give hands the ring over (decision #58): it gives the lock up, so
+// another session can take it, and the ring may not be drained until it
+// is taken again. Nothing is unlinked, and the mapping stays, for Losses
+// and a later Take, which reads on from where the last reader stopped
+// (the header's tail) and bumps the epoch, as for any new reader. A ring
+// not taken has nothing to give.
+func (r *Ring) Give() error {
+	if !r.taken {
+		return nil
+	}
+	r.taken = false
+	if err := syscall.Flock(int(r.file.Fd()), syscall.LOCK_UN); err != nil {
+		return fmt.Errorf("agentspool: unlock %s: %w", r.path, err)
+	}
+	return nil
+}
+
 // recheck checks, with the lock held, what may have changed since the
 // ring was opened, and reads on from where its last reader stopped. It
 // looks at the open file, so the inode is the one that was checked. No

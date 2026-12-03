@@ -31,6 +31,8 @@ type fakeRing struct {
 	// takeErr is what Take returns, takes how often it was called.
 	takeErr error
 	takes   int
+	// gives counts Give.
+	gives int
 	// id is the inode the ring stands for; zero: none (every fake ring
 	// is another file).
 	id agentspool.RingID
@@ -38,6 +40,7 @@ type fakeRing struct {
 
 func (r *fakeRing) Take() error               { r.takes++; return r.takeErr }
 func (r *fakeRing) ID() agentspool.RingID     { return r.id }
+func (r *fakeRing) Give() error               { r.gives++; return nil }
 func (r *fakeRing) Header() agentspool.Header { return r.hdr }
 
 func (r *fakeRing) DrainTo(v agentspool.Visitor) (int, error) {
