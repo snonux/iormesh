@@ -178,6 +178,16 @@ then the features and changes of the latest round.
   loop seeded once per take-on (three peers of one batch, or three
   new owners of a port, were three walks of the host's file table)
   and read no record meanwhile.
+- Claims between sessions (decisions.md #55): a session that follows
+  local peers takes no process on that another live session on the
+  host traces. The other sessions' kernel maps are the claims, found
+  by map id and trusted only with BTF and a verified root iormesh
+  holder; the decision and the insert run under a lock file only root
+  can open, `/run/iormesh/follow.lock`, which `iormeshctl bootstrap`
+  has systemd-tmpfiles make at boot and `iormesh uninstall` removes
+  the line of. A session that cannot look follows nothing new and
+  says so once; a following session ignores the terminal's stop
+  signals. Explicit targets are unchanged.
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).

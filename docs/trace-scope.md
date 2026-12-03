@@ -298,13 +298,23 @@ and nothing says so or counts it. *This cannot be ruled out*: a
 socket can always close before the session looks. What the process
 did before it was followed is not in the trace.
 
-Sessions do not know of each other: two that follow into the same
-process both record it. With the agent, only one session reads a
-JVM's ring at a time, and the agent keeps the spool it was first
-loaded with. So a session that follows a JVM can keep Java stacks
-from another session that targets it, even after it has ended if
-their spools differ. Until that is solved, do not follow on a host
-where another session runs.
+A session never follows a process another live session on the host
+traces, as a target, a child of one, or a followed process
+([decisions #55](decisions/decided/following/claims.md)). It says
+`not following pid N: another iormesh session traces it`. It looks
+at the other sessions' kernel maps under a lock file only root can
+open, `/run/iormesh/follow.lock`; a session killed with `kill -9`
+leaves nothing behind. If it cannot look (the lock file is unsafe,
+another session follows from another mount namespace, it runs in a
+PID namespace below another session), it follows nothing new and
+says `following no new local peer for now: …` once; its targets are
+traced as always. Explicit targets are not affected: two sessions
+may still both target one process, and one may target a process
+another follows. With the agent, only one session reads a JVM's ring
+at a time, and the agent keeps the spool it was first loaded with. So
+a session that follows a JVM can keep Java stacks from another
+session that targets it, even after it has ended if their spools
+differ (task rq4).
 
 Deployed sessions never follow. On a server, `iormesh start`, and
 `run` through the sudoers rule, refuse `-follow-local` and accept

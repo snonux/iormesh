@@ -149,6 +149,13 @@ and the key, each through a temporary name and a SHA-256 check
 against the laptop's, and runs
 `sudo /opt/iormesh/bin/iormesh upgrade` on the staged build, which
 re-verifies it against the root-owned key and checks the layout.
+Since task qq4 it also installs `/etc/tmpfiles.d/iormesh.conf` the
+same way, from one more staged file, `iormesh.tmpfiles`, and runs
+`sudo systemd-tmpfiles --create` on it. Those lines make the lock
+file of sessions that follow local peers at every boot
+([decisions #55](../decisions/decided/following/claims.md)); the
+outputs here were captured before that step existed.
+`iormesh uninstall` removes the file again.
 
 > **Human step.** Run the `On the controller` lines on the laptop,
 > then the rest on `app1` as `ops` in a terminal, where sudo may

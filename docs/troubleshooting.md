@@ -250,6 +250,8 @@ so a timer never loops on a full disk
 | `services name` with a host-name glob names nothing | The glob matches the name the client asked for (its DNS lookup or HTTP host) or the IP address, never the registry's host name. A client that dials an IP leaves only the address: name it by an IP glob. `iormeshctl services` lists the endpoints as a rule sees them. |
 | `STATE none`, `no session: never started here` | The project is registered but deploy never started it on that host. |
 | `the tracer died without its end: its active minute was not published` | The tracer was killed (OOM at `MemoryMax`, a crash, power loss). `ensure` starts it again. |
+| `not following pid N: another iormesh session traces it` | Another live session on the host traces that process, as a target or a followed one; this session leaves it to that one (decision #55). Its connections to your targets stay `unresolved` in this trace and are in the other's. |
+| `following no new local peer for now: cannot see what other iormesh sessions trace: …` | The session cannot tell what other sessions trace, so it takes no new peer on; its targets are traced as always, and `following local peers again` says when it can look again (decision #55). The reason follows: an unsafe `/run/iormesh/follow.lock` (not a regular file of root's with mode 0600 in a directory only root can write: remove it, `iormeshctl bootstrap` makes it at boot), `follows without this session's lock file` (a session in another mount namespace, or an older iormesh, follows on the host: stop one), or `no tracer it can see holds map …` (a session in a PID namespace above this one, or one still exiting). |
 
 ## Loss and ring drops
 

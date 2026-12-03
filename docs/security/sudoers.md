@@ -281,6 +281,13 @@ Part of [Security & scope](../security.md).
     site may have narrowed it, say to one `-pattern`, and
     following would reach past that; the binary cannot tell which
     rule let it run. `start` says that following is off and why.
+    So a confined session never opens the following sessions'
+    lock file, `/run/iormesh/follow.lock`, and the claims' test
+    variables (`IORMESH_TEST_FOLLOW_LOCK`, `IORMESH_TEST_NO_CLAIMS`,
+    decision #55) change nothing in it. Bootstrap installs
+    `/etc/tmpfiles.d/iormesh.conf`, marked like the rule, so the
+    lock file exists, root's and 0600, from boot on; no user can
+    open, lock, plant or replace it.
   - the test-only clock skew `IORMESH_TEST_CLOCK_SKEW`
     ([testing.md](../testing.md)) is refused, by `start` always —
     so a sudoer cannot have a root session record falsified
@@ -297,7 +304,8 @@ Part of [Security & scope](../security.md).
   command line; `--expand-environment=no` is unknown to older
   systemd). `uninstall` removes exactly `/opt/iormesh` — no path
   flag, which would delete any tree as root — and only after
-  every `iormesh-<project>` unit stopped. `state.json` is
+  every `iormesh-<project>` unit stopped; then the marked
+  `/etc/tmpfiles.d/iormesh.conf` and, last, the marked rule. `state.json` is
   written by the run in its checked, locked project directory
   (atomic rename of a file opened without following symlinks);
   `status` and `stop` read it only as a regular file, not

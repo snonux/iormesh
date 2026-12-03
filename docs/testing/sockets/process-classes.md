@@ -266,3 +266,35 @@ worktree.
   `drainQuiet`; the second form after an error that ends a round.
   `followseed_test.go` and `TestFollowSeededBeforeLine` (root) keep
   the order of insert, seeding and line.
+
+## Claims between sessions (task qq4, 2026-12-03)
+
+Decision #55. Every root test here uses a lock file of its own
+(`IORMESH_TEST_FOLLOW_LOCK`), never `/run/iormesh`.
+
+- **Unit, `internal/claims`** on a fake `/proc` and `bpf(2)`: the lock
+  file refused when planted or writable by others, one holder at a
+  time; a target and a followed process claimed, a withdrawn word
+  only for the same build; the one-round wait for a claimed parent,
+  by incarnation; maps without BTF ignored; holders, the scanner's own
+  descriptors excluded; the lock's domain; PID namespaces at depth 1
+  and nested; a tracer gone. Mutations, each caught: no BTF check, no
+  namespace check, the scanner's descriptors as holders, no parent
+  rule, no domain check.
+- **Unit, `internal/cli`** with a fake claimer: a claimed peer named
+  and not taken, the others of the round taken; a failed look takes
+  nobody, says so once and once again when it works; a failed answer
+  holds back the round; a busy lock and a parent's claim wait;
+  nothing is written while the lock is held; a target's child takes
+  no lock; the stop signals ignored. Mutations, each caught: no
+  check, lines written under the lock.
+- **Root, `internal/claims_root_test.go`** (`mage bpfRootTest`), on
+  tracers that are children of the test, tracing sleeps of their own:
+  `TestClaimsSeen`, `TestClaimsKill9` (10 runs; the spike ran 20),
+  `TestClaimsPidNS`, `TestClaimsDomain` (a tmpfs of its own in a
+  mount namespace of its own) and `TestClaimsUnprivileged` (as
+  nobody). The spike's figures are in #55.
+- **End to end**, `TestFollowLocalClaims*`
+  ([integration/suite.md](../integration/suite.md)): two sessions at
+  once with a control that has both follow, `kill -9`, a forking
+  server's children and a failed scan.
