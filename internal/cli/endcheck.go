@@ -27,7 +27,8 @@ const endCheckRounds = 3
 // runs again.
 type endCheck struct {
 	// rounds counts the rounds begun, mark is the mark the current one
-	// waits for (session.marks), 0 before it was asked for.
+	// waits for (session.marks): the first asked after its pass, by the
+	// check or anyone else; 0 before the round began.
 	rounds, mark int
 	// by is when the wait for the marks gives up, done that the check has
 	// said the end.
@@ -48,10 +49,11 @@ type lostTargets struct {
 }
 
 // endChecked runs the end check one step further and reports whether it
-// has said the end. The first step begins a round; a round's verdict waits
-// for its mark, at most followedDrainMax for the whole check, after which
-// the wait is cut off as #45's drain parts are. When the mark has come and
-// ended found nothing running, the maps decide (checkMaps).
+// has said the end. The first step begins a round (checkRound); a round's
+// verdict waits for its mark, at most followedDrainMax for the whole check,
+// also while the mark could not be asked yet, after which the wait is cut
+// off as #45's drain parts are. When the mark has come and ended found
+// nothing running, the maps decide (checkMaps).
 func (s *session) endChecked() (bool, error) {
 	c := &s.check
 	switch {
@@ -61,7 +63,12 @@ func (s *session) endChecked() (bool, error) {
 		c.by = time.Now().Add(followedDrainMax)
 	}
 	if c.mark == 0 {
-		return false, s.checkRound()
+		s.checkRound()
+	}
+	if s.marks.asked < c.mark {
+		if _, err := s.askMark(); err != nil {
+			return false, err
+		}
 	}
 	if s.marks.came < c.mark {
 		if time.Now().Before(c.by) {
@@ -74,24 +81,24 @@ func (s *session) endChecked() (bool, error) {
 	return s.checkMaps()
 }
 
-// checkRound begins a round of the end check: the activation pass, then a
-// mark behind every record it made, and behind the activation record of
-// every word it found traced, as those are reserved before the word's
-// exchange (decision #51). A failed pass is named once, as passFor names
-// one; the mark and the maps still decide. If a mark is on its way already
-// (askMark), the round begins at the next step, with a pass of its own.
-func (s *session) checkRound() error {
+// checkRound begins a round of the end check: the activation pass, and the
+// mark the round waits for is the next one asked, by the check (endChecked)
+// or by anyone else, as every mark asked after the pass is behind every
+// record it made, and behind the activation record of every word it found
+// traced, which are reserved before the word's exchange (decision #51). A
+// mark on its way already was asked before the pass and does not count:
+// had the round asked its own and, finding one on its way, begun again at
+// the next step, a session that follows, whose checkPast asks a mark every
+// tick while a busy followed server's children end, never got its turn
+// (TestFollowLocalDrainSwitch). A failed pass is named once, as passFor
+// names one; the mark and the maps still decide.
+func (s *session) checkRound() {
 	if err := s.tr.ActivationPass(); err != nil && !s.passFailed {
 		s.passFailed = true
 		_, _ = fmt.Fprintf(s.log, "iormesh: activation pass: %v\n", err)
 	}
-	asked, err := s.askMark()
-	if err != nil || !asked {
-		return err
-	}
 	s.check.rounds++
-	s.check.mark = s.marks.asked
-	return nil
+	s.check.mark = s.marks.asked + 1
 }
 
 // checkMaps is the end check's look at the maps once a round's mark has
@@ -110,7 +117,7 @@ func (s *session) checkMaps() (bool, error) {
 	unknown, _ := s.unknownWords(words)
 	if len(unknown) > 0 && c.rounds < endCheckRounds {
 		c.mark = 0
-		return false, s.checkRound()
+		return s.endChecked() // the next round, with its pass and mark
 	}
 	c.done = true
 	s.nameUnknown(unknown)

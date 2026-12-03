@@ -334,7 +334,12 @@ pass, a mark and a look at the kernel's maps. Logs `bin/pq4-01` to
   does not follow runs the check; a target that joins and exits
   between two looks begins the check again, a followed process's
   forks do not (`TestEndCheckIgnoresFollowedForks`, found by
-  `TestFollowLocalDrainSwitch` timing out in the final checks);
+  `TestFollowLocalDrainSwitch` timing out in the final checks); a
+  round takes the first mark asked after its pass, by anyone, and the
+  bound holds without one (`TestEndCheckSharesMark`,
+  `TestEndCheckBoundWithoutMark`: the same test timed out again in the
+  full `TestFollowLocal*` run, as the following's own marks starved the
+  check's);
   `finish` names and counts
   what the maps still hold (`TestFinishNamesUnknown`). Eight mutations,
   one at a time, each caught; the last (no new check after a new live

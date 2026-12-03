@@ -279,6 +279,14 @@ session never learned of.
     `TestFollowLocalDrainSwitch`'s session never ended
     (`TestEndCheckIgnoresFollowedForks`), when any new live process
     began it.
+  - A round's mark is the first one asked after its pass, by the check
+    or anyone else: a mark asked earlier and still on its way does not
+    count, and the check asks one as soon as none is on its way. Had the
+    round asked its own and begun again with a new pass whenever one was
+    on its way, a session that follows would never get its turn: its
+    `checkPast` asks a mark every tick while a busy followed server's
+    children end (`TestEndCheckSharesMark`; `TestFollowLocalDrainSwitch`
+    timed out). The 30 s bound holds also while no mark could be asked.
   - In a session that follows, the check's look can let the mark of an
     ended past process (#45) be asked before the first drain part's
     own, which then comes one mark later.

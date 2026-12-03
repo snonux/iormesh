@@ -260,6 +260,51 @@ func TestEndCheckIgnoresFollowedForks(t *testing.T) {
 	}
 }
 
+// TestEndCheckSharesMark: another mark is on its way when the check runs
+// its pass (in a session that follows, checkPast asks one for each ended
+// past process, every tick while a busy followed server's children end).
+// The next mark anybody asks after the pass is behind the pass's records,
+// so the check takes it as its own and does not run a new pass. When the
+// check had to ask its own and found one on its way, it began again at the
+// next step, and lost to checkPast every tick: TestFollowLocalDrainSwitch
+// never ended.
+func TestEndCheckSharesMark(t *testing.T) {
+	ft := newFollowTest(t, runConfig{})
+	ft.live[10] = false
+	ft.handle(exitOf(10))
+	if _, err := ft.s.askMark(); err != nil { // asked before the check
+		t.Fatal(err)
+	}
+	endedNow(t, ft.s, false, "the pass, and a mark on its way")
+	// The one asked before the pass comes; checkPast asks another, after it.
+	ft.handle(bpf.DrainMark{})
+	if _, err := ft.s.askMark(); err != nil {
+		t.Fatal(err)
+	}
+	endedNow(t, ft.s, false, "the mark asked before the pass is not the check's")
+	ft.handle(bpf.DrainMark{})
+	endedNow(t, ft.s, true, "a mark asked after the pass came")
+	if ft.tr.fullPasses != 1 || ft.tr.markCount() != 2 {
+		t.Errorf("%d activation passes and %d marks, want 1 and 2", ft.tr.fullPasses, ft.tr.markCount())
+	}
+}
+
+// TestEndCheckBoundWithoutMark: the 30 s bound holds also while the check
+// could not ask a mark at all (one always on its way).
+func TestEndCheckBoundWithoutMark(t *testing.T) {
+	shortDrain(t, time.Millisecond, time.Millisecond)
+	ft := newFollowTest(t, runConfig{})
+	ft.live[10] = false
+	ft.handle(exitOf(10))
+	if _, err := ft.s.askMark(); err != nil {
+		t.Fatal(err)
+	}
+	endedNow(t, ft.s, false, "the pass, and a mark on its way")
+	time.Sleep(5 * time.Millisecond)
+	endedNow(t, ft.s, true, "no mark within the bound")
+	ft.wantLog(1, "the end check's mark did not come")
+}
+
 // TestFinishNamesUnknown: at a session's end, however it ended (a stop
 // here), finish reads the maps once more before the tracer closes: a
 // running process with a target word the session does not know is named
