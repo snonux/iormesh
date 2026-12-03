@@ -113,6 +113,11 @@ type collector struct {
 	cur     string
 	spans   map[string]*sessionSpan
 	maxWall uint64
+	// sess is the session of the source being read, always set
+	// (DedupSession), and dd the spans of each session's processes that
+	// say which records a build counts (dedup.go, decision #58).
+	sess string
+	dd   dedupAcc
 }
 
 // hostProject names one host's sessions of one project: a drop is the
@@ -154,6 +159,7 @@ func (c *collector) add(ev *schema.Event) {
 		c.ends[k] = append(c.ends[k], *ev.Args.EndReason)
 	}
 	c.span(ev)
+	c.dd.add(c.sess, ev)
 	if ev.ConnID == "" {
 		return
 	}

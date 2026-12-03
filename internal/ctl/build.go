@@ -489,13 +489,15 @@ func checkedSegmentsIn(ctx context.Context, paths buildPaths, projects []string,
 // projects built and, for a -namespace build, the hosts whose
 // connections the database's views keep; for a windowed build, the
 // window those connections must have been seen in (selection.scope).
+// The rollup reads Observe's pass, through the merge's Dedup, so a process
+// two sessions traced counts once (decision #58).
 func mergeAndImport(ctx context.Context, dbPath string, scope servicedb.Filter, segs *federate.Segments,
 	methods map[string]map[uint64]schema.Method, routes *routemap.Table) (viewmodel.Input, report.Report, error) {
 	tally := viewmodel.NewTally()
 	col := report.NewCollector(methods)
 	tallied := make([]federate.Source, len(segs.Sources))
 	for i, s := range segs.Sources {
-		tallied[i] = reportSegment{s, tally, col}
+		tallied[i] = reportSegment{s, tally}
 	}
 	res, err := federate.Merge(ctx, tallied, federate.Options{})
 	if err != nil {
@@ -505,7 +507,7 @@ func mergeAndImport(ctx context.Context, dbPath string, scope servicedb.Filter, 
 		Conversations: viewmodel.NewRecorder(res.Renames), Routes: routes}
 	recorded := make([]federate.Source, len(segs.Sources))
 	for i, s := range segs.Sources {
-		recorded[i] = recordedSegment{s, in.Conversations}
+		recorded[i] = recordedSegment{Segment: s, rec: in.Conversations, rep: col, dedup: res.Dedup}
 	}
 	if err := importMesh(ctx, dbPath, recorded, &in, scope); err != nil {
 		return viewmodel.Input{}, report.Report{}, err
