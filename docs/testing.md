@@ -69,24 +69,16 @@ then open only the part you need.
   peers, the final socket snapshot, connections open before the session,
   exact process starts, classes of processes, the activation, taking a
   running process on.
-  - [msghdr data calls (task oh4,
-    2026-11-22)](testing/sockets.md#msghdr-data-calls-task-oh4-2026-11-22)
-  - [MSG_PEEK receives (task ok4,
-    2026-11-24)](testing/sockets.md#msg_peek-receives-task-ok4-2026-11-24)
-  - [The msghdr calls' datagram peer (task nk4,
-    2026-11-24)](testing/sockets.md#the-msghdr-calls-datagram-peer-task-nk4-2026-11-24)
-  - [Final socket snapshot (task sf4,
-    2026-11-21)](testing/sockets.md#final-socket-snapshot-task-sf4-2026-11-21)
-  - [Connections open before the session (task cm4,
-    2026-11-26)](testing/sockets.md#connections-open-before-the-session-task-cm4-2026-11-26)
-  - [Exact process starts (task iq4,
-    2026-11-30)](testing/sockets.md#exact-process-starts-task-iq4-2026-11-30)
-  - [Classes of processes (task jq4,
-    2026-12-01)](testing/sockets.md#classes-of-processes-task-jq4-2026-12-01)
-  - [Activation (task kq4,
-    2026-12-02)](testing/sockets.md#activation-task-kq4-2026-12-02)
-  - [Taking a running process on (task kq4, step
-    6)](testing/sockets.md#taking-a-running-process-on-task-kq4-step-6)
+  - [The msghdr calls and MSG_PEEK](testing/sockets/data-calls.md) — the
+    msghdr data calls (oh4), MSG_PEEK (ok4), the datagram peer (nk4).
+  - [Socket snapshots](testing/sockets/snapshots.md) — the final socket
+    snapshot (sf4), connections open before the session (cm4).
+  - [Exact process starts](testing/sockets/process-starts.md) — the
+    stamps of decision #47 (iq4).
+  - [Classes of processes](testing/sockets/process-classes.md) — decision
+    #48 (jq4).
+  - [The activation and taking a process
+    on](testing/sockets/activation.md) — decision #51 (kq4).
 - [arm64, the clang pin and releases](testing/arm64-and-release.md) — arm64 on
   an emulated el9 kernel, the arm64 root gate, the builder clang pin, the
   release dry run, the reproducible agent jar.

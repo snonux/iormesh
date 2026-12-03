@@ -1,0 +1,181 @@
+# The activation and taking a process on
+
+Part of [Socket edge cases](../sockets.md).
+
+## Activation (task kq4, 2026-12-02)
+
+Decision #51's kernel side, step 5 of its plan. Since then a child of a
+traced process gets an `UNANN` word with the fork hook's bound, and the
+fork harness and table above check that word, not `TRACED`:
+
+- **The fork hook's C code** (`forkclass_harness_test.go`) now runs
+  the whole hook for every case, then the child's first event, with
+  the activation simulated (a child that started at 50, bounds from
+  101). A word a child has before its hook is bare, as an earlier
+  process's left by a skipped exit is: it is re-armed and refused,
+  also for a creator outside the namespace (flaw D). A creator older
+  than the session's epoch gives `none`, a younger one stays unknown.
+  Userspace takes the child on before each of the hook's eight map
+  calls in turn; it activates as a target every time. 20 regressions
+  must each fail the case named for them, among them a child traced
+  at once, no re-arm, a re-arm after the namespace's return, a raise
+  without the followed entry's bound and a lost bound that is no
+  drop.
+- **The decision's table on the real object**
+  (`forkrows_root_test.go`): the activation pass settles each child
+  before its entries are read. A child whose pid had a bare word is
+  refused (`N`), counted, and makes no exit record; a followed
+  creator's child with such a target word is refused as a target and
+  traced as followed (`NF`).
+- **`TestActivationFirst`** (`internal/activation_root_test.go`): the
+  children and grandchildren of a target and of a followed process
+  each have an activation record before any record of their own, with
+  the fork record's class, the fork record's time as its bound, and
+  the exit record's start, at or before the bound. Writing `TRACED(0)`
+  for the child, the code before #51, fails it: exit records come
+  first.
+- **`TestActivationRefused`**: a process started after a bound the
+  test took is taken on with it; the activation pass finds it blocked
+  in `ppoll`, refuses it, counts one refusal and reports it with the
+  bound and its start, and its word is `NONE`. The test's worker,
+  taken on with a later bound and blocked reading its commands, is
+  activated by the same pass. Without the check of the start the
+  refusal never comes.
+- **`TestActivationOrderRace`**: 20 processes whose two threads close
+  fd -1 in a loop are taken on, with the window between the record's
+  reserve and the exchange widened (`Config.TestWiden`). No record of
+  a process comes before its activation record in any round.
+  Exchanging first and reserving after, the order trial kr4 refused,
+  fails 20 of 20 rounds.
+- **`TestActivationFullRing`**: the reader is held while a spinning
+  target fills the ring; it is killed, and a second spinner is taken
+  on. A thousand more records are lost and counted while its word
+  stays `UNANN` (the leftover room may hold its 40-byte record, which
+  the test logs). Once the ring is read, its activation record, with
+  its bound and a start at or before it, comes before every record of
+  its own, and every loss is a kernel drop. Activating without the
+  record when the ring is full (the exchange done anyway) fails it:
+  its records come with no activation record.
+- **`TestActivationSeedsBlocked`**: a process that accepted one
+  connection blocks in `accept4` and is taken on; the seeding's record
+  of that connection comes after its activation record, with the same
+  start. Without the activation pass it still passes, as the seeding
+  iterator activates the process itself; without both, it fails (the
+  seed record then comes first).
+- **`TestActivationOutsideCreator`** (flaw D): in a private PID
+  namespace with the tracer as pid 1, a thread of the test outside it
+  enters the namespace for its children and forks a child at a pid
+  with a bare `TRACED` word (clone3's `set_tid`, only there). The fork
+  hook makes no record for that creator but re-arms the word first,
+  so the activation pass refuses the child: entries `N-`, one
+  refusal. Re-arming after the creator's return gives `T-` and no
+  refusal: the stranger traced.
+- **`TestActivationBySignal`** (review K-NB3): a traced worker, blocked
+  reading its commands with only the signal family attached, is taken
+  on again (its word `UNANN`). A signal from the test activates it, its
+  activation record with the new bound before the signal record; taken
+  on again, it renames itself, and the rename hook activates it the
+  same way. The hooks that read only `TRACED` words lost both records.
+  The fork harness (`internal/generate`) covers the kernel's other
+  review items: a creator taken on again between the fork hook's gate
+  and its class read, an unreported exec's withdrawal, and an element
+  reused between a lookup and an exchange, with mutations for a blind
+  write, the old pointer after a lost exchange and bounds from plain
+  clock reads.
+- `TestForkOrderObject` lets subprograms, the activation, look up the
+  maps of the classes and reserve their own records, but no
+  subprogram may insert or delete.
+
+## Taking a running process on (task kq4, step 6)
+
+`internal/adoption_root_test.go`: each test runs in a private PID
+namespace of its own (pid 1 a worker, the tracer its child), which it
+checks is not the host's before it forces a pid with clone3's
+`set_tid`; it traces only the processes it starts there.
+
+- **`TestAdoptStranger`** (flaw A): `TakeOn`'s identity check is where
+  the test kills and reaps the process and forks a stranger at its pid,
+  before the bound. The pidfd check after the bound sees the first one
+  gone: nothing is written (`--`). Writing the word before that check
+  traces the stranger (`T-`).
+- **`TestAdoptZombie`**: a zombie keeps its pid and `/proc` identity,
+  but its exit hook ran; its pidfd says it ended, so nothing is
+  written. The same mutation leaves `U-`, a word nothing removes.
+- **`TestAdoptSkippedExit`**: a word whose bound an earlier process of
+  the pid passed, written after that one's exit (as a skipped exit
+  hook leaves it), as a target and as followed: the stranger at the pid
+  is refused once and withdrawn (`N-`, `-N`).
+- **`TestAdoptSharedBound`**: a stale target word, then the stranger
+  taken on as followed: the target word refuses it and it is traced as
+  followed (`NF`, a followed activation record). Raising the target
+  word with the followed adoption's bound (one bound for both) makes it
+  a target (`TU`).
+- **`TestAdoptRaise`**: a stale followed word, and a creator younger
+  than the session forks a stranger there: the raise keeps the word's
+  own bound and the stranger is refused. Raising with a fresh bound
+  traces it (`T-`).
+- **`TestAdoptStartGone`**: a start target that is a zombie at load is
+  not taken on (`StartTarget` false) and leaves no entry; a live one is
+  activated (`T-`). The bare `TRACED(0)` word of before #51 stays
+  behind (`N-`: the next process's fork hook re-arms and refuses it).
+- **`TestAdoptExactVerdict`** (flaw B): P execs and is killed before
+  its verdict; Q gets the pid and execs. The verdict on P's exec leaves
+  Q's pending word (`P-`); Q's own adopts Q (`T-`). A verdict on any
+  pending word (both the Go check and the kernel's exchange loosened)
+  makes Q's word `UNANN` with P's time: Q is refused and its own
+  verdict finds nothing (`U-`, then `N-`). `TestVerdictExact`
+  (`internal/bpf`) and `TestActExactVerdict` (`internal/cli`) check the
+  same in the store and the session.
+- **`TestWatchKeepsTakenOn`**: a process taken on execs while the ring
+  is full, so its activation is lost at the exec. The watch keeps its
+  `UNANN` word. The old watch (`BPF_ANY`) wrote `PENDING` over it and,
+  as the exec record had no room either, removed it: the process was
+  never traced. `TestPendingOnFollowed` now matches with a real bound
+  as the exec's time, and the followed entry stays (`UF`, then `TF`).
+- **`TestAdoptSweep`** (flaw C): three words that never activated. The
+  one whose pid has no process and the one whose process started after
+  the bound (forked after the boot clock passed the next `/proc` tick)
+  are withdrawn by exchange (`N-`, `-N`) and counted (2); the one whose
+  process started before the bound and blocks is left (`U-`) and the
+  activation pass activates it (`T-`); with an age of an hour nothing
+  is withdrawn. A delete instead of the exchange leaves `--` and no
+  count; a sweep that does not ask `/proc` withdraws the waiting one
+  too. `TestSessionSweeps` (`internal/cli`): one sweep per
+  `bpf.SweepAge` (10 s), from the loop's poll.
+- **The session** (`internal/cli`): the fake tracer's `TakeOn` keeps
+  the real order (identity, bound, pidfd check, word). A failed take-on
+  removes nothing (`TestFailedAdoptionKeepsFollowedChild`,
+  `TestStartScanDropsVanished`, `TestPortOwnerGone`,
+  `TestPortOwnerNotMoved`; an undo put back fails all four). A start
+  target the tracer did not take on is not counted
+  (`TestActStartTargetAdopted`). Without exact starts no peer and no
+  port owner is taken on, with one line each (`TestNoStartsNoPeer`,
+  `TestNoStartsNoOwner`; each fails without its check).
+- **The switch** (step 7, `internal/cli/actorder_test.go`): #46's
+  sequences with the kernel's records, each test naming its deciding
+  fact (#51's table); a kept fork, a stamp table that cannot place
+  exits, sockets placed without their stamp, no raise, no hold, no
+  settle at other records and no switch each fail one of them.
+  `TestRebuiltGraphIsTheCorrelators` (`internal/correlate`) covers a
+  kept fork record, a switch and a replaced creator's late fork.
+
+**Costs** (step 8, against af0fa4d's object, `llvm-objdump -t`, slots =
+bytes / 8; Fedora clang, x86_64): every syscall handler grows by 41 to
+59 slots (the gate's `UNANN` compare and the call into the
+non-inlined `iormesh_activate`, 318 slots, once in `.text`); the fork
+hooks by 355 and 375, the exec hook by 351, the exit hook by 42, the
+seeding iterator by 64; new are `iormesh_user_op` (894) and the
+activation pass (169). The object's programs hold 354,169 slots, 12.0%
+over 316,179. In the ring, a traced process adds one 40-byte
+activation record (a fork record is 64), one more per take-on that
+re-arms it, and a refusal record per refusal; `TestActivationFirst`
+counts one per child. Nothing is timed (task uq4).
+
+Not tested yet: el9 and arm64. To try on el9 x86_64 before the merge
+(task vq4): the full `mage bpfRootTest` and `mage integrationTest`, the
+load (BTF fields, `BPF_CMPXCHG`, `BPF_XCHG`, the fetching atomics, a
+non-inlined subprogram in a tail-called handler), the preallocated
+elements' reuse under the root tests' pid reuse, and the clocksource
+check. On arm64, after its BTF fixture (task ks4): the compare-and-
+exchange probe, and whether a record can come before its process's
+activation record (`TestActivationOrderRace`).

@@ -138,7 +138,7 @@ Part of [Following local peers](../following.md), in
     a target costs one lookup per syscall record, a followed process
     two, and one with a bit but no entry three. Nothing was timed
     (uq4). Static counts, and all that differs without following, are
-    in [sockets.md](../../../testing/sockets.md#classes-of-processes-task-jq4-2026-12-01).
+    in [sockets.md](../../../testing/sockets/process-classes.md#classes-of-processes-task-jq4-2026-12-01).
   - **A refused child** is a `follow_limit` drop, with a counter of
     its own: a line on stderr and a count in the summary. Only
     `E2BIG` from `follow_map` counts, once per direct child, as its

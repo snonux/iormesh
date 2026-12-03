@@ -463,7 +463,7 @@ It settles what [#46](process-order.md) left open, uses
     64, an exit's 40 and an exec's 56 plus 1320 for its argv. The
     fast path gains one compare. The static slots per program and
     the ring's added records are measured in the commits that
-    build this ([sockets](../../testing/sockets.md)); nothing is
+    build this ([sockets](../../testing/sockets/activation.md)); nothing is
     timed (task uq4).
   - **el9 before the merge.** This code runs in every session,
     with following off too, so el9 x86_64 must load it and pass
