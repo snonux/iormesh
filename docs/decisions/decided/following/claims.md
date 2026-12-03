@@ -58,8 +58,15 @@ and its amendment "Claims".
     process whose real, effective, saved and filesystem uids are 0,
     whose executable is the same file as the session's own or is
     named `iormesh`, and one of whose descriptors, by its
-    `/proc/<pid>/fdinfo` `map_id`, is that map. The scanner's own
-    read-only descriptors make it no holder. A signature map held
+    `/proc/<pid>/fdinfo` `map_id`, is that map, open for writing.
+    *Corrected after review round 1:* a read-only descriptor makes no
+    holder, whoever has it. Every session's scanner keeps read-only
+    copies of the other sessions' maps; counted, they made one session
+    look like another's holder, so its namespace depth, its lock file
+    and its end were judged by the wrong process. `BPF_F_RDONLY` gives
+    `O_RDONLY` and `BPF_MAP_CREATE` `O_RDWR` (v5.14
+    `bpf_get_file_flag`), which the fdinfo `flags` line shows. A
+    signature map held
     only by other processes of root is ignored. One whose holder the
     session cannot see (a tracer in a PID namespace above it, or one
     still exiting) is *unaccounted*: that round follows nothing.
@@ -95,6 +102,13 @@ and its amendment "Claims".
     made with `CLONE_PARENT` has its creator's parent as its parent,
     and a creator preempted inside `copy_process` for longer than a
     round is not waited for; either can be followed by two sessions.
+    The wait counts the session's claim rounds, not time: a peer is
+    asked again only when a round takes peers on, and gives up after
+    `maxPeerRetries` (25) tries. In a session whose rounds keep
+    failing or finding the lock busy, a waiting child may so be
+    forgotten until a later connection reveals it: fewer follows.
+  - *A peer that has exited* before its claim is asked is forgotten
+    alone, as short-lived clients are normal; it fails no round.
   - *PID namespaces.* *T*'s keys are pids in *T*'s namespace
     (`/proc/<T>/ns/pid`; pidns.c numbers a task at that level).
     *T* is visible, so its namespace is the session's or below it,
@@ -135,7 +149,10 @@ and its amendment "Claims".
     following session after a boot makes it. No capability, sudoers
     grant or file access is added; a confined session (#45) does not
     follow, so it never opens the file. Root tests use a file of
-    their own (`IORMESH_TEST_FOLLOW_LOCK`).
+    their own (`IORMESH_TEST_FOLLOW_LOCK`), and the integration
+    test's control turns the claims off (`IORMESH_TEST_NO_CLAIMS`);
+    a run through the sudoers rule refuses both, as it refuses
+    `IORMESH_TEST_CLOCK_SKEW`.
 
   **Measured** (spike, root, on this laptop, Linux 7.3, 2026-12-03;
   `internal/claims_root_test.go`, log `bin/qq4-05-spike.log`): 73
@@ -196,7 +213,9 @@ and its amendment "Claims".
     until it can be made; explicit targets are not affected.
   - *Make it slow:* a user's processes cost one `stat` each in a
     holder search, which runs only for a new signature map, which
-    only root can make.
+    only root can make. Many maps on the host cost one enumeration
+    step each per round, and the forgetting of the gone ones is one
+    pass with a set (linear, not quadratic, after review round 1).
 
   **Constructions compared.**
   - *A: map ids, read-only, holders by `fdinfo`* (chosen). Needs only
@@ -243,8 +262,15 @@ and its amendment "Claims".
   a PID namespace's parent, `EPERM` above the caller's own.
   `fs/proc/array.c`: `Uid`, `PPid`, `NStgid`. `fs/locks.c`: `flock`
   with `LOCK_NB` does not sleep, and `locks_remove_file` drops a
-  file's flock at its last close. `kernel/fork.c` and
-  `kernel/bpf/helpers.c` as above. libbpfgo's `GetMapFDByID` opens
+  file's flock at its last close; `map_create` opens its descriptor
+  with `bpf_get_file_flag(attr->map_flags)`, `O_RDWR` without
+  `BPF_F_RDONLY`, and `fs/proc/fd.c` prints the `flags` line in
+  octal. `kernel/fork.c` (`attach_pid` at line 2323, then
+  `trace_task_newtask` at 2337, `wake_up_new_task` at 2533) and
+  `kernel/bpf/helpers.c` (`ns_match` on the innermost namespace)
+  were fetched into `bin/v514` too after review round 1 and say what
+  is written above; before, they had been read from a copy in a
+  scratch directory. libbpfgo's `GetMapFDByID` opens
   read-write, so the calls are raw; x/sys has no `NS_GET_PARENT`
   (`_IO(0xb7, 0x2)`). **el9 is checked in vq4**, not here.
 
@@ -253,5 +279,8 @@ and its amendment "Claims".
   nothing while that one runs; one in a pod without
   `CAP_SYS_ADMIN` of the host follows nothing at all (pods do not
   follow by default, #45). A root tool that holds a signature map
-  and is no tracer is ignored; an invisible one stops following.
-  The parent rule's gaps above. Explicit overlaps stay as #45 says.
+  and is no tracer is ignored; an invisible one stops following. A
+  holder that is not root but has `CAP_BPF` (it can load BTF) is not
+  searched, so a signature map of its makes every following session
+  on the host follow nothing while it lives. The parent rule's gaps
+  and its count of rounds above. Explicit overlaps stay as #45 says.

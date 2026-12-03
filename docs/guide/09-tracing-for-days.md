@@ -173,20 +173,24 @@ names the service database if `build` used another one.
 
 When you are done with a host, `rm` stops each project, syncs its
 last segments off, uninstalls `/opt/iormesh` together with the
-sudoers rule bootstrap installed, then unregisters the host:
+tmpfiles lines and the sudoers rule bootstrap installed, then
+unregisters the host:
 
 ```sh
 iormeshctl rm app1
 iormeshctl rm -project billing app2      # one project only
 ```
 
-Run on Rocky 9.9 (task 4k4):
+Run on Rocky 9.9 (task 4k4; the `tmpfiles.d` line was added by
+hand for task qq4, which installs that file, and was not captured
+on that host):
 
 ```text
 $ iormeshctl rm -project billing iom2
 iom2: iormesh: stopped iormesh-billing.service: session d91a44d0 ended (stop) at 2026-11-26T08:41:38Z
 iom2: project billing: 1 new files in ~/.local/share/iormesh/traces/billing/iom2
 iom2: iormesh: removed /opt/iormesh
+iom2: iormesh: removed /etc/tmpfiles.d/iormesh.conf
 iom2: iormesh: removed /etc/sudoers.d/iormesh
 removed iom2 project billing (~/.config/iormesh/servers.yaml)
 ```

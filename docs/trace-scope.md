@@ -310,7 +310,13 @@ PID namespace below another session), it follows nothing new and
 says `following no new local peer for now: …` once; its targets are
 traced as always. Explicit targets are not affected: two sessions
 may still both target one process, and one may target a process
-another follows. With the agent, only one session reads a JVM's ring
+another follows; a `-pid` start target or a `-pattern` match taken
+while another session follows that process overlaps the follow,
+and both trace it. "Never" has two more gaps, which #55 accepts: a
+child forked with `CLONE_PARENT`, and a child whose creator was
+preempted between entering the process table and its session's
+fork hook for longer than one round, can be followed by a second
+session too. With the agent, only one session reads a JVM's ring
 at a time, and the agent keeps the spool it was first loaded with. So
 a session that follows a JVM can keep Java stacks from another
 session that targets it, even after it has ended if their spools

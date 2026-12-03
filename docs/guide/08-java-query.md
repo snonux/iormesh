@@ -31,8 +31,9 @@ existing one, add them to its `flags:` list in
 flags stop the session and start it with the new ones (decision
 #19). `iormeshctl rm -project shop app1` and `add` work too, but
 only while the host has another project: rm of a host's last
-project removes the host, which uninstalls `/opt/iormesh` and the
-bootstrap rule, and the next deploy then needs bootstrap first
+project removes the host, which uninstalls `/opt/iormesh`, the
+bootstrap's tmpfiles lines and its rule, and the next deploy
+then needs bootstrap first
 (`/opt/iormesh/bin/iormesh is not installed`; run on Rocky 9.9,
 task 4k4).
 

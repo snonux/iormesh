@@ -35,6 +35,11 @@ ior source and what changed:
   stays in the machine's own namespace. They use `veth` links
   only: a bond, VLAN, bridge or dummy link would load a kernel
   module, and a bond would also create bond0 on the machine.
+  Every session of the test binary uses one lock file of its
+  own (decision #55, set in `TestMain`), so the
+  `TestFollowLocal*` tests need no other following tracer on
+  the host with a different lock file: one would make each
+  session follow nothing.
   Those links and a Java pair with the agent have no
   end-to-end test yet. A following session's final drain waits
   for a mark behind its targets' own records. On a real ring
