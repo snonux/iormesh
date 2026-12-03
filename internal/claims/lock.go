@@ -11,12 +11,15 @@ import (
 	"path/filepath"
 
 	"golang.org/x/sys/unix"
+
+	"iormesh/internal/hostlayout"
 )
 
 // DefaultLockPath is the lock file of every following session of a mount
-// namespace (decision #55). `iormesh install` has systemd-tmpfiles make it
-// at boot, so no user who fills /run can keep it from being made.
-const DefaultLockPath = "/run/iormesh/follow.lock"
+// namespace (decision #55). On a host iormeshctl bootstrap installed,
+// systemd-tmpfiles makes it at boot (hostlayout.TmpfilesFile), so no user
+// who fills /run can keep it from being made.
+const DefaultLockPath = hostlayout.FollowLock
 
 // TestLockEnv names another lock file, for the root tests, which must not
 // touch the host's real one. Root alone runs a following session, so only

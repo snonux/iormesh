@@ -303,15 +303,16 @@ func (r statusReport) stopLine() string {
 	return ""
 }
 
-// uninstall stops every iormesh unit, then removes installRoot and the
-// sudoers rule iormeshctl bootstrap installed (task qh4).
+// uninstall stops every iormesh unit, then removes installRoot, the
+// systemd-tmpfiles lines of the claims' lock file (decision #55) and, last,
+// the sudoers rule iormeshctl bootstrap installed (task qh4).
 func (c control) uninstall(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	fs.SetOutput(c.stderr)
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
-	return c.uninstallFrom(ctx, installRoot, hostlayout.SudoersFile)
+	return c.uninstallFrom(ctx, installRoot, hostlayout.TmpfilesFile, hostlayout.SudoersFile)
 }
 
 // uninstallFrom is uninstall over root (a temporary directory in tests).
@@ -322,12 +323,13 @@ func (c control) uninstall(ctx context.Context, args []string) error {
 // trace dir /opt/iormesh/traces (confine.go), which lies under
 // installRoot, so its segments go with the tree; the agent spools under
 // /run/iormesh/spool are outside root and left alone (/run is emptied at
-// boot). Once the tree is gone the bootstrap's sudoers rule goes too
-// (removeBootstrapRule; sudoers is a temporary path in tests): it names
-// a binary that no longer exists, and a host bootstrapped again gets a
-// new one. A failed removal of the tree keeps the rule, so the operator
-// can rerun uninstall through it.
-func (c control) uninstallFrom(ctx context.Context, root, sudoers string) error {
+// boot). Once the tree is gone the bootstrap's files, marked, go too, in
+// the order given (removeBootstrapRule; temporary paths in tests): the
+// tmpfiles lines, whose lock file in /run stays until boot, and last the
+// sudoers rule, which names a binary that no longer exists; a host
+// bootstrapped again gets new ones. A failed removal keeps the rule, so
+// the operator can rerun uninstall through it.
+func (c control) uninstallFrom(ctx context.Context, root string, marked ...string) error {
 	projects, err := listUnits(ctx, c.sys)
 	if err != nil {
 		return err
@@ -343,17 +345,23 @@ func (c control) uninstallFrom(ctx context.Context, root, sudoers string) error 
 		return fmt.Errorf("uninstall: %w", err)
 	}
 	_, _ = fmt.Fprintf(c.stdout, "iormesh: removed %s\n", root)
-	return c.removeBootstrapRule(sudoers)
+	for _, path := range marked {
+		if err := c.removeBootstrapRule(path); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // maxSudoersSize bounds what uninstall reads of the rule file: the
 // bootstrap's is two short lines.
 const maxSudoersSize = 4 << 10
 
-// removeBootstrapRule removes the sudoers file at path when it is the one
-// iormeshctl bootstrap installed: a regular file, not a symlink (read
-// with O_NOFOLLOW by release.ReadFile), whose first line is
-// hostlayout.SudoersMarker. The path is fixed, never the caller's:
+// removeBootstrapRule removes the file at path, the sudoers rule or the
+// tmpfiles lines, when it is the one iormeshctl bootstrap installed: a
+// regular file, not a symlink (read with O_NOFOLLOW by release.ReadFile),
+// whose first line is hostlayout.SudoersMarker (hostlayout.TmpfilesMarker
+// is the same line). The path is fixed, never the caller's:
 // uninstall runs through the rule. Anything else there — a rule
 // configuration management laid down, a planted symlink — is left alone
 // and reported, so uninstall only ever removes the privilege bootstrap
@@ -364,7 +372,7 @@ func (c control) removeBootstrapRule(path string) error {
 	case errors.Is(err, os.ErrNotExist):
 		return nil
 	case err != nil:
-		_, _ = fmt.Fprintf(c.stdout, "iormesh: left %s: not the bootstrap's rule: %v\n", path, err)
+		_, _ = fmt.Fprintf(c.stdout, "iormesh: left %s: not the bootstrap's: %v\n", path, err)
 		return nil
 	}
 	first, _, _ := strings.Cut(string(data), "\n")
@@ -373,7 +381,7 @@ func (c control) removeBootstrapRule(path string) error {
 		return nil
 	}
 	if err := os.Remove(path); err != nil {
-		return fmt.Errorf("uninstall: sudoers rule: %w", err)
+		return fmt.Errorf("uninstall: %w", err)
 	}
 	_, _ = fmt.Fprintf(c.stdout, "iormesh: removed %s\n", path)
 	return nil

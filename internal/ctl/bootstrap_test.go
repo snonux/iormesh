@@ -84,13 +84,16 @@ func TestBootstrapApplyArgv(t *testing.T) {
 		call("app1", "run", "pwd"),
 		call("app1", "run", "mkdir", "-p", "-m", "0700", staging),
 		call("app1", "push", staging, "iormesh-linux-amd64", "iormesh-linux-amd64.minisig", "minisign.pub",
-			"iormesh.sudoers"),
+			"iormesh.sudoers", "iormesh.tmpfiles"),
 		sudoRun("app1", "install", "-d", "-o", "root", "-g", "root", "-m", "0755", "/opt/iormesh",
 			"/opt/iormesh/bin", "/opt/iormesh/etc"),
 	},
 		placeLog("app1", bin, hostlayout.Binary, "0755", sha256Hex([]byte("iormesh-linux-amd64")), false),
 		placeLog("app1", staging+"/minisign.pub", hostlayout.Key, "0644", sha256Hex(pinnedKeyText(t, f)), false),
 		[][]string{sudoRun("app1", hostlayout.Binary, "upgrade", bin)},
+		placeLog("app1", staging+"/iormesh.tmpfiles", hostlayout.TmpfilesFile, "0644",
+			sha256Hex([]byte(hostlayout.TmpfilesContent())), false),
+		[][]string{sudoRun("app1", "systemd-tmpfiles", "--create", hostlayout.TmpfilesFile)},
 		placeLog("app1", staging+"/iormesh.sudoers", hostlayout.SudoersFile, "0440",
 			sha256Hex([]byte(hostlayout.SudoersContent("ops"))), true),
 		[][]string{sudoRun("app1", hostlayout.Binary, "status")},
@@ -117,6 +120,7 @@ func TestBootstrapApplyStagesVerifiedBytes(t *testing.T) {
 		"iormesh-linux-amd64.minisig": sig,
 		"minisign.pub":                pinnedKeyText(t, f),
 		"iormesh.sudoers":             []byte(hostlayout.SudoersContent("ops")),
+		"iormesh.tmpfiles":            []byte(hostlayout.TmpfilesContent()),
 	} {
 		if string(got[name]) != string(want) {
 			t.Errorf("staged %s = %q, want %q", name, got[name], want)
@@ -167,6 +171,8 @@ func TestBootstrapPrintsSteps(t *testing.T) {
 		"sudo visudo -cf /etc/sudoers.d/.iormesh.new\n",
 		"sudo /opt/iormesh/bin/iormesh upgrade ~/.iormesh/staging/iormesh-linux-arm64\n",
 		"sudo -n /opt/iormesh/bin/iormesh status\n",
+		"'f /run/iormesh/follow.lock 0600 root root -' > ~/.iormesh/staging/iormesh.tmpfiles\n",
+		"sudo systemd-tmpfiles --create /etc/tmpfiles.d/iormesh.conf\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("printed steps lack %q:\n%s", want, out)

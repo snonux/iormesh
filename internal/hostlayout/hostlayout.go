@@ -28,7 +28,23 @@ const (
 	SudoersMarker = "# iormesh: installed by iormeshctl bootstrap; iormesh uninstall removes it"
 	// RuleSuffix is the rule after the user name.
 	RuleSuffix = " ALL=(root) NOPASSWD: " + Binary
+	// FollowLock is the lock file of the sessions that follow local peers
+	// (decision #55), in /run, which boot empties.
+	FollowLock = "/run/iormesh/follow.lock"
+	// TmpfilesFile is where bootstrap installs the systemd-tmpfiles lines
+	// that make FollowLock at boot, before any user can fill /run
+	// (decision #55). uninstall removes it only when it starts with
+	// TmpfilesMarker, as with the rule.
+	TmpfilesFile   = "/etc/tmpfiles.d/iormesh.conf"
+	TmpfilesMarker = SudoersMarker
 )
+
+// TmpfilesContent is TmpfilesFile's whole content: the marker, then
+// /run/iormesh as confined starts make it (0755, root's) and the lock file,
+// root's alone.
+func TmpfilesContent() string {
+	return TmpfilesMarker + "\nd /run/iormesh 0755 root root -\nf " + FollowLock + " 0600 root root -\n"
+}
 
 var (
 	// sudoUser is a user name a sudoers rule may carry unquoted: no

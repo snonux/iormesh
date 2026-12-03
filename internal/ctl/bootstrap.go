@@ -54,6 +54,9 @@ const (
 	// and the rule, next to the build in the staging directory.
 	stagedKey  = "minisign.pub"
 	stagedRule = "iormesh.sudoers"
+	// stagedTmpfiles is the staged systemd-tmpfiles lines that make the
+	// claims' lock file at boot (decision #55).
+	stagedTmpfiles = "iormesh.tmpfiles"
 	// defaultBootstrapArch is the printed steps' arch without -arch.
 	defaultBootstrapArch = "amd64"
 	// printedStaging is the staging directory as the printed steps name
@@ -123,7 +126,8 @@ func parseBootstrapFlags(args []string, e env) (bootstrapFlags, error) {
 }
 
 // bootstrapBundle is what bootstrap installs: the verified build and its
-// signature, the pinned key and the rule, each as the bytes staged.
+// signature, the pinned key, the rule and the tmpfiles lines, each as the
+// bytes staged.
 type bootstrapBundle struct {
 	// path is the build's local path, name its release name.
 	path, name string
@@ -132,6 +136,7 @@ type bootstrapBundle struct {
 	sig        []byte
 	key        []byte
 	rule       []byte
+	tmpfiles   []byte
 }
 
 // loadBundle verifies arch's build in dist against the pinned key, read
@@ -147,7 +152,8 @@ func loadBundle(dist, arch, user string, key minisign.PublicKey) (bootstrapBundl
 		return bootstrapBundle{}, err
 	}
 	return bootstrapBundle{path: p, name: release.TracerFile(arch), meta: m, binary: data, sig: sig,
-		key: append(keyText, '\n'), rule: []byte(hostlayout.SudoersContent(user))}, nil
+		key: append(keyText, '\n'), rule: []byte(hostlayout.SudoersContent(user)),
+		tmpfiles: []byte(hostlayout.TmpfilesContent())}, nil
 }
 
 // bootstrapStep is one step on the host, from the login user's home.
@@ -171,6 +177,12 @@ func bootstrapSteps(b bootstrapBundle, dir string) []bootstrapStep {
 	steps = append(steps, bootstrapStep{what: "the installed tracer re-verifies the build against its " +
 		"root-owned key and checks the layout (same bytes: a no-op)", asRoot: true,
 		argv: []string{hostlayout.Binary, "upgrade", bin}})
+	// The claims' lock file (decision #55): made at every boot, before any
+	// user can fill /run, and now.
+	steps = append(steps, placeSteps("tmpfiles lines", dir+"/"+stagedTmpfiles, hostlayout.TmpfilesFile, "0644",
+		b.tmpfiles, false)...)
+	steps = append(steps, bootstrapStep{what: "make the following sessions' lock file now", asRoot: true,
+		argv: []string{"systemd-tmpfiles", "--create", hostlayout.TmpfilesFile}})
 	steps = append(steps, placeSteps("sudoers rule", dir+"/"+stagedRule, hostlayout.SudoersFile, "0440",
 		b.rule, true)...)
 	return append(steps, bootstrapStep{what: "the rule runs the tracer without a password",
@@ -293,7 +305,8 @@ func pushBundle(ctx context.Context, t federate.Transport, dir string, b bootstr
 	for _, f := range []struct {
 		name string
 		data []byte
-	}{{b.name, b.binary}, {b.name + release.SigSuffix, b.sig}, {stagedKey, b.key}, {stagedRule, b.rule}} {
+	}{{b.name, b.binary}, {b.name + release.SigSuffix, b.sig}, {stagedKey, b.key}, {stagedRule, b.rule},
+		{stagedTmpfiles, b.tmpfiles}} {
 		p := filepath.Join(tmp, f.name)
 		if err := os.WriteFile(p, f.data, 0o600); err != nil {
 			return err
@@ -364,6 +377,7 @@ func bootstrapScript(host, login string, b bootstrapBundle) []string {
 		"# On " + host + ", as " + login + ", on a terminal (sudo may ask for your password):",
 		printfLine(b.key, printedStaging+"/"+stagedKey),
 		printfLine(b.rule, printedStaging+"/"+stagedRule),
+		printfLine(b.tmpfiles, printedStaging+"/"+stagedTmpfiles),
 	}
 	for _, s := range bootstrapSteps(b, printedStaging) {
 		argv := s.argv

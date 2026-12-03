@@ -717,6 +717,42 @@ func TestUninstall(t *testing.T) {
 	}
 }
 
+// TestUninstallRemovesTmpfiles: uninstall removes the systemd-tmpfiles
+// lines bootstrap installed for the claims' lock file (decision #55), with
+// the rule, and leaves a file without the marker.
+func TestUninstallRemovesTmpfiles(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "opt-iormesh")
+	tmpfiles, rule := filepath.Join(dir, "iormesh.conf"), filepath.Join(dir, "iormesh")
+	for path, content := range map[string]string{tmpfiles: hostlayout.TmpfilesContent(),
+		rule: hostlayout.SudoersContent("ops")} {
+		if err := os.WriteFile(path, []byte(content), 0o440); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, out := testControl(newFakeSystemd(), nil)
+	if err := c.uninstallFrom(context.Background(), root, tmpfiles, rule); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{tmpfiles, rule} {
+		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) || !strings.Contains(out.String(), "removed "+path) {
+			t.Errorf("%s left (%v); output %q", path, err, out)
+		}
+	}
+	if err := os.WriteFile(tmpfiles, []byte("f /run/iormesh/follow.lock 0600 root root -\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.uninstallFrom(context.Background(), root, tmpfiles); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(tmpfiles); err != nil {
+		t.Errorf("a file without the marker was removed: %v", err)
+	}
+	if !strings.Contains(hostlayout.TmpfilesContent(), "\nf /run/iormesh/follow.lock 0600 root root -\n") {
+		t.Errorf("the lines make no root-only lock file:\n%s", hostlayout.TmpfilesContent())
+	}
+}
+
 // TestUninstallRemovesBootstrapRule pins task qh4: uninstall (rm's last
 // step) removes the sudoers rule iormeshctl bootstrap installed — the file
 // starting with hostlayout.SudoersMarker — once the tree is gone, and
