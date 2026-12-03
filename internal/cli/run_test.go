@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -92,6 +93,17 @@ type fakeTracer struct {
 	promoted   []promotion
 	full       map[uint32]bool
 	fullPasses int
+	// words are what Words reports, wordsErr its error (decision #57's map
+	// check).
+	words    []bpf.Word
+	wordsErr error
+}
+
+// Words reports the live words the test set.
+func (f *fakeTracer) Words() ([]bpf.Word, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.words), f.wordsErr
 }
 
 // promotion is one fakeTracer.Promote: the pid and the bound it used.
@@ -438,6 +450,7 @@ func TestRunWritesSessionDropsEnd(t *testing.T) {
 	exitAll := liveUntilExit(t)
 	dir := t.TempDir()
 	tr := newFakeTracer()
+	tr.sendMarks = true // the end check's mark (decision #57)
 	c := testCorrelator(t, dir)
 	tr.records <- []any{&types.FdEvent{EventType: types.ENTER_FD_EVENT, TraceId: types.SYS_ENTER_READ, Time: 1, Pid: 10, Tid: 10, Fd: 0}}
 	tr.records <- []any{&types.RetEvent{EventType: types.EXIT_RET_EVENT, TraceId: types.SYS_EXIT_READ, Time: 2, Pid: 10, Tid: 10, Ret: 1}}

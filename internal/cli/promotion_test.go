@@ -295,6 +295,8 @@ func TestPromotionGoneDescendant(t *testing.T) {
 // TestPortPassBeforeEnd (decision #52, the orchestrator's answer): a port
 // session runs the activation pass once before it ends, so a descendant
 // whose fork record was lost and that has made no record yet shows itself.
+// Since decision #57 that pass is the end check's, with a mark after it,
+// which mustEnded hands in.
 func TestPortPassBeforeEnd(t *testing.T) {
 	ft := newFollowPortTest(t)
 	ft.live[10], ft.holders = false, nil

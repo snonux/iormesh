@@ -27,11 +27,9 @@ var (
 
 // drainState is how far the end of a session that follows has come.
 type drainState struct {
-	// asked and came count the marks asked for and those that have come.
-	// At most one is on its way (askMark).
-	asked, came int
-	// endMark is the mark the current part waits for, 0 if it was not
-	// asked for yet; endBy is when the part gives up, zero before the end.
+	// endMark is the mark the current part waits for (session.marks), 0 if
+	// it was not asked for yet; endBy is when the part gives up, zero
+	// before the end.
 	endMark int
 	endBy   time.Time
 	// gaveUp says the first part gave up, ending that the second has
@@ -50,11 +48,11 @@ func (s *session) endMarkCame() (bool, error) {
 	if l.endMark == 0 {
 		asked, err := s.askMark()
 		if asked {
-			l.endMark = l.asked
+			l.endMark = s.marks.asked
 		}
 		return false, err
 	}
-	return l.came >= l.endMark, nil
+	return s.marks.came >= l.endMark, nil
 }
 
 // settled reports whether the session, whose targets have exited (over),

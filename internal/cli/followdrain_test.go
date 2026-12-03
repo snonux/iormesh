@@ -33,6 +33,9 @@ func newDrain(t *testing.T, marks bool) *drainTest {
 	dt.live[10] = false
 	processEnded = func(pid uint32, _ uint64) bool { return pid == 10 && dt.ended.Load() }
 	mustEnded(t, dt.s, true, "the target is exiting")
+	// The end check's pass and mark (decision #57) came before the drain;
+	// the tests count the drain's own.
+	dt.tr.marks, dt.tr.order = 0, nil
 	dt.tr.sendMarks = marks
 	return dt
 }
@@ -330,32 +333,47 @@ func TestDrainSockets(t *testing.T) {
 // of its running child is still queued. The session is not done: the
 // child is traced on, and only its own end ends the session. Its records
 // may come after a mark asked for before it was known, so another is
-// asked for.
+// asked for. The end check's marks (decision #57) come at once and are
+// not counted.
 func TestDrainRevealsTarget(t *testing.T) {
 	for _, gone := range []bool{false, true} {
 		ft := newFollowTest(t, runConfig{})
+		checkMarks := 0
 		done := func(want bool, why string) {
 			t.Helper()
-			if got, err := ft.s.finished(); got != want || err != nil {
+			got, err := ft.s.finished()
+			for err == nil && !got && checking(ft.s) && ft.s.marks.asked > ft.s.marks.came {
+				checkMarks++
+				if err = ft.s.handle(bpf.DrainMark{}); err == nil {
+					got, err = ft.s.finished()
+				}
+			}
+			if got != want || err != nil {
 				t.Fatalf("gone %v, %s: finished() = %v, %v, want %v", gone, why, got, err, want)
 			}
 		}
 		ft.live[10] = false
 		done(false, "no mark yet")
-		if ft.tr.marks != 1 {
-			t.Fatalf("%d marks, want one", ft.tr.marks)
+		if n := ft.tr.marks - checkMarks; n != 1 {
+			t.Fatalf("%d marks of the drain, want one", n)
 		}
 		ft.lateFork(10, 11, types.ClassTarget, gone)
 		ft.handle(bpf.DrainMark{})
 		done(false, "a mark from before the child was known")
+		want := 2
 		if !gone {
 			ft.live[11] = false
 			done(false, "the child has ended, no mark since")
+			// The end check's second look let the past child's own mark
+			// (checkPast) be asked first; the drain asks its own after it.
+			ft.handle(bpf.DrainMark{})
+			done(false, "the child's mark came, the drain's is asked now")
+			want = 3
 		}
 		ft.handle(bpf.DrainMark{})
 		done(true, "the mark asked for since has come")
-		if ft.tr.marks != 2 {
-			t.Errorf("gone %v: %d marks asked for, want 2", gone, ft.tr.marks)
+		if n := ft.tr.marks - checkMarks; n != want {
+			t.Errorf("gone %v: %d marks of the drain asked for, want %d", gone, n, want)
 		}
 	}
 }

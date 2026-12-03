@@ -94,6 +94,7 @@ type tracer interface {
 	ActivationPass() error
 	ActivationPassFor(pid uint32) error
 	Activations() (refused, unbound uint64, err error)
+	Words() ([]bpf.Word, error)
 	StopFollowed() error
 	AdoptExec(pid uint32, at uint64) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error

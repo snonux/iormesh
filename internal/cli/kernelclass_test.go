@@ -282,7 +282,7 @@ func TestZPeerGoneAtAdoption(t *testing.T) {
 	ft.handle(exitAt(20, 3))
 	ft.live[10] = false
 	ft.handle(exitAt(10, 4))
-	done, err := ft.s.ended()
+	done, err := endedWithMarks(ft.s) // the end check's marks (decision #57) come at once
 	if err != nil || ft.s.isTarget(22, 1) || !done {
 		t.Errorf("the child of a peer that was not followed is a target %v, the session is over %v (%v); want false, true",
 			ft.s.isTarget(22, 1), done, err)
