@@ -261,10 +261,11 @@ static __always_inline __u32 iormesh_gate_task(__u32 pid, struct task_struct *ta
 // signal->live, with an UNANN entry, cannot be activated here, so the
 // rename's record, or the recipient's side of a signal (a traced sender
 // keeps its record), is lost: counted as a drop (review item 11 of task
-// os4; it was lost without a count; shown only in the word reuse harness). Its exit hook activates it after that, as
-// it does for every process. The iterators do not count: they make no
-// record a dying process would have had (the pass), or only a snapshot of
-// it (the seeding).
+// os4; it was lost without a count; shown only in the word reuse
+// harness). Its exit hook activates it after that, as it does for every
+// process. The iterators do not count: they make no record a dying
+// process would have had (the pass), or only a snapshot of it (the
+// seeding).
 static __always_inline __u32 iormesh_gate_event_task(__u32 pid, struct task_struct *task) {
     __u32 class = iormesh_gate_task(pid, task);
 

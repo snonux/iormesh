@@ -25,6 +25,11 @@ import (
 // are pools, so that one element can pass to another pid. Each writer has
 // a blind-write mutation that a scenario must catch.
 //
+// Since decision #52 (task oq4) a follow_map value is struct
+// iormesh_followed, a word and its creator link, and the activation record
+// names the creator from that link: one scenario reuses a followed element
+// between the link's read and the exchange.
+//
 // It also runs iormesh_gate_event_task (activate.c), the signal and rename
 // hooks' test of a process that is not current, for one whose last thread
 // has passed signal->live (review item 11 of task os4): a rename's record,
@@ -62,11 +67,20 @@ struct iormesh_target {
     __u32 gap;
     __u32 pad;
 };
+struct iormesh_followed {
+    __u64 word;
+    __u64 link_bound;
+    __u64 creator_start;
+    __u32 creator_pid;
+    __u32 pad;
+};
 struct activation_event {
     __u32 event_type, trace_id;
     __u64 time;
     __u32 pid, class;
     __u64 start, bound;
+    __u32 creator_pid, reserved;
+    __u64 creator_start;
 };
 struct task_struct {
     int unused;
@@ -80,7 +94,8 @@ struct task_struct {
 static int IORMESH_FOLLOWED = 1, IORMESH_TEST_WIDEN = 0;
 static int target_map, follow_map, event_map;
 static struct iormesh_target sim_tpool[512];
-static __u64 sim_fpool[512];
+static struct iormesh_followed sim_fpool[512];
+static const struct iormesh_followed sim_no_followed;
 static int sim_tslot[512], sim_fslot[512];
 static __u32 sim_hint[512];
 static __u64 sim_last = 100, sim_reads, sim_other, *sim_other_word;
@@ -98,7 +113,7 @@ static __u64 bpf_ktime_get_ns(void) {
 
 // sim_child_word is the child's word in the scenario's map.
 static __u64 *sim_child_word(void) {
-    return sim_follow ? &SIM_F(CHILD) : &SIM_T(CHILD).word;
+    return sim_follow ? &SIM_F(CHILD).word : &SIM_T(CHILD).word;
 }
 
 static void sim_reuse(void);
@@ -140,7 +155,19 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
 
     if (map == &target_map)
         return SIM_T(k).word ? &SIM_T(k) : NULL;
-    return SIM_F(k) ? &SIM_F(k) : NULL;
+    return SIM_F(k).word ? &SIM_F(k) : NULL;
+}
+
+// bpf_map_delete_elem frees key's element (iormesh_activate's delete of
+// its own followed entry, decision #52).
+static long bpf_map_delete_elem(void *map, const void *key) {
+    __u32 k = *(const __u32 *)key;
+
+    if (map == &target_map)
+        SIM_T(k).word = 0;
+    else
+        SIM_F(k) = sim_no_followed;
+    return 0;
 }
 
 static long bpf_map_update_elem(void *map, const void *key, const void *value, __u64 flags) {
@@ -152,9 +179,9 @@ static long bpf_map_update_elem(void *map, const void *key, const void *value, _
         SIM_T(k) = *(const struct iormesh_target *)value;
         return 0;
     }
-    if (SIM_F(k) && flags == BPF_NOEXIST)
+    if (SIM_F(k).word && flags == BPF_NOEXIST)
         return -IOR_EEXIST;
-    SIM_F(k) = *(const __u64 *)value;
+    SIM_F(k) = *(const struct iormesh_followed *)value;
     return 0;
 }
 
@@ -199,19 +226,32 @@ static void sim_word(__u64 state, __u64 time);
 
 %s
 
+// sim_linked is a follow_map value as a fork hook's insert writes it
+// (decision #52): the word UNANN(bound) and its own link, to creator, which
+// started at cstart.
+static struct iormesh_followed sim_linked(__u64 bound, __u32 creator, __u64 cstart) {
+    struct iormesh_followed v = {.word = IORMESH_WORD(IORMESH_STATE_UNANN, bound),
+                                 .link_bound = bound,
+                                 .creator_start = cstart,
+                                 .creator_pid = creator};
+    return v;
+}
+
 // sim_reuse: the map gives the child's element to pid 201, with a new
 // bound, and inserts the child's key again in another element, with
-// another.
+// another. In follow_map each insert writes the whole value: pid 201's
+// links to creator 88 (started at 8), the child's new one to creator 120
+// (started at 12).
 static void sim_reuse(void) {
     sim_reused = 1;
     sim_hint[OTHER] = 1;
     if (sim_follow) {
         sim_fslot[OTHER] = sim_fslot[CHILD];
-        SIM_F(OTHER) = IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound());
-        sim_other = SIM_F(OTHER);
-        sim_other_word = &SIM_F(OTHER);
+        SIM_F(OTHER) = sim_linked(iormesh_take_bound(), 88, 8);
+        sim_other = SIM_F(OTHER).word;
+        sim_other_word = &SIM_F(OTHER).word;
         sim_fslot[CHILD] = MOVED;
-        SIM_F(CHILD) = IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound());
+        SIM_F(CHILD) = sim_linked(iormesh_take_bound(), 120, 12);
         return;
     }
     sim_tslot[OTHER] = sim_tslot[CHILD];
@@ -258,16 +298,29 @@ static long sim_run(const char *name) {
         return iormesh_rearm_word(sim_child_word());
     }
     if (!strcmp(name, "put_followed")) {
+        struct iormesh_followed v = {.word = IORMESH_WORD(IORMESH_STATE_UNANN, 0)};
+
         sim_word(IORMESH_STATE_UNANN, iormesh_take_bound());
-        return iormesh_put_followed(CHILD, IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound()));
+        v.word = IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound());
+        return iormesh_put_followed(CHILD, &v);
+    }
+    if (!strcmp(name, "activate_link")) {
+        // The child's own link, to creator 100 (started at 45), read before
+        // the exchange that the reuse makes lose. The submitted record must
+        // name the link of the element the key has then: 120.
+        sim_follow = 1;
+        sim_hint[CHILD] = 1;
+        SIM_F(CHILD) = sim_linked(iormesh_take_bound(), 100, 45);
+        iormesh_activate(CHILD, 50, 1);
+        return sim_submitted ? sim_ev.creator_pid : 0;
     }
     if (!strncmp(name, "activate", 8)) {
         sim_word(IORMESH_STATE_UNANN, iormesh_take_bound());
-        return iormesh_activate(CHILD, 50);
+        return iormesh_activate(CHILD, 50, 1);
     }
     if (!strncmp(name, "refuse", 6)) {
         sim_word(IORMESH_STATE_UNANN, 40); // an earlier process's bound
-        return iormesh_activate(CHILD, 50);
+        return iormesh_activate(CHILD, 50, 1);
     }
     if (!strncmp(name, "adopt", 5)) {
         sim_word(IORMESH_STATE_TRACED, 30); // a re-arm
@@ -299,7 +352,7 @@ int main(void) {
         return 1;
     if (sim_at && !sim_reused)
         printf("the element was not reused in the writer's %%d exchanges on it: ", sim_atomics);
-    printf("%%ld %%c%%c %%d %%d %%d", r, sim_letter(SIM_T(CHILD).word, 'T'), sim_letter(SIM_F(CHILD), 'F'),
+    printf("%%ld %%c%%c %%d %%d %%d", r, sim_letter(SIM_T(CHILD).word, 'T'), sim_letter(SIM_F(CHILD).word, 'F'),
            sim_drops, sim_submitted, sim_discarded);
     if (sim_at)
         printf(" %%c", !sim_foreign && *sim_other_word == sim_other ? '=' : '!');
@@ -347,6 +400,12 @@ var wordReuseScenarios = []forkClassScenario{
 	{"activate", "activate 0", "2 T- 0 1 0"},
 	{"activate, reused", "activate 1", "2 T- 0 1 1 ="},
 	{"activate followed, reused", "activate_followed 1", "3 -F 0 1 1 ="},
+	// Decision #52 (task oq4): the creator link is read before the
+	// exchange; the reuse there gives the element, link and all, to pid
+	// 201 (creator 88), and the child's key a new element (creator 120).
+	// The record of the lost exchange, which names the child's first link
+	// (100), is discarded; the one submitted names 120, never 88.
+	{"activate link, reused", "activate_link 1", "120 -F 0 1 1 ="},
 	{"refuse", "refuse 0", "0 N- 0 1 0"},
 	{"refuse, reused", "refuse 1", "2 T- 0 1 0 ="},
 	{"adopt target", "adopt 0", "3 U- 0 0 0"},
@@ -380,8 +439,10 @@ var wordReuseMutations = map[string]struct{ from, to, catch string }{
 		"return __sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_UNANN, IORMESH_WORD_TIME(w))) == w;",
 		"return " + blindWrite("wp", "IORMESH_WORD(IORMESH_STATE_UNANN, IORMESH_WORD_TIME(w))", "1") + ";",
 		"rearm, reused"},
-	"put_followed writes blindly": {"__sync_val_compare_and_swap(f, w, nw) == w",
-		blindWrite("f", "nw", "1"), "put_followed, reused"},
+	// The followed value is a struct since decision #52 (task oq4): the
+	// exchange is on its word, with v's word.
+	"put_followed writes blindly": {"__sync_val_compare_and_swap(&f->word, w, v->word) == w",
+		blindWrite("&f->word", "v->word", "1"), "put_followed, reused"},
 	"the activation writes blindly": {"__sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_TRACED, start)) == w",
 		blindWrite("wp", "IORMESH_WORD(IORMESH_STATE_TRACED, start)", "1"), "activate, reused"},
 	"the refusal writes blindly": {
@@ -419,7 +480,7 @@ var wordReuseFileOrder = []string{"filter.c", "activate.c", "exec.c", "userop.c"
 var wordReuseFunctions = map[string][]string{
 	"filter.c": {"iormesh_entry_class", "iormesh_word_live", "iormesh_target_live", "iormesh_entry_live"},
 	"activate.c": {"iormesh_take_bound", "iormesh_start_known", "iormesh_widen", "iormesh_reserve_act",
-		"iormesh_refuse", "iormesh_act_word", "iormesh_act_once", "iormesh_activate", "iormesh_gate_task",
+		"iormesh_refuse", "iormesh_act_link", "iormesh_act_word", "iormesh_act_once", "iormesh_activate", "iormesh_gate_task",
 		"iormesh_gate_event_task"},
 	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_put_target", "iormesh_put_followed",
 		"iormesh_rearm_word"},

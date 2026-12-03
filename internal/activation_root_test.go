@@ -222,8 +222,12 @@ func TestActivationRefused(t *testing.T) {
 // attempt with no record of the process between the two, no traced event
 // of it other than the hook's made a record there: the hook is the one
 // that activated it, unless an event whose record was not made (lost,
-// counted as a drop) did. A record of the pinned thread there fails the
-// test. One of another thread (the Go runtime's) makes the attempt
+// counted as a drop) did. One narrow case remains (os4's review round 2):
+// another thread's event could make the activation and its exchange, and
+// the hook could reserve its own record before that thread reserves its
+// own, so no record lies between the two. Only a mutated hook with that
+// exact timing could pass falsely. A record of the pinned thread there
+// fails the test. One of another thread (the Go runtime's) makes the attempt
 // inconclusive, as that thread may have activated the process: the
 // trigger is repeated, up to activationTries times, each attempt logged,
 // and the test fails if none is conclusive. The worker runs without
