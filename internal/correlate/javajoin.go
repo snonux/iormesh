@@ -3,6 +3,7 @@ package correlate
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"iormesh/internal/agentspool"
 	"iormesh/internal/redact"
@@ -121,9 +122,12 @@ type JavaJoin struct {
 }
 
 // AgentRing is what the joiner reads of one agent ring; *agentspool.Ring
-// implements it, tests fake it. Take comes before the first DrainTo.
+// implements it, tests fake it. Take comes before the first DrainTo. ID
+// is the ring file's inode (the zero ID: unknown), by which the join
+// keeps one ring found twice once (addRing).
 type AgentRing interface {
 	Take() error
+	ID() agentspool.RingID
 	Header() agentspool.Header
 	DrainTo(v agentspool.Visitor) (int, error)
 	Losses() agentspool.Losses
@@ -405,7 +409,17 @@ func (j *JavaJoin) scan() error {
 // file's, and only the stream knows which of them the session traces.
 // The process's start time is read now, while the scan's owner check
 // still holds, to tell its incarnation from a later one under the pid.
+// A ring the join has already, read or waiting, is closed at once: the
+// same inode found again (decision #58: the spool and the JVM's mappings
+// both lead to it) is no new ring, and a second open's Take would find
+// the first one's lock for ever.
 func (j *JavaJoin) addRing(r AgentRing) {
+	if j.known(r.ID()) {
+		if err := r.Close(); err != nil {
+			j.warn(fmt.Errorf("java ring, pid %d: close: %w", r.Header().PID, err))
+		}
+		return
+	}
 	h := r.Header()
 	pid := uint32(h.PID)
 	comm, start := j.cfg.ProcInfo(pid)
@@ -417,6 +431,20 @@ func (j *JavaJoin) addRing(r AgentRing) {
 	if !j.isTraced(v) || !j.accept(v) {
 		j.hold(v)
 	}
+}
+
+// known reports whether the join holds a ring of inode id, read or
+// waiting. The zero ID (a ring that cannot say) matches nothing.
+func (j *JavaJoin) known(id agentspool.RingID) bool {
+	if id == (agentspool.RingID{}) {
+		return false
+	}
+	for _, v := range j.jvms {
+		if v.ring.ID() == id {
+			return true
+		}
+	}
+	return slices.ContainsFunc(j.waiting, func(v *jvm) bool { return v.ring.ID() == id })
 }
 
 // accept takes a traced process's ring and registers it under its JVM's

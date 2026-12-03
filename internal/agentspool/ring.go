@@ -255,6 +255,18 @@ func (r *Ring) Close() error {
 	return errors.Join(err, r.file.Close())
 }
 
+// RingID names a ring file by its inode: the device and inode it was
+// mapped from. The zero RingID names none.
+type RingID struct{ Dev, Ino uint64 }
+
+// ID is the inode the ring was mapped from. A session can find one ring
+// twice — in its spool and among its JVM's mappings (decision #58) — and
+// must open it once: flock is per open file, so a second open's Take
+// would find the first one's lock and wait for ever.
+func (r *Ring) ID() RingID {
+	return RingID{Dev: r.dev, Ino: r.ino}
+}
+
 // Owner is the uid owning the ring file: the JVM that created it, unless
 // someone else planted it.
 func (r *Ring) Owner() uint32 {
