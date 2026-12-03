@@ -1,0 +1,211 @@
+package main
+
+// The mesh-node's UDP commands (decision #56): sockets connected or not,
+// so a test makes each of the cases the session follows, and those it
+// leaves out.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"strings"
+	"syscall"
+	"time"
+)
+
+// udpNode holds a mesh-node's UDP sockets.
+type udpNode struct {
+	socks  []net.PacketConn
+	dialed []*net.UDPConn
+	held   []*exec.Cmd
+}
+
+// udp runs one UDP command and reports whether cmd is one:
+//
+//	udpserve A     an unconnected socket bound at A that echoes every
+//	               datagram to its sender (recvfrom, sendto)
+//	udpreuse A     the same with SO_REUSEPORT
+//	udpshare A     udpserve A, also held by a child that echoes too;
+//	               answers with the child's pid
+//	udpdial A [L]  a socket connected to A (bound at L if given) that
+//	               sends a byte and waits for its echo (write, read);
+//	               answers with its local address
+//	udpsend A      an unconnected socket that sends a byte to A and waits
+//	               for its echo (sendto, recvfrom); answers with its
+//	               local address
+//	udppair L A    a socket bound at L and connected to A that sends a
+//	               byte and waits for nothing
+//	udpping        each socket udpdial made sends a byte again and waits
+//	               for its echo
+//	udpclose       closes every UDP socket, and ends udpshare's children
+func (u *udpNode) udp(cmd, arg string) (answer string, ok bool, err error) {
+	switch cmd {
+	case "udpserve", "udpreuse":
+		return "", true, u.serve(arg, cmd == "udpreuse")
+	case "udpshare":
+		answer, err = u.share(arg)
+	case "udpdial":
+		addr, local, _ := strings.Cut(arg, " ")
+		answer, err = u.dial(addr, local, true)
+	case "udppair":
+		local, addr, _ := strings.Cut(arg, " ")
+		answer, err = u.dial(addr, local, false)
+	case "udpsend":
+		answer, err = u.send(arg)
+	case "udpping":
+		for _, c := range u.dialed {
+			err = errors.Join(err, pingUDP(c))
+		}
+	case "udpclose":
+		err = u.close()
+	default:
+		return "", false, nil
+	}
+	return answer, true, err
+}
+
+// serve binds an unconnected socket at addr and echoes on it.
+func (u *udpNode) serve(addr string, reuse bool) error {
+	var lc net.ListenConfig
+	if reuse {
+		lc.Control = func(_, _ string, c syscall.RawConn) error {
+			var serr error
+			err := c.Control(func(fd uintptr) {
+				serr = syscall.SetsockoptInt(int(fd), syscall.SOL_SOCKET, 0xf /* SO_REUSEPORT */, 1)
+			})
+			return errors.Join(err, serr)
+		}
+	}
+	pc, err := lc.ListenPacket(context.Background(), "udp", addr)
+	if err != nil {
+		return err
+	}
+	u.socks = append(u.socks, pc)
+	go echoPackets(pc)
+	return nil
+}
+
+// echoPackets sends every datagram back to its sender until pc closes.
+func echoPackets(pc net.PacketConn) {
+	buf := make([]byte, 64)
+	for {
+		n, from, err := pc.ReadFrom(buf)
+		if err != nil {
+			return
+		}
+		_, _ = pc.WriteTo(buf[:n], from)
+	}
+}
+
+// share serves addr and has a child (mesh-udpserve) hold and serve the
+// same socket.
+func (u *udpNode) share(addr string) (string, error) {
+	if err := u.serve(addr, false); err != nil {
+		return "", err
+	}
+	f, err := u.socks[len(u.socks)-1].(*net.UDPConn).File()
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.Command(os.Args[0], "mesh-udpserve")
+	cmd.ExtraFiles = []*os.File{f}
+	cmd.Stderr = os.Stderr
+	if err := errors.Join(cmd.Start(), f.Close()); err != nil {
+		return "", err
+	}
+	u.held = append(u.held, cmd)
+	return fmt.Sprint(cmd.Process.Pid), nil
+}
+
+// meshUDPServe echoes on the UDP socket inherited as descriptor 3 until it
+// is killed: the child udpshare starts.
+func meshUDPServe() error {
+	f := os.NewFile(3, "udp socket")
+	pc, err := net.FilePacketConn(f)
+	if err := errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	echoPackets(pc)
+	return nil
+}
+
+// dial connects a socket to addr, bound at local if not "", sends a byte
+// and, if echo, waits for its echo.
+func (u *udpNode) dial(addr, local string, echo bool) (string, error) {
+	raddr, err := net.ResolveUDPAddr("udp", addr)
+	if err != nil {
+		return "", err
+	}
+	var laddr *net.UDPAddr
+	if local != "" {
+		if laddr, err = net.ResolveUDPAddr("udp", local); err != nil {
+			return "", err
+		}
+	}
+	c, err := net.DialUDP("udp", laddr, raddr)
+	if err != nil {
+		return "", err
+	}
+	u.dialed = append(u.dialed, c)
+	if !echo {
+		_, err = c.Write([]byte("p"))
+		return c.LocalAddr().String(), err
+	}
+	return c.LocalAddr().String(), pingUDP(c)
+}
+
+// pingUDP sends a byte on the connected c and waits for its echo.
+func pingUDP(c *net.UDPConn) error {
+	if err := c.SetDeadline(time.Now().Add(nodeTimeout)); err != nil {
+		return err
+	}
+	if _, err := c.Write([]byte("x")); err != nil {
+		return err
+	}
+	_, err := c.Read(make([]byte, 64))
+	return err
+}
+
+// send sends a byte to addr from an unconnected socket and waits for its
+// echo.
+func (u *udpNode) send(addr string) (string, error) {
+	raddr, err := net.ResolveUDPAddr("udp", addr)
+	if err != nil {
+		return "", err
+	}
+	pc, err := net.ListenUDP("udp", nil)
+	if err != nil {
+		return "", err
+	}
+	u.socks = append(u.socks, pc)
+	if err := pc.SetDeadline(time.Now().Add(nodeTimeout)); err != nil {
+		return "", err
+	}
+	if _, err := pc.WriteTo([]byte("x"), raddr); err != nil {
+		return "", err
+	}
+	if _, _, err := pc.ReadFrom(make([]byte, 64)); err != nil {
+		return "", err
+	}
+	return pc.LocalAddr().String(), nil
+}
+
+// close closes every UDP socket and ends udpshare's children.
+func (u *udpNode) close() error {
+	var errs []error
+	for _, pc := range u.socks {
+		errs = append(errs, pc.Close())
+	}
+	for _, c := range u.dialed {
+		errs = append(errs, c.Close())
+	}
+	for _, cmd := range u.held {
+		errs = append(errs, cmd.Process.Kill())
+		_ = cmd.Wait() // killed
+	}
+	u.socks, u.dialed, u.held = nil, nil, nil
+	return errors.Join(errs...)
+}

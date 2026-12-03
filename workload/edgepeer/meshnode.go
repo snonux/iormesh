@@ -39,11 +39,15 @@ const nodeTimeout = 10 * time.Second
 //	busy P        from now on, round after round, create and remove the
 //	              file P and have a child run true
 //	setuid N      become user and group N
+//
+// and the UDP commands of meshudp.go. At EOF it closes its UDP sockets,
+// which ends the children that share one.
 func meshNode() error {
 	if _, err := fmt.Println(os.Getpid()); err != nil {
 		return err
 	}
 	n := node{forked: make(chan int, 16)}
+	defer func() { _ = n.close() }() // only the children matter here
 	sc := bufio.NewScanner(os.Stdin)
 	for sc.Scan() {
 		cmd, arg, _ := strings.Cut(sc.Text(), " ")
@@ -58,12 +62,13 @@ func meshNode() error {
 	return sc.Err()
 }
 
-// node holds the connections open made, the listeners, and the pids of
-// the children that serve a connection.
+// node holds the connections open made, the listeners, the pids of the
+// children that serve a connection, and the UDP sockets.
 type node struct {
 	conns     []net.Conn
 	listeners []net.Listener
 	forked    chan int
+	udpNode
 }
 
 func (n *node) do(cmd, arg string) (string, error) {
@@ -96,6 +101,9 @@ func (n *node) do(cmd, arg string) (string, error) {
 		return "", nil
 	case "setuid":
 		return "", setUser(arg)
+	}
+	if answer, ok, err := n.udp(cmd, arg); ok {
+		return answer, err
 	}
 	return "", errors.New("unknown command")
 }

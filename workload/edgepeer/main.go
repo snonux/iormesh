@@ -28,7 +28,7 @@
 //   - mesh-node: one process of a local mesh that listens, connects and
 //     writes files as its stdin says (meshnode.go, decision #45). It is
 //     not gated: it runs before the tracer too. Its children are
-//     mesh-serve and mesh-dial, which only it starts.
+//     mesh-serve, mesh-dial and mesh-udpserve, which only it starts.
 //
 // The gated roles (pid-target, pid-keeper, sock-races, port-owner) follow the Java
 // workload's harness protocol (workload Main.java): the PID is the first
@@ -109,6 +109,8 @@ func roles(dir string, pid, port int) map[string]func() error {
 		"mesh-node":  meshNode,
 		"mesh-serve": meshServe,
 		"mesh-dial":  meshDial,
+		// mesh-udpserve shares a mesh-node's UDP socket (meshudp.go).
+		"mesh-udpserve": meshUDPServe,
 	}
 }
 
