@@ -241,6 +241,34 @@ func TestStopDrainPromotesNothing(t *testing.T) {
 	ft.wantPromoted(promotion{20, startTick + 3})
 }
 
+// TestQuietDrainPromotesNothing is TestStopDrainPromotesNothing for the
+// drain after the targets exited (drainQuiet, decision #53, task qs4).
+// The kernel raised the followed 20 to a target before the drain, so the
+// session moved nothing then. The activation record of 20's followed child
+// 21, which the session learns of only in the drain, makes 21 a target in
+// the session (hop 0, #52), but moves nothing: 21 stays followed in the
+// kernel, and the switch stops it. 20 runs on, so the drain's first part
+// is cut off (shortDrain). A pattern session never takes this drain, so a
+// matching exec is not tried here.
+func TestQuietDrainPromotesNothing(t *testing.T) {
+	shortDrain(t, 2*quietFor, quietFor)
+	ft := newFollowTest(t, runConfig{})
+	ft.starts[20], ft.starts[21] = startTick, startTick
+	ft.up(20, 21)
+	ft.reveal(10, 20)
+	ft.handle(actAt(20, startTick+3, startTick+4, types.ClassTarget))
+	ft.wantHop(20, 0)
+	ft.wantPromoted()
+	ft.live[10] = false
+	ft.tr.sendMarks = true
+	ft.tr.records <- []any{actLinked(21, startTick+5, 20, startTick+3)}
+	if reason, err := drainQuiet(context.Background(), ft.s); reason != schema.EndTargetsExited || err != nil {
+		t.Fatalf("drain ended as %q, %v; want %q", reason, err, schema.EndTargetsExited)
+	}
+	ft.wantHop(21, 0)
+	ft.wantPromoted()
+}
+
 // TestDrainSwitchFails (decision #53): a switch or barrier that fails may
 // leave the followed processes traced, so their records may come after
 // the mark and be lost at the end. The drain still goes on to its mark
