@@ -321,7 +321,9 @@ activation, and settles what both left to task oq4.
     keeps its followed slot until it exits; no fork pays a lookup to
     free it sooner. A port session runs an activation pass before it
     ends, so a descendant whose fork record was lost and that has made
-    no record yet shows itself (its activation record) first. An
+    no record yet shows itself (its activation record) first
+    (*generalised by [#57](../lost-records.md):* every PID or port
+    session's end check, with a mark after the pass). An
     activation record of the target class of a process the session
     does not know (its fork record lost) adds it to the live set, as a
     target, also in a session that does not follow: a gap older than

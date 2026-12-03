@@ -58,6 +58,11 @@ Each part is its own file; open only the one you need.
   a bound, behind an activation record, where the session and the
   correlator switch the pid; no undo after a failed take-on; safe
   target hints and pending entries.
+- [Targets the session did not see](decided/lost-records.md) — #57 a
+  PID or port session's end runs the activation pass, a mark and a
+  check of the maps first, so a target's descendant whose fork record
+  was lost keeps it going; only exact records keep a session open;
+  unknown processes are named and counted.
 - [Rows of a peer lookup](decided/peer-lookup.md) — #49 a socket
   listed twice in a TCP table is one socket, if its rows are equal
   and have an inode; all others with the same ends stay ambiguous.

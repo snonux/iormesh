@@ -47,6 +47,8 @@ then open only the part you need.
   - [Rows of a peer lookup](decisions/decided/peer-lookup.md) — #49.
   - [Taking on a running process
     exactly](decisions/decided/activation.md) — #51.
+  - [Targets the session did not
+    see](decisions/decided/lost-records.md) — #57.
 - [Open — built on the default](decisions/open.md) — open questions raised for
   M2, M3 and M4, each with the default built.
   - [Open — raised for M2 (built on the
@@ -62,7 +64,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #56.
+next free number is #56, held for task sq4; after it, #58.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -158,3 +160,5 @@ next free number is #56.
   loop](decisions/decided/following/seeding.md) — decided
 - **#55** [A session follows nothing that another live session
   traces](decisions/decided/following/claims.md) — decided
+- **#57** [A session's end looks for the targets it did not
+  see](decisions/decided/lost-records.md) — decided
