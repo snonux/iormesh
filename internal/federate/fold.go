@@ -41,10 +41,18 @@ type socketKey struct {
 // only when every half was. Its records are the kept id's (clock.go
 // reads one session's records, which hold every event of the socket
 // that session saw).
+//
+// Last, the halves of a socket one session saw both ends of fold into
+// that pair's ends (foldPairs, decision #58); the pair ends that took
+// aliases are returned too, marked Pair, for Fuse to set aside.
 func foldSessions(halves []Half, window uint64) []Half {
 	groups := map[socketKey][]Half{}
-	var out []Half
+	var out, pairs []Half
 	for _, h := range halves {
+		if h.Pair {
+			pairs = append(pairs, h)
+			continue
+		}
 		if unkeyed(h) != "" || !h.Local.IsValid() || !h.Peer.IsValid() {
 			out = append(out, h)
 			continue
@@ -66,7 +74,8 @@ func foldSessions(halves []Half, window uint64) []Half {
 			g = g[n:]
 		}
 	}
-	return out
+	left, folded := foldPairs(pairs, out, window)
+	return append(left, folded...)
 }
 
 // foldOne merges one socket's halves, sorted by Established, into one.

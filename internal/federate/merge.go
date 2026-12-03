@@ -252,6 +252,11 @@ func renameAliases(f Fusion, renames map[LocalConn]string) {
 	for _, u := range f.Unresolved {
 		alias(u.Half)
 	}
+	// Another session's end of a socket one session saw whole goes to the
+	// pair's id (foldPairs, decision #58).
+	for _, p := range f.Pairs {
+		alias(p)
+	}
 }
 
 // socketIDs returns the conn ids of g's socket nodes.
