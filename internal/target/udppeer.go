@@ -67,6 +67,9 @@ func (v *netView) udpFind(q PeerQuery) (PeerSockets, error) {
 	return PeerSockets{}, errUDPUnconnected // X is connected elsewhere
 }
 
+// loadUDP reads the namespace's UDP tables into v once. Two empty tables
+// leave v.udp nil, so the next query of v reads them again; it finds no
+// row of its own socket either way.
 func (v *netView) loadUDP() error {
 	if v.udp != nil {
 		return nil
@@ -75,7 +78,7 @@ func (v *netView) loadUDP() error {
 	if err != nil {
 		return err
 	}
-	v.udp = append(socks[:0:0], socks...) // not nil once read, also if empty
+	v.udp = socks
 	return nil
 }
 
