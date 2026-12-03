@@ -51,39 +51,63 @@ func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 	}
 	limit := uint64(now.Nano()) - uint64(age)
 	withdrawn := 0
-	for _, w := range unannWords(m, f) {
-		if w.bound() > limit || !w.stranded(proc) {
+	for _, w := range liveWords(m, f) {
+		if !w.Unann() || w.Time > limit || !w.stranded(proc) {
 			continue
 		}
-		ret, err := t.userOp(opWithdraw, uint64(w.pid), uint64(w.class), w.word)
+		ret, err := t.userOp(opWithdraw, uint64(w.Pid), uint64(w.Class), w.word())
 		if err != nil {
-			return withdrawn, fmt.Errorf("withdraw the word of %d: %w", w.pid, err)
+			return withdrawn, fmt.Errorf("withdraw the word of %d: %w", w.Pid, err)
 		}
 		withdrawn += int(ret)
 	}
 	return withdrawn, nil
 }
 
-// sweptWord is an UNANN word the sweep read, with its pid and class.
-type sweptWord struct {
-	pid   uint32
-	class types.Class
-	word  uint64
+// Word is a live word of one of the maps (decision #51): an UNANN or a
+// TRACED one, of pid Pid and of Class's map, with its Time, an UNANN word's
+// bound or a TRACED word's exact start (0 if unknown).
+type Word struct {
+	Pid   uint32
+	Class types.Class
+	State uint64
+	Time  uint64
 }
 
-func (w sweptWord) bound() uint64 { return w.word & timeMask }
+// Unann says the word is UNANN: a process at or before its bound may
+// activate it.
+func (w Word) Unann() bool { return w.State == stateUnann }
+
+// Traced says the word is TRACED: its process is traced.
+func (w Word) Traced() bool { return w.State == stateTraced }
+
+// word is w as the kernel holds it.
+func (w Word) word() uint64 { return word(w.State, w.Time) }
 
 // stranded says whether no process at w's pid can activate w.
-func (w sweptWord) stranded(proc ProcStart) bool {
-	start, exists := proc(w.pid)
-	return !exists || start > w.bound()
+func (w Word) stranded(proc ProcStart) bool {
+	start, exists := proc(w.Pid)
+	return !exists || start > w.Time
 }
 
-// unannWords reads the UNANN words of target_map m and of follow_map f,
-// which may be nil (entryMaps). Keys are collected first, so the reads
-// never disturb the walk.
-func unannWords(m, f targetStore) []sweptWord {
-	var words []sweptWord
+// Words reads the live words of target_map and, in a session that follows,
+// of follow_map: what the kernel traces, or would at the process's next
+// event (decision #57). A NONE or PENDING word is no live one. It is one read
+// of each key, out of the ring's order: a word can change right after.
+func (t *Tracer) Words() ([]Word, error) {
+	m, f, err := t.entryMaps()
+	if err != nil {
+		return nil, err
+	}
+	return liveWords(m, f), nil
+}
+
+// liveWords reads the UNANN and TRACED words of target_map m and of
+// follow_map f, which may be nil (entryMaps). A follow_map value starts with
+// its word, as a target_map value does. Keys are collected first, so the
+// reads never disturb the walk.
+func liveWords(m, f targetStore) []Word {
+	var words []Word
 	for _, c := range []struct {
 		store targetStore
 		class types.Class
@@ -97,8 +121,9 @@ func unannWords(m, f targetStore) []sweptWord {
 			if err != nil || len(raw) < 8 {
 				continue // gone since the walk
 			}
-			if w := binary.NativeEndian.Uint64(raw); w>>62 == stateUnann {
-				words = append(words, sweptWord{pid, c.class, w})
+			w := binary.NativeEndian.Uint64(raw)
+			if s := w >> 62; s == stateUnann || s == stateTraced {
+				words = append(words, Word{Pid: pid, Class: c.class, State: s, Time: w & timeMask})
 			}
 		}
 	}

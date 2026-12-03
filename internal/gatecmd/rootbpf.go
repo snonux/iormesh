@@ -16,8 +16,8 @@ import (
 // internal/rename_root_test.go, internal/msgcalls_root_test.go,
 // internal/peek_root_test.go, internal/preopen_root_test.go,
 // internal/drainmark_root_test.go, internal/drainswitch_root_test.go,
-// internal/startstamp_root_test.go, internal/seedcost_root_test.go and
-// internal/claims_root_test.go: they
+// internal/startstamp_root_test.go, internal/seedcost_root_test.go,
+// internal/claims_root_test.go and internal/lostfork_root_test.go: they
 // load the real BPF object, attach the TCP programs or the loader's default
 // probe set, and read the ring buffer (M1 steps 4 and 5; process-tree
 // following and the exec watch, M2 steps 1–2; every event family, M2 step
@@ -60,7 +60,9 @@ import (
 // followed word that never activates after it, task nq4; what one seeding
 // pass costs with a target's sockets, task mq4; the claims between sessions,
 // other tracers' maps found with their holders, after kill -9, across PID
-// and mount namespaces and against an unprivileged user, task qq4). They
+// and mount namespaces and against an unprivileged user, task qq4; a
+// target's child whose fork record a full ring lost, found by the
+// activation pass before a mark, task pq4). They
 // skip for anybody but root, so `mage test` passes them by, and `mage
 // bpfRootTest` is the one place that runs them. The names are listed
 // rather than matched by a pattern so that a renamed test fails a gate
@@ -160,6 +162,7 @@ func RootBPFTests() []string {
 		"TestClaimsPidNS",
 		"TestClaimsDomain",
 		"TestClaimsUnprivileged",
+		"TestLostForkFound",
 	}
 }
 
