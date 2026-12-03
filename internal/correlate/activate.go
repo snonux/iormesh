@@ -379,8 +379,11 @@ func (c *Correlator) exitState(pid uint32, stamp uint64) *procState {
 
 // StampOf answers the session's question about the exit record of pid
 // stamped with stamp: is it the exit of pid's process whose /proc start
-// is inc? known is false when the stamp or inc is 0, or the exact starts
-// the correlator has seen cannot tell: then the clock ticks decide. One
+// is inc? The session asks the same of a traced exec record before it lets
+// a pattern match promote the process (task ps4), as an exec's stamp is
+// its process's exact start too. known is false when the stamp or inc is
+// 0, or the exact starts the correlator has seen cannot tell: then the
+// clock ticks decide. One
 // table answers for the session and the correlator: it says "same" only
 // for a state exitState would end. A stamp of the pid's earlier state, or
 // another exact start than the current state's, is not the current

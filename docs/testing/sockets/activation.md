@@ -271,7 +271,13 @@ test and run every time.
   `TestUnknownTargetJoinsLiveNoFollow`: the same as
   `TestUnknownTargetJoinsLive` without following (an activation
   without `setLive` fails both). The `follow_limit` texts say
-  "refused" (`TestFollowLimitNamed`).
+  "refused" (`TestFollowLimitNamed`). Task ps4:
+  `TestStaleExecNoStartMovesNothing`: the same record without a start,
+  made before the live process's start, moves nothing (it moved 21;
+  caught: such a record taken as the live process's);
+  `TestStaleExecSameTickMovesNothing`: an exec record within the live
+  process's tick whose exact start the correlator knows to be an
+  earlier process's moves nothing (it moved 20; caught: the tick alone).
 - **`args.pattern` on the matched exec**: `TestPatternOnMatchedExec`
   (`internal/schema`), `TestExecPatternLinksApp` (`internal/correlate`)
   and `TestRebuildMatchedExec` (`internal/federate`), which also

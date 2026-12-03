@@ -78,9 +78,15 @@ activation, and settles what both left to task oq4.
     started after the bound passes it, so an old record can never move
     the pid's next process, also within one clock tick of its start.
     A matching exec record also moves nothing unless the session's live
-    process of its pid is the record's (the tick of its `leader_start`,
-    as for a refusal): an old exec of an exited process neither makes
-    the pid's next process a target nor links it to the app (review U1).
+    process of its pid is the record's: an old exec of an exited process
+    neither makes the pid's next process a target nor links it to the
+    app (review U1). Its `leader_start` decides by the correlator's
+    exact starts first, as an exit's does (#51), then by its tick; a
+    record without one (a failed start read) is an earlier process's if
+    the live process started after the exec's time (task ps4). *Known
+    limit:* such a record from within the live process's start tick,
+    and one the correlator cannot place within that tick, are taken as
+    the live process's.
     The pidfd only keeps a word from being written for a process that
     has gone. A word written while the process passes its exit hook is
     withdrawn by #51's sweep. The process activates its target word at
@@ -205,7 +211,7 @@ activation, and settles what both left to task oq4.
     | it exits after the write | the word never activates; the sweep withdraws it |
     | an intermediate process exited before the promotion | the graph linked its children to its parent |
     | a descendant's pid is reused | the bound (its exact start or its fork bound) refuses the stranger, counted |
-    | the exec record of the match is old | the session acts only if its live process of the pid is the record's; the bound is the exec's `leader_start`: only that process passes |
+    | the exec record of the match is old | the session acts only if its live process of the pid is the record's (exact starts, the tick, or the exec's time without a start; within one tick a known limit); the bound is the exec's `leader_start`: only that process passes |
     | a word written for an earlier process meets the creator's fork | the fork hook compares the creator's start with it |
     | `target_map` is full | the descendant stays followed in the kernel, named once |
     | an iterator activates the moved word | the slot stays until the exit (known limit) |
@@ -322,4 +328,6 @@ activation, and settles what both left to task oq4.
     target joining the live set without following; the fork harness's
     creator whose word another thread activates (with room, with
     `follow_map` full, and before the walk) and a walk past an exited
-    or to a running promoted ancestor.
+    or to a running promoted ancestor. Task ps4 added: a stale exec
+    record without a start, and one within the live process's tick
+    whose exact start the correlator knows to be another's.

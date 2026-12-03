@@ -115,13 +115,31 @@ func TestPatternMatchPromotes(t *testing.T) {
 // that process a target: no move, 20 stays at hop 1, and no exec event
 // links it to the app.
 func TestStaleExecMovesNothing(t *testing.T) {
+	staleExecMovesNothing(t, matchedExec())
+}
+
+// TestStaleExecNoStartMovesNothing (task ps4) is TestStaleExecMovesNothing
+// with a record that has no start (a failed start read, or a kernel
+// without the fields): the exec's time, before the live process's /proc
+// start, shows the record is an earlier process's. Before ps4 a record
+// without a start was taken as the live process's, and moved 20 and 21.
+func TestStaleExecNoStartMovesNothing(t *testing.T) {
+	exec := matchedExec()
+	exec.Time, exec.LeaderStart = startTick+4, 0
+	staleExecMovesNothing(t, exec)
+}
+
+// staleExecMovesNothing runs exec, an exec record of an earlier process of
+// pid 20, against 20's next process and its followed child 21.
+func staleExecMovesNothing(t *testing.T, exec *types.ExecArgvEvent) {
+	t.Helper()
 	const pattern = "*iormesh.test.NoSuchRestartApp*"
 	ft := newFollowTest(t, runConfig{spec: target.Spec{Pattern: pattern}})
 	ft.starts[20], ft.starts[21] = 2*startTick, 2*startTick+5
 	ft.up(20, 21)
 	ft.reveal(10, 20)
 	ft.handle(classed(types.ClassFollowed, forkAt(20, 21, 2*startTick+10)))
-	ft.handle(matchedExec())
+	ft.handle(exec)
 	ft.wantPromoted()
 	for _, p := range []incarnation{{20, 2 * startTick}, {21, 2*startTick + 5}} {
 		if hop, ok := ft.s.local.graph.traced(p); !ok || hop != 1 || ft.s.isTarget(p.pid, p.start) {
@@ -136,6 +154,21 @@ func TestStaleExecMovesNothing(t *testing.T) {
 			t.Errorf("an exec event with the pattern: %+v", e)
 		}
 	}
+}
+
+// TestStaleExecSameTickMovesNothing (task ps4): two processes of pid 20
+// started within one clock tick. The live one's activation record gave
+// the correlator its exact start, startTick+7; the matching exec record is
+// the earlier one's (startTick+3). The ticks agree, but the exact starts
+// the correlator knows do not (Correlator.StampOf, as for an exit): no
+// move, and 20 stays at hop 1. Before ps4 the tick alone decided, and 20
+// moved.
+func TestStaleExecSameTickMovesNothing(t *testing.T) {
+	ft := patternFollowTest(t, "*iormesh.test.NoSuchRestartApp*", 20)
+	ft.handle(actAt(20, startTick+7, startTick+8, types.ClassFollowed))
+	ft.handle(matchedExec())
+	ft.wantPromoted()
+	ft.wantHop(20, 1)
 }
 
 // TestRefusedTargetWordOfFollowedTarget (review of task oq4): 21, forked

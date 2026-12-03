@@ -148,7 +148,9 @@ then the features and changes of the latest round.
   gone, and its grace starts at that pass. The activation record
   grows from 40 to 56 bytes, and `follow_map`'s value from 8 to 32
   (only when following). A matching exec record of a process that has
-  exited no longer makes its pid's next process a target. A fork of a
+  exited no longer makes its pid's next process a target, also when
+  the record has no start or the two started within one clock tick
+  and the exact starts tell them apart. A fork of a
   promoted process while another of its threads activates its move is
   a target's, and the full-room walk no longer counts a later target
   at an exited ancestor's pid. The summary's `follow_limit` figure is

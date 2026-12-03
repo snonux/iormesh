@@ -406,18 +406,16 @@ func (s *session) earlierExit(r *types.ProcessExitEvent) (earlier, byStamp bool)
 // (decision #52), with the exec's leader_start, its exact start, as its
 // bound: the record may be old, and only that process passes it, never the
 // pid's next one. The session's live process of the pid must be the
-// record's (the tick of its exact start, as refusedLive checks): an old
-// record of an exited process neither makes the pid's next process a
-// target in the session nor links it to the app, nor moves its children
-// (review U1 of task oq4). A record without a start (a kernel without
-// the fields) is taken as the live process's. A process that is a target
-// already, a target's child, stays unlinked, as before.
+// record's (execOfLive): an old record of an exited process neither makes
+// the pid's next process a target in the session nor links it to the app,
+// nor moves its children (review U1 of task oq4). A process that is a
+// target already, a target's child, stays unlinked, as before.
 func (s *session) execTraced(r *types.ExecArgvEvent, argv []string) (promoted bool, err error) {
 	if s.local == nil || s.pattern == "" || !s.match.Match(types.StringValue(r.Exe[:]), argv) {
 		return false, nil
 	}
 	p := incarnation{r.Pid, s.live[r.Pid]}
-	if r.LeaderStart != 0 && r.LeaderStart-r.LeaderStart%startTick != p.start {
+	if !s.execOfLive(r, p.start) {
 		return false, nil
 	}
 	if hop, traced := s.local.graph.traced(p); !traced || hop == 0 {
@@ -425,6 +423,29 @@ func (s *session) execTraced(r *types.ExecArgvEvent, argv []string) (promoted bo
 	}
 	s.local.graph.setBound(p, r.LeaderStart, true)
 	return true, s.setTarget(r.Pid, p.start)
+}
+
+// execOfLive reports whether exec record r can be the record of the
+// session's live process of its pid, whose /proc start is start. The
+// record's stamp, its process's exact start, decides by the correlator's
+// table first, as for an exit (earlierExit, Correlator.StampOf): another
+// tick, or another exact start the correlator knows for the pid, is
+// another process (task ps4: the tick alone passed an earlier process that
+// started within the live one's tick). If the table cannot place it, the
+// tick decides. A record without a stamp (a failed start read, or a kernel
+// without the fields) is an earlier process's if the live process started
+// after the exec, as an exec keeps its process's start (task ps4: such a
+// record was taken as the live process's). Within the live process's start
+// tick that proves nothing, and the record is taken as its own: a known
+// limit of decision #52.
+func (s *session) execOfLive(r *types.ExecArgvEvent, start uint64) bool {
+	if r.LeaderStart == 0 {
+		return start <= r.Time
+	}
+	if same, known := s.c.StampOf(r.Pid, start, r.LeaderStart); known {
+		return same
+	}
+	return r.LeaderStart-r.LeaderStart%startTick == start
 }
 
 // judgeExec matches an untraced process's exec against the pattern
