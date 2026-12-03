@@ -36,3 +36,9 @@ Each part is its own file; open only the one you need.
   all take-ons of a round on a goroutine of its own, at most one
   running and one waiting, where the loop still waits, the lines, the
   races and the constructions compared.
+- [Claims between sessions](following/claims.md) — #55: a session
+  follows nothing another live session traces; the other sessions'
+  kernel maps are the claims, found by map id and held by a verified
+  tracer, decided under a root-only lock; PID and mount namespaces,
+  a failed scan, unprivileged users, the spike's measurements, the
+  races, the constructions compared and the v5.14 APIs.

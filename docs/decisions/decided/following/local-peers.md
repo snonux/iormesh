@@ -317,7 +317,10 @@ Part of [Following local peers](../following.md), in
     contents. Pids are translated between PID namespaces, or the
     map is not used. If it cannot look, the session follows
     nothing and says so once. No capability is added. Explicit
-    targets never wait for the lock.
+    targets never wait for the lock. *Built as [#55](claims.md)
+    (task qq4):* `target_map` and `follow_map` are the claims, the
+    lock is `/run/iormesh/follow.lock`, and a tracer that follows
+    under another lock file makes the session follow nothing.
   - **An explicit session is not harmed.** It may trace a process
     another session follows, as overlapping explicit sessions do,
     and the build must count nothing twice. It must keep the Java
