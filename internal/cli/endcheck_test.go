@@ -7,11 +7,13 @@ package cli
 // itself. /proc starts are startTick, the tick of the exact starts here.
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
 
 	"iormesh/internal/bpf"
+	"iormesh/internal/correlate"
 	"iormesh/internal/target"
 	"iormesh/internal/types"
 )
@@ -302,7 +304,7 @@ func TestEndCheckBoundWithoutMark(t *testing.T) {
 	endedNow(t, ft.s, false, "the pass, and a mark on its way")
 	time.Sleep(5 * time.Millisecond)
 	endedNow(t, ft.s, true, "no mark within the bound")
-	ft.wantLog(1, "the end check's mark did not come")
+	ft.wantLog(1, "the end check was cut off after 1ms: its mark did not come")
 }
 
 // TestFinishNamesUnknown: at a session's end, however it ended (a stop
@@ -330,6 +332,38 @@ func TestFinishNamesUnknown(t *testing.T) {
 	}
 	if strings.Contains(stderr.String(), "pid 30 is") || strings.Contains(stderr.String(), "pid 32 is") {
 		t.Errorf("stderr names a known or a followed process:\n%s", stderr.String())
+	}
+}
+
+// TestUnsureKeptOnFailedRead: as TestUnsureLeavesWithoutWord, but the read
+// of the maps fails: a failed read decides nothing, so 21 stays live. When
+// the failed read was taken for maps without a word, 21 left the live set
+// (review round 1 of task pq4).
+func TestUnsureKeptOnFailedRead(t *testing.T) {
+	ft := unsureTest(t)
+	ft.tr.wordsErr = errors.New("map gone")
+	endedNow(t, ft.s, false, "the pass and the mark first")
+	ft.handle(bpf.DrainMark{})
+	endedNow(t, ft.s, false, "the maps could not be read")
+	if ft.s.live[21] != startTick {
+		t.Errorf("21 left the live set on a failed read of the maps")
+	}
+	ft.wantLog(1, "the end check could not read the kernel's maps")
+}
+
+// TestUnknownWordsAskNoProcForKnown: a word of a process the session has
+// is placed without a look at /proc, so a pattern session's many targets
+// cost no /proc read at the end (review round 1 of task pq4).
+func TestUnknownWordsAskNoProcForKnown(t *testing.T) {
+	ot := newOrderTest(t, false)
+	start := ot.s.live[10]
+	orig := processIdentity
+	defer func() { processIdentity = orig }()
+	asked := 0
+	processIdentity = func(pid uint32) correlate.Identity { asked++; return orig(pid) }
+	targets, _ := ot.s.unknownWords([]bpf.Word{targetWord(10, false, start+5)})
+	if len(targets) != 0 || asked != 0 {
+		t.Errorf("unknown %v, /proc asked %d times; want none and 0", targets, asked)
 	}
 }
 

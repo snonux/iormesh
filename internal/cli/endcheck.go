@@ -74,9 +74,12 @@ func (s *session) endChecked() (bool, error) {
 		if time.Now().Before(c.by) {
 			return false, nil
 		}
+		// Said apart from the drain's cut-off (cutOff), which a session that
+		// does not follow has none of; the drop event is the same.
 		c.done = true
-		return true, s.cutOff(followedDrainMax, "the end check's mark did not come, so a target's descendant "+
-			"whose fork record was lost may be untraced (decision #57)")
+		_, _ = fmt.Fprintf(s.log, "iormesh: the end check was cut off after %v: its mark did not come, so a "+
+			"target's descendant whose fork record was lost may be untraced (decision #57)\n", followedDrainMax)
+		return true, s.c.RecordCutOff()
 	}
 	return s.checkMaps()
 }
@@ -106,14 +109,18 @@ func (s *session) checkRound() {
 // the live set (settleUnsure), and a target word of a running process the
 // session cannot place begins another round, at most endCheckRounds in all,
 // after which each such process is named and the check says the end. A
-// failed read is named and decides nothing.
+// failed read is named and decides nothing: it lets no unsure process go,
+// as its empty result would look like maps without a word for it, and
+// finds no unknown word, so the check says the end as its pass and mark
+// allow (review round 1 of task pq4: it dropped every unsure process).
 func (s *session) checkMaps() (bool, error) {
 	c := &s.check
 	words, err := s.tr.Words()
 	if err != nil {
 		_, _ = fmt.Fprintf(s.log, "iormesh: the end check could not read the kernel's maps: %v\n", err)
+	} else {
+		s.settleUnsure(words)
 	}
-	s.settleUnsure(words)
 	unknown, _ := s.unknownWords(words)
 	if len(unknown) > 0 && c.rounds < endCheckRounds {
 		c.mark = 0
@@ -185,9 +192,15 @@ func wordOf(w bpf.Word, start uint64) bool {
 // processes the session cannot place: no process of the session, live or
 // followed, has their pid and /proc start. A word whose pid has no
 // running process, or one that started after it (a stale word, a
-// stranger), is nobody's the session misses.
+// stranger), is nobody's the session misses. A word the session's live
+// process of its pid can be is placed first, without a look at /proc: a
+// pattern session's target_map holds mostly those at its end, and /proc is
+// read only for the others (review round 1 of task pq4).
 func (s *session) unknownWords(words []bpf.Word) (targets, followed []bpf.Word) {
 	for _, w := range words {
+		if live, ok := s.live[w.Pid]; ok && live != 0 && wordOf(w, live) {
+			continue
+		}
 		start := processStart(w.Pid)
 		if start == 0 || !wordOf(w, start) || !processAlive(w.Pid, start) || s.knows(w.Pid, start) {
 			continue

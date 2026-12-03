@@ -196,9 +196,12 @@ session never learned of.
   - *The map check* reads every key of `target_map` (at most 16,384)
     and `follow_map` (at most 8,192 when following), two syscalls each:
     tens of milliseconds at worst, as the sweep's walk every 10 s
-    already is. It reads `/proc` only for words of pids the session
-    does not know, and skips `NONE` and `PENDING` words first, so a
-    pattern session's burst of pending execs costs one lookup each.
+    already is. It skips `NONE` and `PENDING` words first, so a pattern
+    session's burst of pending execs costs one lookup each, and places a
+    word its live process of the pid can be without `/proc`; it reads
+    `/proc` (one stat, and one more for a process that fits the word) only
+    for the other words, a followed process's among them (review round 1
+    of task pq4: it read `/proc` for every word first).
   - *Per session end* at most three passes, three marks and four map
     walks (three rounds and `finish`); nothing per record, nothing in
     the kernel. A busy host pays the pass's walk, which grows with its
