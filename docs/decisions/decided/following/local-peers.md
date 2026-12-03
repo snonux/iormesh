@@ -212,7 +212,9 @@ Part of [Following local peers](../following.md), in
     bounded and expiring. Holders are checked again, so a reused
     inode is no match. A lookup uses the namespace the connection
     was made in, or none. Sockets are seeded once per round, off
-    the trace loop if that is free of races.
+    the trace loop if that is free of races. *Built as
+    [#54](seeding.md) (task mq4):* one seeding per round of the trace
+    loop, on a goroutine beside it.
   - **Which namespace (amended in phase 2).** A child's namespace
     cannot be inherited from its parent: any thread may unshare,
     setns or fork, and `/proc/<pid>/net` shows only the leader's
@@ -463,7 +465,10 @@ Part of [Following local peers](../following.md), in
       yet).
     - *Not changed:* where the seeding runs and how often (mq4).
       The line about a port's new owner (#23) still comes before
-      that owner's seeding (4s4).
+      that owner's seeding (4s4). *Amended by [#54](seeding.md):*
+      one seeding covers every peer of a round of the trace loop and
+      runs beside it; a peer's line comes once a seeding that began
+      after its take-on has ended, which keeps the meaning above.
   - **Limits for an unprivileged user.** What such a user can
     cause (being followed, agent loads, CPU, memory, trace disk)
     is documented with the limit on each. stderr has one line

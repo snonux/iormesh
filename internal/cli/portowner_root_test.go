@@ -145,7 +145,8 @@ func (l hookedLog) Write(p []byte) (int, error) {
 // startPortOwnerTrace starts the session on the port, with room for one
 // followed process, and waits until it traces. wrote gets its stderr lines
 // (hookedLog). This process runs nothing else, so openTracer is not put
-// back.
+// back. The wait for the attached line is attachLimit, as the load alone
+// can take longer than waitFor's 5 s.
 func startPortOwnerTrace(t *testing.T, wrote func(line string)) *portOwnerTrace {
 	t.Helper()
 	opened := make(chan *bpf.Tracer, 1)
@@ -168,7 +169,8 @@ func startPortOwnerTrace(t *testing.T, wrote func(line string)) *portOwnerTrace 
 	cfg := runConfig{project: "p", out: p.dir, duration: portOwnerLimit, listenGrace: portOwnerLimit,
 		followLocal: true, families: tracepoints.DefaultFamilies(), spec: target.Spec{ListenPort: portOwnerPort}}
 	go func() { p.done <- runTrace(ctx, cfg, hookedLog{p.log, wrote}) }()
-	p.logged("iormesh: attached")
+	// The load takes seconds, so the attached line has a limit of its own.
+	waitWithin(t, attachLimit, "iormesh: attached", func() bool { return strings.Contains(p.log.String(), "iormesh: attached") })
 	p.tr = <-opened
 	return p
 }

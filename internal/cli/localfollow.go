@@ -418,24 +418,30 @@ type takenPeer struct {
 }
 
 // takePeers follows ready, and the peers each adoption lets it follow.
-// The sockets they have open already are seeded (decision #35) once, for
-// all of them, and only then is each one's line printed. Whoever waits
-// for the line may end the connection that revealed the peer, so the
-// seeding must have seen it by then (task hr4); within the fuse window
-// its two ends still fuse. If the seeding fails, or another peer's error
-// ends the round before it, the line says that connections may be
-// missing. A peer taken on gets its line also if it has exited since: its
-// attach event is in the trace.
+// The sockets they have open already are seeded (decision #35) by one
+// seeding for the whole round of the trace loop, beside it (askSeeding,
+// decision #54), and only once that has ended is each one's line printed
+// (seedEnded). Whoever waits for the line may end the connection that
+// revealed the peer, so the seeding must have seen it by then (task hr4);
+// within the fuse window its two ends still fuse. If the seeding fails, or
+// another peer's error ends the round, which then asks for no seeding, the
+// line says that connections may be missing. A peer taken on gets its line
+// also if it has exited since: its attach event is in the trace.
 func (s *session) takePeers(ready []incarnation) error {
 	if s.local.ending {
 		return nil
 	}
 	taken, err := s.adoptPeers(ready)
-	seeded := len(taken) > 0 && err == nil && s.seedSockets()
-	for _, t := range taken {
-		s.sayFollowing(t, seeded)
+	if err != nil {
+		for _, t := range taken {
+			s.sayFollowing(t, false)
+		}
+		return err
 	}
-	return err
+	if len(taken) > 0 {
+		s.askSeeding(taken...)
+	}
+	return nil
 }
 
 // adoptPeers takes on ready, and what each adoption makes ready, in order,

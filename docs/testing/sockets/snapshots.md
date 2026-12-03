@@ -107,3 +107,13 @@ programs write none; `drainIter` ended there. It now reads on,
 and the walk resumes. `TestDrainIter`'s EAGAIN case failed first
 (`resource temporarily unavailable after 1 reads`). The listener
 map is emptied after the walk too.
+
+What one seeding costs (task mq4, 2026-12-03): `TestSeedPassCost`
+(`internal/seedcost_root_test.go`, in `mage bpfRootTest`) gives a
+`sleep` of the test's own n loopback connections, both ends, traces
+it and times `SeedSockets` once and five times more. It checks that
+the first pass seeded 2n sockets and logs the times. On the 7.3
+laptop, about 1540 tasks: 2.3 to 3.6 ms for n = 0, 2.8 to 5.0 ms
+for n = 500, 7.6 to 13.5 ms for n = 2000 (log `bin/mq4-01` of the
+task's worktree). The times depend on the host's whole file table,
+so the test checks none; decision #54 uses them.

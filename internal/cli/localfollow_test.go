@@ -64,6 +64,7 @@ func (ft *followTest) result(res target.PeerResult) {
 	if err := ft.s.followPeers(); err != nil {
 		ft.t.Fatal(err)
 	}
+	ft.s.flushSeeding() // the round's end: its seeding and lines (decision #54)
 }
 
 func (ft *followTest) up(pids ...uint32) {
@@ -77,6 +78,7 @@ func (ft *followTest) handle(rec any) {
 	if err := ft.s.handle(rec); err != nil {
 		ft.t.Fatal(err)
 	}
+	ft.s.flushSeeding()
 }
 
 func (ft *followTest) wantAdded(pids ...uint32) {

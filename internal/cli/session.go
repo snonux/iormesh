@@ -98,12 +98,15 @@ type session struct {
 	// take-on of the pid, until that process's exit, so that a refusal of
 	// an earlier word does not drop it (refusedLive).
 	bounds, taken map[uint32]uint64
+	// seeds is the seeding of the sockets of the processes taken on, once
+	// per round of the trace loop and beside it (seeding.go, decision #54).
+	seeds *seeding
 }
 
 func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 	s := &session{tr: tr, c: c, spec: cfg.spec, live: map[uint32]uint64{}, log: io.Discard,
 		local: newLocalFollow(cfg), bounds: map[uint32]uint64{}, taken: map[uint32]uint64{},
-		noStart: map[uint32]bool{}, unsure: map[uint32]uint64{}}
+		noStart: map[uint32]bool{}, unsure: map[uint32]uint64{}, seeds: newSeeding()}
 	s.isSelf = s.tracerProcess
 	if s.local != nil || cfg.spec.Mode() == target.ModePattern {
 		s.selfExe = target.HostProcFS().Exe(uint32(os.Getpid()))
@@ -130,7 +133,9 @@ func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
 // exec'ing meanwhile is seen by the scan, by its exec record, or by both
 // — adopt takes it once. A port session also remembers its owners'
 // keys, by which it recognises them after a restart (portFollow). Last,
-// the targets' already open TCP sockets are seeded (seedSockets).
+// the targets' already open TCP sockets are seeded (decision #35), with
+// those of every peer followed meanwhile, and start waits for that
+// seeding: it comes before the ready file, as it did before decision #54.
 //
 // The Java join learns when the session began to trace each process it
 // takes on (javaOutput.tracedFrom, task yr4) before the process's attach
@@ -174,25 +179,15 @@ func (s *session) start(pids []uint32) error {
 			}
 		}
 	}
-	s.seedSockets()
+	// The tracer registers the TCP sockets the targets already hold and
+	// reports each in an initial snapshot (decision #35, task cm4): a
+	// connection opened before the session (a keep-alive client, a pool)
+	// otherwise names no connection until it reconnects. Running processes
+	// taken on later ask for the same (traceHolder, takePeers); sockets
+	// seeded or registered before are left alone.
+	s.askSeeding()
+	s.flushSeeding()
 	return nil
-}
-
-// seedSockets has the tracer register the TCP sockets the targets
-// already hold and report each in an initial snapshot (decision #35,
-// task cm4): a connection opened before the session — a keep-alive
-// client, a pool — otherwise names no connection until it reconnects.
-// It runs once the start targets are in and again for every running
-// process adopted later (traceHolder, takePeers); sockets seeded or
-// registered before are left alone. A failure costs only those
-// connections, so it is reported on stderr and the session goes on. It
-// reports whether the seeding worked, which takePeers' lines say.
-func (s *session) seedSockets() bool {
-	if err := s.tr.SeedSockets(); err != nil {
-		_, _ = fmt.Fprintf(s.log, "iormesh: connections opened before the session stay unseen: %v\n", err)
-		return false
-	}
-	return true
 }
 
 // adoptRunning traces a process the start scan found (addRunning). Its
