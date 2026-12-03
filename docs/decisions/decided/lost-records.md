@@ -264,6 +264,24 @@ session never learned of.
   figures (troubleshooting) gain three. #45's first part comes after
   the check. The trace, its schema and the exit code do not change.
 
+  **As built** (task pq4; `internal/cli/endcheck.go`):
+  - A session whose only targets left are unsure processes (step 5)
+    runs the check too: otherwise they would keep `over()` from ever
+    saying the end, and the check from ever running. A check that let
+    such a process stay (it passes a word) is not run again until
+    something changes.
+  - A new live process (any `setLive`) or a port's new owner begins the
+    check afresh: a target that joined and exited between two looks may
+    have left lost children of its own (`TestEndCheckAgainAfterNewTarget`;
+    without it no test failed).
+  - In a session that follows, the check's look can let the mark of an
+    ended past process (#45) be asked before the first drain part's
+    own, which then comes one mark later.
+  - Nothing in the kernel changed: the BPF object is the one of the
+    commit before (no static cost). The forced loss of the end-to-end
+    test is in the reader (`bpf.Config.TestLoseForks`), counted as
+    `Losses.Forced` within the lost records.
+
   **The orchestrator's answers** (the compatible choice each time):
   - *No mark in the trace for a process whose fork record was lost:*
     the trace has the plain `drop` and a process node without a

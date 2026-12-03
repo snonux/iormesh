@@ -188,6 +188,18 @@ then the features and changes of the latest round.
   the line of. A session that cannot look follows nothing new and
   says so once; a following session ignores the terminal's stop
   signals. Explicit targets are unchanged.
+- Lost fork records (decisions.md #57): before a `-pid` or
+  `-listen-port` session ends, it runs the activation pass, waits for
+  a mark behind it and looks at the kernel's maps, so a target's child
+  whose fork record a full ring lost, and that made no record yet,
+  keeps the session going instead of being dropped at its end. One
+  still not placed after three tries is named and counted, and the
+  session ends; a process waiting after a refused target word that no
+  longer has one leaves the session. stderr and the summary gain
+  `targets found without their fork record`, `targets not known at
+  the end` and `followed processes not known at the end`; the trace
+  and the exit code are unchanged. Test-only:
+  `IORMESH_TEST_LOSE_FORKS`.
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).

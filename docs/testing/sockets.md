@@ -49,10 +49,13 @@ then open only the part you need.
   decision #51: the activation record before a process's own, taking a
   running process on in a private PID namespace, the switch, and the
   costs; decision #52: a promotion with its descendants, the creator's
-  link, the freed followed room and the walk.
+  link, the freed followed room and the walk; decision #57: a lost fork
+  record found by the end check.
   - [Activation (task kq4,
     2026-12-02)](sockets/activation.md#activation-task-kq4-2026-12-02)
   - [Taking a running process on (task kq4, step
     6)](sockets/activation.md#taking-a-running-process-on-task-kq4-step-6)
   - [Promotion (task oq4,
     2026-12-03)](sockets/activation.md#promotion-task-oq4-2026-12-03)
+  - [Lost fork records (task pq4,
+    2026-12-03)](sockets/activation.md#lost-fork-records-task-pq4-2026-12-03)
