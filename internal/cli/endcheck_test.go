@@ -239,6 +239,34 @@ func TestEndCheckAgainAfterNewTarget(t *testing.T) {
 	_ = c.Close()
 }
 
+// TestFinishNamesUnknown: at a session's end, however it ended (a stop
+// here), finish reads the maps once more before the tracer closes: a
+// running process with a target word the session does not know is named
+// and counted, one with a followed word counted, and a known one neither.
+func TestFinishNamesUnknown(t *testing.T) {
+	ot := newOrderTest(t, false)
+	ot.starts[30] = startTick
+	ot.starts[31], ot.live[31] = startTick, true
+	ot.starts[32], ot.live[32] = startTick, true
+	ot.handle(actAt(30, startTick+1, startTick+2, types.ClassTarget)) // known
+	ot.tr.words = []bpf.Word{targetWord(30, true, startTick+1), targetWord(31, true, startTick+4),
+		{Pid: 32, Class: types.ClassFollowed, State: 2, Time: startTick + 6}}
+	var stderr strings.Builder
+	ot.s.log = &stderr
+	if err := finish(runConfig{}, ot.tr, ot.c, outputs{activation: ot.s.activationText}, "stop", &stderr); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"pid 31 is in the kernel's targets (traced)", "targets not known at the end 1",
+		"followed processes not known at the end 1"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr.String())
+		}
+	}
+	if strings.Contains(stderr.String(), "pid 30 is") || strings.Contains(stderr.String(), "pid 32 is") {
+		t.Errorf("stderr names a known or a followed process:\n%s", stderr.String())
+	}
+}
+
 // TestPortEndCheckNoFollow: a port session that does not follow runs the
 // check too when its last owner is gone (before #57 only one that followed
 // ran a pass, #52).
