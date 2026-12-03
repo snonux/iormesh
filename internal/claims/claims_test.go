@@ -20,10 +20,12 @@ import (
 type fakeMap struct {
 	info   MapInfo
 	values map[uint32][]byte
+	// opens counts the scanner's copies not closed yet.
+	opens int
 }
 
 func (m *fakeMap) Info() MapInfo { return m.info }
-func (m *fakeMap) Close() error  { return nil }
+func (m *fakeMap) Close() error  { m.opens--; return nil }
 
 func (m *fakeMap) Lookup(key uint32) ([]byte, bool, error) {
 	v, ok := m.values[key]
@@ -52,6 +54,7 @@ func (k *fakeKernel) Open(id uint32) (Map, error) {
 	if !ok {
 		return nil, unix.ENOENT
 	}
+	m.opens++
 	return m, nil
 }
 
@@ -447,6 +450,56 @@ func TestTracerGone(t *testing.T) {
 	round(t, s)
 	if got := ask(t, s, 200); got != Free {
 		t.Errorf("after the tracer's end: %v, want free (the session's own map does not count); %v", got, s)
+	}
+}
+
+// TestPruneClosesDeadCopies: Prune alone, without a Round, closes the
+// scanner's copies of a tracer that has exited, so they keep none of its
+// maps alive, and leaves a live tracer's open.
+func TestPruneClosesDeadCopies(t *testing.T) {
+	h := newFakeHost(t)
+	h.process(1, 0, "tracer/iormesh", 10)
+	tm, fm := h.tracer(100, true, 16, 200, 201)
+	lm, _ := h.tracer(110, true, 16, 210, 211)
+	s := h.scanner()
+	round(t, s)
+	if tm.opens != 1 || fm.opens != 1 || lm.opens != 1 {
+		t.Fatalf("copies open %d, %d, %d after the round; want 1 each", tm.opens, fm.opens, lm.opens)
+	}
+	h.restart(100, 99)
+	s.Prune()
+	if tm.opens != 0 || fm.opens != 0 {
+		t.Errorf("the dead tracer's copies open after Prune: %d, %d; want 0", tm.opens, fm.opens)
+	}
+	if lm.opens != 1 {
+		t.Errorf("the live tracer's copy open %d; want 1", lm.opens)
+	}
+}
+
+// TestFailClosed: a parent whose status cannot be read for another reason
+// than its end, and a tracer whose descriptors cannot be read so, fail the
+// look instead of passing for gone.
+func TestFailClosed(t *testing.T) {
+	h := newFakeHost(t)
+	h.process(1, 0, "tracer/iormesh", 10)
+	h.tracer(100, true, 16, 200, 201)
+	h.process(250, 1, "other/sshd", 60)
+	h.process(300, 250, "other/sshd", 70)
+	status := filepath.Join(h.proc, "250", "status")
+	mustDo(t, os.Remove(status))
+	mustDo(t, os.Mkdir(status, 0o700)) // a read fails with EISDIR
+	s := h.scanner()
+	round(t, s)
+	if _, err := s.Claimed(300); !errors.Is(err, ErrCannotLook) {
+		t.Errorf("parent unreadable: %v; want ErrCannotLook", err)
+	}
+	h.process(120, 1, "tracer/iormesh", 50)
+	h.addMap(1200, "target_map", 16384, false)
+	fds := filepath.Join(h.proc, "120", "fd")
+	mustDo(t, os.RemoveAll(fds))
+	mustWrite(t, fds, 0o600) // a read of the directory fails with ENOTDIR
+	if err := s.Round(); !errors.Is(err, ErrCannotLook) || !strings.Contains(err.Error(), "tracer 120") {
+		t.Errorf("tracer's descriptors unreadable: %v; want ErrCannotLook naming tracer 120", err)
 	}
 }
 

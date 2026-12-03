@@ -1,11 +1,13 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -33,6 +35,7 @@ type fakeClaims struct {
 	locks    int
 	asked    []uint32
 	wrote    bool
+	prunes   int
 }
 
 func (f *fakeClaims) TryLock() (bool, error) {
@@ -53,6 +56,7 @@ func (f *fakeClaims) Unlock() error {
 }
 
 func (f *fakeClaims) Round() error { return f.roundErr }
+func (f *fakeClaims) Prune()       { f.prunes++ }
 
 func (f *fakeClaims) Claimed(pid uint32) (claims.Verdict, error) {
 	f.asked = append(f.asked, pid)
@@ -157,6 +161,19 @@ func TestClaimPeerGone(t *testing.T) {
 	ft.wantLog(0, "following no new local peer")
 }
 
+// TestPruneEveryTick: an idle session, with no peer to take on, still
+// prunes its copies of dead sessions' maps on every tick, without the
+// lock.
+func TestPruneEveryTick(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	for range 3 {
+		ft.retry()
+	}
+	if fc.prunes != 3 || fc.locks != 0 {
+		t.Errorf("pruned %d times and locked %d times in 3 idle ticks; want 3 and 0", fc.prunes, fc.locks)
+	}
+}
+
 // TestClaimBusyWaits: a lock another session holds makes the peers wait,
 // and they are taken on once it is free.
 func TestClaimBusyWaits(t *testing.T) {
@@ -230,6 +247,20 @@ func TestClaimsTestEnvGated(t *testing.T) {
 	}
 	if err := refuseClaimsTestEnv(func(string) string { return "" }, true); err != nil {
 		t.Errorf("none set under sudo: %v", err)
+	}
+}
+
+// TestRunRefusesClaimsTestEnv: runCommand itself refuses the claims' test
+// variables when the run came through the sudoers rule, before it traces.
+func TestRunRefusesClaimsTestEnv(t *testing.T) {
+	old := runGated
+	t.Cleanup(func() { runGated = old })
+	runGated = func() bool { return true }
+	t.Setenv(claims.TestOffEnv, "1")
+	err := runCommand([]string{"-pid", strconv.Itoa(os.Getpid()), "-project", "p", "-out", t.TempDir()},
+		&bytes.Buffer{})
+	if !errors.Is(err, errUsage) || !strings.Contains(err.Error(), claims.TestOffEnv) {
+		t.Errorf("runCommand under sudo with %s: %v; want its refusal", claims.TestOffEnv, err)
 	}
 }
 

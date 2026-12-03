@@ -24,6 +24,10 @@ type claimer interface {
 	Unlock() error
 	Round() error
 	Claimed(pid uint32) (claims.Verdict, error)
+	// Prune closes the copies of dead sessions' maps, without the lock, on
+	// every tick (retryPeers): held, they keep those maps alive and every
+	// other session from following (decision #55).
+	Prune()
 }
 
 // hostClaims is the claimer of a real session: the lock file it opened
@@ -36,6 +40,7 @@ type hostClaims struct {
 func (h *hostClaims) TryLock() (bool, error) { return h.lock.TryLock() }
 func (h *hostClaims) Unlock() error          { return h.lock.Unlock() }
 func (h *hostClaims) Round() error           { return h.scan.Round() }
+func (h *hostClaims) Prune()                 { h.scan.Prune() }
 
 func (h *hostClaims) Claimed(pid uint32) (claims.Verdict, error) { return h.scan.Claimed(pid) }
 
@@ -52,6 +57,7 @@ type failedClaims struct{ err error }
 func (f failedClaims) TryLock() (bool, error) { return false, f.err }
 func (f failedClaims) Unlock() error          { return nil }
 func (f failedClaims) Round() error           { return f.err }
+func (f failedClaims) Prune()                 {}
 
 func (f failedClaims) Claimed(uint32) (claims.Verdict, error) { return claims.Free, f.err }
 

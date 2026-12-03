@@ -22,8 +22,10 @@ and its amendment "Claims".
   traces what its kernel maps hold: `target_map` (targets, their
   children, pending verdicts) and `follow_map` (followed processes
   and their children, #48). Those maps are the claims. They live
-  exactly as long as the session's BPF object, so `kill -9` ends
-  them with the process; no file, pin or registry can go stale.
+  as long as the session's BPF object and the other sessions'
+  read-only copies of them, so `kill -9` ends them with the process
+  and each other session's next tick (below); no file, pin or
+  registry can go stale.
 
   **The rule.**
   - *Who asks.* Only a take-on as followed (`TakeOn` with the
@@ -77,9 +79,16 @@ and its amendment "Claims".
     and then reads the descriptors of the verified ones, or, for a
     map still without a holder, of every root process. A verified
     tracer is kept by its pid and its start in `/proc` with its read
-    descriptors; a round whose look at that start fails or differs
-    drops it and closes them, so the session never keeps a dead
-    session's maps, or their ids, alive.
+    descriptors. *Corrected after review round 2:* a round alone
+    dropped a dead tracer, and an idle session, which takes no peer
+    on, runs none; its copies then kept the dead session's maps and
+    ids alive, and every other session found them unaccounted and
+    followed nothing. Now a following session prunes on every tick
+    of its loop (200 ms, `retryPeers`), without the lock, as it
+    closes only its own copies: a tracer whose start in `/proc` is
+    gone or another is dropped and its copies closed. So a dead
+    session's maps last until each other session's next tick, and in
+    that window they are unaccounted: other sessions follow nothing.
   - *Is the peer claimed.* For a peer *c* the session asks each
     verified tracer *T* but itself, in *T*'s own PID namespace
     (below): is there an entry for *c*, or for *c*'s parent, in
@@ -189,8 +198,8 @@ and its amendment "Claims".
   | a session starts during another's round | its start targets go in without the lock and may overlap a follow, as explicit targets may (#45); it cannot follow before it holds the lock |
   | a session takes an explicit target that another follows | both trace it (#45); not prevented here |
   | `kill -9` of a session holding the lock | the kernel drops the lock when the process is reaped; its maps go with its programs |
-  | `kill -9` of a session during another's round | its maps still answer through the read descriptors: its claims hold for that round (fewer follows); the next round drops them |
-  | a dead session's map ids linger after its exit | unaccounted for that round, then gone; not seen on Linux 7.3 |
+  | `kill -9` of a session during another's round | its maps still answer through the read descriptors: its claims hold for that round (fewer follows); the next tick drops them |
+  | a dead session's map ids linger after its exit | while another session's copies or the kernel's deferred free keep them, they are unaccounted: each session follows nothing until every copy holder has pruned on its next tick (200 ms) |
   | the peer exits and its pid is reused during the look | `TakeOn`'s pidfd and identity check refuse the newcomer (#51) |
   | a map id is reused | ids are allocated cyclically up to 2^31; a cached id is dropped once the enumeration lacks it, and a new one is identified afresh |
   | a tracer's pid is reused within one clock tick of its exit | the scanner takes the newcomer for it for a round; it holds no signature map, so the round fails or answers with the old maps: fewer follows |
@@ -282,5 +291,9 @@ and its amendment "Claims".
   and is no tracer is ignored; an invisible one stops following. A
   holder that is not root but has `CAP_BPF` (it can load BTF) is not
   searched, so a signature map of its makes every following session
-  on the host follow nothing while it lives. The parent rule's gaps
+  on the host follow nothing while it lives. A tracer's child holds
+  the inherited `O_RDWR` map descriptors between its fork and its
+  exec, and is then a holder too; today a following session starts
+  no child, and a child of the same executable would pass as a
+  tracer of its own. The parent rule's gaps
   and its count of rounds above. Explicit overlaps stay as #45 says.

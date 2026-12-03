@@ -576,6 +576,11 @@ func (s *session) retryPeers() error {
 		return nil
 	}
 	l := s.local
+	if l.claims != nil {
+		// Every tick, also with no peer to take on: copies of a dead
+		// session's maps must not outlive this tick (decision #55).
+		l.claims.Prune()
+	}
 	if err := s.checkPast(); err != nil {
 		return err
 	}

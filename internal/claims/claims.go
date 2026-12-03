@@ -179,6 +179,28 @@ func (s *Scanner) drop(pid uint32) {
 	delete(s.tracers, pid)
 }
 
+// Prune forgets the tracers that have exited, whose start in /proc is gone
+// or another, and closes the scanner's read-only copies of their maps.
+// Those copies alone keep a dead session's maps, and their ids, alive, and
+// every other session counts such a map as unaccounted and follows
+// nothing. So a following session prunes on every tick of its loop, also
+// when it takes no peer on and runs no Round (decision #55). It needs no
+// lock: it closes only the scanner's own descriptors.
+func (s *Scanner) Prune() {
+	for pid, t := range s.tracers {
+		if start, err := s.proc.startTicks(pid); err != nil || start != t.start {
+			s.drop(pid)
+		}
+	}
+}
+
+// gone says whether err is a /proc read's of a process that has exited
+// (ENOENT, or ESRCH from a task that is going away). Every other read
+// error fails the look closed.
+func gone(err error) bool {
+	return errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH)
+}
+
 // Round brings the Scanner up to date: it forgets tracers that have
 // exited, then finds every new map's tracer. An error is ErrCannotLook:
 // the round must follow nothing.
@@ -189,11 +211,7 @@ func (s *Scanner) Round() error {
 			delete(s.waited, inc)
 		}
 	}
-	for pid, t := range s.tracers {
-		if start, err := s.proc.startTicks(pid); err != nil || start != t.start {
-			s.drop(pid)
-		}
-	}
+	s.Prune()
 	fresh, err := s.openFresh()
 	if err != nil {
 		return err
@@ -349,8 +367,11 @@ func (s *Scanner) verify(pid uint32) (ok, same bool, err error) {
 // yet. An error is one its maps cannot be read with.
 func (s *Scanner) join(pid uint32, same bool, fresh map[uint32]Map) error {
 	held, err := s.proc.mapFDs(pid)
-	if err != nil {
+	if gone(err) {
 		return nil // gone meanwhile: its maps are unaccounted, or someone else's
+	}
+	if err != nil {
+		return fmt.Errorf("%w: descriptors of tracer %d: %v", ErrCannotLook, pid, err)
 	}
 	t := s.tracers[pid]
 	for id, m := range fresh {
@@ -421,7 +442,7 @@ func (s *Scanner) checkDomain() error {
 // once more. An error is ErrCannotLook.
 func (s *Scanner) Claimed(pid uint32) (Verdict, error) {
 	st, err := s.proc.readStatus(pid)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) {
+	if gone(err) {
 		return Free, fmt.Errorf("pid %d: %w", pid, ErrGone)
 	}
 	if err != nil {
@@ -434,14 +455,17 @@ func (s *Scanner) Claimed(pid uint32) (Verdict, error) {
 		return Free, nil
 	}
 	pst, err := s.proc.readStatus(st.ppid)
-	if err != nil {
+	if gone(err) {
 		return Free, nil // the parent has gone: its fork hook ran long ago
+	}
+	if err != nil {
+		return Free, fmt.Errorf("%w: parent %d of %d: %v", ErrCannotLook, st.ppid, pid, err)
 	}
 	if c, err := s.inMaps(st.ppid, pst.nstgid); !c || err != nil {
 		return Free, err
 	}
 	start, err := s.proc.startTicks(pid)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) {
+	if gone(err) {
 		return Free, fmt.Errorf("pid %d: %w", pid, ErrGone)
 	}
 	if err != nil {

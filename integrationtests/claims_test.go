@@ -179,6 +179,46 @@ func TestFollowLocalClaimsKill9(t *testing.T) {
 	}
 }
 
+// TestFollowLocalClaimsKill9Idle: as TestFollowLocalClaimsKill9, with a
+// third session that read the killed one's maps in a round of its own and
+// then stays idle. Its read-only copies must not keep the dead session's
+// maps alive: it prunes them on its next tick, so the second session
+// follows the server without the line that it cannot look.
+func TestFollowLocalClaimsKill9Idle(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b, d, p, q := f.local(), f.local(), f.local(), f.local(), f.local()
+	const server = "127.0.0.1:" + followPort
+	p.do("listen " + server)
+	q.do("listen 127.0.0.1:7002")
+	sa := f.session(a)
+	a.do("open " + server)
+	if err := sa.tracer.waitStderr(followLine(p), followWait); err != nil {
+		t.Fatal(err)
+	}
+	sd := f.session(d)
+	d.do("open 127.0.0.1:7002") // d's session reads a's maps in this round
+	if err := sd.tracer.waitStderr(followLine(q), followWait); err != nil {
+		t.Fatal(err)
+	}
+	if err := sa.tracer.cmd.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	_ = sa.tracer.wait(runTimeout)
+	sb := f.session(b)
+	b.do("open " + server)
+	if err := sb.tracer.waitStderr(followLine(p), followWait); err != nil {
+		t.Fatalf("%v\n%s", err, sb.tracer.stderr)
+	}
+	a.exit()
+	b.exit()
+	d.exit()
+	for _, s := range []*session{sb, sd} {
+		if r := s.finish(t); strings.Contains(r.Logged, "following no new local peer") {
+			t.Errorf("a session could not look:\n%s", r.Logged)
+		}
+	}
+}
+
 // TestFollowLocalClaimsForked: a session follows a server that forks a
 // child for each client: the server connected to the session's target.
 // Another session's target connects to the server 10 times; each child is

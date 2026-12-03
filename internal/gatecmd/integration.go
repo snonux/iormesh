@@ -115,6 +115,7 @@ func IntegrationTests() []string {
 		"TestFollowLocalClaims",
 		"TestFollowLocalClaimsControl",
 		"TestFollowLocalClaimsKill9",
+		"TestFollowLocalClaimsKill9Idle",
 		"TestFollowLocalClaimsForked",
 		"TestFollowLocalClaimsScanFails",
 		"TestSyscallBurstFoldsEveryCall",
