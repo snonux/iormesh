@@ -150,8 +150,10 @@ out and the docs say why."
   record. A namespace is read through the traced process, which must
   hold the socket its row lists for L (#45's rule for a connection
   without a named namespace): every case needs X's own socket still
-  open, so no kernel field is needed. Two traced ends of one flow
-  are linked without a lookup, as for TCP.
+  open, so no kernel field is needed. Unlike TCP's, two traced ends
+  of one flow are not linked without a lookup: a UDP record names no
+  connection both ends share. A lookup that names a process traced
+  already only adjusts its hop (#45).
 
   **Out, and why.** Each case below is left unresolved and the docs
   say so.
@@ -232,9 +234,10 @@ out and the docs say why."
   **Cost.** No kernel change. The session looks at every socket
   address record of a traced process for one cache lookup; a lookup
   per new flow reads the namespace's two UDP tables, its addresses,
-  conntrack's table where it is loaded (once per namespace and round)
-  and, for a proof, the host's fd tables, within #45's worker limit
-  of a fifth of a CPU. To be measured against #25 (task uq4).
+  conntrack's table where it is loaded (for each flow it judges; a
+  failure is kept for 1 s) and, for a proof, the host's fd tables,
+  within #45's worker limit of a fifth of a CPU. To be measured
+  against #25 (task uq4).
 
   **Kernel facts.** Read in the Linux 5.14 source for this entry:
   `net/ipv4/udp.c` and `net/ipv6/udp.c` (`compute_score`,
@@ -254,6 +257,8 @@ out and the docs say why."
   **Tests** (task sq4): unit tests of the resolver on `/proc`
   fixtures, each red first, for the three cases, the order, the same
   holders, the address rule, NAT, the reads and the triggers;
-  end-to-end tests in the mesh rig's private namespaces, each
-  direction on its own, at every own address the TCP tests use, and
-  the cases that stay out.
+  end-to-end tests in the mesh rig's private namespaces
+  (`TestFollowLocalUDP*`), each direction on its own at loopback,
+  eth0's address, a VIP, a global IPv6 address and ::1, the mirror
+  between eth0's and a secondary address, and the cases that stay
+  out. A client of a secondary address that binds none is not tested.
