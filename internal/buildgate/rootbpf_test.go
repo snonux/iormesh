@@ -26,8 +26,9 @@ import (
 // counted once (task ok4), the seeding of a connection opened before
 // the session (task cm4), a drain's mark after the records it waits for
 // (task cq4), the exact process starts (task iq4), the classes of
-// processes with the followed ones' budget (task jq4) and the activation
-// (task kq4), all in the one test binary of ./internal.
+// processes with the followed ones' budget (task jq4), the activation
+// (task kq4) and the drain switch (task nq4), all in the one test binary
+// of ./internal.
 var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_root_test.go",
 	"internal/loader_root_test.go", "internal/follow_root_test.go",
 	"internal/javamark_root_test.go", "internal/dispatch_root_test.go",
@@ -40,7 +41,8 @@ var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_
 	"internal/preopen_root_test.go", "internal/drainmark_root_test.go",
 	"internal/startstamp_root_test.go", "internal/forkclass_root_test.go",
 	"internal/forkkinds_root_test.go", "internal/forkrows_root_test.go",
-	"internal/activation_root_test.go", "internal/adoption_root_test.go"}
+	"internal/activation_root_test.go", "internal/adoption_root_test.go",
+	"internal/drainswitch_root_test.go"}
 
 // testFunctionsIn returns the names of the top-level Test functions of the Go
 // file at the repository path rel. Adapted from ior
