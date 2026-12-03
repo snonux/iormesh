@@ -14,6 +14,46 @@ type builder struct {
 	t       *traffic
 	procs   map[string]proc
 	renames map[federate.LocalConn]string
+	// aliases are, per conn id one session saw both ends of (a same-host
+	// pair), the ids other sessions gave the same socket, and aliasOf
+	// those ids: they are the pair's connection, no row of their own
+	// (federate.Fusion.Pairs, decision #58).
+	aliases map[federate.LocalConn][]string
+	aliasOf map[federate.LocalConn]bool
+}
+
+// newBuilder is the builder of r over t's traffic.
+func newBuilder(t *traffic, r federate.Result) builder {
+	b := builder{t: t, procs: procInfo(r.Graph), renames: r.Renames,
+		aliases: map[federate.LocalConn][]string{}, aliasOf: map[federate.LocalConn]bool{}}
+	for _, p := range r.Pairs {
+		k := federate.LocalConn{Host: p.Host, ConnID: p.ConnID}
+		if len(b.aliases[k]) == 0 {
+			b.aliases[k] = p.Aliases
+		}
+		for _, a := range p.Aliases {
+			b.aliasOf[federate.LocalConn{Host: p.Host, ConnID: a}] = true
+		}
+	}
+	return b
+}
+
+// accs are h's accumulated traffic and its aliases' (federate.Half
+// Aliases): the further ids further sessions of its host gave the same
+// socket, whose requests count on it. Ids the sources never named are
+// left out.
+func (b builder) accs(h federate.Half) []*connAcc {
+	return b.accsOf(federate.LocalConn{Host: h.Host, ConnID: h.ConnID}, h.Aliases)
+}
+
+func (b builder) accsOf(k federate.LocalConn, aliases []string) []*connAcc {
+	out := []*connAcc{b.t.conns[k]}
+	for _, a := range aliases {
+		if acc := b.t.conns[federate.LocalConn{Host: k.Host, ConnID: a}]; acc != nil {
+			out = append(out, acc)
+		}
+	}
+	return out
 }
 
 // fused observes a connection the merge fused: anchored at the client,
@@ -25,8 +65,8 @@ func (b builder) fused(c federate.Conn) Observation {
 	if !o.Endpoint.IsValid() {
 		o.Endpoint = c.Server.Local
 	}
-	ca, sa := b.acc(c.Client), b.acc(c.Server)
-	o.fill(c.Client.Established, ca, sa)
+	ca := b.acc(c.Client)
+	o.fill(c.Client.Established, append(b.accs(c.Client), b.accs(c.Server)...)...)
 	o.Hostname = b.name(c.Client.Procs, o, clientFirst(c.Client, ca))
 	return o
 }
@@ -48,7 +88,7 @@ func (b builder) unresolved(u federate.Unresolved) Observation {
 	default:
 		o.Role, o.Client = RoleUnknown, b.end(h)
 	}
-	o.fill(h.Established, a)
+	o.fill(h.Established, b.accs(h)...)
 	if o.Role == RoleClient {
 		o.Hostname = b.name(h.Procs, o, clientFirst(h, a))
 	}
@@ -58,12 +98,15 @@ func (b builder) unresolved(u federate.Unresolved) Observation {
 // localPairs observes the same-host TCP pairs: a conn id one host both
 // connected and accepted, which its correlator joined already, so the
 // merge never sees a half. A pair without a peer address (a unix stream
-// socket) is no TCP endpoint and is skipped.
+// socket) is no TCP endpoint and is skipped. An id that is another pair's
+// alias (another session saw the same socket whole, decision #58) is that
+// pair's connection, no row of its own; the pair's row reads its aliases'
+// traffic too.
 func (b builder) localPairs() []Observation {
 	var out []Observation
 	for _, k := range b.t.sortedConns() {
 		a := b.t.conns[k]
-		if len(a.clients) == 0 || len(a.server) == 0 || !a.peer.IsValid() {
+		if len(a.clients) == 0 || len(a.server) == 0 || !a.peer.IsValid() || b.aliasOf[k] {
 			continue
 		}
 		cp, sp := sortedKeys(a.clients), sortedKeys(a.server)
@@ -73,7 +116,7 @@ func (b builder) localPairs() []Observation {
 			Client:   b.procEnd(k, a.project, cp),
 			Server:   b.procEnd(k, a.project, sp),
 			Endpoint: a.peer}
-		o.fill(a.first, a)
+		o.fill(a.first, b.accsOf(k, b.aliases[k])...)
 		o.Hostname = b.name(cp, o, a.first)
 		out = append(out, o)
 	}
