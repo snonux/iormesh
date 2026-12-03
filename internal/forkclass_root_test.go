@@ -144,6 +144,51 @@ func TestFollowBudget(t *testing.T) {
 	wantRefused(t, tr, 3)
 }
 
+// TestPromotedFreesSlot (decision #52): a followed process taken on as a
+// target frees its followed room when it activates its target word itself,
+// at its own event (its fork here). With room for two, a and b are
+// followed; a is taken on and has not activated its followed word yet. a's
+// target word is activated by the activation pass, an iterator, which
+// deletes nothing: the pid could be another process's by then. a keeps its
+// room (a known limit) until it exits. b's own fork activates its word and
+// frees b's room, which a third process then gets; a fourth finds none.
+func TestPromotedFreesSlot(t *testing.T) {
+	a, b := startScript(t, "bash", "-c", forkingScript), startScript(t, "bash", "-c", forkingScript)
+	third, fourth := startTarget(t), startTarget(t)
+	tr := openTracerWith(t, ibpf.Config{Followed: 2})
+	takeOn := func(p *target, class types.Class) {
+		t.Helper()
+		if _, ad, err := tr.TakeOn(p.pid(), class, func() bool { return true }); err != nil || !ad.Taken() {
+			t.Fatalf("take %d on as class %d: %d, %v", p.pid(), class, ad, err)
+		}
+	}
+	takeOn(a, types.ClassFollowed)
+	if added, err := tr.AddFollowed(b.pid()); !added || err != nil {
+		t.Fatalf("AddFollowed %d: %v, %v", b.pid(), added, err)
+	}
+	takeOn(a, types.ClassTarget)
+	if err := tr.ActivationPass(); err != nil {
+		t.Fatal(err)
+	}
+	takeOn(b, types.ClassTarget)
+	child := pokeChild(t, b)
+	if forks, _ := classRecords(tr, child); forks[child] != types.ClassTarget {
+		t.Fatalf("fork records %v; want b's child %d a target", forks, child)
+	}
+	ea, err1 := rawEntries(tr, a.pid())
+	eb, err2 := rawEntries(tr, b.pid())
+	if err := errors.Join(err1, err2); err != nil || ea != "TU" || eb != "T-" {
+		t.Fatalf("entries of a %s, of b %s (%v); want TU (an iterator activated it) and T- (its own fork did)",
+			ea, eb, err)
+	}
+	if added, err := tr.AddFollowed(third.pid()); !added || err != nil {
+		t.Fatalf("AddFollowed in b's room: %v, %v", added, err)
+	}
+	if added, err := tr.AddFollowed(fourth.pid()); added || !errors.Is(err, ibpf.ErrFollowedFull) {
+		t.Fatalf("AddFollowed without room: %v, %v; want ErrFollowedFull", added, err)
+	}
+}
+
 // TestFullTargetMapKeepsFollowed: a followed process cannot become a
 // target, as target_map is full. It stays followed, and so are its new
 // children: AddTarget removes the followed entry only after its insert.

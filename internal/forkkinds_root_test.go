@@ -414,9 +414,10 @@ func hintWord(tr *ibpf.Tracer, name string, word uint32) (uint64, error) {
 // and so are its children, so the entry's gap does not grow. A dismissal
 // removes only that entry. A match makes the process a target and reports
 // no gap, as the entry's gap is not its own; its followed entry stays
-// (decision #51: no removal by pid), as the target class wins. The
-// exec's time is a bound taken after the worker started, as a real
-// exec's is, so the match's UNANN word lets it activate.
+// until the process activates its target word itself, at its fork here,
+// which frees its followed room (decision #52; nothing else removes an
+// entry by pid, #51). The exec's time is a bound taken after the worker
+// started, as a real exec's is, so the match's UNANN word lets it activate.
 func TestPendingOnFollowed(t *testing.T) {
 	const gap = 7
 	w := newClassWorker(t)
@@ -468,7 +469,7 @@ func TestPendingOnFollowed(t *testing.T) {
 	}
 	want("matched", "UF")
 	tree("matched", types.ClassTarget)
-	want("activated", "TF")
+	want("activated", "T-")
 }
 
 // mapKeys are the keys of one of tr's maps.

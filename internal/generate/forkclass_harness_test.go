@@ -345,8 +345,8 @@ static int sim_act_word(__u64 *wp) {
 }
 
 // iormesh_activate is activate.c's, simulated.
-static __u32 iormesh_activate(__u32 pid, __u64 task) {
-    (void)task;
+static __u32 iormesh_activate(__u32 pid, __u64 task, __u32 own) {
+    (void)task, (void)own;
     if (sim_act_word(&SIM_T(pid).word))
         return IORMESH_CLASS_TARGET;
     if (sim_act_word(&sim_followed[pid].word))

@@ -920,7 +920,7 @@ static __always_inline int iormesh_entry_live(__u32 tgid) {
 // iormesh_activate (activate.c) is the slow path below, for a pid with an
 // UNANN entry (decision #51): not inlined, so declared here, as is the read
 // of the current process's start it gets (procstart.c).
-static __noinline __u32 iormesh_activate(__u32 pid, __u64 start);
+static __noinline __u32 iormesh_activate(__u32 pid, __u64 start, __u32 own);
 static __always_inline __u64 iormesh_current_start(void);
 
 // iormesh_gate is the current process tgid's target-set test: the class it
@@ -931,7 +931,9 @@ static __always_inline __u64 iormesh_current_start(void);
 // counted there. A tgid the target hint (targethint.c) rules out costs one
 // array access instead of the hash lookup: that is nearly every call
 // filter() sees. target_map is read first, as targets make most records,
-// and again for the reason iormesh_entry_class gives.
+// and again for the reason iormesh_entry_class gives. The process is the
+// current one, so its activation of a target word frees its followed room
+// (decision #52, iormesh_activate).
 static __always_inline __u32 iormesh_gate(__u32 tgid) {
     struct iormesh_target *t;
     struct iormesh_followed *f;
@@ -963,7 +965,7 @@ static __always_inline __u32 iormesh_gate(__u32 tgid) {
     }
     return 0;
 activate:
-    class = iormesh_activate(tgid, iormesh_current_start());
+    class = iormesh_activate(tgid, iormesh_current_start(), 1);
     return class == IORMESH_ACT_LOST ? 0 : class;
 }
 

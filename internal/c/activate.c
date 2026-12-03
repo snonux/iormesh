@@ -205,12 +205,25 @@ static __always_inline __u32 iormesh_act_once(__u32 pid, __u64 start) {
 // it cost about 345 static slots per gate (kr4), and only this rare path
 // needs it. After as many lost exchanges as tries, the event is lost and
 // counted.
-static __noinline __u32 iormesh_activate(__u32 pid, __u64 start) {
+//
+// own says that pid's process is the current one (iormesh_gate): then a
+// target answer frees pid's followed room (decision #52), as a followed
+// process that became a target needs it no more. pid's follow_map entry is
+// that process's own, or an earlier process's of its pid, left behind, as
+// the current process holds the pid, so the delete by key takes nothing of
+// another process. An iterator's task (iormesh_gate_task) is not current:
+// its pid can be freed and given to another process while the iterator
+// runs, and a delete would take that one's entry. So a process an iterator
+// activated keeps its followed room until it exits (a known limit).
+static __noinline __u32 iormesh_activate(__u32 pid, __u64 start, __u32 own) {
     for (int i = 0; i < IORMESH_ACT_TRIES; i++) {
         __u32 r = iormesh_act_once(pid, start);
 
-        if (r != IORMESH_ACT_RETRY)
-            return r;
+        if (r == IORMESH_ACT_RETRY)
+            continue;
+        if (r == IORMESH_CLASS_TARGET && own && IORMESH_FOLLOWED)
+            bpf_map_delete_elem(&follow_map, &pid);
+        return r;
     }
     ior_count_ringbuf_drop();
     return IORMESH_ACT_LOST;
@@ -238,7 +251,7 @@ static __always_inline __u32 iormesh_gate_task(__u32 pid, struct task_struct *ta
         return class;
     if (!iormesh_task_live(task))
         return 0;
-    class = iormesh_activate(pid, iormesh_seed_start(task));
+    class = iormesh_activate(pid, iormesh_seed_start(task), 0);
     return class == IORMESH_ACT_LOST ? 0 : class;
 }
 
