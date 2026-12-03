@@ -151,8 +151,9 @@ func (s *session) claimWorks() {
 
 // heldBack says whether p must not be taken on as followed now (decision
 // #55). A process another session traces is held back and forgotten: a
-// later connection asks again. One whose parent alone is waits a round. A
-// failure holds back the rest of the round too: each waits.
+// later connection asks again. One whose parent alone is waits a round.
+// One that has exited is forgotten alone: short-lived peers are normal. Any
+// other failure holds back the rest of the round too: each waits.
 func (s *session) heldBack(p incarnation) bool {
 	l := s.local
 	if l.claims == nil {
@@ -164,6 +165,8 @@ func (s *session) heldBack(p incarnation) bool {
 	}
 	v, err := l.claims.Claimed(p.pid)
 	switch {
+	case errors.Is(err, claims.ErrGone):
+		l.forget(p) // a short-lived peer: it alone is dropped
 	case err != nil:
 		l.roundFailed = true
 		s.claimFailed(err)

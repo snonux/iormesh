@@ -141,6 +141,18 @@ func TestClaimFailureStopsRound(t *testing.T) {
 	ft.wantAdded(20, 21)
 }
 
+// TestClaimPeerGone: a peer that exited before its answer is forgotten
+// alone; the round goes on and nothing says that following stopped.
+func TestClaimPeerGone(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	ft.up(20, 21)
+	fc.errs[20] = claims.ErrGone
+	ft.reveal(10, 20, 21)
+	ft.wantAdded(21)
+	ft.wantWaiting(0)
+	ft.wantLog(0, "following no new local peer")
+}
+
 // TestClaimBusyWaits: a lock another session holds makes the peers wait,
 // and they are taken on once it is free.
 func TestClaimBusyWaits(t *testing.T) {
