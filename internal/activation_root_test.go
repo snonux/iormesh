@@ -208,15 +208,21 @@ func TestActivationRefused(t *testing.T) {
 // control probes are attached. A signal the untraced test process sends it
 // activates it: its activation record, with the new bound, comes before
 // the signal record, which names it as a traced target. Taken on again,
-// it renames one of its threads, the one its command runs on, which need
-// not be the leader (a write to /proc/thread-self/comm, which no probe
-// here sees), and the rename hook activates it before the rename record.
-// Both hooks read only TRACED words before, and lost these records without
-// a count. No record of the process comes between its activation record
-// and the hook's own: so the hook activated it, not an event of the
-// process that came first (review item 13 of task os4).
+// it renames one of its threads (a write to /proc/thread-self/comm, which
+// no probe here sees), and the rename hook activates it before the rename
+// record. Both hooks read only TRACED words before, and lost these records
+// without a count.
+//
+// Both act on one thread of the worker, pinned to its OS thread ("pin"):
+// the signal goes to it by tgkill, and it renames itself. No record of
+// that thread comes between the activation record and the hook's own, so
+// the hook activated the process, not an event of that thread that came
+// first (review item 13 of task os4). The Go runtime's other threads
+// (their SIGURG, new threads) may put records there: another CPU's records
+// can land between the two of one hook run, so they prove nothing.
 func TestActivationBySignal(t *testing.T) {
 	w := newClassWorker(t)
+	tid := w.must(t, "pin")
 	tr := openTracerWith(t, ibpf.Config{Followed: 8,
 		Probes: ibpf.ProbesFor([]tracepoints.TraceFamily{tracepoints.FamilySignal})})
 	if _, err := adopt(tr, w.pid, types.ClassTarget); err != nil {
@@ -226,23 +232,25 @@ func TestActivationBySignal(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantWord(t, tr, w.pid, rawTraced)
-	activatedBy(t, tr, w.pid, "signal", func() error { return syscall.Kill(int(w.pid), syscall.SIGWINCH) },
+	activatedBy(t, tr, w.pid, tid, "signal",
+		func() error { return unix.Tgkill(int(w.pid), int(tid), unix.SIGWINCH) },
 		func(rec any) bool {
 			r, ok := rec.(*types.SignalEvent)
-			return ok && r.TargetPid == w.pid && r.Sig == int32(syscall.SIGWINCH) &&
+			return ok && r.TargetPid == w.pid && r.TargetTid == tid && r.Sig == int32(syscall.SIGWINCH) &&
 				r.Scope&types.SIGNAL_SCOPE_TARGET != 0
 		})
-	activatedBy(t, tr, w.pid, "rename", func() error { _, err := w.do("rename"); return err },
+	activatedBy(t, tr, w.pid, tid, "rename", func() error { _, err := w.do("rename"); return err },
 		func(rec any) bool {
 			r, ok := rec.(*types.TaskRenameEvent)
-			return ok && r.Pid == w.pid
+			return ok && r.Pid == w.pid && r.Tid == tid
 		})
 }
 
 // activatedBy takes the traced pid on again, runs trigger, and fails t
-// unless a record that is wants comes, after pid's activation record with
-// the new bound, and with no other record of pid's process in between.
-func activatedBy(t *testing.T, tr *ibpf.Tracer, pid uint32, name string, trigger func() error, wants func(any) bool) {
+// unless a record that is wants comes after pid's first activation record
+// with the new bound, with no record of the thread tid in between.
+func activatedBy(t *testing.T, tr *ibpf.Tracer, pid, tid uint32, name string, trigger func() error,
+	wants func(any) bool) {
 	t.Helper()
 	bound, ok, err := tr.TakeBound()
 	if err != nil || !ok {
@@ -258,32 +266,33 @@ func activatedBy(t *testing.T, tr *ibpf.Tracer, pid uint32, name string, trigger
 	var act *types.ActivationEvent
 	var between []any
 	_, err = recordsUntil(tr, 5*time.Second, func(rec any) bool {
-		if r, ok := rec.(*types.ActivationEvent); ok && r.Pid == pid && r.EventType == types.ACTIVATION_EVENT &&
-			r.Bound == bound {
+		if r, ok := rec.(*types.ActivationEvent); ok && act == nil && r.Pid == pid &&
+			r.EventType == types.ACTIVATION_EVENT && r.Bound == bound {
 			act = r
 			return false
 		}
 		if wants(rec) {
 			return true
 		}
-		if act != nil && aboutProcess(rec, pid) {
+		if act != nil && aboutThread(rec, pid, tid) {
 			between = append(between, rec)
 		}
 		return false
 	})
 	if err != nil || act == nil || len(between) != 0 {
 		t.Fatalf("%s record of the process taken on again: %v; activation record with bound %d before it: %v; "+
-			"records of pid %d between the two: %+v", name, err, bound, act != nil, pid, between)
+			"records of thread %d between the two: %+v", name, err, bound, act != nil, tid, between)
 	}
 }
 
-// aboutProcess reports whether rec is pid's own record (ownRecord) or a
-// signal record that names pid's process as its target.
-func aboutProcess(rec any, pid uint32) bool {
-	if s, ok := rec.(*types.SignalEvent); ok && s.TargetPid == pid {
+// aboutThread reports whether rec is a record of pid's thread tid, or a
+// signal record that names that thread as its target.
+func aboutThread(rec any, pid, tid uint32) bool {
+	if s, ok := rec.(*types.SignalEvent); ok && s.TargetPid == pid && s.TargetTid == tid {
 		return true
 	}
-	return ownRecord(rec, pid)
+	r, ok := rec.(interface{ GetTid() uint32 })
+	return ok && ownRecord(rec, pid) && r.GetTid() == tid
 }
 
 // wantWord fails t unless pid's target_map word has state.

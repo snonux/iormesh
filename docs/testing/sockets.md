@@ -490,9 +490,9 @@ fork harness and table above check that word, not `TRACED`:
 - **`TestActivationBySignal`** (review K-NB3): a traced worker, blocked
   reading its commands with only the signal family attached, is taken
   on again (its word `UNANN`). A signal from the test activates it, its
-  activation record with the new bound right before the signal record
-  (no record of the process between, os4); taken on again, it renames
-  the thread its command runs on, and the rename hook activates it the
+  activation record with the new bound before the signal record, which
+  goes to a pinned thread (none of its records between, os4); taken on
+  again, that thread renames itself, and the rename hook activates it the
   same way. The hooks that read only `TRACED` words lost both records.
   The fork harness (`internal/generate`) covers the kernel's other
   review items: a creator taken on again between the fork hook's gate

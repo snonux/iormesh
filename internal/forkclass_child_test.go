@@ -172,9 +172,12 @@ func runClassWork(in io.Reader, out io.Writer) error {
 //   - "thread-tree" does that from a thread that is not the leader;
 //   - "vfork" runs /bin/true, which Go starts with vfork, and gives its pid;
 //   - "storm N" runs N classThreads processes at once;
-//   - "rename" renames the thread the command runs on by a write to
-//     /proc/thread-self/comm: a Go thread, not always the leader, so the
-//     process's name changes only if it is the leader (task os4);
+//   - "pin" starts a goroutine locked to one OS thread (classPinned),
+//     which then runs "rename", and gives that thread's tid;
+//   - "rename" renames the pinned thread by a write to
+//     /proc/thread-self/comm from it: one known thread, not the leader, so
+//     a test can tell its records from the Go runtime's other threads'
+//     (task os4);
 //   - "exec" execs this program again, which then says "ready".
 func classCommand(cmd string) (string, error) {
 	name, arg, _ := strings.Cut(cmd, " ")
@@ -207,8 +210,10 @@ func classCommand(cmd string) (string, error) {
 		return fmt.Sprint(c.ProcessState.Pid()), err
 	case "storm":
 		return "ok", classStorm(n)
+	case "pin":
+		return fmt.Sprint(classPin()), nil
 	case "rename":
-		return "ok", os.WriteFile("/proc/thread-self/comm", []byte("renamed"), 0)
+		return "ok", classOnPinned(func() error { return os.WriteFile("/proc/thread-self/comm", []byte("renamed"), 0) })
 	case "exec":
 		return "", syscall.Exec("/proc/self/exe", []string{os.Args[0], "-test.run=^$"}, os.Environ())
 	}
@@ -218,6 +223,37 @@ func classCommand(cmd string) (string, error) {
 func classWait(pid int) error {
 	_, err := unix.Wait4(pid, nil, 0, nil)
 	return err
+}
+
+// classPinned runs the functions sent to it on one OS thread, which
+// classPin starts once; nil until then.
+var classPinned chan func()
+
+// classPin starts the pinned thread, once, and returns its tid. It blocks
+// in a channel receive, so it makes no traced call of its own.
+func classPin() int {
+	tid := make(chan int)
+	if classPinned == nil {
+		classPinned = make(chan func())
+		go func() {
+			runtime.LockOSThread()
+			tid <- unix.Gettid()
+			for f := range classPinned {
+				f()
+			}
+		}()
+		return <-tid
+	}
+	classPinned <- func() { tid <- unix.Gettid() }
+	return <-tid
+}
+
+// classOnPinned runs f on the pinned thread, starting it if need be.
+func classOnPinned(f func() error) error {
+	classPin()
+	done := make(chan error)
+	classPinned <- func() { done <- f() }
+	return <-done
 }
 
 func classTree() (string, error) {
