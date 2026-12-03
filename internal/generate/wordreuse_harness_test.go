@@ -16,8 +16,10 @@ import (
 // harness (forkclass_harness_test.go) shows that for the fork hook's
 // iormesh_put_target; this one for every other writer of a word (review
 // item 12 of task os4): the exec watch's iormesh_put_pending and
-// iormesh_unput_pending, the fork hook's iormesh_put_followed, the
-// activation's exchange and its refusal (activate.c), and userspace's
+// iormesh_unput_pending, the fork hook's iormesh_put_followed and its
+// re-arm, iormesh_rearm_word (added in os4's review round 1, which found
+// it missing), the activation's exchange and its refusal (activate.c),
+// and userspace's
 // adoption, verdict and withdrawal (userop.c). The real functions are
 // compiled with the host C compiler against simulated maps whose elements
 // are pools, so that one element can pass to another pid. Each writer has
@@ -25,8 +27,10 @@ import (
 //
 // It also runs iormesh_gate_event_task (activate.c), the signal and rename
 // hooks' test of a process that is not current, for one whose last thread
-// has passed signal->live (review item 11 of task os4): its record is lost,
-// and must be counted as a drop.
+// has passed signal->live (review item 11 of task os4): a rename's record,
+// or the recipient's side of a signal (a traced sender keeps its record),
+// is lost, and must be counted as a drop. This harness is the only place
+// that is shown: no kernel test can hold a task in that window.
 
 // wordReuseTemplate reads one line, <scenario> <at>, and runs the scenario
 // on pid 200, the child, which started at 50. If at is not 0, the at-th
@@ -249,6 +253,10 @@ static long sim_run(const char *name) {
         iormesh_unput_pending(CHILD, b);
         return 0;
     }
+    if (!strcmp(name, "rearm")) {
+        sim_word(IORMESH_STATE_TRACED, 30); // an earlier process's, or the child's
+        return iormesh_rearm_word(sim_child_word());
+    }
     if (!strcmp(name, "put_followed")) {
         sim_word(IORMESH_STATE_UNANN, iormesh_take_bound());
         return iormesh_put_followed(CHILD, IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound()));
@@ -332,6 +340,8 @@ var wordReuseScenarios = []forkClassScenario{
 	{"put_pending, reused", "put_pending 1", "1 U- 0 0 0 ="},
 	{"unput_pending", "unput_pending 0", "0 N- 0 0 0"},
 	{"unput_pending, reused", "unput_pending 1", "0 U- 0 0 0 ="},
+	{"rearm", "rearm 0", "1 U- 0 0 0"},
+	{"rearm, reused", "rearm 1", "0 U- 0 0 0 ="},
 	{"put_followed", "put_followed 0", "0 -U 0 0 0"},
 	{"put_followed, reused", "put_followed 1", "0 -U 0 0 0 ="},
 	{"activate", "activate 0", "2 T- 0 1 0"},
@@ -366,6 +376,10 @@ var wordReuseMutations = map[string]struct{ from, to, catch string }{
 	"unput_pending writes blindly": {"__sync_val_compare_and_swap(&t->word, IORMESH_WORD(IORMESH_STATE_PENDING, now),\n" +
 		"                                    IORMESH_WORD(IORMESH_STATE_NONE, now));",
 		blindWrite("&t->word", "IORMESH_WORD(IORMESH_STATE_NONE, now)", "0") + ";", "unput_pending, reused"},
+	"the re-arm writes blindly": {
+		"return __sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_UNANN, IORMESH_WORD_TIME(w))) == w;",
+		"return " + blindWrite("wp", "IORMESH_WORD(IORMESH_STATE_UNANN, IORMESH_WORD_TIME(w))", "1") + ";",
+		"rearm, reused"},
 	"put_followed writes blindly": {"__sync_val_compare_and_swap(f, w, nw) == w",
 		blindWrite("f", "nw", "1"), "put_followed, reused"},
 	"the activation writes blindly": {"__sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_TRACED, start)) == w",
@@ -407,7 +421,8 @@ var wordReuseFunctions = map[string][]string{
 	"activate.c": {"iormesh_take_bound", "iormesh_start_known", "iormesh_widen", "iormesh_reserve_act",
 		"iormesh_refuse", "iormesh_act_word", "iormesh_act_once", "iormesh_activate", "iormesh_gate_task",
 		"iormesh_gate_event_task"},
-	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_put_target", "iormesh_put_followed"},
+	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_put_target", "iormesh_put_followed",
+		"iormesh_rearm_word"},
 	"userop.c": {"iormesh_adopt_word", "iormesh_adopt_insert", "iormesh_adopt_target", "iormesh_target_busy",
 		"iormesh_adopt_followed", "iormesh_verdict", "iormesh_withdraw"},
 }

@@ -172,6 +172,9 @@ func runClassWork(in io.Reader, out io.Writer) error {
 //   - "thread-tree" does that from a thread that is not the leader;
 //   - "vfork" runs /bin/true, which Go starts with vfork, and gives its pid;
 //   - "storm N" runs N classThreads processes at once;
+//   - "otherkill" makes a traced tgkill (signal 0, to itself) from a
+//     thread that is not the pinned one, for TestActivationBySignal's red
+//     run (task os4);
 //   - "pin" starts a goroutine locked to one OS thread (classPinned),
 //     which then runs "rename", and gives that thread's tid;
 //   - "rename" renames the pinned thread by a write to
@@ -210,6 +213,9 @@ func classCommand(cmd string) (string, error) {
 		return fmt.Sprint(c.ProcessState.Pid()), err
 	case "storm":
 		return "ok", classStorm(n)
+	case "otherkill":
+		// Never the pinned thread: its goroutine has it to itself.
+		return "ok", unix.Tgkill(os.Getpid(), unix.Gettid(), 0)
 	case "pin":
 		return fmt.Sprint(classPin()), nil
 	case "rename":

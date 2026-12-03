@@ -37,7 +37,8 @@ type rebuildCase struct {
 // that never made a traced call, a pid reused within the session, and the
 // activation records' keep and switch (decision #51).
 func TestRebuiltGraphIsTheCorrelators(t *testing.T) {
-	for _, tc := range slices.Concat(fdRebuildCases(), lifecycleRebuildCases(), activationRebuildCases()) {
+	for _, tc := range slices.Concat(fdRebuildCases(), lifecycleRebuildCases(), heldForkRebuildCases(),
+		activationRebuildCases()) {
 		t.Run(tc.name, func(t *testing.T) {
 			c, sink := newTest(t)
 			now := new(uint64)
@@ -138,21 +139,13 @@ func lifecycleRebuildCases() []rebuildCase {
 	}
 }
 
-// activationRebuildCases (decision #51): a child taken on before its fork
-// record keeps its state at that record, and an activation record switches
-// a pid to its next process, which no event marks.
-func activationRebuildCases() []rebuildCase {
+// heldForkRebuildCases (decision #51): a child taken on before its fork
+// record keeps its state at that record, with its parent's fds as the
+// record found them.
+func heldForkRebuildCases() []rebuildCase {
 	return []rebuildCase{
 		{"a child taken on before its fork record", func(p, c feeder) {
-			p.open("/d/a", 0, 4)
-			id := testIdentity(20)
-			id.Bound = 1500
-			if err := p.c.Seed(20, id); err != nil {
-				p.t.Fatal(err)
-			}
-			*p.now = 2000
-			c.activation(1025) // the seeding's: kept
-			p.fork(20)         // held
+			takenBeforeFork(p, c)
 			c.activation(1025) // its own: kept, with the parent's fds
 			c.rename("/d/a", "/d/b")
 		}},
@@ -161,20 +154,35 @@ func activationRebuildCases() []rebuildCase {
 		// found it, and so has the rebuild, whose fork event is at the
 		// record's place: the rename moves the child's fd.
 		{"a held fork record copies the parent's fds at the record", func(p, c feeder) {
-			p.open("/d/a", 0, 4)
-			id := testIdentity(20)
-			id.Bound = 1500
-			if err := p.c.Seed(20, id); err != nil {
-				p.t.Fatal(err)
-			}
-			*p.now = 2000
-			c.activation(1025)
-			p.fork(20) // held
+			takenBeforeFork(p, c)
 			p.close(4)
 			p.open("/d/later", 0, 4)
 			c.activation(1025) // its own: kept, with fd 4 of the record's time
 			c.rename("/d/a", "/d/b")
 		}},
+	}
+}
+
+// takenBeforeFork has the parent open /d/a at fd 4, the session take the
+// child on (seeded, with the bound 1500, and its seeding's activation),
+// and then the parent's fork record of it come, which the correlator
+// holds.
+func takenBeforeFork(p, c feeder) {
+	p.open("/d/a", 0, 4)
+	id := testIdentity(20)
+	id.Bound = 1500
+	if err := p.c.Seed(20, id); err != nil {
+		p.t.Fatal(err)
+	}
+	*p.now = 2000
+	c.activation(1025) // the seeding's: kept
+	p.fork(20)         // held
+}
+
+// activationRebuildCases (decision #51): an activation record switches a
+// pid to its next process, which no event marks.
+func activationRebuildCases() []rebuildCase {
+	return []rebuildCase{
 		{"an activation switches the pid", func(p, c feeder) {
 			p.fork(20)
 			c.activation(*p.now - 5)

@@ -214,12 +214,20 @@ func TestActivationRefused(t *testing.T) {
 // without a count.
 //
 // Both act on one thread of the worker, pinned to its OS thread ("pin"):
-// the signal goes to it by tgkill, and it renames itself. No record of
-// that thread comes between the activation record and the hook's own, so
-// the hook activated the process, not an event of that thread that came
-// first (review item 13 of task os4). The Go runtime's other threads
-// (their SIGURG, new threads) may put records there: another CPU's records
-// can land between the two of one hook run, so they prove nothing.
+// the signal goes to it by tgkill, and it renames itself. The activation
+// record names no thread, so which event activated the process is read
+// from the records between it and the hook's own (review item 13 and
+// review round 1 of task os4). Every other traced event that can activate
+// the process makes its own record after the activation record. So in an
+// attempt with no record of the process between the two, no traced event
+// of it other than the hook's made a record there: the hook is the one
+// that activated it, unless an event whose record was not made (lost,
+// counted as a drop) did. A record of the pinned thread there fails the
+// test. One of another thread (the Go runtime's) makes the attempt
+// inconclusive, as that thread may have activated the process: the
+// trigger is repeated, up to activationTries times, each attempt logged,
+// and the test fails if none is conclusive. The worker runs without
+// asynchronous preemption (GODEBUG), so its runtime signals itself less.
 func TestActivationBySignal(t *testing.T) {
 	w := newClassWorker(t)
 	tid := w.must(t, "pin")
@@ -246,11 +254,42 @@ func TestActivationBySignal(t *testing.T) {
 		})
 }
 
-// activatedBy takes the traced pid on again, runs trigger, and fails t
-// unless a record that is wants comes after pid's first activation record
-// with the new bound, with no record of the thread tid in between.
+// activationTries bounds TestActivationBySignal's attempts per hook.
+const activationTries = 5
+
+// activatedBy takes the traced pid on again and runs trigger, until an
+// attempt is conclusive (TestActivationBySignal): a record that is wants
+// comes after pid's first activation record with the new bound, with no
+// record of the process between them. A record of the thread tid there
+// fails t; one of another thread makes the attempt inconclusive, which is
+// logged.
 func activatedBy(t *testing.T, tr *ibpf.Tracer, pid, tid uint32, name string, trigger func() error,
 	wants func(any) bool) {
+	t.Helper()
+	for try := 1; try <= activationTries; try++ {
+		between := activationAttempt(t, tr, pid, name, trigger, wants)
+		if len(between) == 0 {
+			t.Logf("%s: attempt %d of %d conclusive", name, try, activationTries)
+			return
+		}
+		for _, rec := range between {
+			if aboutThread(rec, pid, tid) {
+				t.Fatalf("%s: attempt %d: a record of thread %d between the activation record and the hook's: %+v",
+					name, try, tid, between)
+			}
+		}
+		t.Logf("%s: attempt %d of %d inconclusive: records of other threads of pid %d between: %+v",
+			name, try, activationTries, pid, between)
+	}
+	t.Fatalf("%s: all %d attempts inconclusive", name, activationTries)
+}
+
+// activationAttempt is one of activatedBy's attempts: it returns the
+// records of pid's process between its first activation record with the
+// new bound and the record that is wants, and fails t if either is not
+// there.
+func activationAttempt(t *testing.T, tr *ibpf.Tracer, pid uint32, name string, trigger func() error,
+	wants func(any) bool) []any {
 	t.Helper()
 	bound, ok, err := tr.TakeBound()
 	if err != nil || !ok {
@@ -274,15 +313,25 @@ func activatedBy(t *testing.T, tr *ibpf.Tracer, pid, tid uint32, name string, tr
 		if wants(rec) {
 			return true
 		}
-		if act != nil && aboutThread(rec, pid, tid) {
+		if act != nil && aboutProcess(rec, pid) {
 			between = append(between, rec)
 		}
 		return false
 	})
-	if err != nil || act == nil || len(between) != 0 {
-		t.Fatalf("%s record of the process taken on again: %v; activation record with bound %d before it: %v; "+
-			"records of thread %d between the two: %+v", name, err, bound, act != nil, tid, between)
+	if err != nil || act == nil {
+		t.Fatalf("%s record of the process taken on again: %v; activation record with bound %d before it: %v",
+			name, err, bound, act != nil)
 	}
+	return between
+}
+
+// aboutProcess reports whether rec is pid's own record (ownRecord) or a
+// signal record that names pid's process as its target.
+func aboutProcess(rec any, pid uint32) bool {
+	if s, ok := rec.(*types.SignalEvent); ok && s.TargetPid == pid {
+		return true
+	}
+	return ownRecord(rec, pid)
 }
 
 // aboutThread reports whether rec is a record of pid's thread tid, or a
