@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"iormesh/internal/claims"
 	"iormesh/internal/eval"
 )
 
@@ -58,12 +59,25 @@ var standInScript = map[string]standIn{
 
 // TestMain lets this binary stand in for the eval's model command:
 // `integrationtests.test -iormesh.eval-stand-in=MODE QUESTIONS` reads
-// one prompt on stdin and writes one reply.
+// one prompt on stdin and writes one reply. Otherwise it runs the tests
+// with one lock file of their own for every session that follows
+// (decision #55), which they inherit: never the host's /run/iormesh.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 3 && strings.HasPrefix(os.Args[1], standInFlag+"=") {
 		os.Exit(runStandIn(strings.TrimPrefix(os.Args[1], standInFlag+"="), os.Args[2], os.Stdin, os.Stdout))
 	}
-	os.Exit(m.Run())
+	dir, err := os.MkdirTemp("", "iormesh-follow-lock-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if err := os.Setenv(claims.TestLockEnv, filepath.Join(dir, "follow.lock")); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 // runStandIn is one turn of the stand-in.

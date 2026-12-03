@@ -108,6 +108,9 @@ type Harness struct {
 	// TracerArgs are further arguments of the tracer, such as
 	// -follow-local. Emulated hosts refuse them (startHostTracer).
 	TracerArgs []string
+	// TracerEnv is added to the tracer's environment, such as the claims'
+	// test switch (claims.TestOffEnv).
+	TracerEnv []string
 	// NativeStacks runs the tracer with -native-stacks (M2 step 9): events
 	// carry stack_id and the trace directory holds stacks.ndjson.
 	NativeStacks bool
@@ -363,6 +366,12 @@ func (h *Harness) startTracer(ws []*Workload, out string) (*process, error) {
 	cmd := exec.Command(h.TracerBinary, args...)
 	if h.BpfObject != "" {
 		cmd.Env = append(os.Environ(), bpfObjectOverrideEnv+"="+h.BpfObject)
+	}
+	if len(h.TracerEnv) > 0 {
+		if cmd.Env == nil {
+			cmd.Env = os.Environ()
+		}
+		cmd.Env = append(cmd.Env, h.TracerEnv...)
 	}
 	tracer, err := startProcess("iormesh run", cmd)
 	if err != nil {
