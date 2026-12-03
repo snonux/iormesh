@@ -113,6 +113,8 @@ func (s *session) checkRound() {
 // as its empty result would look like maps without a word for it, and
 // finds no unknown word, so the check says the end as its pass and mark
 // allow (review round 1 of task pq4: it dropped every unsure process).
+// The check is then done: a PID or port session whose only targets left
+// are unsure processes waits until they exit (over, /proc), as before #57.
 func (s *session) checkMaps() (bool, error) {
 	c := &s.check
 	words, err := s.tr.Words()
@@ -192,13 +194,17 @@ func wordOf(w bpf.Word, start uint64) bool {
 // processes the session cannot place: no process of the session, live or
 // followed, has their pid and /proc start. A word whose pid has no
 // running process, or one that started after it (a stale word, a
-// stranger), is nobody's the session misses. A word the session's live
-// process of its pid can be is placed first, without a look at /proc: a
-// pattern session's target_map holds mostly those at its end, and /proc is
-// read only for the others (review round 1 of task pq4).
+// stranger), is nobody's the session misses. A TRACED word whose exact
+// start's tick is the session's live process of the pid is placed first,
+// without a look at /proc: a pattern session's target_map holds mostly
+// those at its end (review round 1 of task pq4). Only that one: an UNANN
+// word's bound is after the start of every process of the pid that may
+// activate it, also of a later one, so a stale live entry (its exit record
+// lost) would place a later process's word and hide a lost fork's child
+// (review round 2); an UNANN word always gets the look at /proc.
 func (s *session) unknownWords(words []bpf.Word) (targets, followed []bpf.Word) {
 	for _, w := range words {
-		if live, ok := s.live[w.Pid]; ok && live != 0 && wordOf(w, live) {
+		if live, ok := s.live[w.Pid]; ok && live != 0 && w.Traced() && wordOf(w, live) {
 			continue
 		}
 		start := processStart(w.Pid)

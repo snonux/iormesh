@@ -351,19 +351,40 @@ func TestUnsureKeptOnFailedRead(t *testing.T) {
 	ft.wantLog(1, "the end check could not read the kernel's maps")
 }
 
-// TestUnknownWordsAskNoProcForKnown: a word of a process the session has
-// is placed without a look at /proc, so a pattern session's many targets
-// cost no /proc read at the end (review round 1 of task pq4).
+// TestUnknownWordsAskNoProcForKnown: a TRACED word whose exact start's
+// tick is the session's live process of the pid is placed without a look
+// at /proc, so a pattern session's many targets cost no /proc read at the
+// end (review round 1 of task pq4). An UNANN word of that pid still gets
+// the look (review round 2, TestUnknownWordsStaleLive).
 func TestUnknownWordsAskNoProcForKnown(t *testing.T) {
 	ot := newOrderTest(t, false)
-	start := ot.s.live[10]
+	ot.starts[10], ot.s.live[10] = startTick, startTick
 	orig := processIdentity
 	defer func() { processIdentity = orig }()
 	asked := 0
 	processIdentity = func(pid uint32) correlate.Identity { asked++; return orig(pid) }
-	targets, _ := ot.s.unknownWords([]bpf.Word{targetWord(10, false, start+5)})
+	targets, _ := ot.s.unknownWords([]bpf.Word{targetWord(10, true, startTick+3)})
 	if len(targets) != 0 || asked != 0 {
-		t.Errorf("unknown %v, /proc asked %d times; want none and 0", targets, asked)
+		t.Errorf("TRACED: unknown %v, /proc asked %d times; want none and 0", targets, asked)
+	}
+	targets, _ = ot.s.unknownWords([]bpf.Word{targetWord(10, false, startTick+5)})
+	if len(targets) != 0 || asked != 1 {
+		t.Errorf("UNANN: unknown %v, /proc asked %d times; want none and 1", targets, asked)
+	}
+}
+
+// TestUnknownWordsStaleLive: the live set still has pid 10's earlier
+// process (its exit record lost), and a later process has the pid, with an
+// UNANN word whose bound is after the stale start. The live entry must not
+// place the word: only /proc tells the later process, a lost fork's child,
+// from it (review round 2 of task pq4).
+func TestUnknownWordsStaleLive(t *testing.T) {
+	ot := newOrderTest(t, false)
+	later := ot.s.live[10] + 50*startTick
+	ot.starts[10] = later
+	targets, _ := ot.s.unknownWords([]bpf.Word{targetWord(10, false, later+5)})
+	if len(targets) != 1 || targets[0].Pid != 10 {
+		t.Errorf("unknown %v; want pid 10's later process", targets)
 	}
 }
 

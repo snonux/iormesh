@@ -198,10 +198,15 @@ session never learned of.
     tens of milliseconds at worst, as the sweep's walk every 10 s
     already is. It skips `NONE` and `PENDING` words first, so a pattern
     session's burst of pending execs costs one lookup each, and places a
-    word its live process of the pid can be without `/proc`; it reads
-    `/proc` (one stat, and one more for a process that fits the word) only
-    for the other words, a followed process's among them (review round 1
-    of task pq4: it read `/proc` for every word first).
+    `TRACED` word whose exact start's tick is its live process of the
+    pid without `/proc` (review round 1 of task pq4: it read `/proc` for
+    every word first). It reads `/proc` (one stat, and one more for a
+    process that fits the word) for every other word: an `UNANN` word, a
+    followed process's, one of a pid the session has no live process of.
+    An `UNANN` word always gets the look: its bound is after the start of
+    any process of the pid that may activate it, also a later one, so a
+    stale live entry (its exit record lost) would place a later process's
+    word and hide a lost fork's child (review round 2).
   - *Per session end* at most three passes, three marks and four map
     walks (three rounds and `finish`); nothing per record, nothing in
     the kernel. A busy host pays the pass's walk, which grows with its
