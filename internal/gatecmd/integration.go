@@ -111,6 +111,7 @@ func IntegrationTests() []string {
 		"TestFollowLocalRestart",
 		"TestFollowLocalOtherUser",
 		"TestFollowLocalSessionEnd",
+		"TestFollowLocalDrainSwitch",
 		"TestSyscallBurstFoldsEveryCall",
 		"TestSkipCodeIsSkip",
 		"TestSecondRunNormalizesIdentically",

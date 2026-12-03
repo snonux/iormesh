@@ -36,6 +36,8 @@ const nodeTimeout = 10 * time.Second
 //	echo          echo a byte on every connection open keeps
 //	close         close the connections open keeps
 //	write P       create the file P
+//	busy P        from now on, round after round, create and remove the
+//	              file P and have a child run true
 //	setuid N      become user and group N
 func meshNode() error {
 	if _, err := fmt.Println(os.Getpid()); err != nil {
@@ -89,6 +91,9 @@ func (n *node) do(cmd, arg string) (string, error) {
 		return "", err
 	case "write":
 		return "", writeFile(arg, []byte("node\n"))
+	case "busy":
+		go busy(arg)
+		return "", nil
 	case "setuid":
 		return "", setUser(arg)
 	}
@@ -250,6 +255,20 @@ func echoByte(c net.Conn) error {
 	}
 	_, err := io.ReadFull(c, make([]byte, 1))
 	return err
+}
+
+// busy creates and removes the file path and has a child run true, round
+// after round, until the process ends: a followed process that keeps the
+// stream busy and forks all the time (decision #53's end-to-end test). A
+// failure ends the rounds and is named on stderr.
+func busy(path string) {
+	for {
+		if err := errors.Join(writeFile(path, []byte("busy\n")), os.Remove(path),
+			exec.Command("true").Run()); err != nil {
+			fmt.Fprintln(os.Stderr, "edgepeer: busy:", err)
+			return
+		}
+	}
 }
 
 // setUser drops to user and group id arg, in every thread.

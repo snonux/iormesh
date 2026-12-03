@@ -627,3 +627,92 @@ func TestFollowLocalSessionEnd(t *testing.T) {
 	later.do("open 127.0.0.1:" + followPort)
 	b.exit()
 }
+
+// drainSwitchEnd bounds TestFollowLocalDrainSwitch's end, from the target's
+// exit to the tracer's: well below the drain's limits (30 s each for its
+// first two parts), which a cut-off would reach.
+const drainSwitchEnd = 15 * time.Second
+
+// TestFollowLocalDrainSwitch (decision #53): a whole session ends on its
+// own as its target exits with connections open, while a followed process
+// keeps the stream busy and forks all the time. The end is
+// targets_exited, without a cut-off and well within the drain's limits;
+// the target's last write is in the trace. The followed process runs on.
+// The trace holds the target, the followed process and only children
+// that one forked, each with its fork event.
+func TestFollowLocalDrainSwitch(t *testing.T) {
+	f := newFollowRig(t, "-follow-local")
+	a, b := f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	f.trace(a)
+	for range 8 {
+		a.do("open 127.0.0.1:" + followPort)
+	}
+	f.followed(b)
+	b.do("busy " + filepath.Join(f.h.Tmp, "busy"))
+	last := filepath.Join(f.h.Tmp, "last")
+	a.do("write " + last)
+	exited := time.Now()
+	a.exit()
+	run := Run{Dir: f.dir}
+	if err := finishRun(f.tracer, &run); err != nil {
+		t.Fatal(err)
+	}
+	took := time.Since(exited)
+	if run.Loss.Any() {
+		SkipUnexercised(t, os.Stdout, "the run lost or skipped records in the kernel ("+run.Loss.String()+")")
+	}
+	dumpOnFailure(t, tracedRun{Run: run})
+	assertEndReason(t, run.Trace.Events, schema.EndTargetsExited)
+	if strings.Contains(run.Logged, "cut off") || took > drainSwitchEnd {
+		t.Errorf("the session ended %v after its target, want within %v and without a cut-off:\n%s",
+			took, drainSwitchEnd, run.Logged)
+	}
+	assertWrote(t, run, a, last)
+	assertForkedBy(t, run.Trace.Events, a.PID, b.PID)
+	if b.proc.exited() {
+		t.Error("the followed process is gone")
+	}
+	b.exit()
+}
+
+// assertForkedBy fails for an event of a process other than target and
+// followed, unless a fork event names followed, or a process forked by it,
+// as its parent. followed must have forked some.
+func assertForkedBy(t *testing.T, events []schema.Event, target, followed int) {
+	t.Helper()
+	parent := map[uint32]uint32{}
+	for _, e := range events {
+		if e.Event == schema.KindFork && e.Args.ParentPID != nil {
+			parent[e.PID] = *e.Args.ParentPID
+		}
+	}
+	descends := func(pid uint32) bool {
+		for range len(parent) + 1 {
+			if int(pid) == followed {
+				return true
+			}
+			up, ok := parent[pid]
+			if !ok {
+				return false
+			}
+			pid = up
+		}
+		return false
+	}
+	children := 0
+	for pid := range parent {
+		if int(pid) != followed && descends(pid) {
+			children++
+		}
+	}
+	if children == 0 {
+		t.Errorf("no child of the followed process %d is in the trace", followed)
+	}
+	for _, e := range events {
+		if e.PID != 0 && int(e.PID) != target && !descends(e.PID) {
+			t.Fatalf("event %d (%s) of pid %d, neither the target %d nor of the followed process %d's tree",
+				e.Seq, e.Event, e.PID, target, followed)
+		}
+	}
+}
