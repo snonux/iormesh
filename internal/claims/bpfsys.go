@@ -153,7 +153,6 @@ func openKernelMap(id uint32) (*kernelMap, error) {
 
 func (m *kernelMap) Info() MapInfo { return m.info }
 
-func (m *kernelMap) FD() int { return m.fd }
 
 func (m *kernelMap) Lookup(key uint32) ([]byte, bool, error) {
 	if m.info.ValueSize == 0 {

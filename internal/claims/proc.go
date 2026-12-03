@@ -129,21 +129,21 @@ func (p procFS) pidsOf(uid uint32) ([]uint32, error) {
 	return pids, nil
 }
 
-// mapFDs returns the map ids of pid's descriptors that are BPF maps: each
-// whose link names anon_inode:bpf-map, by its fdinfo map_id line. The
-// descriptors in skip are left out: the scanner's own, when pid is its
-// process. A descriptor closed meanwhile is skipped; any other failure is
-// an error.
-func (p procFS) mapFDs(pid uint32, skip map[int]bool) (map[uint32]bool, error) {
+// mapFDs returns the ids of the maps pid holds: of each descriptor whose
+// link names anon_inode:bpf-map and which is open for writing, by its
+// fdinfo map_id and flags lines. A read-only descriptor holds nothing:
+// every session's scanner keeps read-only copies of the other sessions'
+// maps (BPF_F_RDONLY gives O_RDONLY, v5.14 bpf_get_file_flag), so counting
+// them would make one session look like another's holder, while the
+// creator's descriptor is read-write (BPF_MAP_CREATE gives O_RDWR). A
+// descriptor closed meanwhile is skipped; any other failure is an error.
+func (p procFS) mapFDs(pid uint32) (map[uint32]bool, error) {
 	ents, err := os.ReadDir(p.path(pid, "fd"))
 	if err != nil {
 		return nil, err
 	}
 	ids := map[uint32]bool{}
 	for _, e := range ents {
-		if fd, err := strconv.Atoi(e.Name()); err == nil && skip[fd] {
-			continue
-		}
 		link, err := os.Readlink(p.path(pid, "fd", e.Name()))
 		if errors.Is(err, os.ErrNotExist) {
 			continue
@@ -154,30 +154,52 @@ func (p procFS) mapFDs(pid uint32, skip map[int]bool) (map[uint32]bool, error) {
 		if link != "anon_inode:bpf-map" {
 			continue
 		}
-		id, err := p.fdinfoMapID(pid, e.Name())
+		id, writable, err := p.fdinfoMap(pid, e.Name())
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		ids[id] = true
+		if writable {
+			ids[id] = true
+		}
 	}
 	return ids, nil
 }
 
-// fdinfoMapID reads the map_id line of pid's fdinfo for fd.
-func (p procFS) fdinfoMapID(pid uint32, fd string) (uint32, error) {
+// fdinfoMap reads pid's fdinfo for fd: the map_id line, and whether the
+// flags line's access mode is anything but O_RDONLY.
+func (p procFS) fdinfoMap(pid uint32, fd string) (id uint32, writable bool, err error) {
 	data, err := os.ReadFile(p.path(pid, "fdinfo", fd))
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
+	var seen int
 	for line := range strings.SplitSeq(string(data), "\n") {
-		if v, ok := strings.CutPrefix(line, "map_id:"); ok {
-			return parseU32(strings.TrimSpace(v))
+		key, val, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		switch key {
+		case "map_id":
+			if id, err = parseU32(strings.TrimSpace(val)); err != nil {
+				return 0, false, err
+			}
+			seen |= 1
+		case "flags":
+			flags, err := strconv.ParseUint(strings.TrimSpace(val), 8, 32)
+			if err != nil {
+				return 0, false, fmt.Errorf("claims: fdinfo %d/%s: flags %q", pid, fd, val)
+			}
+			writable = flags&unix.O_ACCMODE != unix.O_RDONLY
+			seen |= 2
 		}
 	}
-	return 0, fmt.Errorf("claims: fdinfo %d/%s has no map_id", pid, fd)
+	if seen != 3 {
+		return 0, false, fmt.Errorf("claims: fdinfo %d/%s lacks map_id or flags", pid, fd)
+	}
+	return id, writable, nil
 }
 
 // holds says whether one of pid's descriptors is the file id.

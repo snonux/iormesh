@@ -22,9 +22,6 @@ type Map interface {
 	Info() MapInfo
 	// Lookup reads key's value; ok false if there is none.
 	Lookup(key uint32) (value []byte, ok bool, err error)
-	// FD is its descriptor in the scanner's process, which a holder search
-	// of that process must not take for a holder; -1 for none.
-	FD() int
 	Close() error
 }
 
@@ -64,6 +61,10 @@ func Signature(info MapInfo) bool {
 // ErrCannotLook: the session cannot tell what the other sessions trace,
 // so it follows nothing this round (decision #55).
 var ErrCannotLook = errors.New("cannot see what other iormesh sessions trace")
+
+// ErrGone: the process asked about has exited. Short-lived peers are
+// normal, so this fails no round: the caller forgets that peer alone.
+var ErrGone = errors.New("the process has exited")
 
 // Verdict is whether a process may be followed.
 type Verdict int
@@ -193,12 +194,30 @@ func (s *Scanner) Round() error {
 			s.drop(pid)
 		}
 	}
+	fresh, err := s.openFresh()
+	if err != nil {
+		return err
+	}
+	if err := s.place(fresh); err != nil {
+		return err
+	}
+	return s.checkDomain()
+}
+
+// openFresh lists the host's maps, forgets the ids that are gone, and
+// opens each new one: one that is no signature map is remembered as
+// nothing, a signature map is returned to be placed.
+func (s *Scanner) openFresh() (map[uint32]Map, error) {
 	ids, err := s.k.MapIDs()
 	if err != nil {
-		return fmt.Errorf("%w: %v", ErrCannotLook, err)
+		return nil, fmt.Errorf("%w: %v", ErrCannotLook, err)
+	}
+	live := make(map[uint32]bool, len(ids))
+	for _, id := range ids {
+		live[id] = true
 	}
 	for id := range s.known {
-		if !slices.Contains(ids, id) {
+		if !live[id] {
 			delete(s.known, id)
 		}
 	}
@@ -212,10 +231,8 @@ func (s *Scanner) Round() error {
 			continue // gone since the listing
 		}
 		if err != nil {
-			for _, f := range fresh {
-				_ = f.Close()
-			}
-			return fmt.Errorf("%w: %v", ErrCannotLook, err)
+			closeAll(fresh)
+			return nil, fmt.Errorf("%w: %v", ErrCannotLook, err)
 		}
 		if !Signature(m.Info()) {
 			s.known[id] = known{}
@@ -224,10 +241,14 @@ func (s *Scanner) Round() error {
 		}
 		fresh[id] = m
 	}
-	if err := s.place(fresh); err != nil {
-		return err
+	return fresh, nil
+}
+
+// closeAll closes every map of maps.
+func closeAll(maps map[uint32]Map) {
+	for _, m := range maps {
+		_ = m.Close()
 	}
-	return s.checkDomain()
 }
 
 // place finds the holders of fresh, the new signature maps: first among
@@ -241,9 +262,9 @@ func (s *Scanner) place(fresh map[uint32]Map) error {
 	}
 	pids, err := s.proc.pidsOf(s.root)
 	if err != nil {
+		closeAll(fresh)
 		return fmt.Errorf("%w: %v", ErrCannotLook, err)
 	}
-	own := s.ownFDs(fresh)
 	var others []uint32
 	for _, pid := range pids {
 		if len(fresh) == 0 {
@@ -254,18 +275,23 @@ func (s *Scanner) place(fresh map[uint32]Map) error {
 			others = append(others, pid)
 			continue
 		}
-		if err := s.join(pid, same, fresh, own); err != nil {
-			for _, m := range fresh {
-				_ = m.Close()
-			}
+		if err := s.join(pid, same, fresh); err != nil {
+			closeAll(fresh)
 			return err
 		}
 	}
+	s.ignoreOthers(others, fresh)
+	return unaccounted(fresh)
+}
+
+// ignoreOthers takes from fresh the maps a process of others, which are
+// no tracers, holds: they are no claims.
+func (s *Scanner) ignoreOthers(others []uint32, fresh map[uint32]Map) {
 	for _, pid := range others {
 		if len(fresh) == 0 {
-			return nil
+			return
 		}
-		held, err := s.proc.mapFDs(pid, own[pid])
+		held, err := s.proc.mapFDs(pid)
 		if err != nil {
 			continue // gone, or not a holder we could read
 		}
@@ -277,6 +303,11 @@ func (s *Scanner) place(fresh map[uint32]Map) error {
 			}
 		}
 	}
+}
+
+// unaccounted closes the maps left in fresh, whose holder nobody could
+// see, and is the error that names them, nil if none is left.
+func unaccounted(fresh map[uint32]Map) error {
 	var missing []uint32
 	for id, m := range fresh {
 		_ = m.Close()
@@ -313,26 +344,11 @@ func (s *Scanner) verify(pid uint32) (ok, same bool, err error) {
 	return true, same, nil
 }
 
-// ownFDs are the descriptors the scanner holds itself, the maps of fresh
-// and of every tracer, by its pid: they make it no holder of anything.
-func (s *Scanner) ownFDs(fresh map[uint32]Map) map[uint32]map[int]bool {
-	fds := map[int]bool{}
-	for _, m := range fresh {
-		fds[m.FD()] = true
-	}
-	for _, t := range s.tracers {
-		for _, m := range t.maps {
-			fds[m.FD()] = true
-		}
-	}
-	return map[uint32]map[int]bool{s.self: fds}
-}
-
-// join gives tracer pid the maps of fresh it holds, and makes its record
-// if it has none yet. own are descriptors that make no holder (ownFDs). An
-// error is one its maps cannot be read with.
-func (s *Scanner) join(pid uint32, same bool, fresh map[uint32]Map, own map[uint32]map[int]bool) error {
-	held, err := s.proc.mapFDs(pid, own[pid])
+// join gives tracer pid the maps of fresh it holds (procFS.mapFDs: for
+// writing, as their creator does), and makes its record if it has none
+// yet. An error is one its maps cannot be read with.
+func (s *Scanner) join(pid uint32, same bool, fresh map[uint32]Map) error {
+	held, err := s.proc.mapFDs(pid)
 	if err != nil {
 		return nil // gone meanwhile: its maps are unaccounted, or someone else's
 	}
@@ -405,6 +421,9 @@ func (s *Scanner) checkDomain() error {
 // once more. An error is ErrCannotLook.
 func (s *Scanner) Claimed(pid uint32) (Verdict, error) {
 	st, err := s.proc.readStatus(pid)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) {
+		return Free, fmt.Errorf("pid %d: %w", pid, ErrGone)
+	}
 	if err != nil {
 		return Free, fmt.Errorf("%w: pid %d: %v", ErrCannotLook, pid, err)
 	}
@@ -422,6 +441,9 @@ func (s *Scanner) Claimed(pid uint32) (Verdict, error) {
 		return Free, err
 	}
 	start, err := s.proc.startTicks(pid)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, unix.ESRCH) {
+		return Free, fmt.Errorf("pid %d: %w", pid, ErrGone)
+	}
 	if err != nil {
 		return Free, fmt.Errorf("%w: pid %d: %v", ErrCannotLook, pid, err)
 	}

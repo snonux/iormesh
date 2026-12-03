@@ -20,11 +20,9 @@ import (
 type fakeMap struct {
 	info   MapInfo
 	values map[uint32][]byte
-	fd     int
 }
 
 func (m *fakeMap) Info() MapInfo { return m.info }
-func (m *fakeMap) FD() int       { return m.fd }
 func (m *fakeMap) Close() error  { return nil }
 
 func (m *fakeMap) Lookup(key uint32) ([]byte, bool, error) {
@@ -115,14 +113,26 @@ func (h *fakeHost) restart(pid uint32, start uint64) {
 	mustDo(h.t, os.WriteFile(filepath.Join(h.proc, fmt.Sprint(pid), "stat"), []byte(stat), 0o600))
 }
 
-// holdMap gives pid a descriptor of map id; fd is its number there.
+// holdMap gives pid a read-write descriptor of map id, as the map's
+// creator has; fd is its number there.
 func (h *fakeHost) holdMap(pid, id uint32) (fd int) {
+	return h.holdMapFlags(pid, id, "02000002")
+}
+
+// holdMapRO gives pid a read-only descriptor of map id, as another
+// session's scanner has (BPF_F_RDONLY: O_RDONLY, close-on-exec).
+func (h *fakeHost) holdMapRO(pid, id uint32) (fd int) {
+	return h.holdMapFlags(pid, id, "02000000")
+}
+
+// holdMapFlags gives pid a descriptor of map id whose fdinfo has flags.
+func (h *fakeHost) holdMapFlags(pid, id uint32, flags string) (fd int) {
 	h.t.Helper()
 	fd = h.nextFD[pid]
 	h.nextFD[pid]++
 	dir := filepath.Join(h.proc, fmt.Sprint(pid))
 	mustDo(h.t, os.Symlink("anon_inode:bpf-map", filepath.Join(dir, "fd", fmt.Sprint(fd))))
-	info := fmt.Sprintf("pos:\t0\nflags:\t02000002\nmnt_id:\t15\nmap_type:\t1\nmap_id:\t%d\n", id)
+	info := fmt.Sprintf("pos:\t0\nflags:\t%s\nmnt_id:\t15\nmap_type:\t1\nmap_id:\t%d\n", flags, id)
 	mustDo(h.t, os.WriteFile(filepath.Join(dir, "fdinfo", fmt.Sprint(fd)), []byte(info), 0o600))
 	return fd
 }
@@ -145,7 +155,7 @@ func (h *fakeHost) addMap(id uint32, name string, room uint32, noBTF bool) *fake
 		info.BTFID = 0
 	}
 	copy(info.Name[:], name)
-	m := &fakeMap{info: info, values: map[uint32][]byte{}, fd: -1}
+	m := &fakeMap{info: info, values: map[uint32][]byte{}}
 	h.k.maps[id] = m
 	return m
 }
@@ -282,8 +292,8 @@ func TestNotSignature(t *testing.T) {
 
 // TestHolders: a signature map that only a process that is no tracer
 // holds is ignored; one nobody visible holds makes the round fail, and so
-// does one only the scanner's own descriptor holds, as the scanner opens
-// each map itself.
+// does one only read-only descriptors hold, such as the scanner's own copy
+// of each map.
 func TestHolders(t *testing.T) {
 	h := newFakeHost(t)
 	h.process(1, 0, "tracer/iormesh", 10)
@@ -297,18 +307,59 @@ func TestHolders(t *testing.T) {
 	if got := ask(t, s, 300); got != Free {
 		t.Errorf("held by no tracer: %v; want free", got)
 	}
-	n := h.addMap(8, "follow_map", 16, false)
-	n.fd = h.holdMap(1, 8)
+	h.addMap(8, "follow_map", 16, false)
+	h.holdMapRO(1, 8)
+	h.holdMapRO(50, 8)
 	if err := s.Round(); !errors.Is(err, ErrCannotLook) {
-		t.Errorf("held only by the scanner's own descriptor: %v; want ErrCannotLook", err)
+		t.Errorf("held only by read-only descriptors: %v; want ErrCannotLook", err)
 	}
-	n.fd = -1
+	h.holdMap(1, 8)
 	if err := s.Round(); err != nil {
-		t.Errorf("held by the scanner's process: %v", err)
+		t.Errorf("held for writing by the scanner's process: %v", err)
 	}
 	h.addMap(9, "target_map", 16384, false)
 	if err := s.Round(); !errors.Is(err, ErrCannotLook) {
 		t.Errorf("held by nobody: %v; want ErrCannotLook", err)
+	}
+}
+
+// readOnlyHost is a host where tracer C (pid 100, which sorts before 120)
+// holds read-only copies of tracer T's maps, as C's own scanner does, and
+// T (pid 120) follows in a PID namespace one level down, with P (pid 300,
+// 5 there) its target. lock is the lock file T holds.
+func readOnlyHost(t *testing.T, lock string) *fakeHost {
+	h := newFakeHost(t)
+	h.process(1, 0, "tracer/iormesh", 10)
+	h.tracer(100, true, 16, 200, 201)
+	h.process(120, 1, "tracer/iormesh", 50, 120, 1)
+	tm := h.addMap(1200, "target_map", 16384, false)
+	h.addMap(1201, "follow_map", 16, false)
+	tm.values[5] = word(2, 16)
+	for _, id := range []uint32{1200, 1201} {
+		h.holdMap(120, id)
+		h.holdMapRO(100, id)
+	}
+	h.holdFile(120, lock)
+	var ns unix.Stat_t
+	mustDo(t, unix.Stat(filepath.Join(h.proc, "120", "ns", "pid"), &ns))
+	h.process(300, 1, "other/sshd", 60, 300, 5)
+	h.up[[2]int{300, 0}] = FileID{Dev: ns.Dev, Ino: ns.Ino}
+	return h
+}
+
+// TestReadOnlyCopiesHoldNothing: a read-only descriptor of a map, such as
+// another session's scanner keeps, does not make its process the map's
+// holder. Only the creator's read-write one does, so T's maps are T's: P
+// is claimed at T's level, and T's own lock file is the one checked.
+func TestReadOnlyCopiesHoldNothing(t *testing.T) {
+	s := readOnlyHost(t, "lock").scanner()
+	round(t, s)
+	if got := ask(t, s, 300); got != Claimed {
+		t.Errorf("T's target in its namespace: %v, want claimed; %v", got, s)
+	}
+	s = readOnlyHost(t, "other-lock").scanner()
+	if err := s.Round(); !errors.Is(err, ErrCannotLook) || !strings.Contains(err.Error(), "pid 120") {
+		t.Errorf("T follows under another lock: %v; want ErrCannotLook naming pid 120; %v", err, s)
 	}
 }
 
@@ -408,6 +459,22 @@ func TestOpenFails(t *testing.T) {
 	h.k.openErr = unix.EPERM
 	if err := h.scanner().Round(); !errors.Is(err, ErrCannotLook) {
 		t.Errorf("%v; want ErrCannotLook", err)
+	}
+}
+
+// TestClaimedGone: a process gone before its answer is ErrGone, which
+// fails no round; a parent gone is no claim.
+func TestClaimedGone(t *testing.T) {
+	h := newFakeHost(t)
+	h.process(1, 0, "tracer/iormesh", 10)
+	h.process(300, 299, "other/sshd", 60)
+	s := h.scanner()
+	round(t, s)
+	if _, err := s.Claimed(301); !errors.Is(err, ErrGone) || errors.Is(err, ErrCannotLook) {
+		t.Errorf("gone: %v; want ErrGone alone", err)
+	}
+	if got := ask(t, s, 300); got != Free {
+		t.Errorf("parent gone: %v, want free", got)
 	}
 }
 
