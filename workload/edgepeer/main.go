@@ -29,8 +29,12 @@
 //     writes files as its stdin says (meshnode.go, decision #45). It is
 //     not gated: it runs before the tracer too. Its children are
 //     mesh-serve and mesh-dial, which only it starts.
+//   - lost-fork, lost-fork-brief: fork a child, print "forked pid=N" and
+//     exit; the child waits in ppoll until killed, or exits at once
+//     (lostfork.go, decision #57).
 //
-// The gated roles (pid-target, pid-keeper, sock-races, port-owner) follow the Java
+// The gated roles (pid-target, pid-keeper, sock-races, port-owner,
+// lost-fork, lost-fork-brief) follow the Java
 // workload's harness protocol (workload Main.java): the PID is the first
 // stdout line, and nothing runs until $IORMESH_WORKLOAD_STARTUP_FILE
 // exists, so the tracer is attached before the first bracketed syscall.
@@ -109,6 +113,9 @@ func roles(dir string, pid, port int) map[string]func() error {
 		"mesh-node":  meshNode,
 		"mesh-serve": meshServe,
 		"mesh-dial":  meshDial,
+		// lostfork.go, decision #57's end-to-end test.
+		"lost-fork":       func() error { return gated(func() error { return lostFork(false) }) },
+		"lost-fork-brief": func() error { return gated(func() error { return lostFork(true) }) },
 	}
 }
 
@@ -118,7 +125,8 @@ func needsDir(role string) bool {
 
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: edgepeer pid-target -dir D | pid-keeper | "+
-		"pid-reuse -pid N -dir D | pid-squat -dir D | sock-races | port-owner -port P -dir D | mesh-node")
+		"pid-reuse -pid N -dir D | pid-squat -dir D | sock-races | port-owner -port P -dir D | mesh-node | "+
+		"lost-fork | lost-fork-brief")
 	os.Exit(2)
 }
 

@@ -192,11 +192,18 @@ func (t *Tracer) stopping() bool {
 	}
 }
 
-// add decodes r onto batch, or counts why it cannot.
+// add decodes r onto batch, or counts why it cannot. A test's forced loss
+// (Config.TestLoseForks) drops a new process's fork record here and counts
+// it, as a full ring would have lost it (decision #57).
 func (t *Tracer) add(batch []any, r []byte) []any {
 	rec, why := decode(r)
 	if why != decodedOK {
 		t.losses.count(why)
+		return batch
+	}
+	if f, ok := rec.(*types.TaskNewtaskEvent); ok && t.loseForks && f.Pid == f.Tid && f.CreatorPid != f.Pid {
+		t.losses.forced.Add(1)
+		types.Recycle(rec)
 		return batch
 	}
 	return append(batch, rec)

@@ -49,10 +49,17 @@ func runCommand(args []string, stderr io.Writer) error {
 	if err := refuseClaimsTestEnv(os.Getenv, runGated()); err != nil {
 		return err
 	}
+	if cfg.loseForks, err = runLoseForks(); err != nil {
+		return err
+	}
 	if cfg.clockSkew != 0 {
 		// Loud on purpose: a skewed trace must never pass for a real one.
 		_, _ = fmt.Fprintf(stderr, "iormesh: TEST ONLY: wall clock skewed by %v (%s)\n",
 			cfg.clockSkew, testClockSkewEnv)
+	}
+	if cfg.loseForks {
+		_, _ = fmt.Fprintf(stderr, "iormesh: TEST ONLY: every fork record of a new process is dropped "+
+			"and counted as lost (%s)\n", testLoseForksEnv)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -137,7 +144,8 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	defer closeClaims()
 	tr, err := openTracer(bpf.Config{Pids: pids, ExecWatch: cfg.spec.Mode() == target.ModePattern,
 		Probes: bpf.ProbesFor(cfg.families), NoAggregation: cfg.noAggregation,
-		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg)})
+		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg),
+		TestLoseForks: cfg.loseForks})
 	if err != nil {
 		return err
 	}

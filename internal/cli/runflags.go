@@ -94,6 +94,10 @@ type runConfig struct {
 	// IORMESH_TEST_CLOCK_SKEW (clockskew.go), never a flag, so neither
 	// usage nor start ever carries it. 0 outside tests.
 	clockSkew time.Duration
+	// loseForks drops every fork record of a new process in the reader:
+	// the test-only IORMESH_TEST_LOSE_FORKS (loseforks.go), never a flag.
+	// false outside tests.
+	loseForks bool
 }
 
 // defaultDuration bounds every run, ior-style: no unbounded tracer on a
