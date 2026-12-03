@@ -82,15 +82,25 @@ func (t *Tracer) AddFollowed(pid uint32) (added bool, err error) {
 	return addFollowed(m, f, pid)
 }
 
+// followedValue is one follow_map value, struct iormesh_followed (maps.h):
+// the word, and the link to the creator that only the fork hook writes
+// (decision #52). The Word comes first, so a reader of the word alone reads
+// its first 8 bytes.
+type followedValue struct {
+	Word, LinkBound, CreatorStart uint64
+	CreatorPid, Pad               uint32
+}
+
 // addFollowed is AddFollowed on target_map m and follow_map f. target_map
 // is read again after the insert, as the kernel may have added an entry
 // there since the first time. Then the new entry is taken back, as
-// target_map's decides. One the kernel adds later also decides.
+// target_map's decides. One the kernel adds later also decides. The entry
+// has no link: userspace names no creator.
 func addFollowed(m, f targetStore, pid uint32) (bool, error) {
 	if _, ok, err := lookupTarget(m, pid); ok || err != nil {
 		return false, err
 	}
-	traced := word(stateTraced, 0)
+	traced := followedValue{Word: word(stateTraced, 0)}
 	err := f.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&traced), bpf.MapFlagUpdateNoExist)
 	switch {
 	case errors.Is(err, syscall.EEXIST):
@@ -160,8 +170,8 @@ func (t *Tracer) EntryClass(pid uint32) (types.Class, error) {
 	return types.ClassUnknown, err
 }
 
-// lookupFollowed reads pid's follow_map word; ok is false when there is
-// none.
+// lookupFollowed reads pid's follow_map word, the first 8 bytes of its
+// value (followedValue); ok is false when there is none.
 func lookupFollowed(f targetStore, pid uint32) (w uint64, ok bool, err error) {
 	raw, err := f.GetValue(unsafe.Pointer(&pid))
 	switch {

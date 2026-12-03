@@ -849,19 +849,23 @@ static __always_inline long iormesh_put_target(__u32 pid, __u64 nw) {
     return -IOR_EEXIST;
 }
 
-// iormesh_put_followed is iormesh_put_target for follow_map.
-static __always_inline long iormesh_put_followed(__u32 pid, __u64 nw) {
+// iormesh_put_followed is iormesh_put_target for follow_map, with v's word.
+// Only an insert writes v whole, its link included, before the element can
+// be seen; an element there already gets the word alone, by exchange, and
+// keeps a link that is another word's (decision #52, maps.h).
+static __always_inline long iormesh_put_followed(__u32 pid, const struct iormesh_followed *v) {
     for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
-        __u64 *f = bpf_map_lookup_elem(&follow_map, &pid), w;
+        struct iormesh_followed *f = bpf_map_lookup_elem(&follow_map, &pid);
+        __u64 w;
         long err;
 
         if (f) {
-            w = *(volatile __u64 *)f;
-            if (__sync_val_compare_and_swap(f, w, nw) == w)
+            w = *(volatile __u64 *)&f->word;
+            if (__sync_val_compare_and_swap(&f->word, w, v->word) == w)
                 return 0;
             continue;
         }
-        err = bpf_map_update_elem(&follow_map, &pid, &nw, BPF_NOEXIST);
+        err = bpf_map_update_elem(&follow_map, &pid, v, BPF_NOEXIST);
         if (err != -IOR_EEXIST)
             return err;
     }
@@ -887,7 +891,7 @@ static __always_inline int iormesh_rearm_word(__u64 *wp) {
 // exact start, refuses child, unless the kernel has no start fields at all.
 static __always_inline void iormesh_rearm(__u32 child) {
     struct iormesh_target *t;
-    __u64 *f;
+    struct iormesh_followed *f;
 
     if (!iormesh_target_hint(child))
         return;
@@ -900,7 +904,7 @@ static __always_inline void iormesh_rearm(__u32 child) {
         return;
     for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
         f = bpf_map_lookup_elem(&follow_map, &child);
-        if (!f || iormesh_rearm_word(f))
+        if (!f || iormesh_rearm_word(&f->word))
             break;
     }
 }
@@ -921,7 +925,8 @@ static __always_inline void iormesh_make_target(__u32 child, __u64 bound) {
 }
 
 // iormesh_make_followed makes child, which has not run yet, a followed
-// process with the word UNANN(bound), and returns its class. A full
+// process with the word UNANN(bound) and, in a new element, the link to
+// creator (decision #52), and returns its class. A full
 // follow_map refuses child: its budget is used up. That is counted apart
 // from the drops, as child was never traced. Any other failure is a drop.
 // A pending entry of the pid's earlier process stays, as removing it could
@@ -930,13 +935,19 @@ static __always_inline void iormesh_make_target(__u32 child, __u64 bound) {
 // its own bound decides at the activation, whose record then says TARGET,
 // and the followed entry is there if it refuses child (trial kr4). The
 // fork record says what the creator gave: FOLLOWED.
-static __always_inline __u32 iormesh_make_followed(__u32 child, __u64 bound) {
+static __always_inline __u32 iormesh_make_followed(__u32 creator, __u32 child, __u64 bound) {
+    // The link (decision #52): the creator, the current process, and the
+    // bound of the word it belongs to. Only an insert writes it.
+    struct iormesh_followed v = {.word = IORMESH_WORD(IORMESH_STATE_UNANN, bound),
+                                 .link_bound = bound,
+                                 .creator_start = iormesh_current_start(),
+                                 .creator_pid = creator};
     __u64 *refused;
     __u32 zero = 0;
     long err;
 
     iormesh_hint_set(child);
-    err = iormesh_put_followed(child, IORMESH_WORD(IORMESH_STATE_UNANN, bound));
+    err = iormesh_put_followed(child, &v);
     if (err == -IOR_E2BIG) {
         refused = bpf_map_lookup_elem(&follow_refused_map, &zero);
         if (refused)
@@ -952,11 +963,12 @@ static __always_inline __u32 iormesh_make_followed(__u32 child, __u64 bound) {
 // earlier process's entry, re-armed to its own start, stays harmless (kr4:
 // 200 of 200 refused, where the raise without it traced 200).
 static __always_inline void iormesh_raise(__u32 child) {
-    __u64 *f = bpf_map_lookup_elem(&follow_map, &child), w;
+    struct iormesh_followed *f = bpf_map_lookup_elem(&follow_map, &child);
+    __u64 w;
 
     if (!f)
         return;
-    w = *(volatile __u64 *)f;
+    w = *(volatile __u64 *)&f->word;
     if (IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN)
         iormesh_make_target(child, IORMESH_WORD_TIME(w));
 }
@@ -1004,7 +1016,7 @@ static __always_inline __u32 iormesh_inherit(__u32 creator, __u32 cls, __u32 chi
     if (!IORMESH_FOLLOWED)
         return cls;
     if (cls == IORMESH_CLASS_FOLLOWED)
-        return iormesh_make_followed(child, *bound);
+        return iormesh_make_followed(creator, child, *bound);
     if (!iormesh_target_hint(creator) && (creator == 1 || iormesh_older_than_session(iormesh_current_start())))
         return IORMESH_CLASS_NONE;
     iormesh_raise(child);
@@ -1122,7 +1134,7 @@ iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
 static __always_inline __u32 iormesh_creator_class(__u32 tgid, __u32 gated) {
     struct iormesh_target *t;
     __u32 cls = iormesh_entry_class(tgid);
-    __u64 *f;
+    struct iormesh_followed *f;
 
     if (cls == gated || !gated)
         return cls;
@@ -1136,7 +1148,7 @@ static __always_inline __u32 iormesh_creator_class(__u32 tgid, __u32 gated) {
     if (cls != IORMESH_CLASS_UNKNOWN || !IORMESH_FOLLOWED)
         return cls;
     f = bpf_map_lookup_elem(&follow_map, &tgid);
-    if (f && IORMESH_WORD_STATE(*(volatile __u64 *)f) == IORMESH_STATE_UNANN)
+    if (f && IORMESH_WORD_STATE(*(volatile __u64 *)&f->word) == IORMESH_STATE_UNANN)
         return IORMESH_CLASS_FOLLOWED;
     return cls;
 }

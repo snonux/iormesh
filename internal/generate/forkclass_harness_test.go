@@ -53,7 +53,9 @@ import (
 // but pid 99 at 10. Bounds are 101 and later.
 //
 // With the arguments "filter" or "class" and a number, it runs sim_read
-// instead, and with "watch", sim_watch.
+// instead, with "watch", sim_watch, and with "link", sim_link, which
+// activates the child's word with activate.c's own iormesh_act_word, for
+// the creator its record names (decision #52).
 const forkClassHarnessTemplate = `#include <stdio.h>
 #include <string.h>
 
@@ -78,6 +80,29 @@ struct iormesh_target {
     __u32 pad;
 };
 
+struct iormesh_followed {
+    __u64 word;
+    __u64 link_bound;
+    __u64 creator_start;
+    __u32 creator_pid;
+    __u32 pad;
+};
+
+#define ACTIVATION_EVENT 1
+#define REFUSAL_EVENT 2
+struct activation_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u64 time;
+    __u32 pid;
+    __u32 class;
+    __u64 start;
+    __u64 bound;
+    __u32 creator_pid;
+    __u32 reserved;
+    __u64 creator_start;
+};
+
 %s
 
 // A word of 0 (NONE at time 0) is no entry here. SIM_T is pid's element.
@@ -89,7 +114,7 @@ static int IORMESH_FOLLOWED = 1, IORMESH_EXEC_WATCH = 1;
 static int target_map, follow_map, follow_refused_map;
 static struct iormesh_target sim_tpool[512];
 static int sim_tslot[256];
-static __u64 sim_followed[256];
+static struct iormesh_followed sim_followed[256];
 static __u32 sim_hint[256];
 static __u64 sim_refused, sim_last = 100, sim_epoch = 40, sim_reads, sim_other;
 static int sim_drops, sim_at, sim_calls, sim_mode, sim_act_refused, sim_writes, sim_reused, sim_foreign;
@@ -132,14 +157,29 @@ static void iormesh_act_count(__u32 i) {
     (void)i;
 }
 
-// What iormesh_on_newtask needs besides the maps. The ring buffer gives one
-// record, or none if it is full.
+// What iormesh_on_newtask and activate.c need besides the maps. The ring
+// buffer gives one record, or none if it is full.
 struct task_newtask_event {
     __u32 pid;
 };
 static const __u32 IOR_PID_FILTER = -1, TID_FILTER = -1;
-static struct task_newtask_event sim_event;
-static int event_map, sim_emitted, sim_discarded, sim_cls = -1;
+static union {
+    struct task_newtask_event fork;
+    struct activation_event act;
+} sim_event;
+static int event_map, sim_emitted, sim_discarded, sim_submitted, sim_cls = -1;
+
+static void bpf_ringbuf_submit(void *ev, __u64 flags) {
+    (void)ev, (void)flags;
+    sim_submitted++;
+}
+
+static int iormesh_start_known(void) {
+    return 1;
+}
+
+static void iormesh_widen(void) {
+}
 static __u32 sim_creator;
 
 static __u64 iormesh_current_pid_tgid(void) {
@@ -183,9 +223,11 @@ static int sim_count(int followed) {
     int n = 0;
 
     for (int i = 0; i < 256; i++)
-        n += followed ? sim_followed[i] != 0 : SIM_T(i).word != 0;
+        n += followed ? sim_followed[i].word != 0 : SIM_T(i).word != 0;
     return n;
 }
+
+static const struct iormesh_followed sim_no_followed;
 
 // sim_rearm is an adoption's re-arm of a TRACED word, with a bound after
 // the creator's start.
@@ -202,13 +244,13 @@ static void sim_step(void) {
         return;
     if (sim_user == 'c') {
         sim_rearm(&SIM_T(sim_creator).word);
-        sim_rearm(&sim_followed[sim_creator]);
+        sim_rearm(&sim_followed[sim_creator].word);
         return;
     }
     sim_hint[CHILD] = 1;
     if (sim_user == 'r') {
         SIM_T(CHILD).word = SIM_TRACED;
-        sim_followed[CHILD] = 0;
+        sim_followed[CHILD] = sim_no_followed;
         return;
     }
     SIM_T(CHILD).word = IORMESH_WORD(IORMESH_STATE_UNANN, 60);
@@ -222,7 +264,7 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
     sim_step();
     if (map == &target_map)
         return SIM_T(pid).word ? &SIM_T(pid) : NULL;
-    return sim_followed[pid] ? &sim_followed[pid] : NULL;
+    return sim_followed[pid].word ? &sim_followed[pid] : NULL;
 }
 
 static long bpf_map_update_elem(void *map, const void *key, const void *value, __u64 flags) {
@@ -230,13 +272,13 @@ static long bpf_map_update_elem(void *map, const void *key, const void *value, _
     int followed = map == &follow_map, there;
 
     sim_step();
-    there = followed ? sim_followed[pid] != 0 : SIM_T(pid).word != 0;
+    there = followed ? sim_followed[pid].word != 0 : SIM_T(pid).word != 0;
     if (there && flags == BPF_NOEXIST)
         return -IOR_EEXIST;
     if (!there && sim_count(followed) >= ROOM)
         return -IOR_E2BIG;
     if (followed)
-        sim_followed[pid] = *(const __u64 *)value;
+        sim_followed[pid] = *(const struct iormesh_followed *)value;
     else
         SIM_T(pid) = *(const struct iormesh_target *)value;
     return 0;
@@ -247,7 +289,7 @@ static long bpf_map_delete_elem(void *map, const void *key) {
 
     sim_step();
     if (map == &follow_map)
-        sim_followed[pid] = 0;
+        sim_followed[pid] = sim_no_followed;
     else
         SIM_T(pid).word = 0;
     return 0;
@@ -296,7 +338,7 @@ static __u32 iormesh_activate(__u32 pid, __u64 task) {
     (void)task;
     if (sim_act_word(&SIM_T(pid).word))
         return IORMESH_CLASS_TARGET;
-    if (sim_act_word(&sim_followed[pid]))
+    if (sim_act_word(&sim_followed[pid].word))
         return IORMESH_CLASS_FOLLOWED;
     return SIM_STATE(pid) == IORMESH_STATE_TRACED ? IORMESH_CLASS_TARGET : 0;
 }
@@ -325,7 +367,13 @@ static void sim_put(__u32 pid, char entry) {
     if (entry == 'u')
         SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_UNANN, iormesh_take_bound());
     if (entry == 'f' || entry == 'b')
-        sim_followed[pid] = SIM_TRACED;
+        sim_followed[pid].word = SIM_TRACED;
+    if (entry == 'l') {
+        sim_followed[pid].word = SIM_TRACED;
+        sim_followed[pid].link_bound = 7;
+        sim_followed[pid].creator_start = 7;
+        sim_followed[pid].creator_pid = 77;
+    }
 }
 
 // sim_letter shows a word: T or F traced, U not announced, P pending, N
@@ -372,6 +420,28 @@ static int sim_watch(void) {
     return 0;
 }
 
+// sim_link runs the hook for the followed creator 100, whose child has the
+// entry given, then activates the child's followed word with activate.c's
+// iormesh_act_word, and prints the creator its record names, pid and
+// start, or x if it submitted none.
+static int sim_link(void) {
+    struct iormesh_followed *f = &sim_followed[CHILD];
+    char entry;
+
+    if (scanf(" %%c", &entry) != 1)
+        return 1;
+    sim_put(100, 'f');
+    sim_put(CHILD, entry);
+    sim_creator = 100;
+    iormesh_on_newtask(0, CHILD);
+    if (!f->word || !iormesh_act_word(&f->word, f->word, CHILD, IORMESH_CLASS_FOLLOWED, 50, f) || !sim_submitted) {
+        printf("x\n");
+        return 0;
+    }
+    printf("%%u %%llu\n", sim_event.act.creator_pid, sim_event.act.creator_start);
+    return 0;
+}
+
 int main(int argc, char **argv) {
     char creator_entry, child_entry, targets, followed;
     __u32 creator, child;
@@ -381,7 +451,7 @@ int main(int argc, char **argv) {
     if (argc == 3)
         return sim_read(argv[1][0] == 'f', argv[2][0] - '0');
     if (argc == 2)
-        return sim_watch();
+        return argv[1][0] == 'l' ? sim_link() : sim_watch();
     if (scanf("%%u %%c %%c %%c%%c %%d %%d", &creator, &creator_entry, &child_entry, &targets, &followed, &sim_at,
               &sim_mode) != 7)
         return 1;
@@ -403,7 +473,7 @@ int main(int argc, char **argv) {
         printf("x ");
     else
         printf("%%d ", sim_cls);
-    printf("%%c%%c ", sim_letter(SIM_T(CHILD).word, 'T'), sim_letter(sim_followed[CHILD], 'F'));
+    printf("%%c%%c ", sim_letter(SIM_T(CHILD).word, 'T'), sim_letter(sim_followed[CHILD].word, 'F'));
     child = iormesh_gate(CHILD);
     printf("%%u %%llu %%d %%d %%d %%d", child, sim_refused, sim_drops, sim_act_refused, sim_emitted, sim_discarded);
     if (sim_mode == 4)
@@ -492,6 +562,17 @@ var forkWatchScenarios = []forkClassScenario{
 	{"watch: taken on before the withdrawal", "n 3 1", "U 1"},
 }
 
+// forkLinkScenarios are the link of a followed child (sim_link, decision
+// #52): its line is the child's entry before the hook, its output the
+// creator its activation record names. A new element has the hook's link:
+// creator 100, which started at 45. An element there before, an earlier
+// process's left behind with another creator's link (l), gets only the
+// word, and its link, whose bound is another, names none.
+var forkLinkScenarios = []forkClassScenario{
+	{"link: new element", "n", "100 45"},
+	{"link: element there before", "l", "0 0"},
+}
+
 // forkClassRace is a followed creator's child that userspace takes on as a
 // target at each map call of the hook, so also between two of its looks.
 // The hook writes only the followed word, so the child activates as a
@@ -522,7 +603,7 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 		"        if (t && IORMESH_WORD_STATE(*(volatile __u64 *)&t->word) == IORMESH_STATE_UNANN)\n" +
 			"            return IORMESH_CLASS_TARGET;\n", "", "creator taken on again, target"},
 	"a followed creator taken on again has no class": {
-		"    if (f && IORMESH_WORD_STATE(*(volatile __u64 *)f) == IORMESH_STATE_UNANN)\n" +
+		"    if (f && IORMESH_WORD_STATE(*(volatile __u64 *)&f->word) == IORMESH_STATE_UNANN)\n" +
 			"        return IORMESH_CLASS_FOLLOWED;\n", "", "creator taken on again, followed"},
 	"the watch deletes by key": {"        iormesh_unput_pending(pid, now);",
 		"        bpf_map_delete_elem(&target_map, &pid);", "watch: taken on before the withdrawal"},
@@ -537,9 +618,18 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 		"        __u64 old = *(volatile __u64 *)last, now = bpf_ktime_get_boot_ns();\n\n        if (now <= old)\n" +
 			"            continue;\n        if (__sync_val_compare_and_swap(last, old, now) == old)\n            return now;",
 		"        return bpf_ktime_get_boot_ns();", "reused element"},
+	// Decision #52: a link is reported only for its own word, and written
+	// only by an insert.
+	"a link without its bound": {"    if (!f || *(volatile __u64 *)&f->link_bound != IORMESH_WORD_TIME(w))",
+		"    if (!f)", "link: element there before"},
+	"a link written in place": {"            if (__sync_val_compare_and_swap(&f->word, w, v->word) == w)\n                return 0;",
+		"            if (__sync_val_compare_and_swap(&f->word, w, v->word) == w) {\n                *f = *v;\n" +
+			"                return 0;\n            }", "link: element there before"},
+	"no link": {"                                 .creator_pid = creator};", "                                 .creator_pid = 0};",
+		"link: new element"},
 	"nothing is inherited": {"        iormesh_make_target(child, *bound);\n        return cls;", "        return cls;",
 		"target creator"},
-	"target is always inherited": {"        return iormesh_make_followed(child, *bound);",
+	"target is always inherited": {"        return iormesh_make_followed(creator, child, *bound);",
 		"        return iormesh_make_target(child, *bound), IORMESH_CLASS_TARGET;", "followed creator"},
 	"a child traced at once": {"    if (iormesh_put_target(child, IORMESH_WORD(IORMESH_STATE_UNANN, bound)))",
 		"    if (iormesh_put_target(child, IORMESH_WORD(IORMESH_STATE_TRACED, 0)))", "target creator"},
@@ -586,10 +676,10 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 var (
 	// forkClassHead is the start of a function whose name is on the next
 	// line, which extractCFunction does not find.
-	forkClassHead    = regexp.MustCompile(`(?m)^(static __always_inline \w+)\n`)
+	forkClassHead    = regexp.MustCompile(`(?m)^(static __always_inline [^\n(]+)\n`)
 	forkClassDefines = regexp.MustCompile(`(?m)^#define ((IORMESH_(CLASS|STATE)_[A-Z]+|IOR_CLONE_(THREAD|FILES)|` +
-		`IOR_NEWTASK_CHILD_OUT_OF_SCOPE|IORMESH_NEWTASK_SILENT|IORMESH_CLOCK_[A-Z]+|IORMESH_ACT_LOST|IOR_EEXIST|` +
-		`IORMESH_PUT_TRIES|IORMESH_ACT_NOBOUND|IORMESH_BOUND_TRIES|IORMESH_PENDING_[A-Z]+) \w+|` +
+		`IOR_NEWTASK_CHILD_OUT_OF_SCOPE|IORMESH_NEWTASK_SILENT|IORMESH_CLOCK_[A-Z]+|IORMESH_ACT_(LOST|RETRY|REFUSED)|` +
+		`IOR_EEXIST|IORMESH_PUT_TRIES|IORMESH_ACT_NOBOUND|IORMESH_BOUND_TRIES|IORMESH_PENDING_[A-Z]+) \w+|` +
 		`IORMESH_(TIME_MASK|WORD|WORD_STATE|WORD_TIME)\b.*)$`)
 )
 
@@ -599,7 +689,8 @@ var forkClassFileOrder = []string{"activate.c", "filter.c", "exec.c"}
 
 // forkClassFunctions are the functions the harness cuts out, by file.
 var forkClassFunctions = map[string][]string{
-	"activate.c": {"iormesh_take_bound"},
+	"activate.c": {"iormesh_take_bound", "iormesh_reserve_act", "iormesh_refuse", "iormesh_act_link",
+		"iormesh_act_word"},
 	"filter.c": {"iormesh_entry_class", "iormesh_pid_targeted", "iormesh_word_live", "iormesh_target_live",
 		"iormesh_entry_live", "iormesh_gate", "iormesh_filter_tgid"},
 	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_watch_exec", "iormesh_put_target",
@@ -690,6 +781,11 @@ func forkClassProblems(binary string) map[string]string {
 	}
 	for _, sc := range forkWatchScenarios {
 		if got := runForkClass(binary, sc.in, "watch"); got != sc.want {
+			problems[sc.name] = fmt.Sprintf("%q printed %q, want %q", sc.in, got, sc.want)
+		}
+	}
+	for _, sc := range forkLinkScenarios {
+		if got := runForkClass(binary, sc.in, "link"); got != sc.want {
 			problems[sc.name] = fmt.Sprintf("%q printed %q, want %q", sc.in, got, sc.want)
 		}
 	}

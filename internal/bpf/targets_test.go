@@ -229,12 +229,12 @@ func TestIgnoreExecExitedWhilePutBack(t *testing.T) {
 	}
 }
 
-// fakeFollowed is a follow_map in memory. Its values are one 8-byte word,
+// fakeFollowed is a follow_map in memory. Its values are a followedValue,
 // so it has its own insert, which keeps the word in a targetValue.
 type fakeFollowed struct{ fakeTargets }
 
 func (f *fakeFollowed) UpdateValueFlags(key, value unsafe.Pointer, flags bpf.MapFlag) error {
-	v := targetValue{Word: *(*uint64)(value)}
+	v := targetValue{Word: (*followedValue)(value).Word}
 	return f.fakeTargets.UpdateValueFlags(key, unsafe.Pointer(&v), flags)
 }
 

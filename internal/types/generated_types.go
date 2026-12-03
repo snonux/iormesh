@@ -4869,17 +4869,20 @@ func (m *MmsgEvent) Recycle() {
 }
 
 type ActivationEvent struct {
-	EventType EventType
-	TraceId   TraceId
-	Time      uint64
-	Pid       uint32
-	Class     uint32
-	Start     uint64
-	Bound     uint64
+	EventType    EventType
+	TraceId      TraceId
+	Time         uint64
+	Pid          uint32
+	Class        uint32
+	Start        uint64
+	Bound        uint64
+	CreatorPid   uint32
+	Reserved     uint32
+	CreatorStart uint64
 }
 
 func (a ActivationEvent) String() string {
-	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Class:%v Start:%v Bound:%v", a.EventType, a.TraceId, a.Time, a.Pid, a.Class, a.Start, a.Bound)
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Class:%v Start:%v Bound:%v CreatorPid:%v Reserved:%v CreatorStart:%v", a.EventType, a.TraceId, a.Time, a.Pid, a.Class, a.Start, a.Bound, a.CreatorPid, a.Reserved, a.CreatorStart)
 }
 
 func (a ActivationEvent) Equals(other any) bool {
@@ -4887,7 +4890,7 @@ func (a ActivationEvent) Equals(other any) bool {
 	if !ok {
 		return false
 	}
-	return a.EventType == otherConcrete.EventType && a.TraceId == otherConcrete.TraceId && a.Time == otherConcrete.Time && a.Pid == otherConcrete.Pid && a.Class == otherConcrete.Class && a.Start == otherConcrete.Start && a.Bound == otherConcrete.Bound
+	return a.EventType == otherConcrete.EventType && a.TraceId == otherConcrete.TraceId && a.Time == otherConcrete.Time && a.Pid == otherConcrete.Pid && a.Class == otherConcrete.Class && a.Start == otherConcrete.Start && a.Bound == otherConcrete.Bound && a.CreatorPid == otherConcrete.CreatorPid && a.Reserved == otherConcrete.Reserved && a.CreatorStart == otherConcrete.CreatorStart
 }
 
 func (a *ActivationEvent) GetEventType() EventType {
@@ -4911,7 +4914,7 @@ var poolOfActivationEvents = sync.Pool{
 }
 
 func NewActivationEvent(raw []byte) *ActivationEvent {
-	if len(raw) < 40 {
+	if len(raw) < 56 {
 		return nil
 	}
 	a := poolOfActivationEvents.Get().(*ActivationEvent)
@@ -4922,6 +4925,9 @@ func NewActivationEvent(raw []byte) *ActivationEvent {
 	a.Class = binary.LittleEndian.Uint32(raw[20:])
 	a.Start = binary.LittleEndian.Uint64(raw[24:])
 	a.Bound = binary.LittleEndian.Uint64(raw[32:])
+	a.CreatorPid = binary.LittleEndian.Uint32(raw[40:])
+	a.Reserved = binary.LittleEndian.Uint32(raw[44:])
+	a.CreatorStart = binary.LittleEndian.Uint64(raw[48:])
 	return a
 }
 

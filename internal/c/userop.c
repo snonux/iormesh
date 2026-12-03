@@ -141,12 +141,13 @@ static __always_inline int iormesh_target_busy(__u32 pid) {
 // iormesh_adopt_followed is iormesh_adopt_target for follow_map. A target
 // entry that is traced or pending comes first (BUSY).
 static __always_inline int iormesh_adopt_followed(__u32 pid, __u64 bound) {
-    __u64 v = IORMESH_WORD(IORMESH_STATE_UNANN, bound);
+    // No link: a process taken on shows no creator (decision #52).
+    struct iormesh_followed v = {.word = IORMESH_WORD(IORMESH_STATE_UNANN, bound)};
 
     if (iormesh_target_busy(pid))
         return IORMESH_ADOPT_BUSY;
     for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
-        __u64 *f = bpf_map_lookup_elem(&follow_map, &pid);
+        struct iormesh_followed *f = bpf_map_lookup_elem(&follow_map, &pid);
         int r;
 
         if (!f) {
@@ -155,7 +156,7 @@ static __always_inline int iormesh_adopt_followed(__u32 pid, __u64 bound) {
                 return r;
             continue;
         }
-        r = iormesh_adopt_word(f, bound);
+        r = iormesh_adopt_word(&f->word, bound);
         if (r != IORMESH_ADOPT_LOST)
             return r;
     }
@@ -184,7 +185,10 @@ static __always_inline int iormesh_withdraw(__u32 pid, __u64 class, __u64 w) {
         if (t)
             wp = &t->word;
     } else if (class == IORMESH_CLASS_FOLLOWED && IORMESH_FOLLOWED) {
-        wp = bpf_map_lookup_elem(&follow_map, &pid);
+        struct iormesh_followed *f = bpf_map_lookup_elem(&follow_map, &pid);
+
+        if (f)
+            wp = &f->word;
     }
     if (!wp || __sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_NONE, IORMESH_WORD_TIME(w))) != w)
         return 0;

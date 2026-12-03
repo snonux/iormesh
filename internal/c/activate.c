@@ -76,7 +76,8 @@ static __always_inline void iormesh_widen(void) {
         bpf_ktime_get_ns();
 }
 
-// iormesh_reserve_act reserves an activation or refusal record of pid.
+// iormesh_reserve_act reserves an activation or refusal record of pid,
+// without a creator (ring memory is not zeroed, so every field is written).
 static __always_inline struct activation_event *
 iormesh_reserve_act(__u32 type, __u32 pid, __u32 class, __u64 start, __u64 bound) {
     struct activation_event *a = bpf_ringbuf_reserve(&event_map, sizeof(*a), 0);
@@ -92,6 +93,9 @@ iormesh_reserve_act(__u32 type, __u32 pid, __u32 class, __u64 start, __u64 bound
     a->class = class;
     a->start = start;
     a->bound = bound;
+    a->creator_pid = 0;
+    a->reserved = 0;
+    a->creator_start = 0;
     return a;
 }
 
@@ -109,12 +113,28 @@ static __always_inline __u32 iormesh_refuse(__u64 *wp, __u64 w, __u32 pid, __u32
     return 0;
 }
 
+// iormesh_act_link names in a the creator from the link of f, the
+// follow_map element whose word w is being activated, if the link is w's
+// own: its bound is w's (decision #52). A re-armed word, a peer taken on or
+// an element of an earlier process holds another word than its link's, so
+// it names none. Read before the exchange: if the exchange then succeeds,
+// f still held w, so the link read is w's; an element reused in between
+// holds another, unique word, and the exchange loses.
+static __always_inline void iormesh_act_link(struct activation_event *a, struct iormesh_followed *f, __u64 w) {
+    if (!f || *(volatile __u64 *)&f->link_bound != IORMESH_WORD_TIME(w))
+        return;
+    a->creator_pid = f->creator_pid;
+    a->creator_start = f->creator_start;
+}
+
 // iormesh_act_word activates word w at wp, UNANN, for the process of pid
-// that started at start, as class. The record is reserved before the
-// exchange, so it comes before every record of the process that sees
-// TRACED (kr4: the exchange first was wrong 150 of 200 rounds with a
+// that started at start, as class; f is wp's follow_map element, whose link
+// the record reports, or NULL for a target word. The record is reserved
+// before the exchange, so it comes before every record of the process that
+// sees TRACED (kr4: the exchange first was wrong 150 of 200 rounds with a
 // widened window), and is discarded if the exchange lost.
-static __always_inline __u32 iormesh_act_word(__u64 *wp, __u64 w, __u32 pid, __u32 class, __u64 start) {
+static __always_inline __u32
+iormesh_act_word(__u64 *wp, __u64 w, __u32 pid, __u32 class, __u64 start, struct iormesh_followed *f) {
     __u64 bound = IORMESH_WORD_TIME(w);
     struct activation_event *a;
 
@@ -127,6 +147,7 @@ static __always_inline __u32 iormesh_act_word(__u64 *wp, __u64 w, __u32 pid, __u
     a = iormesh_reserve_act(ACTIVATION_EVENT, pid, class, start, bound);
     if (!a)
         return IORMESH_ACT_LOST;
+    iormesh_act_link(a, f, w);
     iormesh_widen();
     if (__sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_TRACED, start)) == w) {
         bpf_ringbuf_submit(a, 0);
@@ -142,7 +163,8 @@ static __always_inline __u32 iormesh_act_word(__u64 *wp, __u64 w, __u32 pid, __u
 // one to its own check.
 static __always_inline __u32 iormesh_act_once(__u32 pid, __u64 start) {
     struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
-    __u64 *f, w;
+    struct iormesh_followed *f;
+    __u64 w;
     __u32 r;
 
     if (t) {
@@ -150,7 +172,7 @@ static __always_inline __u32 iormesh_act_once(__u32 pid, __u64 start) {
         if (IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
             return IORMESH_CLASS_TARGET;
         if (IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN) {
-            r = iormesh_act_word(&t->word, w, pid, IORMESH_CLASS_TARGET, start);
+            r = iormesh_act_word(&t->word, w, pid, IORMESH_CLASS_TARGET, start, NULL);
             if (r)
                 return r;
         }
@@ -159,11 +181,11 @@ static __always_inline __u32 iormesh_act_once(__u32 pid, __u64 start) {
         return 0;
     f = bpf_map_lookup_elem(&follow_map, &pid);
     if (f) {
-        w = *(volatile __u64 *)f;
+        w = *(volatile __u64 *)&f->word;
         if (IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
             return IORMESH_CLASS_FOLLOWED;
         if (IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN) {
-            r = iormesh_act_word(f, w, pid, IORMESH_CLASS_FOLLOWED, start);
+            r = iormesh_act_word(&f->word, w, pid, IORMESH_CLASS_FOLLOWED, start, f);
             if (r)
                 return r;
         }

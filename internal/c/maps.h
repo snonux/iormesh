@@ -10,7 +10,8 @@
 // iormesh_index_clamp added (non-power-of-two bounds, task ll4);
 // follow_map and follow_refused_map added (task jq4); both maps' values carry
 // one word of state and time, and clock_map and activation_stat_map are
-// added (task kq4).
+// added (task kq4); follow_map's value carries a link to the creator
+// (struct iormesh_followed, task oq4).
 
 //+build ignore
 
@@ -72,20 +73,39 @@ struct {
     __type(value, struct iormesh_target);
 } target_map SEC(".maps");
 
+// struct iormesh_followed is one follow_map value (decision #52): the
+// entry's word (above; never PENDING) and a link to the process's creator,
+// its pid and exact start, with link_bound the bound of the word the link
+// belongs to. Only the fork hook's insert of a new element writes a link,
+// whole, with link_bound its own word's bound (exec.c,
+// iormesh_make_followed); every other write changes the word alone, by
+// compare-and-exchange. So a link is a word's own only while that word's
+// bound equals link_bound, which the activation checks before it names the
+// creator in its record (activate.c). Bounds are unique, so a link left
+// behind in an element that got another word never matches it. 32 bytes,
+// no implicit padding; internal/bpf writes it with the same layout.
+struct iormesh_followed {
+    __u64 word;
+    __u64 link_bound;
+    __u64 creator_start;
+    __u32 creator_pid;
+    __u32 pad;
+};
+
 // follow_map is the set of TGIDs that are traced because a target's local
 // peers are followed: those peers and their children (decision #48).
 // Which map a process is in is its class. target_map wins if it is in both
 // (iormesh_entry_class, filter.c). max_entries is the budget of the
 // followed processes: the kernel gives a preallocated hash exactly that
 // many elements, so nothing counts them, and they never take target_map's
-// room. The value is the entry's word (above; never PENDING), 8 bytes as the
-// u32 it replaced took. Userspace shrinks the map to one entry if the session
-// does not follow (internal/bpf, Config.Followed).
+// room. The value is struct iormesh_followed above. Userspace shrinks the
+// map to one entry if the session does not follow (internal/bpf,
+// Config.Followed).
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 8192);
     __type(key, __u32);
-    __type(value, __u64);
+    __type(value, struct iormesh_followed);
 } follow_map SEC(".maps");
 
 // follow_refused_map counts the children of followed processes that

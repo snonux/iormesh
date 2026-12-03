@@ -367,6 +367,11 @@ func getTarget(tr *ibpf.Tracer, pid uint32) (rawTarget, bool, error) {
 	return *(*rawTarget)(unsafe.Pointer(&raw[0])), true, nil
 }
 
+// followedSize is the size of a follow_map value, struct iormesh_followed
+// (maps.h): the word, which comes first, and the creator's link (decision
+// #52).
+const followedSize = 32
+
 // rawEntries shows pid's entries in both maps: "T" (traced), "P" (pending),
 // "U" (not announced yet), "N" (withdrawn) or "-", then "F" (traced), "U",
 // "N" or "-".
@@ -382,7 +387,7 @@ func rawEntries(tr *ibpf.Tracer, pid uint32) (string, error) {
 	}
 	raw, err := f.GetValue(unsafe.Pointer(&pid))
 	switch {
-	case err == nil && len(raw) == 8:
+	case err == nil && len(raw) == followedSize:
 		w := *(*uint64)(unsafe.Pointer(&raw[0]))
 		return s + map[uint64]string{rawTraced: "F", rawUnann: "U", rawNone: "N"}[w>>62], nil
 	case errors.Is(err, unix.ENOENT):

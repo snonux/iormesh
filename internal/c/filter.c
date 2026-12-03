@@ -852,7 +852,7 @@ static __always_inline void ior_emit_second_name_fixup(__u32 tid, __u32 enter_tr
 // (Not shown for weakly ordered CPUs, which may reorder these reads.)
 static __always_inline __u32 iormesh_entry_class(__u32 tgid) {
     struct iormesh_target *t;
-    __u64 *f;
+    struct iormesh_followed *f;
 
     if (!iormesh_target_hint(tgid))
         return IORMESH_CLASS_UNKNOWN;
@@ -862,7 +862,7 @@ static __always_inline __u32 iormesh_entry_class(__u32 tgid) {
     if (!IORMESH_FOLLOWED)
         return IORMESH_CLASS_UNKNOWN;
     f = bpf_map_lookup_elem(&follow_map, &tgid);
-    if (f && IORMESH_WORD_STATE(*f) == IORMESH_STATE_TRACED)
+    if (f && IORMESH_WORD_STATE(f->word) == IORMESH_STATE_TRACED)
         return IORMESH_CLASS_FOLLOWED;
     t = bpf_map_lookup_elem(&target_map, &tgid);
     return t && IORMESH_WORD_STATE(t->word) == IORMESH_STATE_TRACED ? IORMESH_CLASS_TARGET : IORMESH_CLASS_UNKNOWN;
@@ -901,7 +901,7 @@ static __always_inline int iormesh_target_live(__u32 tgid) {
 // the fork hook's test of a child that has not run, which activates
 // nothing.
 static __always_inline int iormesh_entry_live(__u32 tgid) {
-    __u64 *f;
+    struct iormesh_followed *f;
 
     if (!iormesh_target_hint(tgid))
         return 0;
@@ -910,7 +910,7 @@ static __always_inline int iormesh_entry_live(__u32 tgid) {
     if (!IORMESH_FOLLOWED)
         return 0;
     f = bpf_map_lookup_elem(&follow_map, &tgid);
-    return f && iormesh_word_live(*f);
+    return f && iormesh_word_live(f->word);
 }
 
 // IORMESH_ACT_LOST is iormesh_activate's answer for an event that is lost
@@ -934,7 +934,8 @@ static __always_inline __u64 iormesh_current_start(void);
 // and again for the reason iormesh_entry_class gives.
 static __always_inline __u32 iormesh_gate(__u32 tgid) {
     struct iormesh_target *t;
-    __u64 *f, w;
+    struct iormesh_followed *f;
+    __u64 w;
     __u32 class;
 
     if (!iormesh_target_hint(tgid))
@@ -950,7 +951,7 @@ static __always_inline __u32 iormesh_gate(__u32 tgid) {
     if (IORMESH_FOLLOWED) {
         f = bpf_map_lookup_elem(&follow_map, &tgid);
         if (f) {
-            w = *f;
+            w = f->word;
             if (IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
                 return IORMESH_CLASS_FOLLOWED;
             if (IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN)

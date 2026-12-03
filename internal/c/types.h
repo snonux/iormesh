@@ -1436,7 +1436,13 @@ struct mmsg_event {
 // process's exact start (procstart.c), bound the entry's time it was
 // checked against. An activation comes before every record of the process
 // that its new word lets through. No tid: an iterator activates a process
-// that is not running. 40 bytes, no implicit padding.
+// that is not running. creator_pid and creator_start name the creator of a
+// followed process whose word is the one its fork hook wrote, from the
+// link in its follow_map entry (decision #52), as in the fork record; 0 for
+// a target word, a refusal and a followed word that is not the link's own
+// (a peer taken on, a re-armed word, a stale element). So a followed
+// process shows its creator before any record of its own, also if its fork
+// record was lost. 56 bytes, no implicit padding.
 struct activation_event {
     __u32 event_type;
     __u32 trace_id;
@@ -1445,4 +1451,7 @@ struct activation_event {
     __u32 class;
     __u64 start;
     __u64 bound;
+    __u32 creator_pid;
+    __u32 reserved;
+    __u64 creator_start;
 };

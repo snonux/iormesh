@@ -412,7 +412,7 @@ func kernelDropsReach(tr *ibpf.Tracer, n uint64) (uint64, error) {
 // of its own. The reader is held (Buffer 1, nothing read) while a first
 // spinner fills the ring; that one is killed before the second is taken
 // on, so the drops counted after that are the second's. The leftover room
-// may still hold the 40-byte activation record, and then the records after
+// may still hold the 56-byte activation record, and then the records after
 // it are the drops; the test logs which it was.
 func TestActivationFullRing(t *testing.T) {
 	requireRoot(t)

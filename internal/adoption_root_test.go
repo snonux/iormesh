@@ -48,6 +48,7 @@ var adoptChecks = map[string]func(first *classWorker) error{
 	"start-gone":   checkStartGone,
 	"verdict":      checkVerdict,
 	"sweep":        checkSweep,
+	"link":         checkLink,
 }
 
 // runAdoptCheck runs the check name in a private PID namespace.
@@ -467,6 +468,78 @@ func checkSweep(first *classWorker) error {
 	return nil
 }
 
+// TestAdoptLink (decision #52): the fork hook of a followed process writes
+// its child's follow_map entry with a link, the creator's pid and exact
+// start and the bound of the child's word, and the child's activation
+// record names that creator, as its fork record does. Once an adoption has
+// re-armed the child's word, the link is another word's, and the next
+// activation record names no creator. Pid 1 of the namespace, the worker,
+// is the followed creator.
+func TestAdoptLink(t *testing.T) { runAdoptCheck(t, "link") }
+
+func checkLink(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if _, a, err := tr.TakeOn(1, types.ClassFollowed, func() bool { return true }); err != nil || !a.Taken() {
+		return fmt.Errorf("take pid 1 on as followed: %d, %w", a, err)
+	}
+	if _, err := first.do("hold %d", adoptPid); err != nil {
+		return err
+	}
+	fork, linked, err := linkRecords(tr, adoptPid, true)
+	if err != nil {
+		return err
+	}
+	if _, a, err := tr.TakeOn(adoptPid, types.ClassFollowed, func() bool { return true }); err != nil ||
+		a != ibpf.AdoptRearmed {
+		return fmt.Errorf("take %d on again: %d, %w; want re-armed", adoptPid, a, err)
+	}
+	_, rearmed, err1 := linkRecords(tr, adoptPid, false)
+	_, err2 := first.do("kill %d", adoptPid)
+	if err := errors.Join(err1, err2); err != nil {
+		return err
+	}
+	if fork.CreatorStart == 0 || linked.CreatorPid != 1 || linked.CreatorStart != fork.CreatorStart ||
+		rearmed.CreatorPid != 0 || rearmed.CreatorStart != 0 {
+		return fmt.Errorf("fork record's creator 1 at %d; activations name %d at %d, then %d at %d; "+
+			"want 1 at the fork's start, then none", fork.CreatorStart, linked.CreatorPid, linked.CreatorStart,
+			rearmed.CreatorPid, rearmed.CreatorStart)
+	}
+	return nil
+}
+
+// linkRecords runs the activation pass and returns pid's followed
+// activation record, and with fork also its fork record, which comes
+// first.
+func linkRecords(tr *ibpf.Tracer, pid uint32, fork bool) (*types.TaskNewtaskEvent, *types.ActivationEvent, error) {
+	if err := tr.ActivationPass(); err != nil {
+		return nil, nil, err
+	}
+	var f *types.TaskNewtaskEvent
+	var act *types.ActivationEvent
+	_, err := recordsUntil(tr, 5*time.Second, func(rec any) bool {
+		switch r := rec.(type) {
+		case *types.TaskNewtaskEvent:
+			if r.Pid == pid && f == nil {
+				f = r
+			}
+		case *types.ActivationEvent:
+			if r.Pid == pid && r.EventType == types.ACTIVATION_EVENT &&
+				types.Class(r.Class) == types.ClassFollowed && act == nil {
+				act = r
+			}
+		}
+		return act != nil && (f != nil || !fork)
+	})
+	if err != nil {
+		return nil, nil, fmt.Errorf("records of %d: fork %v, activation %v: %w", pid, f != nil, act != nil, err)
+	}
+	return f, act, nil
+}
+
 // procStart is the sweep's view of a pid in this namespace: /proc's start.
 func procStart(pid uint32) (uint64, bool) {
 	st, err := tspec.HostProcFS().Stat(pid)
@@ -533,7 +606,7 @@ func execAt(tr *ibpf.Tracer, first *classWorker, pid uint32) (*types.ExecArgvEve
 // word replaces it, and the process activates once there is room. Before,
 // the watch wrote PENDING over it and, as the exec's record had no room
 // either, removed the entry: the process taken on was never traced. The
-// ring is filled as in TestActivationFullRing; a 40-byte activation record
+// ring is filled as in TestActivationFullRing; a 56-byte activation record
 // does not fit where a close's 32-byte records no longer do.
 func TestWatchKeepsTakenOn(t *testing.T) {
 	requireRoot(t)
