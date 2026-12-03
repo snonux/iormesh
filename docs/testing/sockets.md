@@ -23,7 +23,7 @@ then open only the part you need.
     2026-11-24)](sockets/data-calls.md#the-msghdr-calls-datagram-peer-task-nk4-2026-11-24)
 - [Socket snapshots](sockets/snapshots.md) — the final socket snapshot
   and the connections open before the session (seeding), on the laptop
-  and on el9.
+  and on el9, and what one seeding pass costs.
   - [Final socket snapshot (task sf4,
     2026-11-21)](sockets/snapshots.md#final-socket-snapshot-task-sf4-2026-11-21)
   - [Connections open before the session (task cm4,

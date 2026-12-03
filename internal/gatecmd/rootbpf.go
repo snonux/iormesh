@@ -15,8 +15,8 @@ import (
 // internal/sockfinal_root_test.go, internal/btf_root_test.go,
 // internal/rename_root_test.go, internal/msgcalls_root_test.go,
 // internal/peek_root_test.go, internal/preopen_root_test.go,
-// internal/drainmark_root_test.go, internal/drainswitch_root_test.go and
-// internal/startstamp_root_test.go: they
+// internal/drainmark_root_test.go, internal/drainswitch_root_test.go,
+// internal/startstamp_root_test.go and internal/seedcost_root_test.go: they
 // load the real BPF object, attach the TCP programs or the loader's default
 // probe set, and read the ring buffer (M1 steps 4 and 5; process-tree
 // following and the exec watch, M2 steps 1–2; every event family, M2 step
@@ -56,7 +56,8 @@ import (
 // frees, a promotion's exact bound and the walk of the links when the
 // followed room is full, task oq4; the drain switch that stops every
 // followed process before a mark, a move in flight that it spares, and a
-// followed word that never activates after it, task nq4). They
+// followed word that never activates after it, task nq4; what one seeding
+// pass costs with a target's sockets, task mq4). They
 // skip for anybody but root, so `mage test` passes them by, and `mage
 // bpfRootTest` is the one place that runs them. The names are listed
 // rather than matched by a pattern so that a renamed test fails a gate
@@ -77,6 +78,7 @@ func RootBPFTests() []string {
 		"TestSockStaleOwnerOfLiveSocket",
 		"TestSockFinalSnapshot",
 		"TestSeedPreopenedConnection",
+		"TestSeedPassCost",
 		"TestLoaderDeliversRecords",
 		"TestLoaderTargetsOnlyTheMap",
 		"TestLoaderCloseEndsRecords",
