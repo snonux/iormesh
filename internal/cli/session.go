@@ -276,6 +276,8 @@ func (s *session) handle(rec any) error {
 		if err := s.connection(r); err != nil {
 			return err
 		}
+	case *types.SockAddrEvent:
+		s.datagram(r) // a UDP flow's peer (decision #56)
 	case *types.ProcessExitEvent:
 		if !s.exit(r) {
 			return nil

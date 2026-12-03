@@ -54,6 +54,10 @@ type PeerQuery struct {
 	// Remote (decision #56, udppeer.go). Inbound means nothing for it:
 	// which end connected is read from the tables.
 	UDP bool
+	// Connect: the UDP record was a connect, so no datagram may have moved
+	// yet, and conntrack may have no entry for the flow (notTranslated). The
+	// finder looks such a flow up again while it is not proven.
+	Connect bool
 }
 
 // netView is one read of a network namespace's addresses and TCP sockets,

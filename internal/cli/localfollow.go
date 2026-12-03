@@ -58,6 +58,8 @@ type localFollow struct {
 	// ends are the traced processes' ends of connections seen lately
 	// (ownends.go).
 	ends map[connEnd]ownEnd
+	// flows are the UDP flows asked about lately, and when (udpfollow.go).
+	flows map[udpFlow]time.Time
 	// past are the processes that have exited, by pid, until their records
 	// were handled (followpast.go).
 	past map[uint32][]*pastProcess
@@ -105,7 +107,8 @@ func newLocalFollow(cfg runConfig) *localFollow {
 	}
 	l := &localFollow{graph: newFollowGraph(cfg.followHops), max: cfg.followMax,
 		via: map[incarnation]target.PeerQuery{}, waiting: map[incarnation]int{},
-		ends: map[connEnd]ownEnd{}, past: map[uint32][]*pastProcess{}, named: map[string]bool{}, now: time.Now}
+		ends: map[connEnd]ownEnd{}, flows: map[udpFlow]time.Time{}, past: map[uint32][]*pastProcess{},
+		named: map[string]bool{}, now: time.Now}
 	// So via and waiting are bounded as the graph is.
 	l.graph.dropped = func(p incarnation) {
 		delete(l.via, p)
@@ -657,9 +660,13 @@ func hopText(hop int) string {
 	return fmt.Sprint(hop)
 }
 
-// connText names q's connection by its two ends, the traced process's
-// first. It claims no role, which may be a guess (connection).
+// connText names q's connection, or UDP flow (decision #56), by its two
+// ends, the traced process's first. It claims no role, which may be a
+// guess (connection).
 func connText(q target.PeerQuery) string {
+	if q.UDP {
+		return fmt.Sprintf("UDP flow %s - %s", q.Local, q.Remote)
+	}
 	return fmt.Sprintf("connection %s - %s", q.Local, q.Remote)
 }
 

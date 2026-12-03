@@ -269,7 +269,7 @@ func (f *peerFinder) round() {
 	due := time.Now().Add(f.retryEvery)
 	for _, r := range res {
 		n := tries[r.Query] + 1
-		if errors.Is(r.Err, target.ErrManagerOnly) && n < maxPeerTries && len(f.retries) < maxPendingPeers {
+		if retried(r) && n < maxPeerTries && len(f.retries) < maxPendingPeers {
 			f.retries = append(f.retries, peerRetry{q: r.Query, due: due, tries: n})
 		}
 	}
@@ -277,6 +277,15 @@ func (f *peerFinder) round() {
 	f.results = append(f.results, res...)
 	f.mu.Unlock()
 	post(f.ready)
+}
+
+// retried reports whether r's lookup is tried again: a listener only the
+// service manager holds, whose service this connection may start, and a
+// UDP connect not proven yet, whose first datagram may be what makes
+// conntrack's entry for it (decision #56).
+func retried(r target.PeerResult) bool {
+	return errors.Is(r.Err, target.ErrManagerOnly) ||
+		(r.Query.UDP && r.Query.Connect && errors.Is(r.Err, target.ErrPeerUnproven))
 }
 
 // take removes and returns due retries and waiting connections, up to
