@@ -41,17 +41,26 @@ Part of [Following local peers](../following.md), in
     (`iormesh_creator_class`) and its inheritance (`iormesh_inherit`).
     So a followed process makes no record and activates no followed
     word, nor is one refused; its children get no entry and no class.
-    `target_map` is read first, and as before, everywhere: a target, a
+    One read is not of a `follow_map` word: the inheritance's path for
+    a creator of unknown class reads the switch too, and once it is set
+    returns unknown, as a session that does not follow does, without
+    raising a followed child to a target or giving `none` to an older
+    creator. `target_map` is read first, and as before, everywhere: a target, a
     target's child, and a followed process that has a target word (a
     promotion, #52) are traced as before. The cleanup of followed
     entries stays as it is: an exit removes them, a target child's
     insert removes its followed entry, a re-arm re-arms both.
   - **The barrier.** Setting the switch is not enough: a program that
     read it a moment before can still reserve its record after
-    userspace has read the ring's position for the mark. Every BPF
-    program runs inside an RCU read-side section, its whole run with
-    it (`__bpf_trace_run` and `trace_call_bpf` in v5.14
-    `bpf_trace.c`; the test runs and iterators too). So after the
+    userspace has read the ring's position for the mark. Every program
+    here (none sleepable) runs inside an RCU read-side section, its
+    whole run with it. *What was read* (review round 1): v5.14
+    `bpf_trace.c`'s `__bpf_trace_run` (raw tracepoints, under
+    `rcu_read_lock`) and `trace_call_bpf` (classic tracepoints, under
+    `BPF_PROG_RUN_ARRAY_CHECK`). Not read: `include/linux/bpf.h`, where
+    that macro takes the lock, the test-run path (`net/bpf/test_run.c`)
+    and the iterators' (`bpf_iter_run_prog`); for those the claim rests
+    on upstream's general rule for non-sleepable programs. So after the
     switch userspace waits for a grace period: it updates the one
     element of a small `BPF_MAP_TYPE_ARRAY_OF_MAPS`, `drain_sync_map`,
     whose update waits with `synchronize_rcu()` for every program that
