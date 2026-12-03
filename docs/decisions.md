@@ -41,7 +41,7 @@ then open only the part you need.
     #41, #42.
   - [Redaction](decisions/decided/redaction.md) — #44.
   - [Following local peers](decisions/decided/following.md) — #45,
-    #48, #52, #53, #54, #55; an index of its own.
+    #48, #52, #53, #54, #55, #56; an index of its own.
   - [Which process a queued record belongs
     to](decisions/decided/process-order.md) — #46, #47.
   - [Rows of a peer lookup](decisions/decided/peer-lookup.md) — #49.
@@ -62,7 +62,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #56.
+next free number is #57.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -158,3 +158,5 @@ next free number is #56.
   loop](decisions/decided/following/seeding.md) — decided
 - **#55** [A session follows nothing that another live session
   traces](decisions/decided/following/claims.md) — decided
+- **#56** [A UDP peer is followed where a connect ties
+  it](decisions/decided/following/udp.md) — decided

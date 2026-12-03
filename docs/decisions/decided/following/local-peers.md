@@ -82,7 +82,9 @@ Part of [Following local peers](../following.md), in
   - **UDP** is followed only if it can be done soundly: exactly
     one local socket matches. Otherwise it is left out and the
     docs say why. Unix sockets and pipes are not network traffic
-    and are out of scope.
+    and are out of scope. *Settled by [#56](udp.md) (task sq4):* a
+    connect must tie the two sockets, and several sockets count as
+    one where they all have the same holders.
   - **Never followed**, which is not an allowlist: service
     managers (#23), any iormesh tracer, kernel-owned sockets, and
     the controller's SSH/rsync transport by `expand`'s rule

@@ -42,3 +42,9 @@ Each part is its own file; open only the one you need.
   tracer, decided under a root-only lock; PID and mount namespaces,
   a failed scan, unprivileged users, the spike's measurements, the
   races, the constructions compared and the v5.14 APIs.
+- [UDP peers](following/udp.md) — #56: a UDP peer is followed where a
+  connect ties it (a mirror, a traced socket connected to a service, a
+  client connected to a traced socket); the kernel's lookup order,
+  several sockets with the same holders, NAT, who the peer is, the
+  triggers, what stays out and why, the races, the constructions
+  compared and the v5.14 sources read.
