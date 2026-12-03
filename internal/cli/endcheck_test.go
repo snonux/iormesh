@@ -239,6 +239,27 @@ func TestEndCheckAgainAfterNewTarget(t *testing.T) {
 	_ = c.Close()
 }
 
+// TestEndCheckIgnoresFollowedForks: a followed process that forks without
+// pause while the check waits for its mark does not begin the check again:
+// a followed child keeps no session going. When every new live process
+// began it afresh, TestFollowLocalDrainSwitch's session never ended.
+func TestEndCheckIgnoresFollowedForks(t *testing.T) {
+	ft := newFollowTest(t, runConfig{})
+	ft.starts[20], ft.starts[21], ft.starts[22] = startTick, startTick, startTick
+	ft.up(20, 21, 22)
+	ft.reveal(10, 20)
+	ft.live[10] = false
+	ft.handle(exitOf(10))
+	endedNow(t, ft.s, false, "the pass and the mark first")
+	ft.handle(classed(types.ClassFollowed, forkAt(20, 21, startTick+10)))
+	ft.handle(classed(types.ClassFollowed, forkAt(20, 22, startTick+11)))
+	ft.handle(bpf.DrainMark{})
+	endedNow(t, ft.s, true, "only followed processes run")
+	if ft.tr.fullPasses != 1 {
+		t.Errorf("%d activation passes, want 1", ft.tr.fullPasses)
+	}
+}
+
 // TestFinishNamesUnknown: at a session's end, however it ended (a stop
 // here), finish reads the maps once more before the tracer closes: a
 // running process with a target word the session does not know is named

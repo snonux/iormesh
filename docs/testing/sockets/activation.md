@@ -332,7 +332,10 @@ pass, a mark and a look at the kernel's maps. Logs `bin/pq4-01` to
   refusal with no word it passes leaves the live set (red: no check
   ran while it was live), one with a word stays; a port session that
   does not follow runs the check; a target that joins and exits
-  between two looks begins the check again; `finish` names and counts
+  between two looks begins the check again, a followed process's
+  forks do not (`TestEndCheckIgnoresFollowedForks`, found by
+  `TestFollowLocalDrainSwitch` timing out in the final checks);
+  `finish` names and counts
   what the maps still hold (`TestFinishNamesUnknown`). Eight mutations,
   one at a time, each caught; the last (no new check after a new live
   process) only once `TestEndCheckAgainAfterNewTarget` was added. The

@@ -74,6 +74,7 @@ func (s *session) activatedTarget(pid uint32, inc uint64) error {
 	case live != inc:
 		s.foundNoFork(pid, had && live == 0)
 		s.setLive(pid, inc)
+		s.targetJoined()
 	}
 	if s.local == nil {
 		return nil

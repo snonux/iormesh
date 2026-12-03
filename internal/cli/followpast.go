@@ -84,18 +84,23 @@ func (s *session) whoseOf(pid uint32, bootNS uint64, may func(incarnation) bool)
 
 // setLive makes the process that started at start, 0 if that is unknown,
 // pid's live one. Another one the session had there has exited, although
-// neither its exit record nor the liveness check said so yet. A new live
-// process begins any end check afresh (decision #57): it may have children
-// the last check could not see.
+// neither its exit record nor the liveness check said so yet.
 func (s *session) setLive(pid uint32, start uint64) {
-	old, had := s.live[pid]
-	if old != start {
+	if old := s.live[pid]; old != start {
 		s.exited(pid, old)
 	}
-	if !had || old != start {
-		s.check = endCheck{}
-	}
 	s.live[pid] = start
+}
+
+// targetJoined notes that a target the session did not have joined it: any
+// end check begins afresh (decision #57), as the target may have left lost
+// children of its own the last check could not see, also if it exits
+// before the session looks again. Only targets: a followed process does
+// not keep a session going, and a busy followed server forks without
+// pause, which would begin the check again and again and never let it end
+// (TestFollowLocalDrainSwitch).
+func (s *session) targetJoined() {
+	s.check = endCheck{}
 }
 
 // exited notes that pid, traced since start, has exited.

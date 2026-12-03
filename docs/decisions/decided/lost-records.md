@@ -270,10 +270,15 @@ session never learned of.
     saying the end, and the check from ever running. A check that let
     such a process stay (it passes a word) is not run again until
     something changes.
-  - A new live process (any `setLive`) or a port's new owner begins the
-    check afresh: a target that joined and exited between two looks may
-    have left lost children of its own (`TestEndCheckAgainAfterNewTarget`;
-    without it no test failed).
+  - A target that joins the session (its activation or fork record) or
+    a port's new owner begins the check afresh: one that joined and
+    exited between two looks may have left lost children of its own
+    (`TestEndCheckAgainAfterNewTarget`; without it no test failed). A
+    followed process does not: a followed server that forks without
+    pause began the check again at every child, and
+    `TestFollowLocalDrainSwitch`'s session never ended
+    (`TestEndCheckIgnoresFollowedForks`), when any new live process
+    began it.
   - In a session that follows, the check's look can let the mark of an
     ended past process (#45) be asked before the first drain part's
     own, which then comes one mark later.
