@@ -203,11 +203,15 @@ worktree.
 - **Not caught:** removing the barrier passed the widened root test 5
   of 5 times; no test forces a program between its look at the switch
   and its reserve while the switch flips.
-- **Session** (`followdrain_test.go`): `TestDrainSwitch`,
-  `TestDrainSwitchFails`, `TestStopDrainSwitch`,
-  `TestStopDrainTakesNothingOn` (before #53 a stop drain adopted a
-  matching exec), `TestDrainUnfollowed`; each caught by a mutation that
-  puts the old behaviour back.
+- **Session** (`followdrain_test.go`): four tests, each caught by a
+  mutation that puts the old behaviour back (log `nq4-04`):
+  `TestStopDrainTakesNothingOn` (a verdict during the drain: before #53
+  a stop drain adopted a matching exec), `TestStopDrainSwitch` (no
+  switch in the drain after a stop), `TestDrainSwitch` (no switch in
+  part 2) and `TestDrainSwitchFails` (a failed switch not reported).
+  `TestDrainUnfollowed` also checks that a session that does not follow
+  sets no switch; that check has no old behaviour to revert to, as
+  there was no switch before #53.
 - **End to end** (`TestFollowLocalDrainSwitch`): the target exits with
   eight connections while a followed server forks without pause; the
   session ends `targets_exited` within 15 s, without a cut-off.

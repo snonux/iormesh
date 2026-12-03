@@ -214,8 +214,9 @@ test and run every time.
   own to a target (mode 13), so the case passes without the own word
   only if the element is still there (checked by keeping it: the
   mutation then went uncaught). An exited ancestor's pid with a later
-  target's `UNANN` word (mode 10) refuses the child; a running promoted ancestor whose
-  followed word is still `TRACED` (mode 11) places it. Caught: a
+  target's `UNANN` word (mode 10) refuses the child; a running
+  promoted ancestor whose followed word is still `TRACED` (mode 11)
+  places it. Caught: a
   promoted creator only while `UNANN`, a walk without the creator's own
   word, a walk without the ancestor's followed word. Task ps4: that
   running ancestor activates its own word, and deletes its followed

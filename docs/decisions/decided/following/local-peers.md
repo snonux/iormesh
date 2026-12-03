@@ -355,7 +355,8 @@ Part of [Following local peers](../following.md), in
        (task nq4):* one kernel switch stops them all, their children
        included, and a barrier puts every record they made before it
        ahead of the mark; nothing is removed one by one. The drain
-       after a stop sets it too, and no drain takes anything on.
+       after a stop sets it too. Nothing new is followed from the
+       switch on, and no drain judges a matching exec.
     3. Only the targets' sockets can make records now. As without
        following, it ends after 300 ms without a state change of
        theirs, 2 s at most. The followed processes' sockets do not
