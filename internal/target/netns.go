@@ -228,10 +228,13 @@ func ipv6Usable(flags string) bool {
 const conntrackFresh = 2 * time.Second
 
 // notTranslated returns nil if no NAT in pid's network namespace can have
-// redirected q's closed outbound connection, else ErrPeerUnproven. It is
-// asked at the boot time now, 0 if unknown. netfilter's NAT needs a
-// conntrack entry, which outlives the connection by some seconds. IPVS
-// keeps its own state, so with IPVS there nothing is proven.
+// redirected q's closed outbound connection, or q's UDP flow, else
+// ErrPeerUnproven. It is asked at the boot time now, 0 if unknown.
+// netfilter's NAT needs a conntrack entry, which outlives the connection
+// by some seconds, and a UDP flow's last datagram by at least 30 s
+// (decision #56). A UDP flow's entry may have either end as its first
+// sender, its original direction. IPVS keeps its own state, so with IPVS there
+// nothing is proven.
 func (p ProcFS) notTranslated(pid uint32, q PeerQuery, now uint64) error {
 	if _, err := os.Stat(p.path(pid, "net/ip_vs")); err == nil {
 		return ErrPeerUnproven
@@ -243,11 +246,16 @@ func (p ProcFS) notTranslated(pid uint32, q PeerQuery, now uint64) error {
 		return fmt.Errorf("%w: conntrack's table is not readable", ErrPeerUnproven)
 	}
 	entries, plain, translated := 0, false, false
+	proto := "tcp"
+	if q.UDP {
+		proto = "udp"
+	}
 	err := p.eachLine(pid, "nf_conntrack", func(line string) bool {
 		entries++
-		orig, reply, ok := conntrackTuples(line)
-		if ok && orig == [2]netip.AddrPort{q.Local, q.Remote} {
-			mirror := reply == [2]netip.AddrPort{q.Remote, q.Local}
+		orig, reply, ok := conntrackTuples(line, proto)
+		if ok && (orig == [2]netip.AddrPort{q.Local, q.Remote} ||
+			(q.UDP && orig == [2]netip.AddrPort{q.Remote, q.Local})) {
+			mirror := reply == [2]netip.AddrPort{orig[1], orig[0]}
 			plain, translated = plain || mirror, translated || !mirror
 		}
 		return !translated
@@ -262,12 +270,15 @@ func (p ProcFS) notTranslated(pid uint32, q PeerQuery, now uint64) error {
 	return nil
 }
 
-// conntrackTuples returns the original and the reply direction of a TCP
-// entry of nf_conntrack, each as source and destination.
-func conntrackTuples(line string) (orig, reply [2]netip.AddrPort, ok bool) {
+// conntrackTuples returns the original and the reply direction of an entry
+// of nf_conntrack of the protocol proto ("tcp", "udp"), each as source and
+// destination. The line is ct_seq_show's (Linux 5.14): the family, its
+// number, the protocol's name and number, then key=value words, of which
+// src, dst, sport and dport come once for each direction.
+func conntrackTuples(line, proto string) (orig, reply [2]netip.AddrPort, ok bool) {
 	var vals []string
 	f := strings.Fields(line)
-	if len(f) < 3 || f[2] != "tcp" {
+	if len(f) < 3 || f[2] != proto {
 		return orig, reply, false
 	}
 	for _, w := range f {

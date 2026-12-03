@@ -2,7 +2,10 @@ package target
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -264,6 +267,71 @@ func TestUDPPeerNoUnicast(t *testing.T) {
 		c.v4, c.local = []sockRow{x}, "0.0.0.0:5353"
 		c.run(t)
 	}
+}
+
+// TestUDPPeerNAT: every case rules NAT out with conntrack's UDP lines
+// (ct_seq_show, Linux 5.14), whichever end sent first; no conntrack at all
+// is proof, IPVS is none.
+func TestUDPPeerNAT(t *testing.T) {
+	const line = "ipv4     2 udp      17 29 src=%s dst=%s sport=%d dport=%d packets=1 bytes=40 " +
+		"src=%s dst=%s sport=%d dport=%d packets=1 bytes=40 mark=0 use=2\n"
+	plain := fmt.Sprintf(line, "127.0.0.1", "127.0.0.1", 40000, 53, "127.0.0.1", "127.0.0.1", 53, 40000)
+	reverse := fmt.Sprintf(line, "127.0.0.1", "127.0.0.1", 53, 40000, "127.0.0.1", "127.0.0.1", 40000, 53)
+	redirected := fmt.Sprintf(line, "127.0.0.1", "127.0.0.1", 40000, 53, "127.0.0.1", "127.0.0.1", 5353, 40000)
+	translated := fmt.Sprintf(line, "127.0.0.1", "127.0.0.1", 40000, 53, "172.17.0.2", "127.0.0.1", 53, 40000)
+	other := fmt.Sprintf(line, "10.0.0.5", "10.0.0.9", 1, 2, "10.0.0.9", "10.0.0.5", 2, 1)
+	tcp := strings.Replace(strings.Replace(plain, "udp      17 29", "tcp      6 9 ESTABLISHED", 1), "packets=1 bytes=40 ", "", 2)
+	cases := []struct {
+		name      string
+		loaded    bool
+		conntrack string // "-": no file
+		ipvs, ok  bool
+	}{
+		{"conntrack not loaded", false, "-", false, true},
+		{"conntrack tracks nothing here", true, "", false, true},
+		{"entry is the plain mirror", true, other + plain, false, true},
+		{"the service sent first", true, reverse, false, true},
+		{"entry was redirected", true, redirected, false, false},
+		{"entry was translated", true, translated, false, false},
+		{"no entry for the flow", true, other, false, false},
+		{"only a TCP entry", true, tcp, false, false},
+		{"loaded but unreadable", true, "-", false, false},
+		{"IPVS", false, "-", true, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f := udpHost(t)
+			f.table(10, "udp", sockRow{"127.0.0.1:40000", "127.0.0.1:53", "01", "900", 0},
+				sockRow{"127.0.0.1:53", unbound, "07", "111", 0})
+			if c.loaded {
+				f.write(filepath.Join(f.root, "sys/net/netfilter"), "nf_conntrack_count", "0\n")
+			}
+			if c.conntrack != "-" {
+				f.net(10, "nf_conntrack", c.conntrack)
+			}
+			if c.ipvs {
+				f.net(10, "ip_vs", "IP Virtual Server version 1.2.1 (size=4096)\n")
+			}
+			q := udpQuery("127.0.0.1:40000", "127.0.0.1:53")
+			if c.ok {
+				wantPeer(t, f, q, 20)
+			} else {
+				wantNoPeer(t, f, q, ErrPeerUnproven)
+			}
+		})
+	}
+}
+
+// TestUDPPeerNATClientOfX: in case 3 the flow's end at X is the one the
+// client is connected to, not X's wildcard.
+func TestUDPPeerNATClientOfX(t *testing.T) {
+	f := udpHost(t)
+	f.table(10, "udp", sockRow{"0.0.0.0:53", unbound, "07", "900", 0},
+		sockRow{"127.0.0.1:40000", "127.0.0.1:53", "01", "111", 0})
+	f.write(filepath.Join(f.root, "sys/net/netfilter"), "nf_conntrack_count", "0\n")
+	f.net(10, "nf_conntrack", "ipv4     2 udp      17 29 src=127.0.0.1 dst=127.0.0.1 sport=40000 dport=53 "+
+		"src=127.0.0.1 dst=127.0.0.1 sport=53 dport=40000 mark=0 use=2\n")
+	wantPeer(t, f, udpQuery("0.0.0.0:53", "127.0.0.1:40000"), 20)
 }
 
 // TestUDPPeerErrors: an unconnected pair says why.

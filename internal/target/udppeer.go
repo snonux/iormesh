@@ -117,13 +117,29 @@ func (v *netView) fromX(q PeerQuery) (PeerSockets, error) {
 	case len(top) == 0:
 		return PeerSockets{}, ErrPeerGone
 	case !unconnected(top[0]): // all of top score alike: case 1
-		return peerSockets(top), nil
 	case !oneHost(q.Remote.Addr(), q.Local.Addr()):
 		return PeerSockets{}, ErrPeerUnproven
 	case q.Remote.Addr().Is4() && dualStackOnly(top):
 		return PeerSockets{}, ErrPeerUnproven // it may be IPv6-only
 	}
+	if err := v.natFree(q, q.Local); err != nil {
+		return PeerSockets{}, err
+	}
 	return peerSockets(top), nil
+}
+
+// natFree returns nil if NAT is ruled out for the flow between the ends
+// local and q's remote one (notTranslated, decision #56), else why not. A
+// failure is remembered for q's process and that flow, as closedHere's.
+func (v *netView) natFree(q PeerQuery, local netip.AddrPort) error {
+	q.Local = local
+	key := failKey{q.PID, q.StartNS, "udp " + local.String() + " " + q.Remote.String()}
+	if err := v.failed.get(key); err != nil {
+		return err
+	}
+	err := v.p.notTranslated(v.pid, q, v.bootNow())
+	v.failed.put(key, err)
+	return err
 }
 
 // toX answers case 3: X is unconnected, and each socket bound at R that is
@@ -145,6 +161,11 @@ func (v *netView) toX(q PeerQuery) (PeerSockets, error) {
 		case !owned || !oneHost(q.Remote.Addr(), s.remote.Addr()) || !v.allX(q, receivers(v.udp, q.Remote, s.remote)):
 			err = ErrPeerUnproven
 		default:
+			// The flow's end at X is the one the client is connected to.
+			if nerr := v.natFree(q, s.remote); nerr != nil {
+				err = nerr
+				continue
+			}
 			peers = append(peers, s)
 		}
 	}
