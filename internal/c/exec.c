@@ -953,9 +953,14 @@ static __always_inline int iormesh_word_of(__u64 w, __u64 start) {
 // TRACED(start), as it did when it forked (its gate activated it). A later
 // process of the pid has no such element: the exit removed the ancestor's,
 // and a stale TRACED word is re-armed by the fork hook of the pid's next
-// process. A promoted ancestor whose followed word is not TRACED (one
-// re-armed by a take-on, not activated since) is missed: its descendant's
-// child is refused, counted (follow_limit). Only the walk asks.
+// process. The ancestor can activate its UNANN target word itself between
+// the two reads: its word becomes TRACED(start), and that activation
+// deletes its followed element (decision #52). So when the followed
+// element does not answer, the target word is read again, and TRACED(start)
+// names the ancestor exactly (task ps4: the walk refused the child there).
+// A promoted ancestor whose followed word is not TRACED (one re-armed by a
+// take-on, not activated since) is missed: its descendant's child is
+// refused, counted (follow_limit). Only the walk asks.
 static __always_inline int iormesh_target_word_of(__u32 pid, __u64 start, int current) {
     struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
     struct iormesh_followed *f;
@@ -969,7 +974,9 @@ static __always_inline int iormesh_target_word_of(__u32 pid, __u64 start, int cu
     if (current || IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
         return 1;
     f = bpf_map_lookup_elem(&follow_map, &pid);
-    return f && *(volatile __u64 *)&f->word == IORMESH_WORD(IORMESH_STATE_TRACED, start);
+    if (f && *(volatile __u64 *)&f->word == IORMESH_WORD(IORMESH_STATE_TRACED, start))
+        return 1;
+    return *(volatile __u64 *)&t->word == IORMESH_WORD(IORMESH_STATE_TRACED, start);
 }
 
 // iormesh_walk says whether pid's process, the current one, which started

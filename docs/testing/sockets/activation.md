@@ -214,7 +214,11 @@ test and run every time.
   (mode 10) refuses the child; a running promoted ancestor whose
   followed word is still `TRACED` (mode 11) places it. Caught: a
   promoted creator only while `UNANN`, a walk without the creator's own
-  word, a walk without the ancestor's followed word.
+  word, a walk without the ancestor's followed word. Task ps4: that
+  running ancestor activates its own word, and deletes its followed
+  element, after the walk read the word `UNANN` and before it looks at
+  the followed element (mode 12): the child is placed (it was refused,
+  counted). Caught: a walk without the second read of that word.
 - **`TestAdoptLink`** (`internal/adoption_root_test.go`, private PID
   namespace, pid 1 the followed creator): the child's activation record
   names pid 1 with the fork record's creator start; taken on again

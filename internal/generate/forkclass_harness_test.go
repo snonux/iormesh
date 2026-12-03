@@ -50,9 +50,10 @@ import (
 // its pid was given, before this one's start. Mode 9 is mode 5, and two
 // map calls later another thread of the creator activates that word: it
 // becomes TRACED(45), and that thread deletes the creator's followed
-// element (review K1 of task oq4). In modes 7, 8, 10 and 11, at is the
-// length of a chain of links from the creator to a target (sim_chain);
-// userspace does nothing. In mode 4, at the at-th
+// element (review K1 of task oq4). In modes 7, 8, 10, 11 and 12, at is
+// the length of a chain of links from the creator to a target
+// (sim_chain); userspace does nothing, and in mode 12 the last ancestor
+// activates its own word during the walk (sim_top). In mode 4, at the at-th
 // exchange on the child's
 // target_map element, the map has reused that element: it was deleted and
 // given to pid 201 with a new bound, and the child's key was inserted
@@ -279,11 +280,23 @@ static void sim_step(void) {
     SIM_T(CHILD).word = IORMESH_WORD(IORMESH_STATE_UNANN, 60);
 }
 
+// sim_top is the last ancestor of sim_chain's links, and sim_top_start its
+// start. In mode 12 it activates its own target word, which deletes its
+// followed element, just before the first lookup of that element: after
+// the walk read its UNANN target word, before it looks at its followed
+// one (task ps4).
+static __u32 sim_top;
+static __u64 sim_top_start;
+
 static void *bpf_map_lookup_elem(void *map, const void *key) {
     __u32 pid = *(const __u32 *)key;
 
     if (map == &follow_refused_map)
         return &sim_refused;
+    if (sim_mode == 12 && map == &follow_map && pid == sim_top && sim_followed[pid].word) {
+        SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_TRACED, sim_top_start);
+        sim_followed[pid] = sim_no_followed;
+    }
     sim_step();
     if (map == &target_map)
         return SIM_T(pid).word ? &SIM_T(pid) : NULL;
@@ -404,10 +417,11 @@ static void sim_put(__u32 pid, char entry) {
 // (decision #52's walk): the last ancestor has a target word, TRACED with
 // its own start (mode 7), or with another process's (mode 8), or UNANN
 // with a bound after its start: in mode 10 it has exited, and its pid is
-// another process's, a target with no followed element; in mode 11 it
-// runs, promoted, and its followed element still holds TRACED with its
-// start. Each link's bound is its own process's start plus one, as a fork
-// bound comes after the start.
+// another process's, a target with no followed element; in modes 11 and
+// 12 it runs, promoted, and its followed element still holds TRACED with
+// its start (in mode 12 until it activates its target word, sim_top).
+// Each link's bound is its own process's start plus one, as a fork bound
+// comes after the start.
 static void sim_chain(int depth, int mode) {
     __u32 pid = 100;
     __u64 start = 45;
@@ -424,10 +438,12 @@ static void sim_chain(int depth, int mode) {
         start = up_start;
     }
     SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_TRACED, mode == 8 ? start + 1 : start);
-    if (mode == 10 || mode == 11)
+    if (mode >= 10)
         SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_UNANN, start + 5);
-    if (mode == 11)
+    if (mode >= 11)
         sim_followed[pid].word = IORMESH_WORD(IORMESH_STATE_TRACED, start);
+    sim_top = pid;
+    sim_top_start = start;
 }
 
 // sim_letter shows a word: T or F traced, U not announced, P pending, N
@@ -609,6 +625,11 @@ var forkClassScenarios = []forkClassScenario{
 	// not (mode 10), though its bound is after the ancestor's start.
 	{"walk: an exited ancestor's pid, a later target's word", "100 f n 01 1 10", "x -- 0 1 0 0 0 1"},
 	{"walk: a promoted ancestor not activated yet", "100 f n 01 1 11", "2 U- 2 0 0 0 1 0"},
+	// Task ps4: that ancestor activates its own target word, TRACED with
+	// its start, and so deletes its followed element, after the walk read
+	// the word UNANN and before it looks at the followed element (mode
+	// 12). The ancestor still runs, and the child must still be placed.
+	{"walk: a promoted ancestor activated between its two looks", "100 f n 01 1 12", "2 U- 2 0 0 0 1 0"},
 	// Review K1 of task oq4: userspace promotes the followed creator before
 	// map call 3, after the gate, so the class read finds its target word
 	// UNANN and the followed word TRACED, and before the promoted look
@@ -739,6 +760,11 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 		"    return 1;", "walk: an exited ancestor's pid, a later target's word"},
 	"a walk without the creator's own word": {"    if (iormesh_target_word_of(pid, start, 1))\n        return 1;\n",
 		"", "promoted creator activated before the walk"},
+	// Task ps4: no second read of an ancestor's target word once its
+	// followed element does not answer, as before the task.
+	"a walk without the ancestor's second read": {
+		"    return *(volatile __u64 *)&t->word == IORMESH_WORD(IORMESH_STATE_TRACED, start);",
+		"    return 0;", "walk: a promoted ancestor activated between its two looks"},
 	"a promoted creator only while UNANN": {
 		"    if (IORMESH_WORD_STATE(w) != IORMESH_STATE_UNANN && IORMESH_WORD_STATE(w) != IORMESH_STATE_TRACED)",
 		"    if (IORMESH_WORD_STATE(w) != IORMESH_STATE_UNANN)", "promoted creator activated by another thread"},

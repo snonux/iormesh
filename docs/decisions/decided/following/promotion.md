@@ -164,7 +164,11 @@ activation, and settles what both left to task oq4.
     ancestor still runs (its followed element still `TRACED(s)`), the
     child goes into `target_map` with its bound, and its record says
     target. An `UNANN` word alone would also pass a later target at an
-    exited ancestor's pid, whose bound is after its own start. The walk
+    exited ancestor's pid, whose bound is after its own start. If the
+    followed element does not answer, the target word is read again:
+    the ancestor can activate it, `TRACED(s)`, between the two reads,
+    and that deletes its followed element (task ps4; the walk refused
+    the child there). The walk
     reads the word and the link's bound again after the link, so an
     element given to another process in between stops it. Only this
     rare path walks; the fast paths and every other fork are unchanged.
@@ -206,6 +210,7 @@ activation, and settles what both left to task oq4.
     | a descendant's fork record is lost | its activation record names its creator before any record of its own, if its element is its own; an earlier process's or a re-armed element names none (a rare miss, above) |
     | another thread of the moved process activates its word during a fork | the fork hook takes `TRACED` with the creator's own start as a target too; with `follow_map` full the walk looks at the creator's own word first |
     | an ancestor in the walk has exited, and its pid is a new target's | its followed element no longer holds `TRACED` with its start: no target |
+    | an ancestor in the walk activates its own `UNANN` word between the walk's two looks | the target word, read again, is `TRACED` with its start (task ps4) |
     | a descendant whose fork record is lost makes no record at all | the activation pass of a seeding, or the one before a port session ends, activates it |
     | a descendant exits before its move | the pidfd check writes nothing |
     | it exits after the write | the word never activates; the sweep withdraws it |
@@ -328,6 +333,8 @@ activation, and settles what both left to task oq4.
     target joining the live set without following; the fork harness's
     creator whose word another thread activates (with room, with
     `follow_map` full, and before the walk) and a walk past an exited
-    or to a running promoted ancestor. Task ps4 added: a stale exec
+    or to a running promoted ancestor. Task ps4 added: a promoted
+    ancestor that activates its word between the walk's two looks at it
+    (fork harness, mode 12); a stale exec
     record without a start, and one within the live process's tick
     whose exact start the correlator knows to be another's.
