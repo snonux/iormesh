@@ -25,3 +25,9 @@ Each part is its own file; open only the one you need.
   followed process's creator, the slot is freed, the fork hook's
   order, the budget's walk, the app link on the matching exec, the
   races and the constructions compared.
+- [One switch stops the followed processes](following/drain-switch.md)
+  — #53: at a session's end one kernel switch, a barrier and a mark
+  replace removing followed processes one by one; what the kernel
+  hides, forks while it flips, promotions in flight, words that never
+  activate, the entries left, #48's last open point, the races and
+  the constructions compared.

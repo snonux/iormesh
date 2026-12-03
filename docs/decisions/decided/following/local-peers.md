@@ -351,7 +351,11 @@ Part of [Following local peers](../following.md), in
        resumes the session if it runs.
     2. It stops tracing the processes it only follows, and the
        children they forked meanwhile, and waits for a second mark,
-       behind their records.
+       behind their records. *Replaced by [#53](drain-switch.md)
+       (task nq4):* one kernel switch stops them all, their children
+       included, and a barrier puts every record they made before it
+       ahead of the mark; nothing is removed one by one. The drain
+       after a stop sets it too, and no drain takes anything on.
     3. Only the targets' sockets can make records now. As without
        following, it ends after 300 ms without a state change of
        theirs, 2 s at most. The followed processes' sockets do not

@@ -262,8 +262,12 @@ Part of [Following local peers](../following.md), in
     - if the session removes the creator's entry and adds the child as
       followed, both while its fork hook runs, the record says unknown
       but the child's entry followed. Its children's hops are unknown.
+      *Settled by [#53](drain-switch.md) (task nq4):* the session no
+      longer removes any entry; the drain's switch flipping during a
+      fork hook never submits such a record.
   - **Left to others.** oq4: promotion with descendants and its
-    record (decided and built in [#52](promotion.md)). nq4: the drain still
-    removes followed processes one by one. **Not proven on el9:**
+    record (decided and built in [#52](promotion.md)). nq4: the drain
+    removed followed processes one by one; one kernel switch replaces
+    that ([#53](drain-switch.md)). **Not proven on el9:**
     nothing here was loaded or run there.
     The v5.14 source above is upstream's, not el9's.

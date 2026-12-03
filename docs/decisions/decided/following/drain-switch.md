@@ -1,0 +1,222 @@
+# Decided — one switch stops the followed processes
+
+Part of [Following local peers](../following.md), in
+[Decisions](../../../decisions.md). It replaces the second part of
+[#45](local-peers.md)'s final drain and settles
+[#48](process-class.md)'s last open point.
+
+- **#53 One kernel switch stops the followed processes at a session's
+  end** — task nq4, 2026-12-03. Designed by reading, with the
+  orchestrator's answers to its open questions; decided before the
+  code.
+
+  **What it settles.** At the end of a session that follows (#45, "The
+  final drain", part 2), the session removed each followed process it
+  knew from the maps (`RemoveTarget`), then asked for a mark. That left
+  four holes. A child a followed process forked before its creator's
+  removal stayed traced until the session handled its fork record, and
+  so did that child's own children: their records came after the mark.
+  A program that had found an entry before its removal could still
+  reserve its record after the mark was asked for, so "behind their
+  records" was not proven. A removal by pid takes whatever entry the
+  pid has now: if the followed process had exited and a target's child
+  had its pid, that target lost its entry, untraced without a report.
+  And a removal of a creator's entry while its fork hook ran was #48's
+  last open point. Since #53 one switch in the kernel stops every
+  followed process at once, their children included, and the session
+  removes no entry at all.
+
+  - **The switch.** One more slot of `clock_map`,
+    `IORMESH_CLOCK_DRAIN`: 0 while the session follows, then the time
+    the session stopped following, a bound (#51) that
+    `IORMESH_OP_DRAIN` writes once by compare-and-exchange from 0. It
+    is never cleared: a session that stops following does not start
+    again. A session that does not follow never sets it.
+  - **What it changes in the kernel.** Wherever the kernel finds a
+    process's `follow_map` word, it first looks at the switch, and if
+    it is set treats that word as absent, as a session that does not
+    follow would (`IORMESH_FOLLOWED` off): `iormesh_gate`,
+    `iormesh_entry_class`, `iormesh_entry_live`, the followed branch
+    of the activation (`iormesh_act_once`), the fork hook's class
+    (`iormesh_creator_class`) and its inheritance (`iormesh_inherit`).
+    So a followed process makes no record and activates no followed
+    word, nor is one refused; its children get no entry and no class.
+    `target_map` is read first, and as before, everywhere: a target, a
+    target's child, and a followed process that has a target word (a
+    promotion, #52) are traced as before. The cleanup of followed
+    entries stays as it is: an exit removes them, a target child's
+    insert removes its followed entry, a re-arm re-arms both.
+  - **The barrier.** Setting the switch is not enough: a program that
+    read it a moment before can still reserve its record after
+    userspace has read the ring's position for the mark. Every BPF
+    program runs inside an RCU read-side section, its whole run with
+    it (`__bpf_trace_run` and `trace_call_bpf` in v5.14
+    `bpf_trace.c`; the test runs and iterators too). So after the
+    switch userspace waits for a grace period: it updates the one
+    element of a small `BPF_MAP_TYPE_ARRAY_OF_MAPS`, `drain_sync_map`,
+    whose update waits with `synchronize_rcu()` for every program that
+    may run with the old values (`maybe_wait_bpf_programs`, upstream
+    since 4.20). When that returns, every run that saw the switch open
+    has ended, and its record, if it made one, has its place in the
+    ring; every later run sees the switch set. Only then is the mark
+    asked for (`bpf.Tracer.MarkDrain`).
+    *Checked before the code* in upstream v5.14's
+    `kernel/bpf/syscall.c`: `bpf_map_update_value` updates an
+    `ARRAY_OF_MAPS` (an fd array) and then calls
+    `maybe_wait_bpf_programs`, which runs `synchronize_rcu()` for the
+    two map-in-map types, also when the update failed. el9's source was
+    not read; its root runs are task vq4's.
+  - **The mark.** So no record a followed process makes itself, of
+    any kind, comes after that mark: syscalls, fork, exec, exit,
+    signal and rename records, activations and seeded sockets. The
+    records before it are all those it made before the switch, except
+    those the kernel dropped or skipped (counted where it can). Its
+    sockets' state changes are not its own records: they come from
+    `sock_owner_map` and go on, as #45's part 3 says, and part 3
+    still counts only the targets' sockets.
+  - **The session's end.** Part 2 of #45's drain is now: set the
+    switch and wait for the barrier (`bpf.Tracer.StopFollowed`), then
+    ask for the mark and wait for it, at most 30 s as before. The
+    session removes no entry and calls nothing per process, also not
+    for fork records it handles later. If the switch or the barrier
+    fails, the followed processes may still be traced; the drain goes
+    on to its mark and its third part, and the cut-off's drop event
+    and stderr line say that records of followed processes may be
+    missing. Parts 1 and 3, and a session that does not follow, are
+    unchanged.
+  - **Every drain sets it** (*the orchestrator's answer*). The drain
+    after a signal or the duration, the one a pattern session always
+    has, sets the switch too, once, as it begins; it asks for no mark
+    and still ends on quiet, now reachable while followed processes
+    are busy. From the start of any drain the session takes nothing
+    on: no peer (#45), and no pattern verdict. An exec record judged
+    then is neither adopted nor dismissed; its pending word stays
+    until the tracer closes. Before #53 the drain after a stop still
+    adopted a matching exec. A followed process's exec after the
+    switch is an untraced process's for the exec watch, and so falls
+    under that rule.
+  - **The kernel refuses a followed adoption after the switch**
+    (*the orchestrator's answer*): `IORMESH_OP_ADOPT` for the followed
+    class answers `IORMESH_ADOPT_STOPPED` and writes nothing, one check
+    of the switch. A word written then would never activate.
+  - **Forks during the drain.** Reads of one word by one CPU never go
+    back in time, and the switch only goes from 0 to set, so within
+    one run of the fork hook, every read after the first that sees it
+    set sees it set. A followed creator's fork:
+
+    | the hook's reads of the switch | the child | its record |
+    | --- | --- | --- |
+    | all open | followed, `UNANN(bound)` | followed, before the mark |
+    | open at the gate, set at the class | no entry | none: discarded, as for an untraced creator |
+    | open until the class, set at the inheritance | no entry, a bound taken for nothing | none |
+    | open until the insert, set at the scope | followed, `UNANN(bound)`, never activates | none |
+    | all set | no entry | none, unless the child's pid has a live target word of its own (below) |
+
+    The child runs only after the hook returns, so a child whose word
+    activated before the switch made its records before the barrier
+    ended; one whose word did not activate never will. A creator
+    promoted to a target (#52) keeps its class: the fork hook asks for
+    its target word before the switch can matter. If the child's pid
+    has a live target word (an earlier process's, left by a skipped
+    exit, re-armed by the hook), the record is the child's, of class
+    unknown as for any untraced creator, and the child refuses that
+    word at its first event (#51). The session, past part 1, does not
+    wait for it.
+  - **Promotions in flight (#52).** A process the session is moving to
+    `target_map` has an `UNANN` target word, which the gate reads
+    before the switch: it activates as a target at its next event, and
+    its records and its children's come after the mark as a target's.
+    Part 1 has waited until every target in the session has ended,
+    the moved ones too, so at the switch only #52's rare misses (a
+    descendant the session never learned of) are still followed in
+    the kernel. The switch stops them; the old removal left them
+    traced. The activation pass may now activate a moved word of a
+    process whose followed word is traced, as the switch hides that
+    word (#52's note on the pass).
+  - **`UNANN` words after the switch.** A target word activates or is
+    refused as before. A followed word neither activates nor is
+    refused: no activation or refusal record comes, and a claim the
+    session made for it is never settled (the end resets it, #51). A
+    peer taken on just before the switch keeps its attach event,
+    without records. The sweep may withdraw such words; that changes
+    nothing.
+  - **The entries and the budget afterwards.** Nothing removes
+    followed entries at the drain: each goes with its process's
+    group-dead exit, or with the tracer. No new one is written: the
+    fork hook writes none, and the session takes nobody on (#45: at
+    the drain nothing new is followed). So the budget no longer
+    matters. A hint bit stays until its pid's group-dead exit, as
+    after a removal before.
+  - **#48's open point.** "If the session removes the creator's entry
+    and adds the child as followed, both while its fork hook runs":
+    the session no longer removes any entry. `RemoveTarget` leaves the
+    session's tracer interface; the root tests keep it to set up
+    their own processes. What is left is the switch flipping during a
+    fork hook, the table above: a record that says unknown while the
+    child's entry is followed cannot happen, as the record is then
+    never submitted.
+  - **Races, and what decides each.**
+
+    | race | result |
+    | --- | --- |
+    | a program read the switch open and reserves after the switch | it ends before the barrier returns: its record is before the mark |
+    | a followed process forks while the switch flips | the table above: no record after the mark; the child is traced only if it activated before the switch |
+    | a followed child's fork record is still queued at the switch | it is before the mark; the child never activates; no call to remove it |
+    | a followed process exits and a target's child takes its pid | no removal by pid, so the target keeps its entry |
+    | a promotion's word is written before or after the switch | target_map is read first: it activates as a target |
+    | the session takes a peer on during the drain | it does not (`takePeers` returns at the drain); the kernel refuses a followed adoption after the switch |
+    | a matching exec is judged during the drain | no verdict: nothing is taken on |
+    | a signal or rename of a followed process after the switch | the gate answers 0: no record, no drop counted (`iormesh_entry_live` hides the word too) |
+    | an iterator (seeding, activation pass) visits a followed process | no class, no seed record, no activation |
+    | the barrier's update fails | cut off: drop event and stderr line |
+
+    As in #48, #51 and #52, the orders are shown on x86_64 only.
+  - **Cost (#25).** A target's record and an untraced process pay
+    nothing: the switch is read only after a `follow_map` word was
+    found. A followed process pays one inlined array lookup and one
+    load per gate. Static slots grow by about that in every inlined
+    gate; measured in the commits that build this, as in #52. At the
+    drain: one test run, one map update and one grace period, a few
+    milliseconds, instead of one syscall per followed process. The
+    sync map needs one inner array of one element.
+  - **Constructions compared.**
+    - *Removing followed processes one by one* (until #53): the four
+      holes above. Replaced.
+    - *The switch without a barrier*: a program that read it open can
+      reserve its record after the mark, if it is interrupted or its
+      vCPU is preempted between the two. Nothing bounds that time, so
+      the mark would prove nothing. Rejected.
+    - *The switch read again after each record's reserve* (#48's fork
+      order, trial fq4): the ring's lock orders it without a barrier,
+      but every reserve site, the generated syscall handlers among
+      them, would need a second read and a discard, and one missed
+      site would break it silently. Rejected.
+    - *Swapping `follow_map` out of a map-in-map*: the swap would be
+      its own barrier, but every followed lookup would become two, and
+      a creator whose element vanished would read as unknown, which
+      raises its children to targets (#48). Rejected.
+    - *Sockets under the switch too*: a state change would need a
+      lookup of its owner's class, which an exited owner no longer
+      has. #45's part 3 already sets them apart by pid. Not done.
+    - *A runtime check of the claim* (counting followed records after
+      the mark): the root tests check it; the session does not.
+    - *Chosen:* the switch in `clock_map`, the barrier, then the mark.
+  - **The orchestrator's answers.** Every drain sets the switch, and
+    pattern verdicts after a drain begins take nothing on; the kernel
+    refuses a followed adoption after the switch; `RemoveTarget`
+    leaves the session's tracer interface, and the tests' checks that
+    nothing is removed stay as guards; arm64 stays open, as for #51.
+  - **Tests** (planned): root, a followed process that forks without
+    pause and the target: after the mark only the target's records,
+    the followed process runs on and keeps its entry; the same with
+    the fork hook's window between its look at the switch and its
+    reserve widened (`Config.TestWiden`), which only by chance shows
+    a missing barrier; a promotion in flight activates after the
+    switch; a followed word taken on before the switch never
+    activates, and a followed adoption after the switch is refused;
+    the fork harness's switch flipping between each two of the hook's
+    map calls; userspace: one switch before the mark, no removal, the
+    failure as a cut-off, the switch and no verdict in the drain after
+    a stop; end to end, a session whose
+    target exits with open connections while a followed process forks
+    without pause ends as `targets_exited`, without a cut-off.

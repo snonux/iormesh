@@ -41,7 +41,7 @@ then open only the part you need.
     #41, #42.
   - [Redaction](decisions/decided/redaction.md) — #44.
   - [Following local peers](decisions/decided/following.md) — #45,
-    #48, #52; an index of its own.
+    #48, #52, #53; an index of its own.
   - [Which process a queued record belongs
     to](decisions/decided/process-order.md) — #46, #47.
   - [Rows of a peer lookup](decisions/decided/peer-lookup.md) — #49.
@@ -62,7 +62,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #53.
+next free number is #54.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -150,4 +150,7 @@ next free number is #53.
   record](decisions/decided/activation.md) — decided
 - **#52** [A followed process that becomes a target takes its
   descendants along](decisions/decided/following/promotion.md) —
+  decided
+- **#53** [One kernel switch stops the followed processes at a
+  session's end](decisions/decided/following/drain-switch.md) —
   decided
