@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -119,6 +120,7 @@ func TestFollowNothingWhenScanFails(t *testing.T) {
 	}
 	fc.roundErr = nil
 	ft.retry()
+	slices.Sort(ft.tr.added) // retryPeers takes the waiting peers in map order
 	ft.wantAdded(20, 21)
 	ft.wantLog(1, "following local peers again")
 	ft.wantLog(1, "following no new local peer")
@@ -138,6 +140,8 @@ func TestClaimFailureStopsRound(t *testing.T) {
 	}
 	delete(fc.errs, 20)
 	ft.retry()
+	// retryPeers takes the waiting peers in map order.
+	slices.Sort(ft.tr.added)
 	ft.wantAdded(20, 21)
 }
 
@@ -204,6 +208,28 @@ func TestOpenLockIgnoresStops(t *testing.T) {
 	defer closeClaims()
 	if err := c.Round(); !errors.Is(err, claims.ErrCannotLook) {
 		t.Errorf("a lock file in a directory anyone can write: %v; want ErrCannotLook", err)
+	}
+}
+
+// TestClaimsTestEnvGated: the claims' test variables are refused under
+// sudo, as the test clock skew is, and accepted otherwise.
+func TestClaimsTestEnvGated(t *testing.T) {
+	for _, name := range []string{claims.TestLockEnv, claims.TestOffEnv} {
+		env := func(k string) string {
+			if k == name {
+				return "1"
+			}
+			return ""
+		}
+		if err := refuseClaimsTestEnv(env, true); !errors.Is(err, errUsage) || !strings.Contains(err.Error(), name) {
+			t.Errorf("%s under sudo: %v; want a usage error naming it", name, err)
+		}
+		if err := refuseClaimsTestEnv(env, false); err != nil {
+			t.Errorf("%s without sudo: %v", name, err)
+		}
+	}
+	if err := refuseClaimsTestEnv(func(string) string { return "" }, true); err != nil {
+		t.Errorf("none set under sudo: %v", err)
 	}
 }
 

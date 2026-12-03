@@ -46,6 +46,9 @@ func runCommand(args []string, stderr io.Writer) error {
 	if cfg.clockSkew, err = runClockSkew(); err != nil {
 		return err
 	}
+	if err := refuseClaimsTestEnv(os.Getenv, runGated()); err != nil {
+		return err
+	}
 	if cfg.clockSkew != 0 {
 		// Loud on purpose: a skewed trace must never pass for a real one.
 		_, _ = fmt.Fprintf(stderr, "iormesh: TEST ONLY: wall clock skewed by %v (%s)\n",
@@ -129,15 +132,8 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// A session that follows holds the claims' lock file before its maps
-	// exist, so another session that sees them sees it hold the file too
-	// (decision #55).
-	var cl claimer
-	if cfg.followLocal && os.Getenv(claims.TestOffEnv) == "" {
-		var closeClaims func()
-		cl, closeClaims = newClaimer(openLock())
-		defer closeClaims()
-	}
+	cl, closeClaims := sessionClaims(cfg)
+	defer closeClaims()
 	tr, err := openTracer(bpf.Config{Pids: pids, ExecWatch: cfg.spec.Mode() == target.ModePattern,
 		Probes: bpf.ProbesFor(cfg.families), NoAggregation: cfg.noAggregation,
 		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg)})
@@ -160,6 +156,25 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	out.activation = s.activationText
 	s.awaitService(act)
 	s.startFollowing()
+	return s.run(ctx, cfg, out, pids, stderr)
+}
+
+// sessionClaims opens the claims of a session run with cfg, and returns
+// what closes them; nil for a session that does not follow, or whose
+// claims the test switch turned off. A session that follows holds the
+// claims' lock file before its maps exist, so another session that sees
+// them sees it hold the file too (decision #55).
+func sessionClaims(cfg runConfig) (claimer, func()) {
+	if !cfg.followLocal || os.Getenv(claims.TestOffEnv) != "" {
+		return nil, func() {}
+	}
+	return newClaimer(openLock())
+}
+
+// run starts the session s, which runTrace set up on its tracer and
+// outputs, says so, and traces until it ends.
+func (s *session) run(ctx context.Context, cfg runConfig, out outputs, pids []uint32, stderr io.Writer) error {
+	tr := s.tr
 	end := func(reason string, err error) error { return s.end(cfg, out, reason, err, stderr) }
 	if err := s.start(pids); err != nil {
 		return end(schema.EndError, err)

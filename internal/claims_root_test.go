@@ -162,11 +162,19 @@ func TestClaimsSeen(t *testing.T) {
 			t.Errorf("pid %d: %v, want %v; %v", c.pid, got, c.want, s)
 		}
 	}
-	start = time.Now()
+	logClaimCosts(t, s, a, cold, warm)
+}
+
+// logClaimCosts logs what TestClaimsSeen's scanner found and what one
+// answer costs.
+func logClaimCosts(t *testing.T, s *claims.Scanner, a *claimsChild, cold, warm time.Duration) {
+	t.Helper()
+	start := time.Now()
 	const asks = 100
 	for range asks {
 		verdict(t, s, a.said[0])
 	}
+	answer := time.Since(start) / asks
 	ids, err := claims.MapIDs()
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +187,7 @@ func TestClaimsSeen(t *testing.T) {
 	}
 	t.Logf("%v", s)
 	t.Logf("maps on the host %d; fds of a tracer %d; first round %v, next %v, one answer %v",
-		len(ids), fdCount(t, a.cmd.Process.Pid), cold, warm, time.Since(start)/asks)
+		len(ids), fdCount(t, a.cmd.Process.Pid), cold, warm, answer)
 }
 
 // TestClaimsKill9: a tracer killed with SIGKILL while it holds the lock

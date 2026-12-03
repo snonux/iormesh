@@ -57,11 +57,18 @@ func testClockSkew(env func(string) string, gated bool) (time.Duration, error) {
 // runClockSkew is testClockSkew for this process's run, gated as
 // confineRun gates it (an unknown own path counts as gated).
 func runClockSkew() (time.Duration, error) {
+	return testClockSkew(os.Getenv, runGated())
+}
+
+// runGated is sudoGated for this process's run; an unknown own path
+// counts as gated. The claims' test variables are gated the same way
+// (refuseClaimsTestEnv).
+func runGated() bool {
 	self, err := os.Executable()
 	if err != nil {
 		self = ""
 	}
-	return testClockSkew(os.Getenv, sudoGated(self, os.Getenv, os.Lstat))
+	return sudoGated(self, os.Getenv, os.Lstat)
 }
 
 // refuseStartClockSkew fails a start with the test-only skew set: the

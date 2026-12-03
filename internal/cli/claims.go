@@ -62,6 +62,10 @@ func (f failedClaims) Claimed(uint32) (claims.Verdict, error) { return claims.Fr
 // confined start makes it (confine.go). An error is kept for the
 // scanner's place: the session then follows nothing.
 func openLock() (*claims.Lock, error) {
+	// SIG_IGN survives exec: every child this process starts from now on
+	// inherits the ignored stops. The children it starts today are not
+	// interactive, so that is harmless; any future child launch that should
+	// stop with the terminal must reset them in the child.
 	signal.Ignore(syscall.SIGTSTP, syscall.SIGTTIN, syscall.SIGTTOU)
 	path := claims.LockPath()
 	if path == claims.DefaultLockPath {
@@ -91,6 +95,24 @@ func newClaimer(lock *claims.Lock, err error) (c claimer, close func()) {
 	}
 	h := &hostClaims{lock: lock, scan: scan}
 	return h, func() { _ = h.close() }
+}
+
+// refuseClaimsTestEnv refuses the claims' test variables (another lock
+// file, claims off) in a run that came through the sudoers rule (gated),
+// as the test clock skew is refused (clockskew.go): a sudoer must not
+// choose the lock a root session trusts, nor turn its claims off. A
+// confined session does not follow anyway; this keeps that true should it
+// ever. Every error wraps errUsage.
+func refuseClaimsTestEnv(env func(string) string, gated bool) error {
+	if !gated {
+		return nil
+	}
+	for _, name := range []string{claims.TestLockEnv, claims.TestOffEnv} {
+		if env(name) != "" {
+			return fmt.Errorf("%w: %s is test-only and not allowed under sudo", errUsage, name)
+		}
+	}
+	return nil
 }
 
 // claimRound takes the lock for a round of take-ons of ready and looks at

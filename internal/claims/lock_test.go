@@ -39,10 +39,10 @@ func TestOpenLockMakesAndReopens(t *testing.T) {
 	}
 }
 
-// TestOpenLockRefuses: anything a user other than the owner could have
-// planted or could change is ErrUnsafe, and nothing is made.
-func TestOpenLockRefuses(t *testing.T) {
-	for name, setup := range map[string]func(t *testing.T, dir, path string) uint32{
+// unsafeLocks are TestOpenLockRefuses' cases: each sets dir and path up
+// and returns the owner to ask for.
+func unsafeLocks() map[string]func(t *testing.T, dir, path string) uint32 {
+	return map[string]func(t *testing.T, dir, path string) uint32{
 		"symlink": func(t *testing.T, dir, path string) uint32 {
 			target := filepath.Join(dir, "target")
 			mustWrite(t, target, 0o600)
@@ -77,7 +77,13 @@ func TestOpenLockRefuses(t *testing.T) {
 			mustDo(t, os.Symlink(real, filepath.Join(dir, "link")))
 			return me()
 		},
-	} {
+	}
+}
+
+// TestOpenLockRefuses: anything a user other than the owner could have
+// planted or could change is ErrUnsafe, and nothing is made.
+func TestOpenLockRefuses(t *testing.T) {
+	for name, setup := range unsafeLocks() {
 		t.Run(name, func(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, "follow.lock")
