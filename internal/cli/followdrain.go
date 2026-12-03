@@ -183,11 +183,18 @@ func (s *session) beginDrain() error {
 // fails, the followed processes may still be traced and their last records
 // come after the mark, to be lost at the end: that is said as a cut-off,
 // and the drain goes on.
+//
+// Before the switch it waits for the seeding beside the loop and runs the
+// one that waits (decision #54), so no seeding runs across the switch and
+// its barrier, and the peers taken on so far get their lines. After it
+// nothing asks for one: takePeers returns at the drain, and a port's new
+// owners are looked for only before the drain.
 func (s *session) stopFollowed() error {
 	l := s.local
 	if l == nil || l.stopped {
 		return nil
 	}
+	s.flushSeeding()
 	l.ending, l.stopped = true, true
 	if err := s.tr.StopFollowed(); err != nil {
 		return s.cutOff(0, fmt.Sprintf("the followed processes could not be stopped exactly (%v), "+

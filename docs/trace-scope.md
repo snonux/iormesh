@@ -274,10 +274,14 @@ it proposes peers on other hosts.
 stderr names each followed process once, with its pid, hop and the
 connection that revealed it, never its command line. `following pid
 N (hop H)` comes after the session has looked for the sockets the
-process had open. If you want such a connection in the trace, keep
-it open until that line (a socket may still be missed without a
-count, task 3s4). If that look failed or did not happen, as
-the session ends with an error, stderr says why, and the line is
+process had open. It looks once for all processes it took on in one
+turn of its loop, beside the loop, which reads records meanwhile: at
+most one look runs and one waits (decisions.md #54); one look reads
+the host's whole file table, a few milliseconds on a laptop. If you
+want such a connection in the trace, keep it open until that line (a
+socket may still be missed without a count, task 3s4). If that look
+failed or did not happen, as the session ends with an error, stderr
+says why, and the line is
 `following pid N, but connections it had open may be missing (hop
 H)`. In both cases the process may have exited by then.
 

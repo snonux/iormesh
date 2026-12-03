@@ -300,7 +300,8 @@ func (s *session) refuseHolder(pid uint32, why string) {
 // traceHolder traces pid, a holder of the port whose identity id was
 // checked against the listing: taken on by addRunning, into the live set, a stderr line naming it as what,
 // an -agent late attach (task lh4), the correlator's attach event of
-// this incarnation, and the seeding of its open sockets (task cm4). It
+// this incarnation, and a request for the seeding of its open sockets
+// (task cm4), which the round's one seeding serves (decision #54). It
 // reports whether pid is a target now. A holder the session follows as a
 // local peer already is only moved (moveHolder). On a kernel without exact
 // starts no holder is taken on (decision #51): the activation could not
@@ -329,8 +330,9 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 		return true, err
 	}
 	// It ran before the session took it on: its open connections need
-	// seeding like the start targets' (decision #35).
-	s.seedSockets()
+	// seeding like the start targets' (decision #35), by the round's one
+	// seeding (decision #54), which also covers the port's other new owners.
+	s.askSeeding()
 	return true, nil
 }
 
@@ -368,7 +370,8 @@ func (s *session) moveHolder(pid uint32, start uint64, what string) (bool, error
 // takeOn makes pid, which ran before the session added it to target_map
 // as id, one of its traced processes: in the live set, with an attach
 // event of this incarnation. The caller schedules its late attach (task
-// lh4), a target's or a followed process's, and seeds its open sockets.
+// lh4), a target's or a followed process's, and asks for the seeding of
+// its open sockets (askSeeding).
 //
 // The take-on's bound goes with the identity: the correlator switches the
 // pid at the activation record that settles it (decision #51).

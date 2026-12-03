@@ -147,14 +147,7 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	out.activation = s.activationText
 	s.awaitService(act)
 	s.startFollowing()
-	// end stops the peer lookups, then the late attaches (task lh4)
-	// before finish closes the Java join, so their stages are removed
-	// with the session's.
-	end := func(reason string, err error) error {
-		s.stopFollowing()
-		s.stopLate()
-		return errors.Join(err, finish(cfg, tr, c, out, reason, stderr))
-	}
+	end := func(reason string, err error) error { return s.end(cfg, out, reason, err, stderr) }
 	if err := s.start(pids); err != nil {
 		return end(schema.EndError, err)
 	}
@@ -174,6 +167,18 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 		return end(schema.EndError, err)
 	}
 	return end(traceLoop(ctx, s, cfg))
+}
+
+// end ends the session runTrace runs, for reason or with err. It waits for
+// the seeding beside the loop and runs the one that waits (decision #54),
+// as the tracer closes in finish; it stops the peer lookups, then the late
+// attaches (task lh4) before finish closes the Java join, so their stages
+// are removed with the session's.
+func (s *session) end(cfg runConfig, out outputs, reason string, err error, stderr io.Writer) error {
+	s.flushSeeding()
+	s.stopFollowing()
+	s.stopLate()
+	return errors.Join(err, finish(cfg, s.tr, s.c, out, reason, stderr))
 }
 
 // preflight runs before anything is loaded: a stale ready file is
@@ -475,6 +480,8 @@ func pollLosses(tr tracer, c *correlate.Correlator) (bpf.Losses, error) {
 // so finish reads sums that can no longer also reach the ring. A sink error stops the
 // trace at once: tracing on into a broken file would only hide the loss.
 // So does an unreadable loss counter, since drops must never be silent.
+// Each turn is a round: the processes it took on get one seeding of their
+// sockets, which runs beside the loop (endRound, seedEnded; decision #54).
 func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, cfg.duration)
 	defer cancel()
@@ -512,7 +519,10 @@ func traceLoop(ctx context.Context, s *session, cfg runConfig) (string, error) {
 				}
 				return drainQuiet(ctx, s)
 			}
+		case err := <-s.seedDone():
+			s.seedEnded(err)
 		}
+		s.endRound()
 	}
 }
 
@@ -541,7 +551,9 @@ func (s *session) finished() (bool, error) {
 // keeps polling the loss counters, so a gap in the targets' last records
 // still gets its drop event within a poll interval. For a session that
 // follows local peers, quiet counts only after the parts that wait for
-// marks, and only its targets' sockets break it (followdrain.go).
+// marks, and only its targets' sockets break it (followdrain.go). Its first
+// part may still take a peer on, whose seeding runs beside it, as in
+// traceLoop, until the drain switch waits for it (stopFollowed).
 func drainQuiet(ctx context.Context, s *session) (string, error) {
 	s.draining = true
 	tick := time.NewTicker(liveCheckEvery)
@@ -578,7 +590,10 @@ func drainQuiet(ctx context.Context, s *session) (string, error) {
 			if s.waitsForQuiet() {
 				return schema.EndTargetsExited, nil
 			}
+		case err := <-s.seedDone():
+			s.seedEnded(err)
 		}
+		s.endRound()
 	}
 }
 

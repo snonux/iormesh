@@ -98,6 +98,7 @@ func portSession(t *testing.T, f *fakePort, c *correlate.Correlator, tr *fakeTra
 func mustEnded(t *testing.T, s *session, want bool, why string) {
 	t.Helper()
 	got, err := s.ended()
+	s.flushSeeding() // the round's end: its seeding (decision #54)
 	if err != nil || got != want {
 		t.Fatalf("%s: ended() = %v, %v; want %v", why, got, err, want)
 	}

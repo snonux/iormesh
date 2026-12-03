@@ -35,11 +35,13 @@ then open only the part you need.
 - [Classes of processes](sockets/process-classes.md) — decision #48: the
   fork hook's harness and order, the real object's forks and table, the
   session, real sessions, end to end, and the static cost; decision
-  #53: the drain switch.
+  #53: the drain switch; decision #54: the seeding per round.
   - [Classes of processes (task jq4,
     2026-12-01)](sockets/process-classes.md#classes-of-processes-task-jq4-2026-12-01)
   - [The drain switch (task nq4,
     2026-12-03)](sockets/process-classes.md#the-drain-switch-task-nq4-2026-12-03)
+  - [The seeding per round (task mq4,
+    2026-12-03)](sockets/process-classes.md#the-seeding-per-round-task-mq4-2026-12-03)
 - [The activation and taking a process on](sockets/activation.md) —
   decision #51: the activation record before a process's own, taking a
   running process on in a private PID namespace, the switch, and the

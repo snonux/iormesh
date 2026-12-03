@@ -220,3 +220,36 @@ worktree.
   eight connections while a followed server forks without pause; the
   session ends `targets_exited` within 15 s, without a cut-off.
 - **Cost:** static slots in #53's entry. Nothing timed (uq4).
+
+## The seeding per round (task mq4, 2026-12-03)
+
+Decision #54: one seeding for every process a round of the trace loop
+took on, on a goroutine beside the loop. The cost of one pass is in
+[Socket snapshots](snapshots.md). Logs `bin/mq4-*` of the task's
+worktree.
+
+- **Red first** on 45c2db3 (`internal/cli/seedround_test.go`, log
+  `mq4-02`): `TestFollowSeedsOncePerBatch` (one batch of records takes
+  three peers on through connections whose ends are traced: 3
+  seedings, want 1), `TestPortSeedsOncePerRound` (three new owners of
+  the port in one look: seedings `[0 1 2 3]`, want `[0 3]`) and
+  `TestSeedingBesideLoop` (while a seeding is held, the loop polled no
+  loss counter in 2 s). The three run the real trace loop on the fake
+  tracer.
+- **Added with the code:** `TestSeedingWaitsAndShares` (two rounds
+  that end while a pass runs share the next one; each line comes after
+  a pass that began after its take-on), `TestSeedingBeforeSwitch`
+  (the drain switch comes after the waiting seeding) and
+  `TestSeedingBeforeClose` (the session's end waits for a running
+  pass before the tracer closes).
+- **Mutations, each caught** (log `mq4-03`): a seeding started at each
+  take-on; the pass on the loop; no start of the waiting pass when the
+  running one ends; no wait before the switch; no wait at the end; the
+  lines printed at the take-on; no result read in the loop; no round's
+  end in the loop.
+- **Not caught by a test:** the lock around the iterator attach
+  (`bpf.Tracer.runIter`), which only two attaches at once on a real
+  tracer could show; the result read and the round's end in
+  `drainQuiet`; the second form after an error that ends a round.
+  `followseed_test.go` and `TestFollowSeededBeforeLine` (root) keep
+  the order of insert, seeding and line.

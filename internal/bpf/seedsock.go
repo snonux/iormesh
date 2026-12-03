@@ -65,6 +65,11 @@ func (t *Tracer) ActivationPassFor(uint32) error { return t.ActivationPass() }
 // counted like any ring drop; its socket stays registered, so its later
 // state changes still arrive, but its reads and writes name no
 // connection until one of them does.
+//
+// The session calls it on a goroutine beside its loop (decision #54), so
+// it may run while the loop makes other calls of the tracer, an activation
+// pass among them (runIter), but never while Close runs: the session waits
+// for it first.
 func (t *Tracer) SeedSockets() (err error) {
 	if t.closed() {
 		return errClosed
@@ -92,13 +97,18 @@ func (t *Tracer) SeedSockets() (err error) {
 }
 
 // runIter attaches the task or task-file iterator name, reads it to the end
-// and detaches it.
+// and detaches it. The session seeds beside its loop (decision #54) while
+// the loop may run an activation pass, so two can run at once: only the
+// attach is under iterMu, as libbpfgo's AttachIter appends its link to the
+// module's list without a lock of its own.
 func (t *Tracer) runIter(name string) (err error) {
 	prog, err := t.module.GetProgram(name)
 	if err != nil {
 		return fmt.Errorf("get %s: %w", name, err)
 	}
+	t.iterMu.Lock()
 	link, err := prog.AttachIter(bpf.IterOpts{})
+	t.iterMu.Unlock()
 	if err != nil {
 		return fmt.Errorf("attach %s: %w", name, err)
 	}

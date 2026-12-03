@@ -168,6 +168,13 @@ then the features and changes of the latest round.
   sets the switch too, and no drain takes a matching exec on or
   makes a followed process a target any more. A failed switch is a cut-off, on stderr and as a drop event.
   Targets are traced as before.
+- One seeding per round (decisions.md #54): the sockets of the
+  processes a session takes on while it runs are seeded once for all
+  of them that one turn of the trace loop took on, on a goroutine
+  beside the loop, at most one running and one waiting. Before, the
+  loop seeded once per take-on (three peers of one batch, or three
+  new owners of a port, were three walks of the host's file table)
+  and read no record meanwhile.
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).
