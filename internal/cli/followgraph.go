@@ -322,18 +322,26 @@ func (g *followGraph) within(hop int) bool {
 
 // forget drops p, which has exited or cannot be adopted, with the
 // untraced peers no other process is linked to. The hops found through
-// p stay: its descendants and peers were found at that distance.
+// p stay: its descendants and peers were found at that distance. Its
+// children become its parent's (decision #52): they still descend from
+// it, so a promotion of that parent, or of an ancestor, reaches them
+// although p has gone. Without a parent they have none.
 func (g *followGraph) forget(p incarnation) {
 	n := g.nodes[p]
 	if n == nil {
 		return
 	}
 	g.remove(p, n)
-	if parent := g.nodes[n.parent]; parent != nil {
+	parent := g.nodes[n.parent]
+	if parent != nil {
 		delete(parent.children, p)
 	}
 	for child := range n.children {
-		g.nodes[child].parent = incarnation{}
+		c := g.nodes[child]
+		c.parent = incarnation{}
+		if parent != nil {
+			c.parent, parent.children[child] = n.parent, true
+		}
 	}
 	for q := range n.links {
 		peer := g.nodes[q]

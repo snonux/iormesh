@@ -278,3 +278,23 @@ func TestFollowGraphAnyOrder(t *testing.T) {
 		}
 	}
 }
+
+// TestFollowGraphForgetKeepsLineage (decision #52): the followed 20 forks
+// 21, which forks 22, and 21 exits and is forgotten. When 20 becomes a
+// target, 22 is one too, and its nearest ancestor is 20: forgetting a
+// process links its children to its parent, so a promotion still reaches
+// them. Before #52 the link was dropped, and 22 stayed at hop 1.
+func TestFollowGraphForgetKeepsLineage(t *testing.T) {
+	g := newFollowGraph(0)
+	g.target(inc(10))
+	adoptAll(g, g.see(inc(10), inc(20)))
+	g.fork(inc(20), inc(21), types.ClassFollowed)
+	g.fork(inc(21), inc(22), types.ClassFollowed)
+	wantTraced(t, g, map[uint32]int{10: 0, 20: 1, 21: 1, 22: 1})
+	g.forget(inc(21))
+	if kin := g.kin(inc(22)); kin[0].PID != 20 {
+		t.Errorf("22's nearest ancestor after 21 was forgotten is %+v, want 20", kin[0])
+	}
+	g.target(inc(20))
+	wantTraced(t, g, map[uint32]int{10: 0, 20: 0, 22: 0})
+}
