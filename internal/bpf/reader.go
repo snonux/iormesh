@@ -201,12 +201,20 @@ func (t *Tracer) add(batch []any, r []byte) []any {
 		t.losses.count(why)
 		return batch
 	}
-	if f, ok := rec.(*types.TaskNewtaskEvent); ok && t.loseForks && f.Pid == f.Tid && f.CreatorPid != f.Pid {
+	if t.loseForks && newProcessFork(rec) {
 		t.losses.forced.Add(1)
 		types.Recycle(rec)
 		return batch
 	}
 	return append(batch, rec)
+}
+
+// newProcessFork says whether rec is the fork record of a new process: a
+// new thread's has another tid than its pid, and a record whose creator is
+// its own pid is no new process's either.
+func newProcessFork(rec any) bool {
+	f, ok := rec.(*types.TaskNewtaskEvent)
+	return ok && f.Pid == f.Tid && f.CreatorPid != f.Pid
 }
 
 // Close stops the trace and closes Records; records in flight are dropped.

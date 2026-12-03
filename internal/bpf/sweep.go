@@ -51,10 +51,7 @@ func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 	}
 	limit := uint64(now.Nano()) - uint64(age)
 	withdrawn := 0
-	for _, w := range liveWords(m, f) {
-		if !w.Unann() || w.Time > limit || !w.stranded(proc) {
-			continue
-		}
+	for _, w := range stranded(liveWords(m, f), limit, proc) {
 		ret, err := t.userOp(opWithdraw, uint64(w.Pid), uint64(w.Class), w.word())
 		if err != nil {
 			return withdrawn, fmt.Errorf("withdraw the word of %d: %w", w.Pid, err)
@@ -62,6 +59,19 @@ func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 		withdrawn += int(ret)
 	}
 	return withdrawn, nil
+}
+
+// stranded is the words of words that Sweep withdraws: UNANN words whose
+// bound is at or before limit and that no process at their pid can
+// activate (Word.stranded).
+func stranded(words []Word, limit uint64, proc ProcStart) []Word {
+	var out []Word
+	for _, w := range words {
+		if w.Unann() && w.Time <= limit && w.stranded(proc) {
+			out = append(out, w)
+		}
+	}
+	return out
 }
 
 // Word is a live word of one of the maps (decision #51): an UNANN or a
@@ -107,24 +117,34 @@ func (t *Tracer) Words() ([]Word, error) {
 // its word, as a target_map value does. Keys are collected first, so the
 // reads never disturb the walk.
 func liveWords(m, f targetStore) []Word {
+	return append(mapWords(m, types.ClassTarget), mapWords(f, types.ClassFollowed)...)
+}
+
+// mapWords is liveWords for one map, of class; nothing for a store that is
+// no kernel map (nil, or a unit test's fake).
+func mapWords(store targetStore, class types.Class) []Word {
+	bm, ok := store.(*bpf.BPFMap)
+	if !ok || bm == nil {
+		return nil
+	}
+	return wordsOf(mapPids(bm), class, func(pid uint32) ([]byte, error) {
+		return bm.GetValue(unsafe.Pointer(&pid))
+	})
+}
+
+// wordsOf reads the value of each of pids with get and keeps the live words
+// of class: UNANN and TRACED. A value that cannot be read, gone since the
+// walk, or shorter than a word is skipped.
+func wordsOf(pids []uint32, class types.Class, get func(pid uint32) ([]byte, error)) []Word {
 	var words []Word
-	for _, c := range []struct {
-		store targetStore
-		class types.Class
-	}{{m, types.ClassTarget}, {f, types.ClassFollowed}} {
-		bm, ok := c.store.(*bpf.BPFMap)
-		if !ok || bm == nil {
+	for _, pid := range pids {
+		raw, err := get(pid)
+		if err != nil || len(raw) < 8 {
 			continue
 		}
-		for _, pid := range mapPids(bm) {
-			raw, err := bm.GetValue(unsafe.Pointer(&pid))
-			if err != nil || len(raw) < 8 {
-				continue // gone since the walk
-			}
-			w := binary.NativeEndian.Uint64(raw)
-			if s := w >> 62; s == stateUnann || s == stateTraced {
-				words = append(words, Word{Pid: pid, Class: c.class, State: s, Time: w & timeMask})
-			}
+		w := binary.NativeEndian.Uint64(raw)
+		if s := w >> 62; s == stateUnann || s == stateTraced {
+			words = append(words, Word{Pid: pid, Class: class, State: s, Time: w & timeMask})
 		}
 	}
 	return words
