@@ -30,7 +30,8 @@ These kinds of tests cover decision #48:
   walks every path of both compiled handlers: each insert of a child
   comes after a reserve and a later class lookup, and before the
   submit. It does not see whose class a lookup is for. Neither test
-  races a promotion, which does not exist yet (oq4).
+  races a promotion; since oq4 the fork harness does (decision #52,
+  [Promotion](activation.md#promotion-task-oq4-2026-12-03)).
 - **The real object, with ordinary forks** on the host
   (`internal/forkclass_root_test.go`): bash targets and followed
   processes fork children with `fork` that exec. The fork and exit
@@ -85,13 +86,10 @@ These kinds of tests cover decision #48:
   child's fork record is lost, its grandchild is still a target and
   keeps the session going. The test gives that fork record the class
   that the owner's entry has in the fake tracer. `lostfork_test.go`
-  has a lost fork record in the two cases that are open until oq4.
-  In a pattern session, a descendant of a followed process whose exec
-  matched has an unknown hop, but the session goes on.
-  `TestKnownLimitPortOwnerOldChild` records a *known limit*, not
-  wanted behaviour: a child that the owner forked before its move has
-  a descendant that still runs when the session ends. oq4 has to
-  reverse it.
+  had a lost fork record in the two cases that were open until oq4,
+  with `TestKnownLimitPortOwnerOldChild` as a *known limit*. oq4
+  replaced it with `promotion_test.go`, which reverses both
+  ([Promotion](activation.md#promotion-task-oq4-2026-12-03)).
 - **Real sessions with the real tracer** and room for one followed
   process, which a Go variable gives these tests only. `mage
   bpfRootTest` runs them in a test binary of their own, the one of
@@ -166,5 +164,6 @@ regular look at the losses. A first refusal after the last look is
 only in the summary.
 
 Not tested: the limit itself, 8192, which no test reaches in a real
-session; a promotion with its descendants (oq4); a skipped fork or exit hook; weakly
-ordered CPUs; and el9.
+session; a skipped fork or exit hook; weakly ordered CPUs; and el9. A
+promotion with its descendants is tested since oq4
+([Promotion](activation.md#promotion-task-oq4-2026-12-03)).

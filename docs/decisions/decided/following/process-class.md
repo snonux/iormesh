@@ -102,9 +102,10 @@ Part of [Following local peers](../following.md), in
   - **Order.** The fork hook reserves its record, reads the creator's
     class, inserts the child, and then submits. Trial fq4 proved this
     with a promotion that changes the class before it reserves its
-    own record, as long as neither record is lost. oq4 has to keep
-    that order. *After the review:* the record's time is read after
-    the inserts, so it can be slightly later than it was before. Its
+    own record, as long as neither record is lost. oq4 keeps that
+    order ([#52](promotion.md), "The order"). *After the review:* the
+    record's time is read after the inserts, so it can be slightly
+    later than it was before. Its
     place in the ring does not depend on that. A first look skips the
     reserve if neither creator nor child has an entry, as that would
     cost each fork on the host space in the ring. So a process that
@@ -180,8 +181,9 @@ Part of [Following local peers](../following.md), in
     *Settled by [#52](promotion.md) (task oq4):* the process and its
     descendants move to `target_map`, each with an exact bound, and
     the activation record names a followed process's creator, so a
-    lost fork record no longer hides one. The limits below marked
-    "until oq4" hold until #52 is built.
+    lost fork record no longer hides one. #52 is built (task oq4),
+    and the limits this entry had "until oq4" are gone; #52 says
+    which limits remain.
     - *A port's new owner* now moves to `target_map` at once. The
       session checks that the process runs, inserts it and checks
       again, as for an owner it did not follow, but repeats nothing
@@ -194,20 +196,11 @@ Part of [Following local peers](../following.md), in
       and names the process. An owner that was not followed ends the
       session in that case, too. If only the removal of the followed
       entry fails, the session ends with the same error. The kernel
-      then has it as a target until that end. *Until oq4*, children it
-      forked before that keep their class in the kernel, and so do
-      their own children. The session counts them as targets if it
-      knows their parent. But the budget can still refuse their
-      children, and their records still say followed. *Added after
-      the second review:* so the session can end too early. The owner
-      P forked C while it was followed. After the move, C forks D,
-      whose fork record is lost, and D forks E. E's record says
-      followed and its creator is unknown, so E counts as a followed
-      process of unknown hop. Once P, C, D and all other targets have
-      exited, the grace starts. If no new owner appears in it, the
-      session ends while E runs. The same happens to C's children if
-      C's own fork record is lost. `TestKnownLimitPortOwnerOldChild`
-      records this limit, and oq4 has to reverse it.
+      then has it as a target until that end. Children it forked
+      before that move with it since #52, and so do their own
+      children, also after a lost fork record: the session no longer
+      ends while one of them runs (`TestPortOwnerOldChildKeepsSession`
+      reverses the known-limit test this entry named).
     - *The race that this adds.* The first check sees the owner
       running. Then the owner exits, the kernel removes its entry, and
       its pid gets a new process, which can be a traced one's child
@@ -220,21 +213,14 @@ Part of [Following local peers](../following.md), in
       makes the time for it shorter. It is accepted for now, as a
       stale entry left behind could trace a stranger. kq4 has to close
       it on both paths, which takes an exact start.
-    - *A followed process whose exec matches the pattern* becomes a
-      target only in the session. Its exec record can be old, so
-      adding its pid could make the pid's next process a target.
-      **Until oq4, its children, and theirs, can get the followed
-      class or be refused by the followed budget, without a drop
-      event (counted as `follow_limit`). After a lost fork record, a
-      descendant can count as a followed one of unknown hop.** With a
-      hop limit, its peers are then not followed until a shorter path
-      to it is found. Its late Java attach takes the followed
-      processes' room, not the targets'. *Corrected after the second
-      review:* this cannot end the session. A pattern session does
-      not end when its processes exit, only by its duration or a
-      stop, or if it fails or reaches its disk limit. The defect is
-      a regression against the state before jq4, and has to be fixed
-      before the branch is merged.
+    - *A followed process whose exec matches the pattern* became a
+      target only in the session, as its exec record can be old. Its
+      descendants could get the followed class, be refused by the
+      followed budget, or count as followed ones of unknown hop: a
+      regression against the state before jq4. *Settled by #52:* it
+      moves with its descendants, with the exec's `leader_start` as
+      the bound, so the pid's next process never passes
+      (`TestPatternMatchPromotes` reverses the known-limit test).
     - *A verdict's match* (`AdoptExec`) moves the process to
       `target_map`. If the session does not know yet that it was
       followed, it expects only target records of its children. That
@@ -274,7 +260,7 @@ Part of [Following local peers](../following.md), in
       followed, both while its fork hook runs, the record says unknown
       but the child's entry followed. Its children's hops are unknown.
   - **Left to others.** oq4: promotion with descendants and its
-    record (decided in [#52](promotion.md)). nq4: the drain still
+    record (decided and built in [#52](promotion.md)). nq4: the drain still
     removes followed processes one by one. **Not proven on el9:**
     nothing here was loaded or run there.
     The v5.14 source above is upstream's, not el9's.

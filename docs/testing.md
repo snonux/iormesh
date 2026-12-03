@@ -68,7 +68,7 @@ then open only the part you need.
 - [Socket edge cases](testing/sockets.md) — msghdr calls, MSG_PEEK, datagram
   peers, the final socket snapshot, connections open before the session,
   exact process starts, classes of processes, the activation, taking a
-  running process on.
+  running process on, a promotion with its descendants.
   - [The msghdr calls and MSG_PEEK](testing/sockets/data-calls.md) — the
     msghdr data calls (oh4), MSG_PEEK (ok4), the datagram peer (nk4).
   - [Socket snapshots](testing/sockets/snapshots.md) — the final socket
@@ -78,7 +78,8 @@ then open only the part you need.
   - [Classes of processes](testing/sockets/process-classes.md) — decision
     #48 (jq4).
   - [The activation and taking a process
-    on](testing/sockets/activation.md) — decision #51 (kq4).
+    on](testing/sockets/activation.md) — decision #51 (kq4), a promotion
+    with its descendants, decision #52 (oq4).
 - [arm64, the clang pin and releases](testing/arm64-and-release.md) — arm64 on
   an emulated el9 kernel, the arm64 root gate, the builder clang pin, the
   release dry run, the reproducible agent jar.

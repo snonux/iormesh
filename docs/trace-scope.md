@@ -231,33 +231,36 @@ it proposes peers on other hosts.
   has their number, but not that of their own children. They were
   never traced, so they count as no lost records and are not in the
   trace. None of these limits ends the session.
-- **A followed process that becomes a target.** If it becomes the
-  new owner of a `-listen-port` session's port, its new children are
-  targets and have the targets' room. If it cannot be made one, for
-  example because the room for targets is full, the session ends at
-  once, with an error that names it. Until that end, the kernel can
-  have it as followed or already as a target. Children it forked
-  before it became the owner keep the class they got in the kernel,
-  and pass it on. So their children can still be refused. If the
-  fork record of such a child or of a later descendant is lost, its
-  children can count as followed ones of unknown hop. Once the other
-  targets have exited, the session can then end after its grace
-  while they still run. If the owner's pid gets a new process while
-  the session makes it a target, that process can stop being traced
-  without a report, as with an owner that was not followed
-  (decisions.md #48). If a followed process's exec matches the
-  `-pattern`, it counts as a target in the session, but not yet for
-  its children in the kernel. *This is a known defect of following*:
-  those children, and theirs, can get the followed class or be
-  refused at the limit of 8192, without a drop event, counted as
-  `follow_limit`. After a lost fork record, a descendant can count as
-  a followed process of unknown hop. With `-follow-local-hops`, its
-  peers are then not followed until a shorter path to it is found.
-  With the agent, its late attach takes the followed processes' room,
-  not the targets'. This defect does not end the session: a pattern
-  session does not end when its processes exit, only by its duration
-  or a stop, or if it fails or reaches its disk limit. The defect has
-  to be fixed before following is released (decisions.md #48).
+- **A followed process that becomes a target** takes its descendants
+  with it (decisions.md #52). It becomes one when its exec matches the
+  `-pattern`, or when it becomes the new owner of a `-listen-port`
+  session's port. The session then moves it and every descendant the
+  kernel still follows to the targets' room, each checked against its
+  own exact start, or the time of its fork before its first record:
+  a later process of a reused pid is never moved. Nothing that
+  following them has done is repeated: no attach event, seeding or
+  agent load. Their new children are targets. The session knows a
+  descendant also when its fork record was lost, as the first record
+  of a followed process names its creator. A `-listen-port` session
+  runs one more activation pass when its last target is gone, so
+  such a descendant that has made no record yet shows itself; the
+  grace starts at that pass. The exec event of the match carries
+  `args.pattern` and links the process to the app; a port's new
+  owner gets no such link (a port session names no app).
+  If the new owner cannot be made a target, for example because the
+  room for targets is full, the session ends at once, with an error
+  that names it. A descendant that cannot be moved for that reason
+  stays followed in the kernel, and its children use the followed
+  processes' room: stderr names the first, the summary counts them,
+  and the session goes on. A followed process activates its move at
+  its own next event, which frees its room among the followed ones.
+  *Known limits:* a process that the activation pass or the seeding
+  activates as a target keeps its followed room until it exits; the
+  activation pass does not activate the move of a process whose
+  followed word is already active, its own next event does. When the
+  followed room is full, a followed process's child still goes to the
+  targets' room if an ancestor at most 8 steps up is a target; a chain
+  longer than that, or broken by an exit, refuses it (`follow_limit`).
 
 stderr names each followed process once, with its pid, hop and the
 connection that revealed it, never its command line. `following pid

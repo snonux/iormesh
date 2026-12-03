@@ -111,8 +111,8 @@ It settles what [#46](process-order.md) left open, uses
     - *Refusal:* a process that started after the bound is a
       stranger. The entry goes to `NONE` by compare-and-exchange,
       the refusal is counted, and a refusal record (pid, start,
-      bound, class; 40 bytes, only on this rare path, counted as a
-      drop if the ring is full) lets the session print one line
+      bound, class; 40 bytes, 56 since #52, only on this rare path,
+      counted as a drop if the ring is full) lets the session print one line
       with the margin and count it in the summary. A refused real
       child (the clock difference above) is a target's descendant
       that goes untraced; the kernel cannot tell it from a stranger,
@@ -403,12 +403,15 @@ It settles what [#46](process-order.md) left open, uses
         running matches on, as start targets go in as `TRACED(0)`:
         the user named them at the start, and that is as before. A
         peer or port owner found later is not.
-      - A followed process whose exec matches the pattern keeps its
+      - A followed process whose exec matches the pattern kept its
         followed word, and its slot of `-follow-local-max`, until it
-        exits; the session counts it a target. Moving it with its
-        descendants is oq4's ([#52](following/promotion.md): its own
-        activation of the target word frees the slot, and the
-        activation record of a followed word names its creator).
+        exited. *Settled by [#52](following/promotion.md) (task
+        oq4):* it moves with its descendants, and its own activation
+        of the target word frees the slot. What stays: a process
+        that the activation pass or the seeding activates keeps the
+        slot until it exits, and the pass does not activate the
+        moved word of a process whose followed word is `TRACED`, its
+        own next event does.
       - The sweep's withdrawn words are in the summary (above).
         `TestFollowRoundCutShort` is gone: its premise, an entry
         that could not be taken back, no longer exists.
@@ -459,7 +462,8 @@ It settles what [#46](process-order.md) left open, uses
     session: its children are activated, too, and port and
     pattern sessions take on running processes also without
     following. Making them depend on following would leave #46's
-    bug in those. The record is 40 bytes, beside a fork record's
+    bug in those. The record is 40 bytes (56 since #52, which adds
+    the creator), beside a fork record's
     64, an exit's 40 and an exec's 56 plus 1320 for its argv. The
     fast path gains one compare. The static slots per program and
     the ring's added records are measured in the commits that
@@ -478,7 +482,8 @@ It settles what [#46](process-order.md) left open, uses
     review reasons that it cannot (a control dependency, and the
     JIT's `CASAL`, or `STLXR` and `DMB`), but nothing ran there.
   - **Left to others.** oq4: a followed process that becomes a
-    target, with its descendants (built on the order kept here);
+    target, with its descendants (built on the order kept here; done,
+    [#52](following/promotion.md));
     nq4: the drain's switch, and a removal while a fork hook runs
     (#48's last open point); qq4: claims between sessions; sq4:
     UDP; xr4: a row missing from one read.

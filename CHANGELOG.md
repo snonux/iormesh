@@ -72,19 +72,17 @@ then the features and changes of the latest round.
   ([trace-scope.md](docs/trace-scope.md#following-local-peers),
   decisions.md #45). At most 8192 followed processes are traced,
   and they never take the targets' room (#48). A followed process
-  that becomes the new owner of a `-listen-port` session's port is
-  a target, and so are its new children. The line `following pid N`
+  whose exec matches `-pattern`, or that becomes the new owner of a
+  `-listen-port` session's port, is a target and takes its
+  descendants with it: each moves to the targets' room, checked
+  against its own exact start, without a second attach, seeding or
+  agent load, also when its fork record was lost (#52). The exec
+  event of that match carries `args.pattern` and links the process
+  to the app. A descendant the targets' room has no space for stays
+  followed: stderr names the first, the summary counts `descendants
+  not moved to the targets`. The line `following pid N`
   comes once the process's open sockets were seeded; if that failed,
-  it says that its connections may be missing. Known defect, to be fixed
-  before this is released: the children of a followed process whose
-  exec matches `-pattern`, and theirs, can get the followed class or
-  be refused at that limit (`follow_limit`, no drop event). After a
-  lost fork record, such a descendant can have an unknown hop, so
-  with a hop limit its peers may not be followed, and its late Java
-  attach takes the followed processes' room. This does not end a
-  session: a pattern session does not end when its processes exit,
-  only by its duration or a stop, or if it fails or reaches its disk
-  limit.
+  it says that its connections may be missing.
 - Late Java attach: a JVM started after the session gets the
   agent ([java-attach.md](docs/java-attach.md)).
 - `sendmsg`, `recvmsg`, `sendmmsg` and `recvmmsg` tracing
@@ -128,6 +126,28 @@ then the features and changes of the latest round.
   A signal or rename of a process just taken on again, and the
   children it forks then, are traced; a child whose fork record is
   held gets its parent's fds as the record found them.
+- Promotion with descendants (decisions.md #52): the children of a
+  followed process whose exec matches `-pattern`, and theirs, are
+  no longer refused by the followed limit, nor counted as followed
+  ones of unknown hop after a lost fork record; a descendant that a
+  port's new owner forked before its move no longer lets the
+  session end while it runs. A promoted process frees its room
+  among the followed when it activates as a target itself. When
+  that room is full, a followed process's child whose ancestor (at
+  most 8 steps up) is a target goes to the targets' room instead of
+  being refused. Left: a process that the activation pass or the
+  seeding activates keeps its followed room until it exits; a chain
+  longer than 8, or broken by an exit, is refused and counted
+  (`follow_limit`); the activation pass does not activate the moved
+  word of a process whose followed word is active, its own next
+  event does. Also without following, a target-class activation
+  record of a process the session did not know (its fork record
+  lost) now adds it to the live set, so it keeps a `-pid` or
+  `-listen-port` session going. A `-listen-port` session that
+  follows runs one more activation pass when its last target is
+  gone, and its grace starts at that pass. The activation record
+  grows from 40 to 56 bytes, and `follow_map`'s value from 8 to 32
+  (only when following).
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).

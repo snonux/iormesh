@@ -120,7 +120,13 @@ activation, and settles what both left to task oq4.
     not: the pid can be freed and given to another process while it
     runs, and a delete would take that one's entry. A process activated
     there keeps its slot until it exits (known limit, counted
-    nowhere).
+    nowhere). *As built:* `iormesh_gate_task` answers a `TRACED`
+    followed word before it looks at an `UNANN` target word, so the
+    activation pass does not activate the moved word of a process
+    whose followed word is active; its own next event does, and frees
+    the slot. Only a process whose followed word was still `UNANN`
+    too can be activated as a target by an iterator and keep its
+    slot.
   - **The budget.** A child that a moved process's descendant forks
     before the session has moved that descendant gets the followed
     class, and needs room. If `follow_map` is full, the fork hook
@@ -176,6 +182,25 @@ activation, and settles what both left to task oq4.
     start read only if it finds `UNANN`, one delete per moved process,
     and the walk only when `follow_map` is full. Per moved
     process userspace makes one test run and opens one pidfd.
+    *Static slots, not time* (`llvm-objdump -t`, slots = bytes / 8;
+    Fedora clang, x86_64): b0a0418's object, built with `mage
+    bpfBuild` on 2026-12-03 at 03:16, against the one built at
+    01:01 in the worktree of 3f56793, whose C sources b0a0418's
+    first parent 0a71516 has unchanged (that the object was built
+    from them is not proven otherwise). The fork hooks grow from
+    1394 to 1687 slots (`tracepoint`, +293) and 1404 to 1711 (PID
+    namespace, +307): the promoted creator's lookup and start
+    compare, the link and the walk; `iormesh_activate` (`.text`)
+    from 318 to 364 (+46): the link in the record and the
+    delete of its own followed entry; 729 syscall handlers by 1
+    each (the call's third argument, `own`), `execveat`'s enter by
+    5 and
+    `recvmmsg`'s enter by -3; the exit hook and the signal hook
+    by 2; the exec hook, the rename hook, the activation pass and
+    the seeding iterator by 1; `iormesh_user_op` by 4. Of 751
+    functions, 741 differ. The object's programs hold 355,840
+    slots, 1,389 or 0.39 % over 354,451. Nothing was loaded or
+    timed for this (task uq4).
   - **Constructions compared** (task oq4's notes):
     - *A kernel walk of the descendants at the move*, from the
       process's children list: forbidden by the identity design, and
@@ -231,7 +256,9 @@ activation, and settles what both left to task oq4.
     target: a gap older than oq4, closed here. The walk stops after 8
     steps, and a child it does not place is a counted refusal. The 16
     bytes per activation record are accepted; task uq4 measures.
-  - **Tests** (planned): the reversed two; the graph's lineage after
+  - **Tests** (as planned, built in task oq4; listed in
+    [testing/sockets/activation.md](../../../testing/sockets/activation.md#promotion-task-oq4-2026-12-03)):
+    the reversed two; the graph's lineage after
     an exit; the activation record's link on the real object, in a
     private PID namespace, also for a reused element (fork harness);
     the fork hook's class of a creator moved between its gate and its
@@ -239,6 +266,9 @@ activation, and settles what both left to task oq4.
     the slot freed by the process's own activation and not by an
     iterator; the move's bound refusing a later process of the pid
     (root, private PID namespace); the walk for a full `follow_map`
-    (harness and root, room 1); no second attach, seeding or agent
-    load; `args.pattern` on a matched exec in the schema, the
+    (harness and root; the root test has room for two, not one, as
+    the creator and its child must both be followed when the child
+    forks); no new take-on and no attach event with a pattern
+    (seeding and agent load are not checked apart); `args.pattern`
+    on a matched exec in the schema, the
     correlator and the rebuild, and an old trace without it.

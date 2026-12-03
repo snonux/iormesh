@@ -300,7 +300,8 @@ in the trace.
 | `more processes refused; the summary counts them` | After ten refusal lines; the summary has them all. |
 | `pid N, which the session follows, counts as a target: its creator is younger than the session and untraced, or a target's descendant whose fork went unseen, …` | Once per session. A followed peer's creator started after the session and is not traced, which the kernel cannot tell from a target's descendant whose fork hook was skipped, so the peer counts as a target and its children are traced as targets: more trace, nothing lost (#51's known limit). |
 | `not following local peers: this kernel's BTF has no exact process start, …` or `port N: not following its new owners: …` | The kernel's BTF lacks the fields of a process's exact start, so no running process is taken on: a peer or a port's new owner stays untraced. The start targets are traced as before. |
-| `activation pass: …` | Once per session: the pass that activates a process making no event of its own failed. A held fork record then waits for the child's own first event, so its fd table appears later; nothing is lost. |
+| `activation pass: …` | Once per session: the pass that activates a process making no event of its own failed. A held fork record then waits for the child's own first event, so its fd table appears later; nothing is lost. A `-listen-port` session that follows also runs the pass when its last target is gone, before its grace; if it fails there, the grace runs as before. |
+| `pid N, a target's descendant, could not be moved to the targets: …; it stays followed in the kernel, …` | Once per session. A followed process became a target (its exec matched `-pattern`, or it is a port's new owner), and the kernel did not take this descendant of it into the targets' room, mostly as that room is full (decisions.md #52). The session still counts it a target and goes on; its new children use the followed processes' room and can be refused there (`follow_limit`). The summary counts them all. |
 | `words of processes that ended while they were taken on stay: …` | Once per session: the sweep failed. Words that never activate keep their map entries until the pid's next process exits. |
 
 The summary's figures:
@@ -316,6 +317,9 @@ The summary's figures:
 - **followed processes raised for an unknown creator**, **running
   processes not taken on without exact starts**: the two lines
   above, counted; shown only when not zero.
+- **descendants not moved to the targets**: the targets'
+  descendants the kernel kept followed (the line above, decision
+  #52), counted; shown only when not zero.
 
 ## Unresolved edges and missing clock bounds
 

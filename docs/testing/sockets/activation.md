@@ -179,3 +179,89 @@ elements' reuse under the root tests' pid reuse, and the clocksource
 check. On arm64, after its BTF fixture (task ks4): the compare-and-
 exchange probe, and whether a record can come before its process's
 activation record (`TestActivationOrderRace`).
+
+## Promotion (task oq4, 2026-12-03)
+
+Decision #52: a followed process that becomes a target takes its
+descendants along. The tests were written red first, step by step, as
+task oq4's notes record; the fork harness's mutations are part of its
+test and run every time.
+
+- **The fork hook's C code** (`forkclass_harness_test.go`): a followed
+  child's link names its creator in the activation record (`link: new
+  element`, 100 at 45) and names none for an element there before,
+  whose link is another word's (`link: element there before`, 0 0);
+  caught are a link reported without its bound check, a link written
+  in place, and no link. Userspace promotes a followed creator before
+  each of the hook's map calls up to its look at the creator's target
+  word after the reserve (mode 5): the child is a target. A word an
+  earlier process of the creator's pid was given, before this one's
+  start (mode 6), raises nothing. Caught: a promoted creator that stays
+  followed, and one without the start compare. With `follow_map` full,
+  a chain of links of 1 or 8 steps to a target places the child in
+  `target_map` (mode 7); 9 steps, or an ancestor whose target word is
+  another process's (mode 8), refuse it, counted. Caught: no walk, a
+  walk of 9, a walk without the start compare.
+- **`TestAdoptLink`** (`internal/adoption_root_test.go`, private PID
+  namespace, pid 1 the followed creator): the child's activation record
+  names pid 1 with the fork record's creator start; taken on again
+  (re-armed), its next activation record names none.
+- **`TestAdoptPromote`** (same file): p, a followed child of pid 1,
+  exits and q gets its pid. `Promote` with p's fork bound is written,
+  but q started after it: q refuses the word (`NF`, one refusal) and
+  stays followed. `Promote` with q's own fork bound moves q: its exit
+  record says target. A new bound, as a take-on takes, moved q the
+  first time (the mutation).
+- **`TestPromotedFreesSlot`** (`internal/forkclass_root_test.go`, room
+  for two followed): a, taken on as followed and then as a target, is
+  activated by the activation pass, an iterator, and keeps its followed
+  room (`TU`, the known limit); b's own fork activates its target word
+  and frees its room (`T-`), which a third process gets; a fourth finds
+  none. Deleting also on the iterator path fails it (a `T-`).
+  `TestPendingOnFollowed` now expects `T-` after the match (`TF` under
+  #51).
+- **`TestFollowWalk`** (same file, room for two followed, as the
+  creator and its child must both be followed when the child forks): p
+  is taken on as a target, its followed child d is not moved, and d's
+  child e goes into `target_map` by the walk: its fork and exit records
+  say target, and nothing is refused.
+- `TestForkOrderObject` (`internal/forkorder_test.go`) now allows one
+  delete in the subprograms, on `follow_map` only (a process's own
+  entry once it activated a target word), and still no insert.
+- **The session** (`internal/cli/promotion_test.go`, with fakes):
+  `TestPatternMatchPromotes` reverses jq4's
+  `TestPatternLostChildKeepsSession`: the matched 20 moves with the
+  exec's `leader_start`, 21 (fork record lost) moves once its
+  activation record names 20, and 22 with its fork bound; none has an
+  unknown hop, there is no new take-on, and one exec event carries
+  `args.pattern`, no attach. Ignoring the activation record's link
+  left 21 and 22 untraced (the mutation).
+  `TestPortOwnerOldChildKeepsSession` reverses
+  `TestKnownLimitPortOwnerOldChild`: the session goes on while 23, a
+  descendant of a child the owner forked before its move, runs, and
+  its grace starts at the activation pass after the last target.
+  `TestPromotionGoneDescendant`: a descendant that exited is not
+  moved; one that finds `target_map` full is named once and counted
+  (`descendants not moved to the targets 1`), and the session goes on.
+  `TestPortPassBeforeEnd`: one activation pass before a port session
+  ends. `TestUnknownTargetJoinsLive`: a target-class activation record
+  of an unknown process adds it to the live set. `lostfork_test.go` is
+  gone. `TestFollowLimitPattern` no longer expects the message to say
+  that refused children can be a matched process's.
+  `TestFollowGraphForgetKeepsLineage`: a forgotten process's children
+  are linked to its parent.
+- **`args.pattern` on the matched exec**: `TestPatternOnMatchedExec`
+  (`internal/schema`), `TestExecPatternLinksApp` (`internal/correlate`)
+  and `TestRebuildMatchedExec` (`internal/federate`), which also
+  rebuilds a trace without it.
+
+**Static cost** against 3f56793's object: in
+[#52](../../decisions/decided/following/promotion.md)'s cost entry
+(fork hooks +293 and +307 slots, `iormesh_activate` +46, the syscall
+handlers +1 each, the object 0.39 % larger). The activation record
+grows from 40 to 56 bytes. Nothing is timed (task uq4).
+
+Not tested: a promotion on el9 or arm64; a real session, with the real
+tracer, that moves descendants forked before the promotion (the
+session's tests use fakes; the root tests call `Promote` and `TakeOn`
+themselves).
