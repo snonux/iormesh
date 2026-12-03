@@ -149,6 +149,7 @@ func (l hookedLog) Write(p []byte) (int, error) {
 // can take longer than waitFor's 5 s.
 func startPortOwnerTrace(t *testing.T, wrote func(line string)) *portOwnerTrace {
 	t.Helper()
+	testFollowLock(t)
 	opened := make(chan *bpf.Tracer, 1)
 	openTracer = func(cfg bpf.Config) (tracer, error) {
 		tr, err := openWithRoomForOne(cfg)

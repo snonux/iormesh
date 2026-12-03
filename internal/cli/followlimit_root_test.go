@@ -65,6 +65,7 @@ func TestFollowLimitRealCounter(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root to load BPF programs (run `mage bpfRootTest`)")
 	}
+	testFollowLock(t)
 	tg := startLineProcess(t, exec.Command("bash", "-c", "read -r _"))
 	peer := startLineProcess(t, exec.Command("bash", "-c", "while read -r _; do /bin/true & wait $!; echo ok; done"))
 	old := openTracer

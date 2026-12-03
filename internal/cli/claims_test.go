@@ -1,0 +1,207 @@
+package cli
+
+import (
+	"errors"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+
+	"iormesh/internal/claims"
+)
+
+// testFollowLock points a root test's sessions at a lock file of its own
+// (decision #55), never the host's /run/iormesh.
+func testFollowLock(t *testing.T) {
+	t.Helper()
+	t.Setenv(claims.TestLockEnv, filepath.Join(t.TempDir(), "follow.lock"))
+}
+
+// fakeClaims is a claimer whose answers the test sets. It records whether
+// anything was written to log while it was locked.
+type fakeClaims struct {
+	log      *strings.Builder
+	busy     bool
+	roundErr error
+	verdicts map[uint32][]claims.Verdict
+	errs     map[uint32]error
+	locked   bool
+	at       int
+	locks    int
+	asked    []uint32
+	wrote    bool
+}
+
+func (f *fakeClaims) TryLock() (bool, error) {
+	if f.busy {
+		return false, nil
+	}
+	f.locked, f.at = true, f.log.Len()
+	f.locks++
+	return true, nil
+}
+
+func (f *fakeClaims) Unlock() error {
+	if f.log.Len() != f.at {
+		f.wrote = true
+	}
+	f.locked = false
+	return nil
+}
+
+func (f *fakeClaims) Round() error { return f.roundErr }
+
+func (f *fakeClaims) Claimed(pid uint32) (claims.Verdict, error) {
+	f.asked = append(f.asked, pid)
+	if err := f.errs[pid]; err != nil {
+		return claims.Free, err
+	}
+	v := f.verdicts[pid]
+	if len(v) == 0 {
+		return claims.Free, nil
+	}
+	f.verdicts[pid] = v[1:]
+	return v[0], nil
+}
+
+// newClaimsTest is a followTest whose session asks fc.
+func newClaimsTest(t *testing.T) (*followTest, *fakeClaims) {
+	t.Helper()
+	ft := newFollowTest(t, runConfig{})
+	fc := &fakeClaims{log: &ft.log, verdicts: map[uint32][]claims.Verdict{}, errs: map[uint32]error{}}
+	ft.s.local.claims = fc
+	t.Cleanup(func() {
+		if fc.wrote {
+			t.Errorf("the session wrote to stderr while it held the lock:\n%s", ft.log.String())
+		}
+	})
+	return ft, fc
+}
+
+func (ft *followTest) retry() {
+	ft.t.Helper()
+	if err := ft.s.retryPeers(); err != nil {
+		ft.t.Fatal(err)
+	}
+	ft.s.flushSeeding()
+}
+
+// TestFollowRefusesClaimed: a peer another session traces is not followed,
+// and named once; the others of the round are.
+func TestFollowRefusesClaimed(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	ft.up(20, 21)
+	fc.verdicts[20] = []claims.Verdict{claims.Claimed, claims.Claimed}
+	ft.reveal(10, 20, 21)
+	ft.reveal(10, 20)
+	ft.wantAdded(21)
+	ft.wantLog(1, "not following pid 20: another iormesh session traces it")
+	if fc.locks != 2 || fc.locked {
+		t.Errorf("locked %d times, still locked %v; want 2, false", fc.locks, fc.locked)
+	}
+}
+
+// TestFollowNothingWhenScanFails: a round whose look at the other sessions
+// fails takes nobody on, says so once, and leaves the target traced; once
+// the look works, the peer waiting is taken on, and that is said once.
+func TestFollowNothingWhenScanFails(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	ft.up(20, 21)
+	fc.roundErr = errors.New("map 7 has no holder")
+	ft.reveal(10, 20)
+	ft.reveal(10, 21)
+	ft.wantAdded()
+	ft.wantLog(1, "following no new local peer for now: map 7 has no holder")
+	if !ft.s.isTarget(10, ft.start(10)) {
+		t.Error("the target is no longer one")
+	}
+	fc.roundErr = nil
+	ft.retry()
+	ft.wantAdded(20, 21)
+	ft.wantLog(1, "following local peers again")
+	ft.wantLog(1, "following no new local peer")
+}
+
+// TestClaimFailureStopsRound: an answer that fails holds back the rest of
+// the round, which waits.
+func TestClaimFailureStopsRound(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	ft.up(20, 21)
+	fc.errs[20] = errors.New("no namespace")
+	ft.reveal(10, 20, 21)
+	ft.wantAdded()
+	ft.wantWaiting(2)
+	if len(fc.asked) != 1 {
+		t.Errorf("asked about %v after a failure; want only the first", fc.asked)
+	}
+	delete(fc.errs, 20)
+	ft.retry()
+	ft.wantAdded(20, 21)
+}
+
+// TestClaimBusyWaits: a lock another session holds makes the peers wait,
+// and they are taken on once it is free.
+func TestClaimBusyWaits(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	ft.up(20)
+	fc.busy = true
+	ft.reveal(10, 20)
+	ft.wantAdded()
+	ft.wantWaiting(1)
+	fc.busy = false
+	ft.retry()
+	ft.wantAdded(20)
+}
+
+// TestClaimParentWaits: a peer whose parent another session traces waits
+// a round, then is taken on.
+func TestClaimParentWaits(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	ft.up(20)
+	fc.verdicts[20] = []claims.Verdict{claims.Wait}
+	ft.reveal(10, 20)
+	ft.wantAdded()
+	ft.wantWaiting(1)
+	ft.retry()
+	ft.wantAdded(20)
+}
+
+// TestOpenLockIgnoresStops: a session that follows opens its lock file
+// where the test says and ignores the terminal's stop signals from then on
+// (decision #55); a lock file it may not trust is an error that the
+// session's claimer keeps.
+func TestOpenLockIgnoresStops(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(claims.TestLockEnv, filepath.Join(dir, "follow.lock"))
+	l, err := openLock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = l.Close()
+	for _, sig := range []syscall.Signal{syscall.SIGTSTP, syscall.SIGTTIN, syscall.SIGTTOU} {
+		if !signal.Ignored(sig) {
+			t.Errorf("%v is not ignored", sig)
+		}
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	c, closeClaims := newClaimer(openLock())
+	defer closeClaims()
+	if err := c.Round(); !errors.Is(err, claims.ErrCannotLook) {
+		t.Errorf("a lock file in a directory anyone can write: %v; want ErrCannotLook", err)
+	}
+}
+
+// TestExplicitNeverLocks: a target's fork, which the session takes as a
+// target, asks no claim and takes no lock.
+func TestExplicitNeverLocks(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	ft.up(30)
+	ft.handle(forkOf(10, 30))
+	if fc.locks != 0 || len(fc.asked) != 0 {
+		t.Errorf("locked %d times and asked %v for a target's child", fc.locks, fc.asked)
+	}
+}

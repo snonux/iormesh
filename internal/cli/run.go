@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"iormesh/internal/bpf"
+	"iormesh/internal/claims"
 	"iormesh/internal/correlate"
 	"iormesh/internal/k8s"
 	"iormesh/internal/schema"
@@ -128,6 +129,15 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// A session that follows holds the claims' lock file before its maps
+	// exist, so another session that sees them sees it hold the file too
+	// (decision #55).
+	var cl claimer
+	if cfg.followLocal && os.Getenv(claims.TestOffEnv) == "" {
+		var closeClaims func()
+		cl, closeClaims = newClaimer(openLock())
+		defer closeClaims()
+	}
 	tr, err := openTracer(bpf.Config{Pids: pids, ExecWatch: cfg.spec.Mode() == target.ModePattern,
 		Probes: bpf.ProbesFor(cfg.families), NoAggregation: cfg.noAggregation,
 		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg)})
@@ -144,6 +154,9 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	}
 	s := newSession(tr, c, cfg)
 	s.java, s.seg, s.log = out.java, out.seg, stderr
+	if s.local != nil {
+		s.local.claims = cl
+	}
 	out.activation = s.activationText
 	s.awaitService(act)
 	s.startFollowing()

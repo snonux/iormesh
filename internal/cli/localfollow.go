@@ -70,6 +70,12 @@ type localFollow struct {
 	// named, whose number is limited.
 	saidRefused bool
 	now         func() time.Time
+	// claims are the other sessions' (decision #55, claims.go); nil only in
+	// unit tests that do not ask. claimsDown says that following stopped
+	// for want of them and was named; roundFailed that the round under way
+	// failed, so the rest of it waits.
+	claims                  claimer
+	claimsDown, roundFailed bool
 }
 
 // followSlot is one of -follow-local-max: the process that took it, its
@@ -426,12 +432,19 @@ type takenPeer struct {
 // within the fuse window its two ends still fuse. If the seeding fails, or
 // another peer's error ends the round, which then asks for no seeding, the
 // line says that connections may be missing. A peer taken on gets its line
-// also if it has exited since: its attach event is in the trace.
+// also if it has exited since: its attach event is in the trace. The
+// take-ons run under the claims' lock (decision #55, claimRound), which
+// the lines wait for.
 func (s *session) takePeers(ready []incarnation) error {
-	if s.local.ending {
+	if s.local.ending || len(ready) == 0 {
+		return nil
+	}
+	unlock, ok := s.claimRound(ready)
+	if !ok {
 		return nil
 	}
 	taken, err := s.adoptPeers(ready)
+	unlock()
 	if err != nil {
 		for _, t := range taken {
 			s.sayFollowing(t, false)
@@ -501,6 +514,9 @@ func (s *session) takePeer(p incarnation) (bool, error) {
 	if id.StartNS == 0 || id.StartNS != p.start || s.never(p) {
 		l.forget(p) // gone, reused, or nothing to follow
 		return false, nil
+	}
+	if s.heldBack(p) {
+		return false, nil // another session's, or not knowable now (decision #55)
 	}
 	slot, ok := l.slot(p)
 	if !ok {

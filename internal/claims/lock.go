@@ -23,6 +23,13 @@ const DefaultLockPath = "/run/iormesh/follow.lock"
 // root can set it.
 const TestLockEnv = "IORMESH_TEST_FOLLOW_LOCK"
 
+// TestOffEnv set turns the claims off in a following session: no lock, no
+// look at other sessions. It exists for the control run of the
+// integration test of two sessions, which must show that without claims
+// both follow one peer. Root alone runs a following session, so only root
+// can set it.
+const TestOffEnv = "IORMESH_TEST_NO_CLAIMS"
+
 // LockPath is the lock file this process uses: TestLockEnv's, or the
 // default.
 func LockPath() string {
