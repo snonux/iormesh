@@ -335,6 +335,8 @@ activation, and settles what both left to task oq4.
     `follow_map` full, and before the walk) and a walk past an exited
     or to a running promoted ancestor. Task ps4 added: a promoted
     ancestor that activates its word between the walk's two looks at it
-    (fork harness, mode 12); a stale exec
+    (fork harness, mode 12); the creator activated before the walk now
+    has a link of its own to a target, so the case shows its element is
+    gone (mode 13); a stale exec
     record without a start, and one within the live process's tick
     whose exact start the correlator knows to be another's.

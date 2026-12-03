@@ -210,7 +210,10 @@ test and run every time.
   promoted look (mode 9): the child is a target, with room and with
   `follow_map` full (it was followed, or refused); promoted before
   call 6 and activated before call 8, the walk finds the creator's own
-  word. An exited ancestor's pid with a later target's `UNANN` word
+  word; since task ps4 that creator's followed element has a link of its
+  own to a target (mode 13), so the case passes without the own word
+  only if the element is still there (checked by keeping it: the
+  mutation then went uncaught). An exited ancestor's pid with a later target's `UNANN` word
   (mode 10) refuses the child; a running promoted ancestor whose
   followed word is still `TRACED` (mode 11) places it. Caught: a
   promoted creator only while `UNANN`, a walk without the creator's own

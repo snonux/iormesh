@@ -50,11 +50,14 @@ import (
 // its pid was given, before this one's start. Mode 9 is mode 5, and two
 // map calls later another thread of the creator activates that word: it
 // becomes TRACED(45), and that thread deletes the creator's followed
-// element (review K1 of task oq4). In modes 7, 8, 10, 11 and 12, at is
-// the length of a chain of links from the creator to a target
-// (sim_chain); userspace does nothing, and in mode 12 the last ancestor
-// activates its own word during the walk (sim_top). In mode 4, at the at-th
-// exchange on the child's
+// element (review K1 of task oq4). Mode 13 is mode 9 for a creator whose
+// followed element has a link of its own, one step to a target (task
+// ps4): a walk that found the element would place the child by that link,
+// so only one that finds it gone looks at the creator's own word for it.
+// In modes 7, 8, 10, 11 and 12, at is the length of a chain of links from
+// the creator to a target (sim_chain); userspace does nothing, and in mode
+// 12 the last ancestor activates its own word during the walk (sim_top).
+// In mode 4, at the at-th exchange on the child's
 // target_map element, the map has reused that element: it was deleted and
 // given to pid 201 with a new bound, and the child's key was inserted
 // again, in another element, with another; the line then ends with = if
@@ -119,6 +122,9 @@ struct activation_event {
 #define SIM_T(pid) sim_tpool[sim_tslot[pid]]
 #define SIM_STATE(pid) IORMESH_WORD_STATE(SIM_T(pid).word)
 #define SIM_TRACED IORMESH_WORD(IORMESH_STATE_TRACED, 0)
+// SIM_RACE says mode m promotes the creator and then activates its word
+// from another thread (modes 9 and 13).
+#define SIM_RACE(m) ((m) == 9 || (m) == 13)
 
 static int IORMESH_FOLLOWED = 1, IORMESH_EXEC_WATCH = 1;
 static int target_map, follow_map, follow_refused_map;
@@ -249,13 +255,14 @@ static void sim_rearm(__u64 *w) {
 // sim_step is before each map call of the hook. Userspace takes the child
 // on (a, a bound after its start), or moves it from followed to target (r,
 // for the readers), or takes the creator on again (c, mode 3), or promotes
-// the creator (p, modes 5, 6 and 9: its target_map word becomes UNANN with
-// a bound at or after its start, or, in mode 6, one an earlier process of
-// its pid had, before its start). In mode 9, two calls later, another
-// thread of the creator activates the word and frees its followed slot.
+// the creator (p, modes 5, 6, 9 and 13: its target_map word becomes UNANN
+// with a bound at or after its start, or, in mode 6, one an earlier
+// process of its pid had, before its start). In modes 9 and 13, two calls
+// later, another thread of the creator activates the word and frees its
+// followed slot.
 static void sim_step(void) {
     ++sim_calls;
-    if (sim_mode == 9 && sim_at && sim_calls == sim_at + 2) {
+    if (SIM_RACE(sim_mode) && sim_at && sim_calls == sim_at + 2) {
         SIM_T(sim_creator).word = IORMESH_WORD(IORMESH_STATE_TRACED, 45);
         sim_followed[sim_creator] = sim_no_followed;
         return;
@@ -311,7 +318,8 @@ static long bpf_map_update_elem(void *map, const void *key, const void *value, _
     there = followed ? sim_followed[pid].word != 0 : SIM_T(pid).word != 0;
     if (there && flags == BPF_NOEXIST)
         return -IOR_EEXIST;
-    if (!there && sim_count(followed) >= ROOM)
+    // Mode 13's target_map has room for one more: the link's target.
+    if (!there && sim_count(followed) >= ROOM + (!followed && sim_mode == 13))
         return -IOR_E2BIG;
     if (followed)
         sim_followed[pid] = *(const struct iormesh_followed *)value;
@@ -532,13 +540,15 @@ int main(int argc, char **argv) {
     for (int i = 0; i < followed - '0'; i++)
         sim_put(240 + i, 'f');
     sim_creator = creator;
-    sim_user = sim_mode == 3 ? 'c' : sim_mode == 4 || (sim_mode >= 7 && sim_mode != 9) ? 0 : sim_mode >= 5 ? 'p' : 'a';
-    if (sim_mode >= 7 && sim_mode != 9) {
+    sim_user = sim_mode == 3 ? 'c' : sim_mode == 4 || (sim_mode >= 7 && !SIM_RACE(sim_mode)) ? 0 : sim_mode >= 5 ? 'p' : 'a';
+    if (sim_mode >= 7 && !SIM_RACE(sim_mode)) {
         sim_chain(sim_at, sim_mode);
         sim_at = 0;
     }
+    if (sim_mode == 13)
+        sim_chain(1, 7);
     iormesh_on_newtask(0, CHILD);
-    if (sim_user && sim_at + (sim_mode == 9 ? 2 : 0) > sim_calls)
+    if (sim_user && sim_at + (SIM_RACE(sim_mode) ? 2 : 0) > sim_calls)
         printf("userspace did not act in the hook's %%d map calls: ", sim_calls);
     if (sim_mode == 4 && !sim_reused)
         printf("the element was not reused in the hook's %%d exchanges on it: ", sim_writes);
@@ -639,9 +649,12 @@ var forkClassScenarios = []forkClassScenario{
 	// room in follow_map or without. Promoted before call 6, activated
 	// before call 8, the walk's first look: with follow_map full, the walk
 	// must find the creator's own target word, its followed element gone.
+	// That element has a link of its own to a target (mode 13, task ps4):
+	// a walk that still found it would place the child by the link, so
+	// only a walk without the own word, on an element really gone, refuses.
 	{"promoted creator activated by another thread", "100 f n 00 3 9", "2 U- 2 0 0 0 1 0"},
 	{"promoted creator activated by another thread, full", "100 f n 02 3 9", "2 U- 2 0 0 0 1 0"},
-	{"promoted creator activated before the walk", "100 f n 02 6 9", "2 U- 2 0 0 0 1 0"},
+	{"promoted creator activated before the walk", "100 f n 02 6 13", "2 U- 2 0 0 0 1 0"},
 }
 
 // forkCreatorRace is review K1 of task kq4: userspace takes a traced
