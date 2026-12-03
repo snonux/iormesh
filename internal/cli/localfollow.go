@@ -76,6 +76,9 @@ type localFollow struct {
 	// failed, so the rest of it waits.
 	claims                  claimer
 	claimsDown, roundFailed bool
+	// handDown says the followed JVMs' rings are kept for want of the
+	// claims, and that was named (handover.go, decision #58).
+	handDown bool
 }
 
 // followSlot is one of -follow-local-max: the process that took it, its
@@ -588,6 +591,9 @@ func (s *session) retryPeers() error {
 		// Every tick, also with no peer to take on: copies of a dead
 		// session's maps must not outlive this tick (decision #55).
 		l.claims.Prune()
+		// And every tick a followed JVM's ring goes to a session that
+		// targets it, or comes back (decision #58).
+		s.handOver()
 	}
 	if err := s.checkPast(); err != nil {
 		return err

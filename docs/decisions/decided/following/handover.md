@@ -43,9 +43,10 @@ harmed", on [#55](claims.md)'s claims.
   **Who yields, and when.** Only a ring a session reads for a process
   it *follows* (#48's class). A target of any kind never yields, so
   explicit sessions that overlap keep today's first-come rule (#45).
-  A following session looks at each poll of its Java join (50 ms
-  while events come, else 200 ms), after its prune; it refreshes the
-  scanner only when the host's map ids changed. On a request it
+  A following session looks at each tick of its loop (every 200 ms),
+  after its prune, when it holds such a ring or one handed over; it
+  brings the scanner up to date first (#55's round without the lock:
+  about 50 µs when nothing is new). On a request it
   drains the ring once more, closes it (the lock goes, the file
   stays), and decides the JVM's later events at once as attribution
   none, counted in its summary; one stderr line names the pid. When
@@ -57,10 +58,14 @@ harmed", on [#55](claims.md)'s claims.
   one tick, #55).
 
   **The lookup.** A session with `-spool` looks for the ring of a JVM
-  it traces outside its spools: at each adoption of a process that
-  maps `libjvm.so`, after each of its own agent loads (which now says
-  that the JVM had the agent already), and 1, 2, 4, 8 and 16 s after
-  either; then not again for that process. It opens `/proc/<pid>` as
+  it traces outside its spools: when it begins to trace a running or
+  exec'ing process (start targets, a pattern's matches, a port's
+  owners) or takes one on (a followed peer), after each of its own
+  agent loads (which now says that the JVM may have had the agent
+  already), and 1, 2, 4, 8 and 16 s after either; then not again for
+  that process. At most 1024 processes wait for a lookup; one past
+  them is named once. A traced child that execs a JVM is looked up
+  only after a load of the session's own. It opens `/proc/<pid>` as
   a directory, checks the process's start, reads `maps` there and
   takes the shared read-write mappings named `<pid>.ring` or
   `<pid>.<hex>.ring`, with the pid the JVM sees, from offset 0. It
@@ -105,8 +110,9 @@ harmed", on [#55](claims.md)'s claims.
   follower reads the agent's records, so the explicit session's events
   of that window stay unattributed and its HTTP and DNS records of
   it are in the follower's trace (the build counts them once). The
-  window is one poll of the follower (at most 50 ms while the JVM is
-  busy, 200 ms when idle) plus the explicit session's next poll.
+  window is one tick of the follower (at most 200 ms) plus the
+  explicit session's next poll (at most 200 ms, 50 ms while events
+  come).
   Closing it would need a second cursor in the ring format or records
   passed between sessions. #45 says only the owner can accept this.
   *The owner's answer* ("Accept, documented"): accepted; the

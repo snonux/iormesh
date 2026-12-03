@@ -307,7 +307,8 @@ func (o *javaOutput) close() error {
 // watermark, the http events (and how many found no connection), the dns
 // events (task wd4), the HTTP and DNS records that completed before the
 // session traced their JVM, which got no event and are no loss (task yr4),
-// and what the agents lost.
+// the events of JVMs whose ring went to another session, decided none
+// (decision #58), and what the agents lost.
 func (o *javaOutput) summary() string {
 	if o == nil || o.join == nil {
 		return ""
@@ -317,8 +318,8 @@ func (o *javaOutput) summary() string {
 		"attributed %d (carrier %d; none: unmarked %d, other native %d, unbracketed %d "+
 		"(stale %d), "+
 		"other kind %d, ambiguous %d, no stack %d), released by timeout %d, http %d "+
-		"(no connection %d), dns %d, before the session %d, agent lost %d",
+		"(no connection %d), dns %d, before the session %d, handed over %d, agent lost %d",
 		s.Rings, o.skipped, s.Corrupt, s.MarkFailed, s.Brackets, s.Attributed, s.Carrier,
 		s.Unmarked, s.OtherNative, s.Unbracketed, s.Stale, s.OtherKind, s.Ambiguous, s.NoStack,
-		s.TimedOut, s.HTTP, s.HTTPNoConn, s.DNS, s.BeforeSession, s.Lost.Total())
+		s.TimedOut, s.HTTP, s.HTTPNoConn, s.DNS, s.BeforeSession, s.HandedOver, s.Lost.Total())
 }

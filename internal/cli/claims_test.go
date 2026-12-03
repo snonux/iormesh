@@ -36,6 +36,14 @@ type fakeClaims struct {
 	asked    []uint32
 	wrote    bool
 	prunes   int
+	// targeted says which pids another session targets (Targeted), and
+	// targetErr fails every such ask.
+	targeted  map[uint32]bool
+	targetErr error
+}
+
+func (f *fakeClaims) Targeted(pid uint32, _ uint64) (bool, error) {
+	return f.targeted[pid], f.targetErr
 }
 
 func (f *fakeClaims) TryLock() (bool, error) {
