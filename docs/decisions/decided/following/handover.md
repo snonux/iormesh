@@ -47,8 +47,9 @@ harmed", on [#55](claims.md)'s claims.
   after its prune, when it holds such a ring or one handed over; it
   brings the scanner up to date first (#55's round without the lock:
   about 50 µs when nothing is new). On a request it
-  drains the ring once more, closes it (the lock goes, the file
-  stays), and decides the JVM's later events at once as attribution
+  drains the ring once more, gives its lock up (the file and its
+  mapping stay; nothing is unlinked), and decides the JVM's later
+  events past the ring's last watermark at once as attribution
   none, counted in its summary; one stderr line names the pid. When
   the request is gone and it still follows the live JVM, it takes the
   ring again, with the resync every new reader gets. *The
@@ -92,8 +93,15 @@ harmed", on [#55](claims.md)'s claims.
     are ranked by when the lineage that brought the process into them
     started there (a child as its traced ancestor), later first, then
     by session key. A kernel record is counted only if no higher-ranked
-    session's span holds its time. So each instant counts one session;
-    a session's own losses are not filled from another's. Later first,
+    session's span holds its time; each span is widened by 1 ms, as two
+    programs stamp one record nanoseconds apart, so at an edge a record
+    may count once less, never twice. An `attach` event is each
+    session's own, made at its take-on, and counts only for the
+    top-ranked session (found by the two-session end-to-end test). So
+    each instant counts one session; a session's own losses are not
+    filled from another's. The build's rollup reads the records this
+    way; the tally of what each session recorded reads them all. Later
+    first,
     because #55 lets no follower take a process already traced, so the
     later of two overlapping sessions is the explicit one, and after
     the hand-over it reads the ring.
@@ -112,11 +120,19 @@ harmed", on [#55](claims.md)'s claims.
   it are in the follower's trace (the build counts them once). The
   window is one tick of the follower (at most 200 ms) plus the
   explicit session's next poll (at most 200 ms, 50 ms while events
-  come).
+  come). On top comes what any new reader of a ring waits for, today
+  too: the agent resends its dictionary at most once a second, and
+  brackets read before it stay unattributed until their thread and
+  stack show up again.
   Closing it would need a second cursor in the ring format or records
   passed between sessions. #45 says only the owner can accept this.
   *The owner's answer* ("Accept, documented"): accepted; the
-  end-to-end test measures it.
+  end-to-end test measures it. *Measured* (JDK 25, laptop, 2026-12-03,
+  `TestFollowLocalHandover`, five runs): the hand-over came
+  0.03 to 153 ms after the explicit session was ready; that session
+  read the resent hook table 1.205 to 1.216 s after it was ready, the
+  agent's once-a-second resync after the follower's own read making
+  most of it.
 
   **Unprivileged users.** Only a verified root tracer that targets
   the JVM starts a hand-over; a user of the sudoers rule can do so only
