@@ -43,15 +43,18 @@ func (f fakeProc) table(pid uint32, name string, rows ...sockRow) {
 	f.net(pid, name, tableText(f.t, name, rows...))
 }
 
-// tableText is the content of the TCP table name ("tcp" or "tcp6") with
-// rows, as the kernel prints it.
+// tableText is the content of the socket table name ("tcp", "tcp6", "udp"
+// or "udp6") with rows, as the kernel prints it: the IPv6 tables, whose
+// names end in 6, print each address as four words. UDP's rows have the
+// same leading columns as TCP's (udp4_format_sock, Linux 5.14).
 func tableText(t *testing.T, name string, rows ...sockRow) string {
 	t.Helper()
+	v6 := strings.HasSuffix(name, "6")
 	var sb strings.Builder
 	sb.WriteString("  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n")
 	for i, r := range rows {
 		fmt.Fprintf(&sb, "%4d: %s %s %s 00000000:00000000 00:00000000 00000000 %5d        0 %s 1\n", i,
-			hexAddr(t, r.local, name == "tcp6"), hexAddr(t, r.remote, name == "tcp6"), r.state, r.uid, r.inode)
+			hexAddr(t, r.local, v6), hexAddr(t, r.remote, v6), r.state, r.uid, r.inode)
 	}
 	return sb.String()
 }

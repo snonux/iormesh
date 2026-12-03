@@ -25,8 +25,10 @@ const tcpEstablishedState = "01"
 // linkLocalScope is if_inet6's scope column of a link-local address.
 const linkLocalScope = "20"
 
-// tcpSocket is one line of /proc/net/tcp or tcp6. Its addresses are
-// unmapped; v6 says which table, so which family, it is of.
+// tcpSocket is one line of /proc/net/tcp or tcp6, or of udp or udp6, whose
+// leading columns are the same (udp4_format_sock, __ip6_dgram_sock_seq_show,
+// Linux 5.14). Its addresses are unmapped; v6 says which table, so which
+// family, it is of.
 type tcpSocket struct {
 	local, remote     netip.AddrPort
 	state, uid, inode string
@@ -57,14 +59,27 @@ func scanLines(r io.Reader, fn func(line string) bool) error {
 	return sc.Err()
 }
 
-// tcpSockets returns the TCP sockets of pid's network namespace. A line
-// that does not parse (the header) is skipped.
+// tcpSockets returns the TCP sockets of pid's network namespace.
 func (p ProcFS) tcpSockets(pid uint32) ([]tcpSocket, error) {
+	return p.socketTables(pid, "tcp", "tcp6")
+}
+
+// udpSockets returns the UDP sockets of pid's network namespace (decision
+// #56). The IPv4 table lists only IPv4 sockets, the IPv6 one the
+// dual-stack ones too (udp_get_first filters by family). A connected
+// socket has state 01 and its remote end, an unconnected one 07 and none.
+func (p ProcFS) udpSockets(pid uint32) ([]tcpSocket, error) {
+	return p.socketTables(pid, "udp", "udp6")
+}
+
+// socketTables returns the rows of pid's net/v4 and net/v6 tables, in
+// that order. A line that does not parse (the header) is skipped.
+func (p ProcFS) socketTables(pid uint32, v4, v6 string) ([]tcpSocket, error) {
 	var socks []tcpSocket
-	for _, name := range []string{"tcp", "tcp6"} {
+	for _, name := range []string{v4, v6} {
 		err := p.eachLine(pid, name, func(line string) bool {
 			if s, ok := parseSocket(line); ok {
-				s.v6 = name == "tcp6"
+				s.v6 = name == v6
 				socks = append(socks, s)
 			}
 			return true
