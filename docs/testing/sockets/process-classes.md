@@ -215,7 +215,13 @@ worktree.
   `TestStopDrainPromotesNothing` (a matching exec, and a followed
   child's activation record, during the drain after a stop) was red on
   38f1c72, `moved [{20 10000003}], want []`, and each of its two guards
-  removed alone fails it (log `nq4-09`).
+  removed alone fails it (log `nq4-09`). Task qs4:
+  `TestQuietDrainPromotesNothing` is the same for the drain after the
+  targets exited: the late activation record of a raised target's
+  followed child moves nothing. It passed when written, as the guard
+  existed; without the guard in `promoteDue` it fails with
+  `moved [{21 10000005}], want []`, as does `drainQuiet` not setting
+  `draining` (which `TestStopDrainPromotesNothing` does not notice).
 - **End to end** (`TestFollowLocalDrainSwitch`): the target exits with
   eight connections while a followed server forks without pause; the
   session ends `targets_exited` within 15 s, without a cut-off. It
