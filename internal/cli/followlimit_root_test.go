@@ -89,7 +89,8 @@ func TestFollowLimitRealCounter(t *testing.T) {
 		t.Helper()
 		waitFor(t, text, func() bool { return strings.Contains(log.String(), text) })
 	}
-	logged("iormesh: attached")
+	// The load takes seconds, so the attached line has a limit of its own.
+	waitWithin(t, attachLimit, "iormesh: attached", func() bool { return strings.Contains(log.String(), "iormesh: attached") })
 	for range 3 {
 		if _, err := io.WriteString(peer.in, "go\n"); err != nil || !peer.out.Scan() {
 			t.Fatalf("the followed process did not answer: %v, %v", err, peer.out.Err())

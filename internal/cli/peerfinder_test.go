@@ -74,9 +74,24 @@ func connTo(local, remote uint16, inbound bool) target.PeerQuery {
 // waitFor polls cond, which must come true well within its bound.
 func waitFor(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	for end := time.Now().Add(5 * time.Second); !cond(); time.Sleep(time.Millisecond) {
+	waitWithin(t, 5*time.Second, what, cond)
+}
+
+// attachLimit bounds how long a root test waits for a real session's
+// "iormesh: attached" line. That line comes only after the tracer has
+// loaded, verified and attached every program, which took 4 to 6 s with
+// -follow-local on a 7.3 kernel (task mq4's gate), so waitFor's 5 s failed
+// before the session could say it. It stops a hung load, not a slow one,
+// and stays under portOwnerLimit, the bound of a whole port session.
+const attachLimit = 30 * time.Second
+
+// waitWithin polls cond until it comes true, and fails t if it has not
+// within limit.
+func waitWithin(t *testing.T, limit time.Duration, what string, cond func() bool) {
+	t.Helper()
+	for end := time.Now().Add(limit); !cond(); time.Sleep(time.Millisecond) {
 		if time.Now().After(end) {
-			t.Fatalf("not within 5s: %s", what)
+			t.Fatalf("not within %v: %s", limit, what)
 		}
 	}
 }
