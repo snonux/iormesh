@@ -89,11 +89,12 @@ out and the docs say why."
      an IPv4 datagram an IPv4 socket scores 2, a dual-stack one 1; a
      matching device adds the same to every socket, so a binding only
      excludes; one whose last datagram came in on this CPU gets 1
-     more, so equal sockets are picked by chance. The first of a
-     `SO_REUSEPORT` group that scores best stands for the group, which
-     then picks by the datagram's hash or its program, unless one of
-     its sockets ever connected (`reuseport_has_conns`, a flag that
-     stays): then the scores decide.
+     more, so equal sockets are picked by chance. The first socket of
+     a `SO_REUSEPORT` group that scores above every socket before it in
+     the chain stands for the group, which then picks by the datagram's
+     hash or its program, and the pass ends there (`udp4_lib_lookup2`
+     returns early), unless one of its sockets ever connected
+     (`reuseport_has_conns`, a flag that stays): then the scores decide.
   2. A connected socket found there ends the lookup. Otherwise an
      `sk_lookup` program, if one is attached, may pick any socket.
   3. An unconnected socket found in step 1 ends the lookup. Otherwise
@@ -173,15 +174,17 @@ out and the docs say why."
 
   **Known limits.** What the tables do not show is not detected,
   as #45 says for TCP: a device binding or `IPV6_V6ONLY` that keeps
-  the datagrams from the one socket shown (the peer then never
-  received them), an `sk_lookup` program that takes a datagram the
-  unconnected socket of case 2 would get, TPROXY, tc's
-  `bpf_sk_assign`, and stateless NAT without conntrack. A peer is the
-  process the kernel's state names *at the lookup*: in cases 1 and 3
-  a socket that took Y's port since and is connected to X the same
-  way is a peer of X's too; in case 2 a socket that took R's port
-  since receives X's next datagrams, which is #45's rule for a
-  listener. The datagram that revealed a peer is in the trace from
+  the datagrams from the socket the table ranks first (the peer then
+  never received them; and where a wildcard socket on the port is
+  there too, it gets them, so case 2 follows the bound socket's
+  holder, the wrong process, unnoticed), an `sk_lookup` program that
+  takes a datagram the unconnected socket of case 2 would get,
+  TPROXY, tc's `bpf_sk_assign`, and stateless NAT without conntrack.
+  A peer is the process the kernel's state names *at the lookup*: in
+  cases 1 and 3 a socket that took Y's port since and is connected to
+  X the same way is a peer of X's too; in case 2 a socket that took
+  R's port since receives X's next datagrams, which is #45's rule for
+  a listener. The datagram that revealed a peer is in the trace from
   X's side only; the flow's two sides fuse from the peer's next
   datagram on (the correlator's loopback flows).
 

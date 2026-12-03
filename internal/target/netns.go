@@ -231,8 +231,9 @@ const conntrackFresh = 2 * time.Second
 // redirected q's closed outbound connection, or q's UDP flow, else
 // ErrPeerUnproven. It is asked at the boot time now, 0 if unknown.
 // netfilter's NAT needs a conntrack entry, which outlives the connection
-// by some seconds, and a UDP flow's last datagram by at least 30 s
-// (decision #56). A UDP flow's entry may have either end as its first
+// by some seconds, and a UDP flow's last datagram by 30 s, the default
+// nf_conntrack_udp_timeout (decision #56); a lower sysctl only lets the
+// entry go sooner, so the check then finds none and fails closed. A UDP flow's entry may have either end as its first
 // sender, its original direction. IPVS keeps its own state, so with IPVS there
 // nothing is proven.
 func (p ProcFS) notTranslated(pid uint32, q PeerQuery, now uint64) error {
