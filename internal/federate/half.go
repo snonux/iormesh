@@ -81,8 +81,8 @@ type halfAcc struct {
 	// own (pairHalves).
 	cli, srv [2]netip.AddrPort
 	first    uint64 // earliest wall ns of any record
-	recs           []stateRec
-	timing         timing // what the clock bounds read (clock.go)
+	recs     []stateRec
+	timing   timing // what the clock bounds read (clock.go)
 	// sessions are the open-ended sessions (collector.cur) whose records
 	// name the half, usually one: never a candidate to hold its far end
 	// (pending.go).
