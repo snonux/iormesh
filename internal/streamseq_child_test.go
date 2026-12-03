@@ -118,6 +118,9 @@ func TestMain(m *testing.M) {
 	if role := os.Getenv(startChildEnv); role != "" {
 		os.Exit(startChildMain(role))
 	}
+	if role := os.Getenv(claimsChildEnv); role != "" {
+		os.Exit(claimsChildMain(role))
+	}
 	if os.Getenv(startPidNSEnv) != "" {
 		os.Exit(startPidNSMain())
 	}
