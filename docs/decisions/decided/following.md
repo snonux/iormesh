@@ -42,3 +42,10 @@ Each part is its own file; open only the one you need.
   tracer, decided under a root-only lock; PID and mount namespaces,
   a failed scan, unprivileged users, the spike's measurements, the
   races, the constructions compared and the v5.14 APIs.
+- [A JVM's ring between sessions](following/handover.md) — #58: a
+  following session hands a followed JVM's ring over to a session
+  that targets it, on that session's `target_map` entry; a ring
+  outside the spool is found through `map_files` and checked; the
+  build counts a connection, bytes and requests once; the window the
+  owner accepted, unprivileged users, limits and the constructions
+  compared.

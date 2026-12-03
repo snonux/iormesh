@@ -47,7 +47,9 @@ Each part is its own file; open only the one you need.
   stops the followed processes at a session's end;
   [#54](decided/following/seeding.md) one seeding per round, beside
   the trace loop; [#55](decided/following/claims.md) a session
-  follows nothing that another live session traces.
+  follows nothing that another live session traces;
+  [#58](decided/following/handover.md) a following session hands a
+  JVM's ring over to the session that targets it.
 - [Which process a queued record belongs to](decided/process-order.md)
   — #46 no userspace fix for the records queued when a running
   process is taken on: the open bug, the rejected fixes and what the
