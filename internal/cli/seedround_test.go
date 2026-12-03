@@ -129,6 +129,9 @@ func TestPortSeedsOncePerRound(t *testing.T) {
 	r := runLoop(s)
 	waitAdded(t, tr, 3)
 	r.stop(t)
+	// The round's seeding runs beside the loop and may not have begun at
+	// the stop: wait for it, so the check is of the passes, not of timing.
+	s.flushSeeding()
 	tr.mu.Lock()
 	defer tr.mu.Unlock()
 	if !slices.Equal(tr.seeded, []int{0, 3}) {
@@ -174,6 +177,21 @@ func waitEntered(t *testing.T, b *blockedSeeding) {
 	}
 }
 
+// endRoundWithin ends a round of ft's session and fails the test if that
+// waits: a round's end only starts a seeding (decision #54). One that ran
+// the pass on the loop would block on the held pass, so the test fails
+// here at once instead of at the go test timeout.
+func (ft *followTest) endRoundWithin() {
+	ft.t.Helper()
+	done := make(chan struct{})
+	go func() { ft.s.endRound(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		ft.t.Fatal("the round's end waits for the seeding; it must only start one")
+	}
+}
+
 // peersOf puts from's lookup result naming peers in and has the session
 // follow them, as a round does, but does not end the round.
 func (ft *followTest) peersOf(from uint32, peers ...uint32) {
@@ -199,12 +217,12 @@ func TestSeedingWaitsAndShares(t *testing.T) {
 	b := newBlockedSeeding(ft.tr)
 	ft.s.tr = b
 	ft.peersOf(10, 20)
-	ft.s.endRound()
+	ft.endRoundWithin()
 	waitEntered(t, b)
 	ft.peersOf(10, 21)
-	ft.s.endRound()
+	ft.endRoundWithin()
 	ft.peersOf(10, 22)
-	ft.s.endRound()
+	ft.endRoundWithin()
 	ft.wantLog(0, "following pid")
 	b.release <- struct{}{}
 	ft.s.seedEnded(<-ft.s.seedDone())
@@ -255,7 +273,7 @@ func TestSeedingBeforeClose(t *testing.T) {
 	b := newBlockedSeeding(ft.tr)
 	ft.s.tr = b
 	ft.peersOf(10, 20)
-	ft.s.endRound()
+	ft.endRoundWithin()
 	waitEntered(t, b)
 	ft.s.local.finder = nil // no worker to stop
 	done := make(chan error, 1)

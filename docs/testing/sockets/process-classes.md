@@ -254,7 +254,12 @@ worktree.
   take-on; the pass on the loop; no start of the waiting pass when the
   running one ends; no wait before the switch; no wait at the end; the
   lines printed at the take-on; no result read in the loop; no round's
-  end in the loop.
+  end in the loop. Task qs4: the round's end in
+  `TestSeedingWaitsAndShares` and `TestSeedingBeforeClose` fails after
+  2 s if it waits (`endRoundWithin`), so the pass on the loop fails
+  them at once, `the round's end waits for the seeding; it must only
+  start one`, not at the go test timeout; `TestPortSeedsOncePerRound`
+  flushes the seeding before it reads the passes.
 - **Not caught by a test:** the lock around the iterator attach
   (`bpf.Tracer.runIter`), which only two attaches at once on a real
   tracer could show; the result read and the round's end in
