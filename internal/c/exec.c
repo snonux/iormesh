@@ -24,7 +24,10 @@
 // a creator taken on again, the rename and the exit record's class activate
 // their process, and an unreported exec withdraws only its own word; the
 // rename of a process past signal->live with an UNANN entry is a counted
-// drop (task os4).
+// drop (task os4); a followed child's entry carries a link to its creator,
+// a promoted creator's children are targets, also once another thread
+// activated its word, and a full follow_map walks the links to a running
+// target (decision #52, task oq4 and its review).
 
 //+build ignore
 
@@ -939,32 +942,79 @@ static __always_inline int iormesh_word_of(__u64 w, __u64 start) {
     return IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && start <= IORMESH_WORD_TIME(w);
 }
 
-// iormesh_walk says whether pid's process, which started at start, descends
-// from a target, or from a process being moved to one, by the links of the
-// followed processes between them (decision #52): at most
-// IORMESH_WALK_STEPS. A link counts only in an element of its own process:
-// its word is that process's, and the link's bound is at or after its
-// start, as the fork hook took it after the process was created; a link an
-// earlier process of the pid left has an earlier bound. An exit breaks the
-// chain, and so does a longer one. Only a fork that finds follow_map full
-// walks.
+// iormesh_target_word_of says whether pid's target_map word is that of the
+// process that started at start (iormesh_word_of): a target, or one being
+// moved to target_map (decision #52). current says that process is the
+// current one, which runs. A TRACED word names its process exactly. An
+// UNANN(b) word passes any process of the pid that started at or before b,
+// so for an ancestor, which may have exited, a later process of its pid
+// with its own UNANN word would pass too (review of task oq4). The
+// ancestor must then still run: its followed element still holds
+// TRACED(start), as it did when it forked (its gate activated it). A later
+// process of the pid has no such element: the exit removed the ancestor's,
+// and a stale TRACED word is re-armed by the fork hook of the pid's next
+// process. A promoted ancestor whose followed word is not TRACED (one
+// re-armed by a take-on, not activated since) is missed: its descendant's
+// child is refused, counted (follow_limit). Only the walk asks.
+static __always_inline int iormesh_target_word_of(__u32 pid, __u64 start, int current) {
+    struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
+    struct iormesh_followed *f;
+    __u64 w;
+
+    if (!t || !start)
+        return 0;
+    w = *(volatile __u64 *)&t->word;
+    if (!iormesh_word_of(w, start))
+        return 0;
+    if (current || IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
+        return 1;
+    f = bpf_map_lookup_elem(&follow_map, &pid);
+    return f && *(volatile __u64 *)&f->word == IORMESH_WORD(IORMESH_STATE_TRACED, start);
+}
+
+// iormesh_walk says whether pid's process, the current one, which started
+// at start, is a target or being moved to one, or descends from one by the
+// links of the followed processes between them (decision #52): at most
+// IORMESH_WALK_STEPS. The current process's own target word comes first:
+// another of its threads can activate its moved word, and so delete its
+// followed element, after iormesh_creator_class read it (review K1 of task
+// oq4). A link counts only in an element of its own process: its word is
+// that process's, and the link's bound is at or after its start, as the
+// fork hook took it after the process was created; a link an earlier
+// process of the pid left has an earlier bound. The word and the bound are
+// read again after the link: an element the map gave to another process in
+// between holds another, unique word, and the walk stops there, so it does
+// not mix two links. That needs the insert's copy of the new value to make
+// its word visible no later than its link, which the kernel's memcpy does
+// not promise (a known limit of decision #52: the element of a process
+// that exits, reused by an insert while a walk reads it; no test forces
+// it). An exit breaks the chain, and so does a longer one. Only a fork
+// that finds follow_map full walks.
 static __always_inline int iormesh_walk(__u32 pid, __u64 start) {
+    if (iormesh_target_word_of(pid, start, 1))
+        return 1;
     for (int i = 0; i < IORMESH_WALK_STEPS; i++) {
         struct iormesh_followed *f = bpf_map_lookup_elem(&follow_map, &pid);
-        struct iormesh_target *t;
-        __u64 link_bound;
+        __u64 w, link_bound, up_start;
+        __u32 up;
 
-        if (!f || !start || !iormesh_word_of(*(volatile __u64 *)&f->word, start))
+        if (!f || !start)
+            return 0;
+        w = *(volatile __u64 *)&f->word;
+        if (!iormesh_word_of(w, start))
             return 0;
         link_bound = *(volatile __u64 *)&f->link_bound;
         if (!link_bound || link_bound < start)
             return 0;
-        pid = f->creator_pid;
-        start = f->creator_start;
+        up = *(volatile __u32 *)&f->creator_pid;
+        up_start = *(volatile __u64 *)&f->creator_start;
+        if (*(volatile __u64 *)&f->word != w || *(volatile __u64 *)&f->link_bound != link_bound)
+            return 0;
+        pid = up;
+        start = up_start;
         if (!pid)
             return 0;
-        t = bpf_map_lookup_elem(&target_map, &pid);
-        if (t && start && iormesh_word_of(*(volatile __u64 *)&t->word, start))
+        if (iormesh_target_word_of(pid, start, 0))
             return 1;
     }
     return 0;
@@ -1174,15 +1224,22 @@ iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
 // iormesh_promoted says whether tgid, a followed creator and the current
 // process, is being promoted to a target (decision #52): its target_map
 // word is UNANN(b), which userspace writes with the process's own identity
-// as b (its exact start, or its fork bound), and it started at or before b.
-// Its activation of that word comes at its next event, after this fork:
-// the promotion changes the class first and reserves its record after (the
-// order of trial fq4), so a fork record after that activation record
-// always says target. A word written for an earlier process of the pid,
+// as b (its exact start, or its fork bound), and it started at or before b;
+// or that word is TRACED with its own start already (iormesh_word_of).
+// The promotion changes the class first and reserves its record after (the
+// order of trial fq4), so a fork record after that activation record must
+// say target. The activation comes at the process's next event, mostly
+// after this fork, but another of its threads can reserve its activation
+// record before this fork's reserve and make its exchange after
+// iormesh_entry_class saw UNANN and before this look: the word is TRACED
+// then, and this fork's record comes after that activation record (review
+// K1 of task oq4: it said followed, and with follow_map full the child was
+// refused). A TRACED word names its process exactly, so no other process
+// of the pid passes. A word written for an earlier process of the pid,
 // after that one's pidfd check and before this one's fork, has a b this
 // process started after: it raises nothing, and this process refuses the
 // word at its next event. One target_map lookup per fork of a followed
-// creator, and the start read only if it finds UNANN.
+// creator, and the start read only if it finds UNANN or TRACED.
 static __always_inline int iormesh_promoted(__u32 tgid) {
     struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &tgid);
     __u64 w;
@@ -1190,7 +1247,9 @@ static __always_inline int iormesh_promoted(__u32 tgid) {
     if (!t)
         return 0;
     w = *(volatile __u64 *)&t->word;
-    return IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && iormesh_current_start() <= IORMESH_WORD_TIME(w);
+    if (IORMESH_WORD_STATE(w) != IORMESH_STATE_UNANN && IORMESH_WORD_STATE(w) != IORMESH_STATE_TRACED)
+        return 0;
+    return iormesh_word_of(w, iormesh_current_start());
 }
 
 // iormesh_creator_class is the creator's class for good, read after the

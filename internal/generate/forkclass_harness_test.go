@@ -47,7 +47,10 @@ import (
 // adoption's re-arm). In mode 5, before that map call, userspace promotes
 // the creator (decision #52): its target_map word becomes UNANN(60), a
 // bound after its start; in mode 6 UNANN(40), a word an earlier process of
-// its pid was given, before this one's start. In modes 7 and 8, at is the
+// its pid was given, before this one's start. Mode 9 is mode 5, and two
+// map calls later another thread of the creator activates that word: it
+// becomes TRACED(45), and that thread deletes the creator's followed
+// element (review K1 of task oq4). In modes 7, 8, 10 and 11, at is the
 // length of a chain of links from the creator to a target (sim_chain);
 // userspace does nothing. In mode 4, at the at-th
 // exchange on the child's
@@ -245,11 +248,18 @@ static void sim_rearm(__u64 *w) {
 // sim_step is before each map call of the hook. Userspace takes the child
 // on (a, a bound after its start), or moves it from followed to target (r,
 // for the readers), or takes the creator on again (c, mode 3), or promotes
-// the creator (p, modes 5 and 6: its target_map word becomes UNANN with a
-// bound at or after its start, or, in mode 6, one an earlier process of
-// its pid had, before its start).
+// the creator (p, modes 5, 6 and 9: its target_map word becomes UNANN with
+// a bound at or after its start, or, in mode 6, one an earlier process of
+// its pid had, before its start). In mode 9, two calls later, another
+// thread of the creator activates the word and frees its followed slot.
 static void sim_step(void) {
-    if (++sim_calls != sim_at || !sim_user)
+    ++sim_calls;
+    if (sim_mode == 9 && sim_at && sim_calls == sim_at + 2) {
+        SIM_T(sim_creator).word = IORMESH_WORD(IORMESH_STATE_TRACED, 45);
+        sim_followed[sim_creator] = sim_no_followed;
+        return;
+    }
+    if (sim_calls != sim_at || !sim_user)
         return;
     if (sim_user == 'p') {
         SIM_T(sim_creator).word = IORMESH_WORD(IORMESH_STATE_UNANN, sim_mode == 6 ? 40 : 60);
@@ -392,9 +402,13 @@ static void sim_put(__u32 pid, char entry) {
 // sim_chain gives the creator (100, started at 45) a followed word with a
 // link to an ancestor, which has one to the next, depth links long
 // (decision #52's walk): the last ancestor has a target word, TRACED with
-// its own start, or in mode 8 with another process's. Each link's bound is
-// its own process's start plus one, as a fork bound comes after the start.
-static void sim_chain(int depth, int other) {
+// its own start (mode 7), or with another process's (mode 8), or UNANN
+// with a bound after its start: in mode 10 it has exited, and its pid is
+// another process's, a target with no followed element; in mode 11 it
+// runs, promoted, and its followed element still holds TRACED with its
+// start. Each link's bound is its own process's start plus one, as a fork
+// bound comes after the start.
+static void sim_chain(int depth, int mode) {
     __u32 pid = 100;
     __u64 start = 45;
 
@@ -409,7 +423,11 @@ static void sim_chain(int depth, int other) {
         pid = up;
         start = up_start;
     }
-    SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_TRACED, other ? start + 1 : start);
+    SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_TRACED, mode == 8 ? start + 1 : start);
+    if (mode == 10 || mode == 11)
+        SIM_T(pid).word = IORMESH_WORD(IORMESH_STATE_UNANN, start + 5);
+    if (mode == 11)
+        sim_followed[pid].word = IORMESH_WORD(IORMESH_STATE_TRACED, start);
 }
 
 // sim_letter shows a word: T or F traced, U not announced, P pending, N
@@ -498,13 +516,13 @@ int main(int argc, char **argv) {
     for (int i = 0; i < followed - '0'; i++)
         sim_put(240 + i, 'f');
     sim_creator = creator;
-    sim_user = sim_mode == 3 ? 'c' : sim_mode == 4 || sim_mode >= 7 ? 0 : sim_mode >= 5 ? 'p' : 'a';
-    if (sim_mode >= 7) {
-        sim_chain(sim_at, sim_mode == 8);
+    sim_user = sim_mode == 3 ? 'c' : sim_mode == 4 || (sim_mode >= 7 && sim_mode != 9) ? 0 : sim_mode >= 5 ? 'p' : 'a';
+    if (sim_mode >= 7 && sim_mode != 9) {
+        sim_chain(sim_at, sim_mode);
         sim_at = 0;
     }
     iormesh_on_newtask(0, CHILD);
-    if (sim_user && sim_at > sim_calls)
+    if (sim_user && sim_at + (sim_mode == 9 ? 2 : 0) > sim_calls)
         printf("userspace did not act in the hook's %%d map calls: ", sim_calls);
     if (sim_mode == 4 && !sim_reused)
         printf("the element was not reused in the hook's %%d exchanges on it: ", sim_writes);
@@ -585,6 +603,24 @@ var forkClassScenarios = []forkClassScenario{
 	{"walk: 8 steps", "100 f n 01 8 7", "2 U- 2 0 0 0 1 0"},
 	{"walk: 9 steps", "100 f n 01 9 7", "x -- 0 1 0 0 0 1"},
 	{"walk: another process's target word", "100 f n 01 1 8", "x -- 0 1 0 0 0 1"},
+	// Review of task oq4: an ancestor's UNANN target word counts only while
+	// that ancestor runs, its followed element still TRACED with its start
+	// (mode 11); one of a later process at its pid, after it exited, does
+	// not (mode 10), though its bound is after the ancestor's start.
+	{"walk: an exited ancestor's pid, a later target's word", "100 f n 01 1 10", "x -- 0 1 0 0 0 1"},
+	{"walk: a promoted ancestor not activated yet", "100 f n 01 1 11", "2 U- 2 0 0 0 1 0"},
+	// Review K1 of task oq4: userspace promotes the followed creator before
+	// map call 3, after the gate, so the class read finds its target word
+	// UNANN and the followed word TRACED, and before the promoted look
+	// (call 5) another thread of it activates the word, TRACED(45), and
+	// deletes its followed element. That activation record comes after
+	// this fork's reserve, but this record must still say target, with
+	// room in follow_map or without. Promoted before call 6, activated
+	// before call 8, the walk's first look: with follow_map full, the walk
+	// must find the creator's own target word, its followed element gone.
+	{"promoted creator activated by another thread", "100 f n 00 3 9", "2 U- 2 0 0 0 1 0"},
+	{"promoted creator activated by another thread, full", "100 f n 02 3 9", "2 U- 2 0 0 0 1 0"},
+	{"promoted creator activated before the walk", "100 f n 02 6 9", "2 U- 2 0 0 0 1 0"},
 }
 
 // forkCreatorRace is review K1 of task kq4: userspace takes a traced
@@ -692,12 +728,22 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 	"no walk": {"    if (err == -IOR_E2BIG && iormesh_walk(creator, v.creator_start)) {",
 		"    if (0) {", "walk: 1 step"},
 	"a longer walk": {"#define IORMESH_WALK_STEPS 8", "#define IORMESH_WALK_STEPS 9", "walk: 9 steps"},
-	"a walk without the start compare": {
-		"        if (t && start && iormesh_word_of(*(volatile __u64 *)&t->word, start))",
-		"        if (t && start)", "walk: another process's target word"},
-	"a promoted creator without the start compare": {
-		"IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && iormesh_current_start() <= IORMESH_WORD_TIME(w);",
-		"IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN;", "followed creator, an earlier process's word"},
+	"a walk without the start compare": {"    if (!iormesh_word_of(w, start))\n        return 0;\n    if (current ||",
+		"    if (current ||", "walk: another process's target word"},
+	// Review of task oq4: an ancestor's UNANN word without the check that
+	// the ancestor still runs; a walk that does not look at the creator's
+	// own target word first; a promoted creator only while its word is
+	// UNANN, as before the review (K1).
+	"a walk without the ancestor's followed word": {
+		"    if (current || IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)\n        return 1;",
+		"    return 1;", "walk: an exited ancestor's pid, a later target's word"},
+	"a walk without the creator's own word": {"    if (iormesh_target_word_of(pid, start, 1))\n        return 1;\n",
+		"", "promoted creator activated before the walk"},
+	"a promoted creator only while UNANN": {
+		"    if (IORMESH_WORD_STATE(w) != IORMESH_STATE_UNANN && IORMESH_WORD_STATE(w) != IORMESH_STATE_TRACED)",
+		"    if (IORMESH_WORD_STATE(w) != IORMESH_STATE_UNANN)", "promoted creator activated by another thread"},
+	"a promoted creator without the start compare": {"    return iormesh_word_of(w, iormesh_current_start());",
+		"    return 1;", "followed creator, an earlier process's word"},
 	"a promoted creator stays followed": {"        iormesh_promoted(tgid))\n        return IORMESH_CLASS_TARGET;",
 		"        0)\n        return IORMESH_CLASS_TARGET;", "followed creator promoted"},
 	"nothing is inherited": {"        iormesh_make_target(child, *bound);\n        return cls;", "        return cls;",
@@ -769,7 +815,8 @@ var forkClassFunctions = map[string][]string{
 		"iormesh_entry_live", "iormesh_gate", "iormesh_filter_tgid"},
 	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_watch_exec", "iormesh_put_target",
 		"iormesh_put_followed", "iormesh_rearm_word", "iormesh_rearm", "iormesh_make_target",
-		"iormesh_word_of", "iormesh_walk", "iormesh_make_followed", "iormesh_raise", "iormesh_older_than_session", "iormesh_inherit",
+		"iormesh_word_of", "iormesh_target_word_of", "iormesh_walk", "iormesh_make_followed", "iormesh_raise",
+		"iormesh_older_than_session", "iormesh_inherit",
 		"iormesh_tid_in_scope", "iormesh_newtask_scope", "iormesh_promoted", "iormesh_creator_class",
 		"iormesh_on_newtask"},
 }

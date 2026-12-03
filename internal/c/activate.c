@@ -215,6 +215,15 @@ static __always_inline __u32 iormesh_act_once(__u32 pid, __u64 start) {
 // its pid can be freed and given to another process while the iterator
 // runs, and a delete would take that one's entry. So a process an iterator
 // activated keeps its followed room until it exits (a known limit).
+//
+// The delete's result is not checked or counted (review of task oq4).
+// -ENOENT is the common answer: a target that was never followed. Another
+// failure (-EBUSY, the bucket's lock held by a program this one
+// interrupted on the CPU) leaves the entry, which is the iterator's known
+// limit again: the process keeps its followed room until it exits, and its
+// TRACED target word wins over its followed one (iormesh_entry_class). No
+// record is lost, so a drop count (ringbuf_drop_map) would report a loss
+// that did not happen, and no counter of kept rooms exists.
 static __noinline __u32 iormesh_activate(__u32 pid, __u64 start, __u32 own) {
     for (int i = 0; i < IORMESH_ACT_TRIES; i++) {
         __u32 r = iormesh_act_once(pid, start);
