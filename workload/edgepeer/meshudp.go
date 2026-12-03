@@ -113,6 +113,11 @@ func (u *udpNode) share(addr string) (string, error) {
 	cmd := exec.Command(os.Args[0], "mesh-udpserve")
 	cmd.ExtraFiles = []*os.File{f}
 	cmd.Stderr = os.Stderr
+	// It dies with the mesh-node, also one the harness kills: a child left
+	// in the rig's namespace would keep its removal waiting. The node's
+	// commands run on its main thread, locked to it (main.go), so the
+	// thread that forks lives as long as the node.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
 	if err := errors.Join(cmd.Start(), f.Close()); err != nil {
 		return "", err
 	}
