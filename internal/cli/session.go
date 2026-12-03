@@ -88,8 +88,10 @@ type session struct {
 	// refused, until its pid's next record says whether its followed entry
 	// activated (refusedLive).
 	unsure map[uint32]uint64
-	// draining says the session's drain has begun, after which no pattern
-	// verdict takes a process on (judgeExec, decision #53).
+	// draining says the session's drain has begun (decision #53), after
+	// which no pattern verdict takes a process on (judgeExec), no matching
+	// exec makes a followed process a target (execTraced), and no record
+	// moves one to target_map (promoteDue).
 	draining bool
 	// bounds are the bounds of take-ons whose attach has not been made yet
 	// (boundOf). taken keeps, by pid, the bound of the session's last

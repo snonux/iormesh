@@ -150,8 +150,14 @@ Part of [Following local peers](../following.md), in
   - **No promotion once a drain has begun** (*review round 1*). A
     matching exec of a followed process no longer makes it a target
     (`execTraced`), and no record moves a process to `target_map`
-    (`promoteDue`, the one step every move goes through: an activation
-    record, a fork record, `setTarget`). Before, a move written during
+    (`promoteDue`, the one step every record's move goes through: an
+    activation record, a fork record, `setTarget`). A port's new
+    owner moves through `addRunning` instead (`moveHolder`), but only
+    from the main loop's end check (`finished`), which no drain
+    calls. A descendant of a target that the session learns of late
+    in a drain is still a target in the session (hop 0, #52), but no
+    move is written: it stays followed in the kernel, and the switch
+    stops it. Before, a move written during
     the drain after a stop, after the switch, let the followed process
     activate as a target, while its children forked between the switch
     and the word got no entry, no record and no count. In the final

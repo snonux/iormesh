@@ -24,9 +24,12 @@ import (
 // the word would get no entry, no record and no count. In the final
 // drain's first part the followed processes are still traced, and the
 // session waits for a target in it to end, as before; the switch then
-// stops them. This one guard covers every path to a move: an activation
-// record (activatedFollowed, activatedTarget), a fork record (forked) and
-// setTarget.
+// stops them. This one guard covers every record's path to a move: an
+// activation record (activatedFollowed, activatedTarget), a fork record
+// (forked) and setTarget. The one move that does not come through here is
+// a port's new owner's (moveHolder), which goes through addRunning. That
+// needs no guard: moveHolder runs only from ended() in finished(), the
+// main loop's check, which no drain (drainQuiet, drainStopped) calls.
 func (s *session) promoteDue(p incarnation) {
 	if s.local == nil || s.draining {
 		return
