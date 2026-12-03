@@ -41,6 +41,10 @@ type Ring struct {
 	// did, and the ring may be read.
 	file  *os.File
 	taken bool
+	// mapped says the ring was opened through its JVM's mappings
+	// (FindMapped), not found in a spool of this session's: Remove leaves
+	// it to its own spool's scan.
+	mapped bool
 }
 
 // Open is OpenOwned without an owner check, and Take.

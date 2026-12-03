@@ -36,9 +36,11 @@ import (
 // ring mapped; a missing file or another inode under the name is not an
 // error. Call it only once the JVM is dead: its agent never recreates a
 // ring it lost, and a later session would find nothing to read. The
-// mapping stays valid until Close.
+// mapping stays valid until Close. A ring found through its JVM's
+// mappings (FindMapped, decision #58) is never removed here: its name is
+// in another session's spool, whose scan removes it once its JVM is gone.
 func (r *Ring) Remove() error {
-	if r.path == "" {
+	if r.path == "" || r.mapped {
 		return nil
 	}
 	return unlinkIf(filepath.Dir(r.path), filepath.Base(r.path), func(st *unix.Stat_t) bool {
