@@ -42,7 +42,8 @@ it with `$a1`. A `-pid` or `-listen-port` session has no app node.
 and edge follows from the events in `seq` order — process nodes
 from any event naming the process (an `attach` covers a target
 that never made a traced call), `app`/`incarnation` from an
-`attach` with `args.pattern`, `forked` and the child's inherited
+`attach` or an `exec` with `args.pattern` (the exec keeps its fd
+table; decision #52), `forked` and the child's inherited
 fds from `fork`, `opened` from the opens and from renames moving
 the open fds the events track (the fd lifecycle above),
 `connected` from `conn_id` (fused for a pipe or socketpair, a

@@ -201,6 +201,11 @@ type ExecInfo struct {
 	// fragment ("https://u:secr", "--passw") the policy cannot judge, so
 	// it is masked whole.
 	Cut bool
+	// Pattern is the session's pattern when this exec's match made a
+	// followed process a target (decision #52), "" otherwise: the event
+	// then carries args.pattern, and the process becomes an incarnation of
+	// the app, as an attach with a pattern makes it.
+	Pattern string
 }
 
 // Exec queues the exec event of a traced process (M2 step 8): its
@@ -237,6 +242,11 @@ func (c *Correlator) Exec(x ExecInfo) error {
 		if x.Cut {
 			ev.Args.Argv[len(ev.Args.Argv)-1] = redact.Mask
 		}
+	}
+	if x.Pattern != "" {
+		pattern := x.Pattern
+		ev.Args.Pattern = &pattern
+		c.graph.incarnation(schema.AppNodeID(c.cfg.Host.Project, pattern), x.PID, p.inc)
 	}
 	c.enqueue(ev, nil)
 	return c.release(false)

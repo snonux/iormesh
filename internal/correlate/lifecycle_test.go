@@ -489,6 +489,49 @@ func TestForkAndAttachEvents(t *testing.T) {
 	}
 }
 
+// TestExecPatternLinksApp (decision #52): the exec whose match made a
+// followed process a target carries args.pattern and makes the process an
+// incarnation of the app, without an attach; an exec without a pattern
+// links nothing, as before.
+func TestExecPatternLinksApp(t *testing.T) {
+	c, sink := newTest(t)
+	for _, pid := range []uint32{1, 2} {
+		if err := c.Seed(pid, testIdentity(pid)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, x := range []ExecInfo{{PID: 1, TID: 1, BootNS: 5000, Exe: "/usr/bin/app", Argv: []string{"app"}, Pattern: "*app*"},
+		{PID: 2, TID: 2, BootNS: 5010, Exe: "/usr/bin/app", Argv: []string{"app"}}} {
+		if err := c.Exec(x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, e := range byKind(sink.events, schema.KindExec) {
+		a, _ := json.Marshal(e.Args)
+		got = append(got, fmt.Sprintf("%d %s", e.PID, a))
+	}
+	want := []string{`1 {"path":"/usr/bin/app","argv":["app"],"pattern":"*app*"}`, `2 {"path":"/usr/bin/app","argv":["app"]}`}
+	if !slices.Equal(got, want) {
+		t.Fatalf("exec events\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	var links []string
+	for _, e := range c.Graph().Edges {
+		if e.Type == schema.EdgeIncarnation {
+			links = append(links, e.From+" "+e.To)
+		}
+	}
+	if len(links) != 1 || !strings.HasSuffix(links[0], "/1@1001") {
+		t.Errorf("incarnation edges %q, want one, to pid 1's process", links)
+	}
+	if n := len(byKind(sink.events, schema.KindAttach)); n != 2 {
+		t.Errorf("%d attach events, want the two seeds' only", n)
+	}
+}
+
 // TestAttachRecordsRedactedArgv (task nh4): a process already running at
 // attach has no exec, so its attach carries the argv and executable the
 // caller read from /proc, redacted by the correlator's policy before the

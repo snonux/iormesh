@@ -21,7 +21,8 @@ import (
 //     name), runs_on — for every process an event names, including an
 //     attach (a target that never made a traced call) and a fork's
 //     parent;
-//   - app and incarnation: an attach with args.pattern;
+//   - app and incarnation: an attach with args.pattern, or an exec with
+//     one (the match that made a followed process a target, #52);
 //   - forked: a fork with its parent, which is also where the child
 //     inherits a copy of the parent's open fds;
 //   - opened: every successful open, openat, openat2 and creat with a
@@ -158,6 +159,8 @@ func (g *graphRebuilder) add(ev *schema.Event) {
 		g.forked(proc, ev)
 	case ev.Event == schema.KindAttach:
 		g.attached(proc, ev)
+	case ev.Event == schema.KindExec:
+		g.linkApp(proc, ev)
 	}
 }
 
@@ -166,6 +169,15 @@ func (g *graphRebuilder) add(ev *schema.Event) {
 // adds a pattern's app node and incarnation edge.
 func (g *graphRebuilder) attached(proc string, ev *schema.Event) {
 	g.setTable(ev.PID, &procFDs{inc: ev.PIDInc, fds: map[int32]fdState{}})
+	g.linkApp(proc, ev)
+}
+
+// linkApp adds the app node and incarnation edge of an event with
+// args.pattern: an attach of a pattern's match, or the exec whose match
+// made a followed process a target (decision #52), which keeps its fd
+// table (file handles the exec's closes). Older traces have no pattern on
+// an exec and rebuild as before.
+func (g *graphRebuilder) linkApp(proc string, ev *schema.Event) {
 	if ev.Args.Pattern == nil {
 		return
 	}

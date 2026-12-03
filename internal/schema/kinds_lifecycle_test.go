@@ -51,6 +51,29 @@ func TestLifecycleKindsValid(t *testing.T) {
 	}
 }
 
+// TestPatternOnMatchedExec (decision #52): the exec event of a followed
+// process whose exec matched the pattern carries args.pattern, the app's
+// link; it validates and round-trips like an attach's. An empty pattern
+// stays invalid, and a fork still carries none.
+func TestPatternOnMatchedExec(t *testing.T) {
+	exec := validFork()
+	exec.Event = KindExec
+	exec.Args = Args{Path: ptr("/usr/bin/java"), Argv: []string{"java", "Orders"}, Pattern: ptr("*Orders*")}
+	if err := exec.Validate(); err != nil {
+		t.Fatalf("an exec with args.pattern: %v", err)
+	}
+	line := AppendEvent(nil, &exec)
+	if !strings.Contains(string(line), `"pattern":"*Orders*"`) {
+		t.Errorf("%s lacks the pattern", line)
+	}
+	got, err := DecodeEvent(line)
+	if err != nil || string(AppendEvent(nil, &got)) != string(line) {
+		t.Errorf("round trip %v:\n%s\n%s", err, AppendEvent(nil, &got), line)
+	}
+	exec.Args.Pattern = ptr("")
+	checkRejected(t, exec)
+}
+
 // TestLifecycleArgsRejected: each new arg only where it belongs.
 func TestLifecycleArgsRejected(t *testing.T) {
 	for name, breakIt := range map[string]func(*Event){

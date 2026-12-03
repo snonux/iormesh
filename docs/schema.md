@@ -32,7 +32,10 @@ did narrow:
 task vd4 moved skipped program runs out of a plain `drop`'s `args.lost`
 into their own `skipped_runs` drops (see `drop` below). M3
 appended the optional `otel` object (task 4b4, "OpenTelemetry span
-context" below).
+context" below). Decision #52 lets `args.pattern` appear on an
+`exec` too (the match that made a followed process a target): an
+older reader's validation rejects it, so such a trace needs a reader
+of this version; older traces have none and read as before.
 
 ## Parts
 

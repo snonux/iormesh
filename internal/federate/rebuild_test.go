@@ -212,6 +212,40 @@ func TestRebuildLifecycle(t *testing.T) {
 	}
 }
 
+// TestRebuildMatchedExec (decision #52): the exec of a followed process
+// that matched the pattern carries args.pattern and links the process to
+// the app, as an attach with a pattern does, but keeps its fd table, as
+// any exec does but for its close-on-exec fds: the open fd still follows
+// the rename. An exec without one, as every older trace has, links
+// nothing.
+func TestRebuildMatchedExec(t *testing.T) {
+	p1 := schema.ProcessNodeID("h", 1, 1)
+	app := schema.AppNodeID("shop", "*app*")
+	ren := rebuildEvent(1, schema.KindRename, schema.NoFD, 0)
+	ren.Args.Path, ren.Args.NewPath = ptr("/d/a.tmp"), ptr("/d/a")
+	open := withPath(rebuildEvent(1, schema.KindOpenat, 4, 4), "/d/a.tmp")
+	matched := rebuildEvent(1, schema.KindExec, schema.NoFD, 0)
+	matched.Args.Pattern = ptr("*app*")
+	moved := []string{"opened " + p1 + " file:h:/d/a ", "opened " + p1 + " file:h:/d/a.tmp "}
+	for _, tc := range []struct {
+		name string
+		evs  []schema.Event
+		want []string
+	}{
+		{"a matched exec", []schema.Event{open, matched, ren},
+			append([]string{"incarnation " + app + " " + p1 + " "}, moved...)},
+		{"an exec of an older trace", []schema.Event{open, rebuildEvent(1, schema.KindExec, schema.NoFD, 0), ren},
+			moved},
+	} {
+		got := slices.DeleteFunc(edgeList(RebuildGraph(tc.evs)), func(s string) bool {
+			return strings.HasPrefix(s, schema.EdgeRunsOn+" ")
+		})
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: edges = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // udp is a sendto of pid on conn from a wildcard-bound local port to a
 // loopback peer, as the correlator writes a UDP flow's datagram.
 func udp(pid uint32, conn string, local, remote uint16) schema.Event {
