@@ -55,6 +55,15 @@ type followRig struct {
 func newFollowRig(t *testing.T, args ...string) *followRig {
 	t.Helper()
 	enableParallelIfRequested(t)
+	return newSerialFollowRig(t, args...)
+}
+
+// newSerialFollowRig is newFollowRig for a test that never runs beside
+// the parallel ones: its tracer follows outside the binary's shared lock
+// file (claims off, or a lock of its own), and by decision #55 every other
+// following session would then refuse to follow anything.
+func newSerialFollowRig(t *testing.T, args ...string) *followRig {
+	t.Helper()
 	h := newHarness(t)
 	h.TracerArgs = args
 	return &followRig{t: t, h: h, rig: newMeshRig(t)}
