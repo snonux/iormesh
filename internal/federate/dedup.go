@@ -28,7 +28,9 @@ import (
 // ring and so carries its Java attribution.
 //
 // The agent's records (http, dns) come from a ring one reader consumes:
-// never duplicated, they always count. Host-level records (pid 0) too.
+// never duplicated, they always count. Host-level records (pid 0) too. An
+// attach event is each session's own, made at its take-on, which may lie
+// before the other session's span: only the top-ranked session's counts.
 
 // dedupSlack widens each span at both ends: far more than two programs on
 // one tracepoint lie apart, far less than a session's start takes.
@@ -106,6 +108,17 @@ func (d *Dedup) Keep(session string, ev *schema.Event) bool {
 		}
 	}
 	if own < 0 {
+		return true
+	}
+	if ev.Event == schema.KindAttach {
+		// Each session writes its own, at its own take-on: no copy of a
+		// syscall, and maybe outside the other's span. The top session's
+		// alone counts.
+		for i, s := range spans {
+			if i != own && above(s, spans[own]) {
+				return false
+			}
+		}
 		return true
 	}
 	for i, s := range spans {

@@ -69,6 +69,19 @@ func TestDedupTwoSessions(t *testing.T) {
 	}
 }
 
+// TestDedupAttach: each session writes its own attach event for a process
+// it takes on, at its own start, which is no copy of a syscall and may lie
+// outside the other session's span: only the top-ranked session's counts.
+func TestDedupAttach(t *testing.T) {
+	const u = 10_000_000
+	x := []*schema.Event{dedupEv(10, schema.KindAttach, 100*u), dedupEv(10, "write", 300*u)}
+	y := []*schema.Event{dedupEv(10, schema.KindAttach, 200*u), dedupEv(10, "write", 300*u+100)}
+	d := dedupOf(map[string][]*schema.Event{"x": x, "y": y})
+	if d.Keep("x", x[0]) || !d.Keep("y", y[0]) {
+		t.Errorf("attach kept: x %v, y %v; want y's alone", d.Keep("x", x[0]), d.Keep("y", y[0]))
+	}
+}
+
 // TestDedupTie: two sessions whose tracing began at the same instant rank
 // by session key, and the other one's records in that span go.
 func TestDedupTie(t *testing.T) {
