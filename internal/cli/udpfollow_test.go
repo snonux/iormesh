@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"net/netip"
 	"testing"
 	"time"
@@ -224,6 +225,53 @@ func TestPeerFinderRetriesConnect(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestPeerFinderHoldsConnectVerdict: a UDP connect that is retried hands
+// the loop no result until it is proven or its last try failed, so its
+// "not proven" line does not come before the peer is followed (review of
+// task sq4; conntrack makes its entry with the first datagram, which
+// matters where conntrack tracks, as with firewalld on el9).
+func TestPeerFinderHoldsConnectVerdict(t *testing.T) {
+	q := connTo(40000, 53, false)
+	q.UDP, q.Connect = true, true
+	collect := func(p *peerFinder, done func([]target.PeerResult) bool) []target.PeerResult {
+		var res []target.PeerResult
+		waitFor(t, "the results", func() bool {
+			got, _ := p.collect()
+			res = append(res, got...)
+			return done(res)
+		})
+		return res
+	}
+	t.Run("proven on a later try", func(t *testing.T) {
+		tries := 0
+		f := &fakeResolver{answer: func(q target.PeerQuery) target.PeerResult {
+			if tries++; tries < 3 {
+				return target.PeerResult{Query: q, Err: target.ErrPeerUnproven}
+			}
+			return found(q)
+		}}
+		p := testFinder(t, f)
+		p.find(q)
+		res := collect(p, func(res []target.PeerResult) bool { return len(res) > 0 })
+		if len(res) != 1 || res[0].Err != nil {
+			t.Fatalf("results %+v, want only the proven one", res)
+		}
+	})
+	t.Run("given up", func(t *testing.T) {
+		f := &fakeResolver{answer: func(q target.PeerQuery) target.PeerResult {
+			return target.PeerResult{Query: q, Err: target.ErrPeerUnproven}
+		}}
+		p := testFinder(t, f)
+		p.find(q)
+		res := collect(p, func([]target.PeerResult) bool { return len(f.asked()) == maxPeerTries })
+		time.Sleep(20 * p.retryEvery)
+		more, _ := p.collect()
+		if res = append(res, more...); len(res) != 1 || !errors.Is(res[0].Err, target.ErrPeerUnproven) {
+			t.Fatalf("results %+v of %d tries, want one, the last try's", res, maxPeerTries)
+		}
+	})
 }
 
 // TestFollowDatagramOff: a session that does not follow looks nothing up.

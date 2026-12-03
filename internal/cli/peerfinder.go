@@ -30,7 +30,9 @@ const (
 	minPeerRest = 5 * time.Millisecond
 	// A listener only the service manager holds is looked up
 	// maxPeerTries times, peerRetryEvery apart: the connection that
-	// revealed it may be the one that starts its service.
+	// revealed it may be the one that starts its service. So is a UDP
+	// connect that is not proven yet: its first datagram may be what
+	// makes conntrack's entry for it (decision #56, retried).
 	maxPeerTries   = 10
 	peerRetryEvery = time.Second
 )
@@ -259,7 +261,10 @@ func (f *peerFinder) pause(d time.Duration) bool {
 }
 
 // round looks up the waiting connections and due retries it takes, and
-// hands the results to the loop.
+// hands the results to the loop. A UDP connect that is tried again hands
+// over nothing yet: its "not proven" line would come before the peer it
+// may find a second later (review of task sq4). Its last try's result, or
+// the first that proves it, is handed over.
 func (f *peerFinder) round() {
 	qs, tries := f.take()
 	if len(qs) == 0 {
@@ -267,14 +272,19 @@ func (f *peerFinder) round() {
 	}
 	res := f.resolver.Round(qs, f.step)
 	due := time.Now().Add(f.retryEvery)
+	out := res[:0:0]
 	for _, r := range res {
 		n := tries[r.Query] + 1
-		if retried(r) && n < maxPeerTries && len(f.retries) < maxPendingPeers {
+		again := retried(r) && n < maxPeerTries && len(f.retries) < maxPendingPeers
+		if again {
 			f.retries = append(f.retries, peerRetry{q: r.Query, due: due, tries: n})
+		}
+		if !again || !r.Query.Connect {
+			out = append(out, r)
 		}
 	}
 	f.mu.Lock()
-	f.results = append(f.results, res...)
+	f.results = append(f.results, out...)
 	f.mu.Unlock()
 	post(f.ready)
 }
