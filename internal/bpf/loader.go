@@ -59,8 +59,10 @@ type Config struct {
 	// pruned at load.
 	JavaMarks bool
 	// TestWiden widens the activation's window between its record's
-	// reserve and its exchange (IORMESH_TEST_WIDEN, flags.h): for the root
-	// test that shows the order (task kq4) and nothing else.
+	// reserve and its exchange, and the fork hook's between a followed
+	// creator's look at the drain switch and its reserve
+	// (IORMESH_TEST_WIDEN, flags.h): for the two root tests that show
+	// those orders (tasks kq4 and nq4) and nothing else.
 	TestWiden bool
 	// Buffer is how many decoded records may wait for the consumer (in
 	// batches of up to 256); 0 means 4096. A full channel is

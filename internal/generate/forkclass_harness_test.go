@@ -687,6 +687,11 @@ var forkClassScenarios = []forkClassScenario{
 	{"drain: switch before the insert", "100 f n 00 6 14", "x -U 0 0 0 0 0 1"},
 	{"drain: switch before the scope", "100 f n 00 9 14", "x -U 0 0 0 0 0 1"},
 	{"drain: stale followed child", "100 f f 00 1 14", "x -U 0 0 0 0 0 0"},
+	// The child's pid has a stale target word, which the hook re-arms, so
+	// a record is due although the gate saw the switch: the class read
+	// must not find the followed creator either. The record says unknown,
+	// the child refuses the word (review round 1 of task nq4).
+	{"drain: stale target child", "100 f t 00 1 14", "0 U- 0 0 0 1 1 0"},
 	{"drain: target creator", "100 t n 00 1 14", "2 U- 2 0 0 0 1 0"},
 }
 
@@ -864,6 +869,9 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 		"        if (f) {\n            w = f->word;", "drain: switch before the gate"},
 	"the inheritance ignores the drain switch": {"    if (!iormesh_following())\n        return cls;",
 		"    if (!IORMESH_FOLLOWED)\n        return cls;", "drain: switch before the promoted look"},
+	"entry_class ignores the drain switch": {
+		"    if (f && IORMESH_WORD_STATE(f->word) == IORMESH_STATE_TRACED && iormesh_following())",
+		"    if (f && IORMESH_WORD_STATE(f->word) == IORMESH_STATE_TRACED)", "drain: stale target child"},
 	"a followed word stays live after the drain switch": {
 		"    return f && iormesh_word_live(f->word) && iormesh_following();",
 		"    return f && iormesh_word_live(f->word);", "drain: stale followed child"},

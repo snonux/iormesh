@@ -67,8 +67,10 @@ static __always_inline int iormesh_start_known(void) {
            bpf_core_field_exists(struct task_struct, start_boottime);
 }
 
-// iormesh_widen is TestActivationOrderRace's window (IORMESH_TEST_WIDEN);
-// pruned at load otherwise.
+// iormesh_widen is the window of TestActivationOrderRace and of
+// TestDrainSwitchStopsFollowed (IORMESH_TEST_WIDEN): in the activation
+// between reserve and exchange, and in the fork hook after a followed
+// creator's gate (exec.c); pruned at load otherwise.
 static __always_inline void iormesh_widen(void) {
     if (!IORMESH_TEST_WIDEN)
         return;

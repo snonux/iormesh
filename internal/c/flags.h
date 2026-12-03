@@ -4,7 +4,7 @@
 // (M2 step 11); IORMESH_NATIVE_STACKS added (M2 step 9); IORMESH_JAVA_MARK
 // added (javamark.c, task td4); the TID_FILTER* and IOR_FILE_IDENT comments
 // say iormesh's loader writes none of them (task gj4); IORMESH_TEST_WIDEN
-// added (task kq4).
+// added (task kq4), and widens the fork hook too (task nq4).
 
 //+build ignore
 
@@ -57,8 +57,11 @@ const volatile u32 IORMESH_NATIVE_STACKS = 0;
 // switches above, so the verifier prunes the per-enter map lookup from every
 // handler and a session without the Java join pays nothing per call.
 const volatile u32 IORMESH_JAVA_MARK = 0;
-// IORMESH_TEST_WIDEN is for one root test only (TestActivationOrderRace,
-// task kq4): 1 widens the activation's window between the record's reserve
-// and the exchange (filter.c, iormesh_widen), so a wrong order shows. 0
-// otherwise, and the verifier prunes the loop.
+// IORMESH_TEST_WIDEN is for two root tests only: 1 widens the activation's
+// window between the record's reserve and the exchange
+// (TestActivationOrderRace, task kq4), and the fork hook's between a
+// followed creator's gate, its look at the drain switch, and its reserve
+// (TestDrainSwitchStopsFollowed, task nq4), with activate.c's
+// iormesh_widen, so a wrong order can show. 0 otherwise, and the verifier
+// prunes the loop.
 const volatile u32 IORMESH_TEST_WIDEN = 0;
