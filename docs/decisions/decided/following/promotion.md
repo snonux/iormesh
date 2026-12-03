@@ -186,8 +186,9 @@ activation, and settles what both left to task oq4.
     Fedora clang, x86_64): b0a0418's object, built with `mage
     bpfBuild` on 2026-12-03 at 03:16, against the one built at
     01:01 in the worktree of 3f56793, whose C sources b0a0418's
-    first parent 0a71516 has unchanged (that the object was built
-    from them is not proven otherwise). The fork hooks grow from
+    first parent 0a71516 has unchanged; the orchestrator confirmed
+    that worktree clean at 3f56793 and its object built after the
+    last C commit. The fork hooks grow from
     1394 to 1687 slots (`tracepoint`, +293) and 1404 to 1711 (PID
     namespace, +307): the promoted creator's lookup and start
     compare, the link and the walk; `iormesh_activate` (`.text`)
