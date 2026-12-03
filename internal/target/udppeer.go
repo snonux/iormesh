@@ -50,7 +50,9 @@ func (v *netView) udpFind(q PeerQuery) (PeerSockets, error) {
 	}
 	own := v.ownUDP(q)
 	if len(own) == 0 {
-		return PeerSockets{}, ErrPeerGone
+		// X's record shows its socket; a read can leave out its row
+		// (decision #49), so it is read once more before X counts as gone.
+		return PeerSockets{}, readAgain{ErrPeerGone}
 	}
 	for _, s := range own {
 		if s.remote == q.Remote {

@@ -334,6 +334,40 @@ func TestUDPPeerNATClientOfX(t *testing.T) {
 	wantPeer(t, f, udpQuery("0.0.0.0:53", "127.0.0.1:40000"), 20)
 }
 
+// TestUDPPeerReadTwice: no process is named on one read of the UDP tables
+// (decision #49): a read after the search must give the same sockets, and
+// a read that leaves out X's own row, which X's record shows to exist, is
+// read once more.
+func TestUDPPeerReadTwice(t *testing.T) {
+	x := sockRow{"127.0.0.1:40000", "127.0.0.1:53", "01", "900", 0}
+	service := sockRow{"127.0.0.1:53", unbound, "07", "111", 0}
+	other := sockRow{"127.0.0.1:53", unbound, "07", "114", 0}
+	q := udpQuery("127.0.0.1:40000", "127.0.0.1:53")
+	t.Run("named after two reads", func(t *testing.T) {
+		f := udpHost(t)
+		reads := f.tableReads(10, "udp", []sockRow{x, service})
+		wantPeer(t, f, q, 20)
+		if reads() < 2 {
+			t.Errorf("%d reads of the table, want at least 2", reads())
+		}
+	})
+	t.Run("the service is gone at the second read", func(t *testing.T) {
+		f := udpHost(t)
+		f.tableReads(10, "udp", []sockRow{x, service}, []sockRow{x})
+		wantNoPeer(t, f, q, ErrPeerGone)
+	})
+	t.Run("another socket took the port", func(t *testing.T) {
+		f := udpHost(t)
+		f.tableReads(10, "udp", []sockRow{x, service}, []sockRow{x, other})
+		wantPeer(t, f, q, 30)
+	})
+	t.Run("X's own row left out once", func(t *testing.T) {
+		f := udpHost(t)
+		f.tableReads(10, "udp", []sockRow{service}, []sockRow{x, service})
+		wantPeer(t, f, q, 20)
+	})
+}
+
 // TestUDPPeerErrors: an unconnected pair says why.
 func TestUDPPeerErrors(t *testing.T) {
 	if !errors.Is(errUDPUnconnected, ErrPeerUnproven) {
