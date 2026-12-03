@@ -207,9 +207,12 @@ it proposes peers on other hosts.
   and it reads, again at most 30 s, what those did until then
   (decision #53). The drain after a signal or the duration sets that
   switch too. Nothing new is followed from the switch on, and no
-  drain judges a matching exec or makes a followed process a target.
-  Last, at most 2 s, it waits until the targets' TCP sockets have
-  changed no state for 300 ms. A limit that is reached, so that
+  drain judges a matching exec or moves a followed process to the
+  targets in the kernel. A target's descendant the session learns
+  of only in the drain still counts as a target in the session, but
+  stays followed in the kernel, so the switch stops it. Last, at
+  most 2 s, it waits until the targets' TCP sockets have changed
+  no state for 300 ms. A limit that is reached, so that
   records may be missing, is said on stderr and in the trace (a
   drop event). A closed socket can wait much longer for its other
   end. It then has only its last state in the trace, not its close,

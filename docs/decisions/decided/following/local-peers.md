@@ -356,8 +356,11 @@ Part of [Following local peers](../following.md), in
        included, and a barrier puts every record they made before it
        ahead of the mark; nothing is removed one by one. The drain
        after a stop sets it too. Nothing new is followed from the
-       switch on, and no drain judges a matching exec or makes a
-       followed process a target.
+       switch on, and no drain judges a matching exec or moves a
+       followed process to `target_map`. A target's descendant the
+       session learns of late in a drain is still a target in the
+       session (hop 0, #52) but stays followed in the kernel, and
+       the switch stops it.
     3. Only the targets' sockets can make records now. As without
        following, it ends after 300 ms without a state change of
        theirs, 2 s at most. The followed processes' sockets do not

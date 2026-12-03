@@ -166,9 +166,11 @@ then the features and changes of the latest round.
   followed process had left to a target's child could take that
   target's entry with it. The drain after a signal or the duration
   sets the switch too, and no drain takes a matching exec on or
-  makes a followed process a target any more. A failed switch is a
-  cut-off, on stderr and as a drop event. Targets are traced as
-  before.
+  moves a followed process to the targets in the kernel any more: a
+  target's descendant learned of late in a drain is a target in the
+  session (#52) but stays followed, and the switch stops it. A
+  failed switch is a cut-off, on stderr and as a drop event.
+  Targets are traced as before.
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).
