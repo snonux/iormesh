@@ -47,8 +47,13 @@ type PeerQuery struct {
 	// Inbound: the peer connected to the traced process.
 	Inbound bool
 	// BootNS is the boot-clock time of the record that showed the
-	// connection established, 0 if unknown (conntrackFresh).
+	// connection established, 0 if unknown (conntrackFresh). For UDP it
+	// is the datagram record's.
 	BootNS uint64
+	// UDP: the query is a UDP socket's, X's, whose datagram record names
+	// Remote (decision #56, udppeer.go). Inbound means nothing for it:
+	// which end connected is read from the tables.
+	UDP bool
 }
 
 // netView is one read of a network namespace's addresses and TCP sockets,
@@ -76,6 +81,9 @@ type netView struct {
 	socks []tcpSocket
 	ends  map[[2]netip.AddrPort]tcpSocket
 	twice map[[2]netip.AddrPort]bool
+	// udp are the namespace's UDP sockets, nil until a UDP query needs
+	// them (udppeer.go).
+	udp []tcpSocket
 }
 
 // valid reports whether the process v reads through still is the one it
@@ -98,8 +106,12 @@ func (p ProcFS) netNS(pid uint32) string {
 type PeerSockets struct {
 	Inodes map[string]bool
 	// Listener says they listen for the connection, which is closed or
-	// not accepted yet; else there is one, the connection's live end.
+	// not accepted yet; else there is one, the connection's live end, or
+	// for UDP the sockets SameHolders names.
 	Listener bool
+	// SameHolders: the sockets are a UDP peer's, and several are one peer
+	// only if the same processes hold each (decision #56).
+	SameHolders bool
 }
 
 // sockets returns the sockets at the other end of q's connection, which
@@ -130,8 +142,12 @@ func (v *netView) sockets(q PeerQuery) (PeerSockets, error) {
 	return socks, err
 }
 
-// find is sockets without the checks of v.
+// find is sockets without the checks of v. A UDP query has rules of its
+// own (udpFind).
 func (v *netView) find(q PeerQuery) (PeerSockets, error) {
+	if q.UDP {
+		return v.udpFind(q)
+	}
 	// First: most peers are remote, and this is the cheapest answer.
 	local, err := v.owns(q)
 	if err != nil {

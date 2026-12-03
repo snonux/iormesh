@@ -338,9 +338,12 @@ func (r *PeerResolver) held(pid uint32, inodes map[string]bool) map[string]bool 
 	return r.p.heldSockets(pid, inodes)
 }
 
-// settle answers l from a scan's holders and remembers them.
+// settle answers l from a scan's holders and remembers them. A UDP peer's
+// sockets are one peer only if the same processes hold each (SameHolders,
+// decision #56); else which of them gets a datagram is not shown.
 func (r *PeerResolver) settle(l *lookup, found map[string][]Holder) {
 	managed := false
+	var each [][]Holder
 	for ino := range l.socks.Inodes {
 		var apps []Holder
 		for _, h := range found[ino] {
@@ -353,7 +356,12 @@ func (r *PeerResolver) settle(l *lookup, found map[string][]Holder) {
 		if l.socks.Listener && len(apps) > 0 {
 			bounded(r.listeners, maxListeners)[ino] = listener{apps, r.now().Add(listenerFor)}
 		}
+		each = append(each, apps)
 		l.holders = addHolders(l.holders, apps)
+	}
+	if l.socks.SameHolders && !alike(each) {
+		l.holders, l.err = nil, ErrPeerAmbiguous
+		return
 	}
 	if len(l.holders) > 0 {
 		return
@@ -365,6 +373,17 @@ func (r *PeerResolver) settle(l *lookup, found map[string][]Holder) {
 	for ino := range l.socks.Inodes {
 		r.failed.put(l.failKey(ino), l.err)
 	}
+}
+
+// alike reports whether every one of sets holds the same holders as the
+// first.
+func alike(sets [][]Holder) bool {
+	for _, s := range sets[min(1, len(sets)):] {
+		if len(s) != len(sets[0]) || len(addHolders(slices.Clone(sets[0]), s)) != len(sets[0]) {
+			return false
+		}
+	}
+	return true
 }
 
 // addHolders appends those of more that hs does not have.
