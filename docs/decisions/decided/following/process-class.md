@@ -177,6 +177,11 @@ Part of [Following local peers](../following.md), in
     had no budget of their own, and a child of an unknown parent
     counted as a target. So the refusals and the unknown hops are new
     in both cases, and the early end only for a port's owner.
+    *Settled by [#52](promotion.md) (task oq4):* the process and its
+    descendants move to `target_map`, each with an exact bound, and
+    the activation record names a followed process's creator, so a
+    lost fork record no longer hides one. The limits below marked
+    "until oq4" hold until #52 is built.
     - *A port's new owner* now moves to `target_map` at once. The
       session checks that the process runs, inserts it and checks
       again, as for an owner it did not follow, but repeats nothing
@@ -269,6 +274,7 @@ Part of [Following local peers](../following.md), in
       followed, both while its fork hook runs, the record says unknown
       but the child's entry followed. Its children's hops are unknown.
   - **Left to others.** oq4: promotion with descendants and its
-    record. nq4: the drain still removes followed processes one by
-    one. **Not proven on el9:** nothing here was loaded or run there.
+    record (decided in [#52](promotion.md)). nq4: the drain still
+    removes followed processes one by one. **Not proven on el9:**
+    nothing here was loaded or run there.
     The v5.14 source above is upstream's, not el9's.

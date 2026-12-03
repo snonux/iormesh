@@ -41,7 +41,9 @@ Each part is its own file; open only the one you need.
   own — [#45](decided/following/local-peers.md) a session follows its
   targets' local peers; [#48](decided/following/process-class.md) the
   kernel gives each process its class, target or followed, and
-  followed ones a budget.
+  followed ones a budget; [#52](decided/following/promotion.md) a
+  followed process that becomes a target takes its descendants
+  along.
 - [Which process a queued record belongs to](decided/process-order.md)
   — #46 no userspace fix for the records queued when a running
   process is taken on: the open bug, the rejected fixes and what the

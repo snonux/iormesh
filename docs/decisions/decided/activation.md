@@ -406,7 +406,9 @@ It settles what [#46](process-order.md) left open, uses
       - A followed process whose exec matches the pattern keeps its
         followed word, and its slot of `-follow-local-max`, until it
         exits; the session counts it a target. Moving it with its
-        descendants is oq4's.
+        descendants is oq4's ([#52](following/promotion.md): its own
+        activation of the target word frees the slot, and the
+        activation record of a followed word names its creator).
       - The sweep's withdrawn words are in the summary (above).
         `TestFollowRoundCutShort` is gone: its premise, an entry
         that could not be taken back, no longer exists.

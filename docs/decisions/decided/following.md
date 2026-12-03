@@ -19,3 +19,9 @@ Each part is its own file; open only the one you need.
   children inherit, and the followed ones a budget; the table of all
   cases, races and order, a followed process that becomes a target,
   and what is open.
+- [A followed process that becomes a
+  target](following/promotion.md) — #52: it and its descendants move
+  to `target_map` with an exact bound, the activation record names a
+  followed process's creator, the slot is freed, the fork hook's
+  order, the budget's walk, the app link on the matching exec, the
+  races and the constructions compared.
