@@ -10,9 +10,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	ibpf "iormesh/internal/bpf"
 	"iormesh/internal/types"
@@ -179,6 +183,25 @@ func fileSize(t *testing.T, path string) int64 {
 	return st.Size()
 }
 
+// waitInRead waits, at most 5 s, until pid's thread waits in a read, as
+// /proc/<pid>/syscall shows: it makes no event until something wakes it.
+func waitInRead(t *testing.T, pid uint32) {
+	t.Helper()
+	read := strconv.Itoa(unix.SYS_READ)
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		b, err := os.ReadFile(fmt.Sprintf("/proc/%d/syscall", pid))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f := strings.Fields(string(b)); len(f) > 0 && f[0] == read {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("pid %d does not wait in a read: %q", pid, b)
+		}
+	}
+}
+
 // TestDrainSwitchKeepsMove (decision #53): a followed process that is being
 // moved to the targets (decision #52) when the switch flips is not cut
 // off. Its target word is UNANN at the switch; its next event activates it
@@ -197,6 +220,10 @@ func TestDrainSwitchKeepsMove(t *testing.T) {
 	if forks, _ := classRecords(tr, first); forks[first] != types.ClassFollowed {
 		t.Fatalf("fork records %v; want the followed process's child %d followed", forks, first)
 	}
+	// Its acknowledgement comes before its next read: until it waits in
+	// that read, its next event could activate the move before the switch
+	// (one run of the final checks saw U-, the activation half done).
+	waitInRead(t, p.pid())
 	takeOn(types.ClassTarget)
 	if e, err := rawEntries(tr, p.pid()); err != nil || e != "UF" {
 		t.Fatalf("entries %s (%v) before the switch; want UF: moving, still followed", e, err)
