@@ -517,7 +517,8 @@ It settles what [#46](process-order.md) left open, uses
     target, with its descendants (built on the order kept here; done,
     [#52](following/promotion.md));
     nq4: the drain's switch, and a removal while a fork hook runs
-    (#48's last open point); qq4: claims between sessions; sq4:
+    (#48's last open point; done,
+    [#53](following/drain-switch.md)); qq4: claims between sessions; sq4:
     UDP; xr4: a row missing from one read.
 
   Rejected: undoing a failed take-on (above); writing the word

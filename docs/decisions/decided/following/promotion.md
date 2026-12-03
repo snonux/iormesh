@@ -154,7 +154,9 @@ activation, and settles what both left to task oq4.
     whose followed word is active; its own next event does, and frees
     the slot. Only a process whose followed word was still `UNANN`
     too can be activated as a target by an iterator and keep its
-    slot.
+    slot. After the drain switch ([#53](drain-switch.md)) every
+    followed word counts as none, so the pass then activates a moved
+    word too.
   - **The budget.** A child that a moved process's descendant forks
     before the session has moved that descendant gets the followed
     class, and needs room. If `follow_map` is full, the fork hook
@@ -190,8 +192,9 @@ activation, and settles what both left to task oq4.
     loaded ahead of a later process's `UNANN` word could pass that
     process (task ps4; open and untested, as
     [#51's arm64 entry](../activation.md)). The session cannot tell
-    which children the budget refused: one it learns of all the same (its pid had a live word of an earlier
-    process, so its fork record came) and that descends from a target
+    which children the budget refused: one it learns of all the same
+    (its pid had a live word of an earlier process, so its fork record
+    came) and that descends from a target
     is moved and traced; the stderr line and the summary say "refused",
     and that the session may still move such a one.
   - **The app link.** The exec event of a followed process whose exec

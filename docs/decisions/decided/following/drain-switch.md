@@ -88,11 +88,14 @@ Part of [Following local peers](../following.md), in
     after a signal or the duration, the one a pattern session always
     has, sets the switch too, once, as it begins; it asks for no mark
     and still ends on quiet, now reachable while followed processes
-    are busy. From the start of any drain the session takes nothing
-    on: no peer (#45), and no pattern verdict. An exec record judged
-    then is neither adopted nor dismissed; its pending word stays
-    until the tracer closes. Before #53 the drain after a stop still
-    adopted a matching exec. A followed process's exec after the
+    are busy. From the start of any drain no pattern verdict takes a
+    process on: an exec record judged then is neither adopted nor
+    dismissed, and its pending word stays until the tracer closes.
+    Before #53 the drain after a stop still adopted a matching exec.
+    No peer is followed from the switch on, as #45 had it from part
+    2. *Corrected while building:* in part 1 a fork record of a
+    target's child can still lead to a peer, as before; a pattern
+    session has no part 1. A followed process's exec after the
     switch is an untraced process's for the exec watch, and so falls
     under that rule.
   - **The kernel refuses a followed adoption after the switch**
@@ -174,11 +177,19 @@ Part of [Following local peers](../following.md), in
   - **Cost (#25).** A target's record and an untraced process pay
     nothing: the switch is read only after a `follow_map` word was
     found. A followed process pays one inlined array lookup and one
-    load per gate. Static slots grow by about that in every inlined
-    gate; measured in the commits that build this, as in #52. At the
-    drain: one test run, one map update and one grace period, a few
-    milliseconds, instead of one syscall per followed process. The
+    load per gate. At the drain: one test run, one map update and one
+    grace period, instead of one syscall per followed process. The
     sync map needs one inner array of one element.
+    *Static slots, not time* (`llvm-objdump -t`, bytes / 8 of the
+    function symbols; x86_64, the same clang and flags for both): the
+    object of 8392703's C sources holds 356,082 slots, the one built
+    for this decision 365,287, +9,205 or 2.6 %. The syscall handlers
+    grow by 8 to 15 slots each (the inlined gate's look at the switch),
+    the fork hooks by 104 and 99 (the switch in the class, the
+    inheritance and the scope, and the test's window, which the loader
+    prunes), `iormesh_user_op` by 225 (the switch and the refused
+    adoption), the signal, exec, exit and rename hooks by 45, 30, 29
+    and 28, `iormesh_activate` by 16. Nothing was timed (task uq4).
   - **Constructions compared.**
     - *Removing followed processes one by one* (until #53): the four
       holes above. Replaced.
@@ -206,17 +217,20 @@ Part of [Following local peers](../following.md), in
     refuses a followed adoption after the switch; `RemoveTarget`
     leaves the session's tracer interface, and the tests' checks that
     nothing is removed stay as guards; arm64 stays open, as for #51.
-  - **Tests** (planned): root, a followed process that forks without
-    pause and the target: after the mark only the target's records,
-    the followed process runs on and keeps its entry; the same with
-    the fork hook's window between its look at the switch and its
-    reserve widened (`Config.TestWiden`), which only by chance shows
-    a missing barrier; a promotion in flight activates after the
+  - **Tests** (built in task nq4; listed in
+    [testing/sockets/process-classes.md](../../../testing/sockets/process-classes.md#the-drain-switch-task-nq4-2026-12-03)):
+    root, a followed process that forks without pause and the target:
+    after the mark only the target's records, the followed process
+    runs on and keeps its entry; the same with the fork hook's window
+    between its look at the switch and its reserve widened
+    (`Config.TestWiden`); a promotion in flight activates after the
     switch; a followed word taken on before the switch never
     activates, and a followed adoption after the switch is refused;
-    the fork harness's switch flipping between each two of the hook's
-    map calls; userspace: one switch before the mark, no removal, the
-    failure as a cut-off, the switch and no verdict in the drain after
-    a stop; end to end, a session whose
-    target exits with open connections while a followed process forks
-    without pause ends as `targets_exited`, without a cut-off.
+    the fork harness's switch set before each of the hook's map calls;
+    userspace: one switch before the mark, no removal, the failure as
+    a cut-off, the switch and no verdict in the drain after a stop;
+    end to end, a session whose target exits with open connections
+    while a followed process forks without pause ends as
+    `targets_exited`, without a cut-off. *Not caught:* removing the
+    barrier passed the widened root test 5 of 5 times, as expected;
+    the barrier rests on the kernel's source and the reasoning above.

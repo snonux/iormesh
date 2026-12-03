@@ -202,8 +202,11 @@ it proposes peers on other hosts.
   `-listen-port` session going: it ends, or starts its grace, when
   its own targets are gone. It first waits, at most 30 s, until
   every thread of every target has ended and all the records they
-  made themselves were read. Then it stops tracing the followed
-  ones and reads, again at most 30 s, what those did until then.
+  made themselves were read. Then one switch in the kernel stops
+  tracing every followed process at once, their children included,
+  and it reads, again at most 30 s, what those did until then
+  (decision #53). The drain after a signal or the duration sets that
+  switch too, and no drain takes a new process on.
   Last, at most 2 s, it waits until the targets' TCP sockets have
   changed no state for 300 ms. A limit that is reached, so that
   records may be missing, is said on stderr and in the trace (a

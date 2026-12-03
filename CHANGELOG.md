@@ -157,6 +157,17 @@ then the features and changes of the latest round.
   now `children of followed processes refused N`: a target's
   descendant among them that the session learns of is still moved and
   traced.
+- The drain switch (decisions.md #53): at a session's end one kernel
+  switch stops every followed process at once, its children
+  included, and the end waits for a grace period before its mark, so
+  no record a followed process made itself comes after the mark.
+  Followed processes are no longer removed one by one: a child forked
+  meanwhile was traced until its fork record was handled, and a pid a
+  followed process had left to a target's child could take that
+  target's entry with it. The drain after a signal or the duration
+  sets the switch too, and no drain takes a matching exec on any
+  more. A failed switch is a cut-off, on stderr and as a drop event.
+  Targets are traced as before.
 - `mage sign` refuses a secret key that is symlinked,
   someone else's, or open to group or other (`chmod 600`;
   decisions.md #32).

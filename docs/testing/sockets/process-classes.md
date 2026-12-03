@@ -167,3 +167,48 @@ Not tested: the limit itself, 8192, which no test reaches in a real
 session; a skipped fork or exit hook; weakly ordered CPUs; and el9. A
 promotion with its descendants is tested since oq4
 ([Promotion](activation.md#promotion-task-oq4-2026-12-03)).
+
+## The drain switch (task nq4, 2026-12-03)
+
+Decision #53: at a session's end one kernel switch stops every
+followed process, behind a grace period, before the mark. Run on the
+Fedora laptop (7.3.4) only; logs `bin/nq4-01` to `nq4-06` of the task's
+worktree.
+
+- **Kernel source.** Upstream v5.14's `kernel/bpf/syscall.c`: an
+  update of an `ARRAY_OF_MAPS` calls `maybe_wait_bpf_programs`, which
+  waits with `synchronize_rcu()`. el9's source was not read.
+- **Root** (`internal/drainswitch_root_test.go`):
+  `TestDrainSwitchStopsFollowed` (a followed bash forks a child without
+  pause; after the mark asked for once `StopFollowed` returned, only
+  the target's records come, the followed process runs on and keeps
+  its entry; again with the fork hook's window widened),
+  `TestDrainSwitchKeepsMove` (a process moving to the targets at the
+  switch activates as a target, its child a target's),
+  `TestDrainSwitchNoActivation` (a followed word taken on before the
+  switch neither activates nor is refused; a followed take-on after it
+  is `AdoptStopped` and writes nothing). Red first, with the switch
+  set but read nowhere: 165,385 and 158,835 records of followed
+  processes after the mark, and a followed word activated. Two test
+  bugs found while making it green: the reader can deliver records
+  placed after a mark ahead of it, so the target is poked only once
+  the mark has come; and a fork record left unread in a batch made its
+  child look like a stranger.
+- **Fork harness** (`forkclass_harness_test.go`, mode 14): the switch
+  set before each of a followed creator's map calls; no record says
+  followed or unknown with a followed entry once a read saw it, a run
+  that saw it at the gate reserves nothing, a target creator is
+  unchanged. Caught: the gate, the inheritance and the live test each
+  ignoring the switch.
+- **Not caught:** removing the barrier passed the widened root test 5
+  of 5 times; no test forces a program between its look at the switch
+  and its reserve while the switch flips.
+- **Session** (`followdrain_test.go`): `TestDrainSwitch`,
+  `TestDrainSwitchFails`, `TestStopDrainSwitch`,
+  `TestStopDrainTakesNothingOn` (before #53 a stop drain adopted a
+  matching exec), `TestDrainUnfollowed`; each caught by a mutation that
+  puts the old behaviour back.
+- **End to end** (`TestFollowLocalDrainSwitch`): the target exits with
+  eight connections while a followed server forks without pause; the
+  session ends `targets_exited` within 15 s, without a cut-off.
+- **Cost:** static slots in #53's entry. Nothing timed (uq4).
