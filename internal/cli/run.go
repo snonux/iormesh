@@ -90,7 +90,7 @@ type tracer interface {
 	ActivationPass() error
 	ActivationPassFor(pid uint32) error
 	Activations() (refused, unbound uint64, err error)
-	RemoveTarget(pid uint32) error
+	StopFollowed() error
 	AdoptExec(pid uint32, at uint64) (gap uint64, adopted bool, err error)
 	IgnoreExec(pid uint32, since uint64, alive func() bool) error
 	StopAggregation() error
@@ -543,6 +543,7 @@ func (s *session) finished() (bool, error) {
 // follows local peers, quiet counts only after the parts that wait for
 // marks, and only its targets' sockets break it (followdrain.go).
 func drainQuiet(ctx context.Context, s *session) (string, error) {
+	s.draining = true
 	tick := time.NewTicker(liveCheckEvery)
 	defer tick.Stop()
 	quiet := time.NewTimer(quietFor)
@@ -585,8 +586,16 @@ func drainQuiet(ctx context.Context, s *session) (string, error) {
 // the duration stopped the run — until none arrives for quietFor, at most
 // stopDrainMax — so a stop does not cut off the targets' last syscalls,
 // which a pattern session (never over by itself) would otherwise always
-// lose. What arrives later is lost to Close, uncounted.
+// lose. What arrives later is lost to Close, uncounted. It takes nothing on
+// (draining), and in a session that follows it first stops the followed
+// processes with the kernel's drain switch, as every drain does (decision
+// #53), so busy followed processes no longer keep the quiet away. It asks
+// for no mark.
 func drainStopped(s *session) error {
+	s.draining = true
+	if err := s.stopFollowed(); err != nil {
+		return err
+	}
 	quiet := time.NewTimer(quietFor)
 	defer quiet.Stop()
 	bound := time.NewTimer(stopDrainMax)

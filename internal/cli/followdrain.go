@@ -35,8 +35,9 @@ type drainState struct {
 	endMark int
 	endBy   time.Time
 	// gaveUp says the first part gave up, ending that the second has
-	// begun, closing the third.
-	gaveUp, ending, closing bool
+	// begun (or the drain after a stop), closing the third, and stopped
+	// that the drain switch was asked for (stopFollowed).
+	gaveUp, ending, closing, stopped bool
 }
 
 // settling reports whether the end of a session that follows has begun.
@@ -159,27 +160,40 @@ func (s *session) drainStep() (cut bool, err error) {
 }
 
 // beginDrain starts the second part. The followed processes would keep the
-// stream busy, so they are no longer traced, nor are the children they
-// forked meanwhile (stopPeer), and nothing new is followed.
+// stream busy, so the kernel's drain switch stops them all, the children
+// they forked meanwhile included, and nothing new is followed
+// (stopFollowed). Only then is the mark asked for: it comes after every
+// record they made themselves (decision #53).
 func (s *session) beginDrain() error {
 	l := s.local
-	l.ending, l.endMark, l.endBy = true, 0, time.Now().Add(followedDrainMax)
-	for pid, start := range s.live {
-		if err := s.stopPeer(pid, start); err != nil {
-			return err
-		}
+	l.endMark, l.endBy = 0, time.Now().Add(followedDrainMax)
+	if err := s.stopFollowed(); err != nil {
+		return err
 	}
 	_, err := s.endMarkCame()
 	return err
 }
 
-// stopPeer stops tracing pid, traced since start, if the session is in
-// its final drain and only follows it. Records it made before still come.
-func (s *session) stopPeer(pid uint32, start uint64) error {
-	if s.local == nil || !s.local.ending || s.isTarget(pid, start) {
+// stopFollowed ends the following of a session that follows, once, at the
+// start of its drain's second part or of the drain after a stop (decision
+// #53): nothing new is followed (ending), and the kernel's drain switch
+// stops the records of every followed process at once
+// (bpf.Tracer.StopFollowed). No entry is removed, so a pid a followed
+// process left to a target's child keeps that child traced. If the switch
+// fails, the followed processes may still be traced and their last records
+// come after the mark, to be lost at the end: that is said as a cut-off,
+// and the drain goes on.
+func (s *session) stopFollowed() error {
+	l := s.local
+	if l == nil || l.stopped {
 		return nil
 	}
-	return s.tr.RemoveTarget(pid)
+	l.ending, l.stopped = true, true
+	if err := s.tr.StopFollowed(); err != nil {
+		return s.cutOff(0, fmt.Sprintf("the followed processes could not be stopped exactly (%v), "+
+			"so records of followed processes may be missing", err))
+	}
+	return nil
 }
 
 // waitsForQuiet reports whether the drain ends once it is quiet. Until

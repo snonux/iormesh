@@ -273,7 +273,7 @@ func (s *session) forked(r *types.TaskNewtaskEvent, start uint64) error {
 		return nil
 	}
 	if _, traced := s.local.graph.traced(child); traced && r.Class() == types.ClassNone {
-		return s.stopPeer(r.Pid, start)
+		return nil
 	}
 	ready := s.local.graph.fork(from, child, r.Class())
 	if r.Class() == types.ClassFollowed {
@@ -285,10 +285,9 @@ func (s *session) forked(r *types.TaskNewtaskEvent, start uint64) error {
 		s.late.promote(r.Pid)
 		s.promoteDue(child)
 	}
-	if err := s.takePeers(ready); err != nil {
-		return err
-	}
-	return s.stopPeer(r.Pid, start)
+	// At the drain the kernel's switch has stopped a followed child
+	// already; nothing is removed (decision #53).
+	return s.takePeers(ready)
 }
 
 // goneChild notes child, which had ended before its fork record was

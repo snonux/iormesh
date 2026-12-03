@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -145,10 +146,12 @@ func TestDrainWaitsForEnd(t *testing.T) {
 	}
 }
 
-// TestDrainStopsTracingPeers: at the drain the followed processes are no
-// longer traced, so the stream can become quiet. Nor are children they
-// fork meanwhile, nor is anything new followed. Targets' children stay.
-func TestDrainStopsTracingPeers(t *testing.T) {
+// TestDrainSwitch (decision #53): at the drain one kernel switch stops
+// every followed process, before the session asks for the mark that must
+// come after their records. No entry is removed: not the followed
+// process's, nor that of the child it forked meanwhile, whose fork record
+// comes after the switch. Nothing new is followed. Targets' children stay.
+func TestDrainSwitch(t *testing.T) {
 	ft := newFollowTest(t, runConfig{})
 	ft.up(11, 20, 21, 30)
 	ft.handle(forkOf(10, 11))
@@ -160,10 +163,72 @@ func TestDrainStopsTracingPeers(t *testing.T) {
 	ft.reveal(10, 30)
 	ft.handle(connectRecord(10, 7))
 	ft.handle(acceptRecord(20, 7))
-	if !slices.Equal(ft.tr.removed, []uint32{20, 21}) || ft.tr.marks != 1 {
-		t.Fatalf("removed %v with %d marks; want 20 and its child 21, and one mark", ft.tr.removed, ft.tr.marks)
+	if ft.tr.stops != 1 || !slices.Equal(ft.tr.order, []string{"stop", "mark"}) || len(ft.tr.removed) != 0 {
+		t.Fatalf("%d switches, order %v, removed %v; want one switch, then one mark, and nothing removed",
+			ft.tr.stops, ft.tr.order, ft.tr.removed)
 	}
 	ft.wantAdded(20)
+}
+
+// TestStopDrainSwitch (decision #53): the drain after a stop sets the
+// switch too, once, before it handles the records in flight, and follows
+// nothing new. A drain that a stop cut short in its first part sets it
+// there; one that set it already does not set it again.
+func TestStopDrainSwitch(t *testing.T) {
+	ft := newFollowTest(t, runConfig{})
+	ft.up(20, 30)
+	ft.reveal(10, 20)
+	ft.tr.records <- []any{forkOf(10, 11)}
+	if err := drainStopped(ft.s); err != nil {
+		t.Fatal(err)
+	}
+	ft.reveal(10, 30)
+	if ft.tr.stops != 1 || ft.tr.marks != 0 || len(ft.tr.removed) != 0 {
+		t.Fatalf("%d switches, %d marks, removed %v; want one switch, no mark, nothing removed",
+			ft.tr.stops, ft.tr.marks, ft.tr.removed)
+	}
+	ft.wantAdded(20)
+	if err := drainStopped(ft.s); err != nil {
+		t.Fatal(err)
+	}
+	if ft.tr.stops != 1 {
+		t.Fatalf("%d switches after a second drain, want one", ft.tr.stops)
+	}
+}
+
+// TestStopDrainTakesNothingOn (decision #53): a pattern session's drain
+// after a stop judges no exec: a matching one is not taken on, and no
+// verdict is asked for. A session that does not follow sets no switch.
+func TestStopDrainTakesNothingOn(t *testing.T) {
+	fakeProcs(t)
+	tr := newFakeTracer()
+	s := patternSession(t, tr, testCorrelator(t, t.TempDir()))
+	tr.records <- []any{execRecord(73, 50, "/jdk/bin/java", "/jdk/bin/java", "-cp", "w.jar",
+		"iormesh.test.NoSuchRestartApp", "/d")}
+	if err := drainStopped(s); err != nil {
+		t.Fatal(err)
+	}
+	if len(tr.adopted) != 0 || len(tr.verdicts) != 0 || len(tr.ignored) != 0 || tr.stops != 0 {
+		t.Fatalf("adopted %v, verdicts %v, dismissed %v, %d switches; want none of them",
+			tr.adopted, tr.verdicts, tr.ignored, tr.stops)
+	}
+}
+
+// TestDrainSwitchFails (decision #53): a switch or barrier that fails may
+// leave the followed processes traced, so their records may come after
+// the mark and be lost at the end. The drain still goes on to its mark
+// and its last part, and says so once: one drop event, and one line with
+// the error.
+func TestDrainSwitchFails(t *testing.T) {
+	dt := newDrain(t, true)
+	dt.tr.stopErr = errors.New("no grace period")
+	dt.ended.Store(true)
+	dt.drain()
+	dt.wantCut(5*time.Second, "the followed processes could not be stopped exactly")
+	dt.wantLog(1, "no grace period")
+	if n := dt.tr.markCount(); n != 2 {
+		t.Errorf("%d marks, want one behind the target's records and one after the failed switch", n)
+	}
 }
 
 // TestDrainGivesUp: a target that never ends, and a mark that never
@@ -267,8 +332,9 @@ func TestFinalClosingSockets(t *testing.T) {
 }
 
 // TestDrainUnfollowed: without following, the drain asks for no mark,
-// removes nothing, never asks whether the target has ended and ends on
-// quiet alone, as before. Any batch breaks the quiet.
+// sets no switch (decision #53), removes nothing, never asks whether the
+// target has ended and ends on quiet alone, as before. Any batch breaks
+// the quiet.
 func TestDrainUnfollowed(t *testing.T) {
 	fakeProcs(t, 10)
 	orig := processEnded
@@ -284,7 +350,9 @@ func TestDrainUnfollowed(t *testing.T) {
 	if reason != schema.EndTargetsExited || err != nil {
 		t.Fatalf("drainQuiet = %q, %v", reason, err)
 	}
-	if took := time.Since(began); tr.marks != 0 || len(tr.removed) != 0 || took < quietFor || took > 10*quietFor {
-		t.Fatalf("%d marks, removed %v, took %v; want only the quiet", tr.marks, tr.removed, took)
+	took := time.Since(began)
+	if tr.marks != 0 || tr.stops != 0 || len(tr.removed) != 0 || took < quietFor || took > 10*quietFor {
+		t.Fatalf("%d marks, %d switches, removed %v, took %v; want only the quiet",
+			tr.marks, tr.stops, tr.removed, took)
 	}
 }

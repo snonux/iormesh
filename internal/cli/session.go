@@ -88,6 +88,9 @@ type session struct {
 	// refused, until its pid's next record says whether its followed entry
 	// activated (refusedLive).
 	unsure map[uint32]uint64
+	// draining says the session's drain has begun, after which no pattern
+	// verdict takes a process on (judgeExec, decision #53).
+	draining bool
 	// bounds are the bounds of take-ons whose attach has not been made yet
 	// (boundOf). taken keeps, by pid, the bound of the session's last
 	// take-on of the pid, until that process's exit, so that a refusal of
@@ -453,7 +456,14 @@ func (s *session) execOfLive(r *types.ExecArgvEvent, start uint64) bool {
 // it. An adopted exec is also recorded (redacted, by the correlator):
 // it is how the app came to be traced, and its argv is the app's; and
 // with -agent its JVM gets the agent once it is ready (task lh4).
+//
+// Once the drain has begun, nothing is judged: a process taken on then
+// would be traced while the session ends (decision #53). Its pending word
+// stays until the tracer closes; its exec is not in the trace.
 func (s *session) judgeExec(ev *types.ExecArgvEvent) error {
+	if s.draining {
+		return nil
+	}
 	argv, cut := execArgv(ev)
 	exe := types.StringValue(ev.Exe[:])
 	if !s.match.Match(exe, argv) || s.isTracer(ev.Pid, exe) {

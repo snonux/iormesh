@@ -54,7 +54,9 @@ type fakeTracer struct {
 	// targeted are those of added that were taken on as targets, so those
 	// that are targets in the kernel. A target take-on fails with
 	// targetErr. bounded, if set, runs after a take-on's bound, before its
-	// pidfd check. RemoveTarget returns removeErr.
+	// pidfd check. RemoveTarget, which the session no longer calls
+	// (decision #53), notes its pid in removed and returns removeErr, so
+	// tests can still check that nothing is removed.
 	targeted             []uint32
 	targetErr, removeErr error
 	bounded              func(pid uint32)
@@ -74,6 +76,12 @@ type fakeTracer struct {
 	// records already in the channel, else the test sends it itself.
 	marks     int
 	sendMarks bool
+	// stops counts StopFollowed's calls, which fail with stopErr (decision
+	// #53); order notes "stop" and "mark" in the order the session asked
+	// for them.
+	stops   int
+	stopErr error
+	order   []string
 	// tracingFrom is what TracingFrom reports; onAdd, when set, runs inside
 	// each take-on, at its bound (a test's clock moves there).
 	tracingFrom uint64
@@ -119,10 +127,22 @@ func (f *fakeTracer) MarkDrain() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.marks++
+	f.order = append(f.order, "mark")
 	if f.sendMarks {
 		go func() { f.records <- []any{bpf.DrainMark{}} }()
 	}
 	return nil
+}
+
+// StopFollowed stops the followed processes' records with the kernel's
+// switch (decision #53): it counts its calls and notes its place among the
+// marks.
+func (f *fakeTracer) StopFollowed() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stops++
+	f.order = append(f.order, "stop")
+	return f.stopErr
 }
 
 func (f *fakeTracer) markCount() int {
