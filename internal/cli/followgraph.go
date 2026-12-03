@@ -180,8 +180,14 @@ func (g *followGraph) kin(p incarnation) (kin [len(target.PeerQuery{}.Kin)]targe
 // activation record says so (activatedTarget), whoever wrote the word: the
 // session, the fork hook, a raise, or the start. The kernel may have
 // followed it before, so fork records of either class may come; for a
-// target it never followed, givesFollowed is then too wide, which costs
-// only a wait for the pid's next record after a refusal (follows).
+// target it never followed, givesFollowed is then too wide, which costs a
+// wait for the pid's next record after a refusal of its target word
+// (follows, refusalSettled). The refused process has no followed entry
+// and makes no record, so if no other process of the pid makes one, the
+// wait lasts until over() finds the refused process gone in /proc: until
+// then it stays live, as a target, and keeps a PID or port session going
+// (task ps4). In a pattern session over() looks at no process, so it
+// stays in the live set until the pid's next record.
 func (g *followGraph) moved(p incarnation) {
 	if n := g.nodes[p]; n != nil {
 		n.givesFollowed, n.givesTarget = true, true

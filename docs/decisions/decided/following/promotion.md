@@ -142,7 +142,10 @@ activation, and settles what both left to task oq4.
     there keeps its slot until it exits (known limit, counted
     nowhere). The own delete's result is not counted either: it is
     mostly "no entry" (a target never followed), and a failed delete
-    (a bucket locked by a program it interrupted) only keeps the room,
+    (`-EBUSY`: a program it interrupted on the CPU holds a `follow_map`
+    lock whose per-CPU slot the key's bucket shares; upstream v5.14 has
+    8 slots per map, by the hash's low bits, so the lock held can be
+    another bucket's; el9's backports not read) only keeps the room,
     as the iterator's limit does; a drop count would report a lost
     record that was not lost. *As built:* `iormesh_gate_task` answers
     a `TRACED`
@@ -179,7 +182,14 @@ activation, and settles what both left to task oq4.
     holds only if an insert's copy makes the word visible no later than
     the link, which the kernel's `memcpy` does not promise (an element
     of an exiting process, reused while a walk reads it; no test forces
-    it). The session cannot tell which children the budget refused: one
+    it). The re-reads also need the walk's loads in program order: x86_64
+    keeps them so, arm64 does not without a barrier, and the walk has
+    none, so on arm64 the re-read of the word after the link proves
+    nothing, the second read of an ancestor's target word can miss its
+    activation (a counted refusal), and an exited ancestor's followed word
+    loaded ahead of a later process's `UNANN` word could pass that
+    process (task ps4; open and untested, as
+    [#51's arm64 entry](../activation.md)). The session cannot tell which children the budget refused: one
     it learns of all the same (its pid had a live word of an earlier
     process, so its fork record came) and that descends from a target
     is moved and traced; the stderr line and the summary say "refused",
@@ -306,7 +316,9 @@ activation, and settles what both left to task oq4.
     does not know (its fork record lost) adds it to the live set, as a
     target, also in a session that does not follow: a gap older than
     oq4, closed here. A refused target word of a process the kernel may
-    still follow waits for the pid's next record (#51's review), judged
+    still follow waits for the pid's next record (#51's review; if none
+    comes, a PID or port session keeps the process live until it finds
+    it gone in `/proc`, task ps4), judged
     by the process's class in the kernel, not its hop: a target in the
     session can be followed in the kernel before its move. The walk
     stops after 8 steps, and a child it does not place is a counted

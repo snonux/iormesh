@@ -958,9 +958,15 @@ static __always_inline int iormesh_word_of(__u64 w, __u64 start) {
 // deletes its followed element (decision #52). So when the followed
 // element does not answer, the target word is read again, and TRACED(start)
 // names the ancestor exactly (task ps4: the walk refused the child there).
-// A promoted ancestor whose followed word is not TRACED (one re-armed by a
-// take-on, not activated since) is missed: its descendant's child is
-// refused, counted (follow_limit). Only the walk asks.
+// Both checks rely on the loads in program order, which arm64 does not
+// keep without a barrier (iormesh_walk): there the second read can still
+// find UNANN, a miss (the child refused, counted), and an exited
+// ancestor's followed word, loaded before its exit and ahead of the
+// target word, with a later process's UNANN word could pass that process
+// (open, as #51's arm64 entry). A promoted ancestor whose followed word is
+// not TRACED (one re-armed by a take-on, not activated since) is missed:
+// its descendant's child is refused, counted (follow_limit). Only the walk
+// asks.
 static __always_inline int iormesh_target_word_of(__u32 pid, __u64 start, int current) {
     struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
     struct iormesh_followed *f;
@@ -995,8 +1001,13 @@ static __always_inline int iormesh_target_word_of(__u32 pid, __u64 start, int cu
 // its word visible no later than its link, which the kernel's memcpy does
 // not promise (a known limit of decision #52: the element of a process
 // that exits, reused by an insert while a walk reads it; no test forces
-// it). An exit breaks the chain, and so does a longer one. Only a fork
-// that finds follow_map full walks.
+// it). It also needs this walk's loads done in program order: the word,
+// the link, the word again. volatile keeps that order only in the
+// compiler's output. x86_64 keeps loads in order; arm64 may reorder them
+// without a barrier, and none is here, so on arm64 the re-read does not
+// prove the link is the word's (task ps4; decision #51's arm64 entry:
+// open and untested). An exit breaks the chain, and so does a longer one.
+// Only a fork that finds follow_map full walks.
 static __always_inline int iormesh_walk(__u32 pid, __u64 start) {
     if (iormesh_target_word_of(pid, start, 1))
         return 1;
