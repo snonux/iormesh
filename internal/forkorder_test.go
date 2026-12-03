@@ -158,8 +158,9 @@ func sectionRefs(f *elf.File, name string) (map[int]string, error) {
 // insert of a child comes after the reserve of its record and a later
 // lookup of a class, and before the submit (forkOrder). A promotion that
 // changes the class and then reserves its own record relies on that
-// (decision #48). TestForkClassOrder (internal/generate) checks the order
-// in the source. Neither races a real promotion, which does not exist yet.
+// (decision #48, #52). TestForkClassOrder (internal/generate) checks the
+// order in the source, and the fork harness races a promotion with each
+// map call of the hook (internal/generate, modes 5 and 6).
 func TestForkOrderObject(t *testing.T) {
 	f, err := elf.NewFile(bytes.NewReader(internal.EmbeddedBPFObject()))
 	if err != nil {
@@ -168,18 +169,12 @@ func TestForkOrderObject(t *testing.T) {
 	// The subprograms, the activation (activate.c, decision #51), look the
 	// maps of the classes up, change a word by an exchange and put their
 	// own records into the ring, which they submit or discard. They must
-	// insert and delete nothing, which forkOrder, stepping over them,
-	// would not see.
-	text, err := f.Section(".text").Data()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for pc := 0; (pc+1)*8 <= len(text); pc++ {
-		in := text[pc*8 : pc*8+8]
-		helper := binary.LittleEndian.Uint32(in[4:])
-		if in[0] == bpfCall && in[1]>>4 == 0 && (helper == helperUpdate || helper == helperDelete) {
-			t.Errorf("subprogram instruction %d calls helper %d, which forkOrder does not see", pc, helper)
-		}
+	// insert nothing, which forkOrder, stepping over them, would not see.
+	// One delete is theirs: the current process's own follow_map entry,
+	// once it has activated a target word (decision #52), which changes no
+	// class, as target_map wins.
+	if err := subprogramWrites(f); err != nil {
+		t.Error(err)
 	}
 	for _, name := range []string{"tracepoint/task/task_newtask", "raw_tracepoint/task_newtask"} {
 		refs, err := sectionRefs(f, name)
@@ -197,6 +192,38 @@ func TestForkOrderObject(t *testing.T) {
 			t.Errorf("%s: it can insert into %v, want both maps of the classes", name, inserts)
 		}
 	}
+}
+
+// subprogramWrites returns an error for each insert in the object's
+// subprograms (.text), and for each delete there on another map than
+// follow_map. The map is the one loaded into r1 last before the call, as
+// the instructions come: the subprograms are short and straight enough.
+func subprogramWrites(f *elf.File) error {
+	text, err := f.Section(".text").Data()
+	if err != nil {
+		return err
+	}
+	refs, err := sectionRefs(f, ".text")
+	if err != nil {
+		return err
+	}
+	var errs []error
+	r1 := ""
+	for pc := 0; (pc+1)*8 <= len(text); pc++ {
+		in := text[pc*8 : pc*8+8]
+		helper := binary.LittleEndian.Uint32(in[4:])
+		switch {
+		case in[0] == bpfLdImm64 && in[1]&0x0f == 1:
+			r1 = refs[pc]
+		case in[0] == bpfCall && in[1]>>4 == 0:
+			if helper == helperUpdate || helper == helperDelete && r1 != "follow_map" {
+				errs = append(errs, fmt.Errorf("subprogram instruction %d calls helper %d on %q, which forkOrder does "+
+					"not see", pc, helper, r1))
+			}
+			r1 = ""
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // TestForkOrder: forkOrder accepts the order of the hook, also if a lookup
