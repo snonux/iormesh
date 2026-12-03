@@ -134,12 +134,26 @@ It settles what [#46](process-order.md) left open, uses
       userspace had just taken on again (its word `UNANN` until its
       next event) without a count; activating there is the smaller
       change, as the gate is already in every other hook, and keeps
-      the records, where a count would only name their loss.
+      the records, where a count would only name their loss. Not
+      all of them (*os4*): a recipient or renamed task whose last
+      thread has passed `signal->live` cannot be activated there
+      (`iormesh_task_live`). A rename's record is then lost; of a
+      signal, only the recipient's side (a traced sender still gets
+      its record, without the target scope). With an `UNANN` entry
+      that is counted as a drop (`iormesh_gate_event_task`), where
+      it went uncounted. Its exit hook activates it afterwards. The
+      iterators count nothing there: they make no record of their
+      own that the process would have had. Shown only in the word
+      reuse harness (`recipient dying`), not in a kernel: no test
+      can stop a task between `signal->live` and its exit hook.
     - *The fork hook's class* is read again after its reserve
       (#48's order). A creator the gate found traced keeps the
       gate's class if its word is `UNANN` by then: only userspace
-      can have written that, for this process (an adoption's re-arm,
-      a verdict), and the creator passes it at its next event.
+      can have written that, for this process (an adoption's re-arm
+      of its `TRACED` word; not a verdict, which acts only on a
+      `PENDING` word, and the watch never makes a `TRACED` word
+      `PENDING`: *os4* corrected the list), and the creator passes
+      it at its next event.
       Before the review its child got no class, no entry and no
       record, untraced without a drop.
     - *An iterator activates a task that is not current.* Its check
@@ -226,7 +240,11 @@ It settles what [#46](process-order.md) left open, uses
     watch cannot report (a full ring) withdraws only its own word,
     by an exchange from `PENDING(t)` to `NONE` (*after the review*:
     a delete by key also removed an adoption's `UNANN` word written
-    in between, which then went untraced without a report). So a wrapper
+    in between, which then went untraced without a report). The
+    `NONE` word it leaves holds a `target_map` element, uncounted
+    (the drop counts the lost exec, not the element), until the
+    process's own group-dead exit removes it, or a later exec's watch
+    replaces it (*os4*). So a wrapper
     that execs the app before its verdict is judged by the app's
     exec, no longer by its own (#23 amended). A dismissal stays as
     it was (lookup and delete, then put back), and removes only the
@@ -370,9 +388,21 @@ It settles what [#46](process-order.md) left open, uses
       - A refused process leaves the session's live set (the live
         process of its pid with the refused one's `/proc` start), so
         a stranger counted as a target does not keep a PID or port
-        session going. A refused followed entry drops it at once; a
-        refused target entry at the pid's next record, unless that
-        is the same process's activation of its followed entry.
+        session going. A refused followed entry drops it at once,
+        and so does a refused target entry of a process the session
+        does not follow: it has no followed entry, makes no record,
+        and stayed until it exited (*task os4*). One the session
+        follows is dropped at the pid's next record, unless that is
+        the same process's activation of its followed entry; a
+        record stamped with an earlier start (a late socket or
+        activation record of the pid's earlier process) does not
+        settle that (*os4*). A refusal of a process that started at
+        or before the bound of the session's last take-on of its pid
+        changes nothing: the take-on was of that process, which
+        passes the take-on's own word, so the refused word was an
+        earlier one, its record still queued when the session took
+        the process on (*os4*: it dropped a process the kernel
+        traced).
       - stderr: one line per refusal record (the first ten, then one
         line that more follow), one line for the first followed
         process raised for an unknown creator, one line for the
@@ -453,10 +483,12 @@ It settles what [#46](process-order.md) left open, uses
   | *review:* an unreported exec whose pid is taken on meanwhile (fork harness, `watch: …`) | the exchange from the exec's own `PENDING` word |
   | *review:* a signal or a rename of a process taken on again (root `TestActivationBySignal`) | the activation in the signal and rename hooks |
   | *review:* the exit record's class of a process taken on again between `filter()` and the class read (**untested**: no test can put userspace's write in that window of the exit hook; the harness does not include the exit hook) | the exit hook's second gate, before its reserve |
-  | *review:* an element reused between a lookup and an exchange (fork harness, `reused element`) | unique words, and a fresh lookup after a lost exchange |
-  | *review:* the parent's fds change while its child's fork record is held [`TestActHeldForkCopiesParentAtRecord`] | the copy of the parent's table at the fork record |
+  | *review:* an element reused between a lookup and an exchange (fork harness, `reused element`; every other writer since *os4*: the exec watch's two, the followed child's, the fork hook's re-arm (added in os4's review round 1), the activation and refusal, the adoption, verdict and withdrawal, `TestWordReuseScenarios`, each with a blind-write mutation) | unique words, and a fresh lookup after a lost exchange |
+  | *os4:* a signal or rename of a process past `signal->live` with an `UNANN` entry (`TestWordReuseScenarios`, `recipient dying`; the harness only, not a kernel) | the drop counted by `iormesh_gate_event_task` |
+  | *review:* the parent's fds change while its child's fork record is held [`TestActHeldForkCopiesParentAtRecord`; the rebuild's parity since *os4*: `TestRebuiltGraphIsTheCorrelators`, `a held fork record copies…`] | the copy of the parent's table at the fork record, and the fork event queued at the record |
   | *review:* an earlier process's exit within the live one's tick [`TestActStampWithinTick`] | the exit's leader start: the earlier state's, not the live one's |
   | *review:* a refused process the session counted [`TestActRefusalLeavesLive`] | the refusal record, and the pid's next record |
+  | *os4:* a refusal queued past a take-on, a target refusal of a process not followed, a late record of the earlier process [`TestActRefusalLeavesLive`] | the take-on's bound against the refused start, the session's follow graph, the record's stamp |
 
   - **Cost.** One activation record per traced process, in every
     session: its children are activated, too, and port and

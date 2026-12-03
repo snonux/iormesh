@@ -36,14 +36,17 @@ Part of [Following local peers](../following.md), in
     | only in `follow_map` | it is a followed one's, with the same limit | puts the child into `follow_map`, but keeps one that is a target | followed, or the target class kept |
     | a pending verdict | nothing, it may become a target | raises a followed child to a target, adds no other | unknown |
     | none, hint bit set | it may have been removed, refused, or not fitted | the same | unknown |
-    | none, no hint bit, pid above 1 | it had no entry since the bit was last cleared, but it can still descend from a target (below) | the same | unknown |
+    | none, no hint bit, pid above 1, exact start after the session's epoch or 0 (since [#51](../activation.md)) | it had no entry since the bit was last cleared, but it can still descend from a target (below) | the same | unknown |
+    | none, no hint bit, pid above 1, exact start before the session's epoch (since #51) | it was forked before any entry existed, so no target's descendant ([#51](../activation.md)'s proof) | leaves the child as it is | none |
     | none, no hint bit, pid 1 | the namespace's first process has no parent in it, and it had no entry itself | leaves the child as it is | none |
 
     A creator outside the tracer's PID namespace makes no record, as
     before. `none` says nothing about the child, which keeps the
     class the session gave it. Unknown counts as a target, as today,
     in the session and, if the child has an entry, in the kernel.
-  - **Why only pid 1 gives `none`.** The kernel can skip the fork
+  - **Why only pid 1 gave `none`** (*since #51*, also a creator
+    older than the session's epoch; task os4 corrected this heading
+    and the table). The kernel can skip the fork
     hook, for example if a task was preempted in a `bpf()` map call
     on that CPU ([dispatch.c](../../../../internal/c/dispatch.c)). A
     target's child then has neither an entry nor a bit. If it forks

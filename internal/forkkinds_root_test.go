@@ -38,7 +38,10 @@ func startClassWorker() (*classWorker, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, err := startNSWorkload("env", classRoleEnv+"="+classWork, self, "-test.run=^$")
+	// No asynchronous preemption: the Go runtime then signals the worker's
+	// own threads less, records TestActivationBySignal must tell from its
+	// hook's (task os4).
+	w, err := startNSWorkload("env", classRoleEnv+"="+classWork, "GODEBUG=asyncpreemptoff=1", self, "-test.run=^$")
 	if err != nil {
 		return nil, err
 	}

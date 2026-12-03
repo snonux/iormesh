@@ -43,17 +43,27 @@ func (s *session) refusal(r *types.ActivationEvent) {
 
 // refusedLive takes the refused process of r out of the live set: the
 // session's live process of the pid whose /proc start is the refused one's.
+//
+// Not if the session took that process on since (taken): a take-on's
+// bound is after the start of the process it was taken for, so a process
+// that started at or before it passes the take-on's own word, and the
+// refused word was an earlier one, which the record, made before the
+// take-on, was still queued with (review item 1 of task os4). A stranger
+// that refused the take-on's word started after its bound.
+//
 // A refused followed entry is the last the kernel tries (target_map
 // first), so that process is untraced. A refused target entry may be
 // followed by its followed entry's activation, in the same hook run and
-// so as the pid's next record (activate.c): the drop waits for that record
-// (refusalSettled).
+// so as the pid's next record (activate.c): if the session follows the
+// process, the drop waits for that record (refusalSettled). If it does
+// not, the process has no followed entry, makes no record, and leaves at
+// once (review item 2 of task os4: it stayed until it exited).
 func (s *session) refusedLive(r *types.ActivationEvent) {
 	start, ok := s.live[r.Pid]
-	if !ok || start == 0 || r.Start == 0 || start != r.Start-r.Start%startTick {
+	if !ok || start == 0 || r.Start == 0 || start != r.Start-r.Start%startTick || r.Start <= s.taken[r.Pid] {
 		return
 	}
-	if types.Class(r.Class) == types.ClassTarget {
+	if types.Class(r.Class) == types.ClassTarget && s.follows(r.Pid, start) {
 		s.unsure[r.Pid] = r.Start
 		return
 	}
@@ -61,10 +71,40 @@ func (s *session) refusedLive(r *types.ActivationEvent) {
 	delete(s.live, r.Pid)
 }
 
+// follows reports whether the session follows pid's process that started
+// at start: the kernel has a followed entry for it, from its fork hook or
+// a take-on, both of which the session saw.
+func (s *session) follows(pid uint32, start uint64) bool {
+	if s.local == nil {
+		return false
+	}
+	hop, ok := s.local.graph.traced(incarnation{pid, start})
+	return ok && hop > 0
+}
+
+// recordStamp is the exact process start a record is stamped with (#47),
+// 0 if none: an exit's, an exec's, a socket owner's or an activation's.
+func recordStamp(rec any) uint64 {
+	switch r := rec.(type) {
+	case *types.ProcessExitEvent:
+		return r.LeaderStart
+	case *types.ProcessExecEvent:
+		return r.LeaderStart
+	case *types.TcpStateEvent:
+		return r.OwnerStart
+	case *types.ActivationEvent:
+		return r.Start
+	}
+	return 0
+}
+
 // refusalSettled settles a refused target entry's drop (refusedLive) at
 // the next record of its pid: an activation record of the same process
 // says that it is traced after all (followed), anything else that it is
-// not, and it leaves the live set.
+// not, and it leaves the live set. A record stamped with an earlier start
+// than the refused process's is a late one of the pid's earlier process,
+// a socket's state change or an iterator's activation record, and says
+// nothing about it (review item 3 of task os4).
 func (s *session) refusalSettled(rec any) {
 	p, ok := rec.(interface{ GetPid() uint32 })
 	if !ok {
@@ -72,6 +112,9 @@ func (s *session) refusalSettled(rec any) {
 	}
 	refused, ok := s.unsure[p.GetPid()]
 	if !ok {
+		return
+	}
+	if stamp := recordStamp(rec); stamp != 0 && stamp < refused {
 		return
 	}
 	pid := p.GetPid()

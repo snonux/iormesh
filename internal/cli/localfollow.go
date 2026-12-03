@@ -514,6 +514,7 @@ func (s *session) followPeer(p incarnation) bool {
 	bound, a, err := s.tr.TakeOn(p.pid, types.ClassFollowed, func() bool { return processAlive(p.pid, p.start) })
 	if err == nil && a.Taken() {
 		s.bounds[p.pid] = bound // for its attach (takeOn)
+		s.taken[p.pid] = bound  // against an earlier word's refusal (refusedLive)
 	}
 	switch {
 	case errors.Is(err, bpf.ErrFollowedFull):

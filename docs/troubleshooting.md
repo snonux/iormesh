@@ -312,8 +312,11 @@ The summary's figures:
 - **bounds not taken**: entries the kernel wrote no word for, as it
   found no unique bound: their processes are untraced, and each is
   counted. More than a few mean a clock that hardly moves.
-- **words withdrawn**: words of processes that ended while they
-  were taken on, which the sweep withdrew. Expected now and then.
+- **words withdrawn**: words the sweep withdrew after they waited
+  10 s without an activation: of a process that ended while it
+  was taken on (its pid has no process), or of one whose pid a
+  later process, a stranger, has now (its `/proc` start is after
+  the word's bound). Expected now and then.
 - **followed processes raised for an unknown creator**, **running
   processes not taken on without exact starts**: the two lines
   above, counted; shown only when not zero.
