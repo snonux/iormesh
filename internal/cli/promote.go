@@ -66,7 +66,10 @@ func (s *session) activatedTarget(pid uint32, inc uint64) error {
 		return nil
 	}
 	p := incarnation{pid, inc}
-	s.local.graph.moved(p) // the kernel has it as a target now
+	// The kernel has it as a target now: the session moved it, took it on
+	// or started with it, or the fork hook or a raise gave it the class.
+	// Fork records of either class may still come of one it followed.
+	s.local.graph.moved(p)
 	return s.setTarget(pid, inc)
 }
 

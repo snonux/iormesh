@@ -102,7 +102,7 @@ func TestFollowLimitRealCounter(t *testing.T) {
 	}
 	if got := log.String(); strings.Count(got, "follow_limit: ") != 1 ||
 		!strings.Contains(got, "stopped (targets_exited); lost records 0") ||
-		!strings.Contains(got, "untraced children of followed processes 3 (follow_limit)") {
+		!strings.Contains(got, "children of followed processes refused 3 (follow_limit)") {
 		t.Errorf("stderr:\n%s\nwant one follow_limit line, no lost record, and 3 children in the summary", got)
 	}
 	for _, e := range readEvents(t, cfg.out) {

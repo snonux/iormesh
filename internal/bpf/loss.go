@@ -43,7 +43,9 @@ type Losses struct {
 	// Refused is how many children of followed processes were not traced,
 	// because follow_map had no room (follow_limit, decision #48). No
 	// record of theirs was ever wanted, so it is not in Total. Their own
-	// children are not counted: the kernel does not know them.
+	// children are not counted: the kernel does not know them. One the
+	// session knows all the same, a target's descendant whose fork record
+	// came, is moved to the targets later and traced (decision #52).
 	Refused uint64
 	// Unknown, Malformed and Short are records that arrived but could not be
 	// decoded: an event type without decoder, a decoder that rejected the

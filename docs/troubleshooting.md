@@ -259,7 +259,7 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
 
 | Where | What you see |
 |---|---|
-| the unit's journal, at the end | `iormesh: stopped (…); lost records N (kernel N), skipped runs N, unpaired exits N, unreadable paths N, unattributed aggregates N, activations refused N, bounds not taken N, words withdrawn N`; a following session has `untraced children of followed processes N (follow_limit)` before `activations refused`, and the figures of [processes taken on](#processes-taken-on) and of a `-spool` run follow when they apply |
+| the unit's journal, at the end | `iormesh: stopped (…); lost records N (kernel N), skipped runs N, unpaired exits N, unreadable paths N, unattributed aggregates N, activations refused N, bounds not taken N, words withdrawn N`; a following session has `children of followed processes refused N (follow_limit)` before `activations refused`, and the figures of [processes taken on](#processes-taken-on) and of a `-spool` run follow when they apply |
 | `iormeshctl show` | `health     N lost, N skipped runs, N unattributed, N attach gap; …` |
 | `iormeshctl show health` | `loss       …`, then per session its segments, events and end |
 

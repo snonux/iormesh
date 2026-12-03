@@ -175,9 +175,13 @@ func (g *followGraph) kin(p incarnation) (kin [len(target.PeerQuery{}.Kin)]targe
 	return kin
 }
 
-// moved notes that the session has put p, which ran already, into
-// target_map. The kernel may have followed it before, so fork records of
-// either class may come.
+// moved notes that the kernel has p, which ran already, as a target: the
+// session put it into target_map (movedTarget), or its target-class
+// activation record says so (activatedTarget), whoever wrote the word: the
+// session, the fork hook, a raise, or the start. The kernel may have
+// followed it before, so fork records of either class may come; for a
+// target it never followed, givesFollowed is then too wide, which costs
+// only a wait for the pid's next record after a refusal (follows).
 func (g *followGraph) moved(p incarnation) {
 	if n := g.nodes[p]; n != nil {
 		n.givesFollowed, n.givesTarget = true, true

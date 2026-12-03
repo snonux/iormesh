@@ -214,7 +214,7 @@ func portOwnerSession(t *testing.T) {
 	if err := <-p.done; err != nil {
 		t.Error(err)
 	}
-	if got := p.log.String(); !strings.Contains(got, "untraced children of followed processes 0 (follow_limit)") ||
+	if got := p.log.String(); !strings.Contains(got, "children of followed processes refused 0 (follow_limit)") ||
 		strings.Contains(got, "iormesh: follow_limit: ") {
 		t.Error("the session says that children were refused, or has no summary")
 	}

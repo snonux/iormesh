@@ -138,12 +138,13 @@ func followText(cfg runConfig) string {
 
 // refusedText is the summary's part about the children of followed
 // processes that had no room (bpf.Losses.Refused), empty if the session
-// does not follow.
+// does not follow. It says refused, not untraced: one the session moves
+// later is traced after all (nameRefused).
 func refusedText(cfg runConfig, l bpf.Losses) string {
 	if !cfg.followLocal {
 		return ""
 	}
-	return fmt.Sprintf(", untraced children of followed processes %d (follow_limit)", l.Refused)
+	return fmt.Sprintf(", children of followed processes refused %d (follow_limit)", l.Refused)
 }
 
 // nameRefused says on stderr, once, that children of followed processes
@@ -151,14 +152,20 @@ func refusedText(cfg runConfig, l bpf.Losses) string {
 // the trace: they were never traced, so none of their records was lost. A
 // process whose exec matched the pattern moves to the targets with its
 // descendants (decision #52), so their children are not among them, but
-// for a descendant target_map had no room for (promote).
+// for a descendant target_map had no room for (promote). The kernel counts
+// a refused child and names none, so the session cannot tell which: one
+// whose fork record still came (its pid had a live entry of an earlier
+// process) is a target's descendant the session moves (followGraph.due),
+// with its fork bound, and then it is traced (review of task oq4). The
+// line says so, rather than that all of them stay untraced.
 func (s *session) nameRefused(l bpf.Losses) {
 	if s.local == nil || l.Refused == 0 || s.local.saidRefused {
 		return
 	}
 	s.local.saidRefused = true
-	_, _ = fmt.Fprintf(s.log, "iormesh: follow_limit: %d children of followed processes are not traced, nor are "+
-		"their own children: %v\n", l.Refused, bpf.ErrFollowedFull)
+	_, _ = fmt.Fprintf(s.log, "iormesh: follow_limit: %d children of followed processes had no room: they are not "+
+		"traced, nor are their own children, unless the session moves one to the targets as a target's descendant "+
+		"(decision #52): %v\n", l.Refused, bpf.ErrFollowedFull)
 }
 
 // startFollowing starts the lookups.

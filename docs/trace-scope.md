@@ -261,6 +261,11 @@ it proposes peers on other hosts.
   followed room is full, a followed process's child still goes to the
   targets' room if an ancestor at most 8 steps up is a target; a chain
   longer than that, or broken by an exit, refuses it (`follow_limit`).
+  The summary counts such a child among those refused, and the
+  kernel does not say which it was: one the session still learns of
+  (its pid had a live word of an earlier process, so its fork record
+  came) is moved to the targets and traced after all, which the
+  `follow_limit` line allows for.
 
 stderr names each followed process once, with its pid, hop and the
 connection that revealed it, never its command line. `following pid

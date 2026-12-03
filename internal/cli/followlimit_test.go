@@ -24,7 +24,7 @@ func TestFollowLimitSummary(t *testing.T) {
 			schema.EndStop, &stderr); err != nil {
 			t.Fatal(err)
 		}
-		const text = "untraced children of followed processes 5 (follow_limit)"
+		const text = "children of followed processes refused 5 (follow_limit)"
 		if got := stderr.String(); strings.Contains(got, text) != follow || !strings.Contains(got, "lost records 0") {
 			t.Errorf("following %v: the summary is %q; want %q only if it follows, and no lost record", follow, got, text)
 		}

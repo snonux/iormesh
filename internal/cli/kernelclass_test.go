@@ -176,9 +176,10 @@ func TestFollowLimitNamed(t *testing.T) {
 		}
 	}
 	ft.wantLog(1, "follow_limit")
-	ft.wantLog(1, "follow_limit: 3 children of followed processes are not traced")
+	ft.wantLog(1, "follow_limit: 3 children of followed processes had no room")
+	ft.wantLog(1, "unless the session moves one to the targets as a target's descendant")
 	l := bpf.Losses{Refused: 5}
-	if got := refusedText(runConfig{followLocal: true}, l); got != ", untraced children of followed processes 5 (follow_limit)" {
+	if got := refusedText(runConfig{followLocal: true}, l); got != ", children of followed processes refused 5 (follow_limit)" {
 		t.Errorf("the summary says %q", got)
 	}
 	if got := refusedText(runConfig{}, l); got != "" || l.Total() != 0 {
@@ -204,7 +205,7 @@ func TestFollowLimitPattern(t *testing.T) {
 		if err := ft.s.poll(); err != nil {
 			t.Fatal(err)
 		}
-		ft.wantLog(1, "follow_limit: 3 children of followed processes are not traced")
+		ft.wantLog(1, "follow_limit: 3 children of followed processes had no room")
 		ft.wantLog(0, "matched -pattern")
 	}
 }

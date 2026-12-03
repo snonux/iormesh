@@ -108,6 +108,59 @@ func TestPatternMatchPromotes(t *testing.T) {
 	}
 }
 
+// TestStaleExecMovesNothing (review U1 of task oq4): the matching exec
+// record is of an earlier process of pid 20 (exact start startTick+3),
+// which has exited; the session follows 20's next process, whose /proc
+// start is 2*startTick, and its followed child 21. The record must not make
+// that process a target: no move, 20 stays at hop 1, and no exec event
+// links it to the app.
+func TestStaleExecMovesNothing(t *testing.T) {
+	const pattern = "*iormesh.test.NoSuchRestartApp*"
+	ft := newFollowTest(t, runConfig{spec: target.Spec{Pattern: pattern}})
+	ft.starts[20], ft.starts[21] = 2*startTick, 2*startTick+5
+	ft.up(20, 21)
+	ft.reveal(10, 20)
+	ft.handle(classed(types.ClassFollowed, forkAt(20, 21, 2*startTick+10)))
+	ft.handle(matchedExec())
+	ft.wantPromoted()
+	for _, p := range []incarnation{{20, 2 * startTick}, {21, 2*startTick + 5}} {
+		if hop, ok := ft.s.local.graph.traced(p); !ok || hop != 1 || ft.s.isTarget(p.pid, p.start) {
+			t.Fatalf("%v is at hop %s, traced %v; want hop 1, not a target", p, hopText(hop), ok)
+		}
+	}
+	if err := ft.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range readEvents(t, ft.dir) {
+		if e.Event == schema.KindExec && e.Args.Pattern != nil {
+			t.Errorf("an exec event with the pattern: %+v", e)
+		}
+	}
+}
+
+// TestRefusedTargetWordOfFollowedTarget (review of task oq4): 21, forked
+// followed by the promoted 20, is a target in the session (hop 0), but
+// target_map is full, so the kernel still follows it. Its first event
+// refuses a stale target word of the pid and then activates its followed
+// word, as the pid's next record. The refusal must wait for that record,
+// as for any process the kernel follows: 21 stays live. Judged by the hop,
+// as before, 21 left the live set at the refusal.
+func TestRefusedTargetWordOfFollowedTarget(t *testing.T) {
+	ft := patternFollowTest(t, "*iormesh.test.NoSuchRestartApp*", 20, 21)
+	ft.tr.full = map[uint32]bool{21: true}
+	ft.handle(matchedExec())
+	ft.handle(classed(types.ClassFollowed, forkAt(20, 21, startTick+10)))
+	ft.wantHop(21, 0)
+	ft.handle(refusalAt(21, startTick+5, startTick+2, types.ClassTarget))
+	if ft.s.live[21] != startTick {
+		t.Fatalf("21 is live since %d after the refusal of its target word; want %d", ft.s.live[21], startTick)
+	}
+	ft.handle(actAt(21, startTick+5, startTick+20, types.ClassFollowed))
+	if ft.s.live[21] != startTick {
+		t.Fatalf("21 is live since %d after its followed activation; want %d", ft.s.live[21], startTick)
+	}
+}
+
 // TestPortOwnerOldChildKeepsSession reverses
 // TestKnownLimitPortOwnerOldChild. The followed 20 forks 21 and becomes
 // the port's owner; 21 moves with its fork bound. 21 forks 22, whose fork
@@ -210,4 +263,20 @@ func TestUnknownTargetJoinsLive(t *testing.T) {
 	ft.live[10] = false
 	ft.handle(exitOf(10))
 	mustEnded(t, ft.s, false, "30, a target, runs")
+}
+
+// TestUnknownTargetJoinsLiveNoFollow is TestUnknownTargetJoinsLive in a
+// session that does not follow: the live set is the session's, not the
+// follow graph's, so the record adds 31 there too (#52).
+func TestUnknownTargetJoinsLiveNoFollow(t *testing.T) {
+	ot := newOrderTest(t, false)
+	ot.starts[31] = startTick
+	ot.live[31] = true
+	ot.handle(actAt(31, startTick+2, startTick+3, types.ClassTarget))
+	if ot.s.live[31] != startTick {
+		t.Fatalf("31 is live since %d; want %d, from its activation record", ot.s.live[31], startTick)
+	}
+	ot.live[10], ot.live[30] = false, false
+	ot.handle(exitOf(10))
+	mustEnded(t, ot.s, false, "31, a target, runs")
 }

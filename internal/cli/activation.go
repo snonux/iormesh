@@ -71,15 +71,19 @@ func (s *session) refusedLive(r *types.ActivationEvent) {
 	delete(s.live, r.Pid)
 }
 
-// follows reports whether the session follows pid's process that started
-// at start: the kernel has a followed entry for it, from its fork hook or
-// a take-on, both of which the session saw.
+// follows reports whether the kernel may follow pid's process that started
+// at start: it has a followed entry, from its fork hook or a take-on, both
+// of which the session saw (followNode.givesFollowed). That is its class in
+// the kernel, not its hop: since #52 a target in the session (hop 0) can
+// still be followed in the kernel, before its move or if target_map had
+// no room, and its followed activation can come after a refused target
+// word (review of task oq4). A moved process whose own activation has
+// deleted its followed entry since only waits for its next record.
 func (s *session) follows(pid uint32, start uint64) bool {
 	if s.local == nil {
 		return false
 	}
-	hop, ok := s.local.graph.traced(incarnation{pid, start})
-	return ok && hop > 0
+	return s.local.graph.gives(incarnation{pid, start}, types.ClassFollowed)
 }
 
 // recordStamp is the exact process start a record is stamped with (#47),

@@ -405,13 +405,21 @@ func (s *session) earlierExit(r *types.ProcessExitEvent) (earlier, byStamp bool)
 // then links it to the app. It moves to target_map with its descendants
 // (decision #52), with the exec's leader_start, its exact start, as its
 // bound: the record may be old, and only that process passes it, never the
-// pid's next one. A process that is a target already, a target's child,
-// stays unlinked, as before.
+// pid's next one. The session's live process of the pid must be the
+// record's (the tick of its exact start, as refusedLive checks): an old
+// record of an exited process neither makes the pid's next process a
+// target in the session nor links it to the app, nor moves its children
+// (review U1 of task oq4). A record without a start (a kernel without
+// the fields) is taken as the live process's. A process that is a target
+// already, a target's child, stays unlinked, as before.
 func (s *session) execTraced(r *types.ExecArgvEvent, argv []string) (promoted bool, err error) {
 	if s.local == nil || s.pattern == "" || !s.match.Match(types.StringValue(r.Exe[:]), argv) {
 		return false, nil
 	}
 	p := incarnation{r.Pid, s.live[r.Pid]}
+	if r.LeaderStart != 0 && r.LeaderStart-r.LeaderStart%startTick != p.start {
+		return false, nil
+	}
 	if hop, traced := s.local.graph.traced(p); !traced || hop == 0 {
 		return false, nil
 	}
