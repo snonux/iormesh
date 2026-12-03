@@ -924,11 +924,57 @@ static __always_inline void iormesh_make_target(__u32 child, __u64 bound) {
         bpf_map_delete_elem(&follow_map, &child);
 }
 
+// IORMESH_WALK_STEPS bounds the walk of the links (decision #52).
+#define IORMESH_WALK_STEPS 8
+
+// iormesh_word_of says whether word w is that of the process that started
+// at start: TRACED(start), or UNANN(b) with start at or before b, which it
+// passes (#51's identity, as the activation checks it).
+static __always_inline int iormesh_word_of(__u64 w, __u64 start) {
+    if (IORMESH_WORD_STATE(w) == IORMESH_STATE_TRACED)
+        return IORMESH_WORD_TIME(w) == start;
+    return IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && start <= IORMESH_WORD_TIME(w);
+}
+
+// iormesh_walk says whether pid's process, which started at start, descends
+// from a target, or from a process being moved to one, by the links of the
+// followed processes between them (decision #52): at most
+// IORMESH_WALK_STEPS. A link counts only in an element of its own process:
+// its word is that process's, and the link's bound is at or after its
+// start, as the fork hook took it after the process was created; a link an
+// earlier process of the pid left has an earlier bound. An exit breaks the
+// chain, and so does a longer one. Only a fork that finds follow_map full
+// walks.
+static __always_inline int iormesh_walk(__u32 pid, __u64 start) {
+    for (int i = 0; i < IORMESH_WALK_STEPS; i++) {
+        struct iormesh_followed *f = bpf_map_lookup_elem(&follow_map, &pid);
+        struct iormesh_target *t;
+        __u64 link_bound;
+
+        if (!f || !start || !iormesh_word_of(*(volatile __u64 *)&f->word, start))
+            return 0;
+        link_bound = *(volatile __u64 *)&f->link_bound;
+        if (!link_bound || link_bound < start)
+            return 0;
+        pid = f->creator_pid;
+        start = f->creator_start;
+        if (!pid)
+            return 0;
+        t = bpf_map_lookup_elem(&target_map, &pid);
+        if (t && start && iormesh_word_of(*(volatile __u64 *)&t->word, start))
+            return 1;
+    }
+    return 0;
+}
+
 // iormesh_make_followed makes child, which has not run yet, a followed
 // process with the word UNANN(bound) and, in a new element, the link to
 // creator (decision #52), and returns its class. A full
 // follow_map refuses child: its budget is used up. That is counted apart
-// from the drops, as child was never traced. Any other failure is a drop.
+// from the drops, as child was never traced. But a creator that descends
+// from a target by its links (iormesh_walk) is one the session moves, and
+// child becomes a target instead, its record says so. Any other failure is
+// a drop.
 // A pending entry of the pid's earlier process stays, as removing it could
 // remove an explicit target that has just replaced it. So does a live
 // target entry (one userspace wrote, or an earlier process's, re-armed):
@@ -948,6 +994,12 @@ static __always_inline __u32 iormesh_make_followed(__u32 creator, __u32 child, _
 
     iormesh_hint_set(child);
     err = iormesh_put_followed(child, &v);
+    if (err == -IOR_E2BIG && iormesh_walk(creator, v.creator_start)) {
+        // A target's descendant the session has not moved yet: its child
+        // takes a target's room instead (decision #52).
+        iormesh_make_target(child, bound);
+        return IORMESH_CLASS_TARGET;
+    }
     if (err == -IOR_E2BIG) {
         refused = bpf_map_lookup_elem(&follow_refused_map, &zero);
         if (refused)

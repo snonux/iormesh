@@ -189,6 +189,54 @@ func TestPromotedFreesSlot(t *testing.T) {
 	}
 }
 
+// TestFollowWalk (decision #52): follow_map is full, room for two, with p
+// and its child d, both followed. p is taken on as a target, and d has not
+// been moved (no session does it here). d forks e: the fork hook walks d's
+// link to p, whose target word has p's start at or before its bound, and
+// puts e into target_map instead of refusing it. Without the walk, e is
+// refused, counted, and untraced.
+func TestFollowWalk(t *testing.T) {
+	p := startScript(t, "bash", "-c", "read -r _; ("+forkingScript+"); true")
+	tr := openTracerWith(t, ibpf.Config{Followed: 2})
+	if _, a, err := tr.TakeOn(p.pid(), types.ClassFollowed, func() bool { return true }); err != nil || !a.Taken() {
+		t.Fatalf("take p on as followed: %d, %v", a, err)
+	}
+	if _, err := p.stdin.Write([]byte("start\n")); err != nil {
+		t.Fatal(err)
+	}
+	d, err := forkedBy(tr, p.pid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, a, err := tr.TakeOn(p.pid(), types.ClassTarget, func() bool { return true }); err != nil || !a.Taken() {
+		t.Fatalf("take p on as a target: %d, %v", a, err)
+	}
+	e := pokeChild(t, p)
+	if forks, exits := classRecords(tr, e); forks[e] != types.ClassTarget || exits[e] != types.ClassTarget {
+		t.Fatalf("d %d forked e %d: fork records %v, exit records %v; want e a target", d, e, forks, exits)
+	}
+	wantRefused(t, tr, 0)
+}
+
+// forkedBy returns the pid of the first new process creator forks, a
+// followed one, from its fork record.
+func forkedBy(tr *ibpf.Tracer, creator uint32) (uint32, error) {
+	var child *types.TaskNewtaskEvent
+	_, err := recordsUntil(tr, 5*time.Second, func(rec any) bool {
+		if r, ok := rec.(*types.TaskNewtaskEvent); ok && r.CreatorPid == creator && r.Pid == r.Tid {
+			child = r
+		}
+		return child != nil
+	})
+	if err == nil && child.Class() != types.ClassFollowed {
+		err = errors.New("the child is not followed")
+	}
+	if err != nil {
+		return 0, err
+	}
+	return child.Pid, nil
+}
+
 // TestFullTargetMapKeepsFollowed: a followed process cannot become a
 // target, as target_map is full. It stays followed, and so are its new
 // children: AddTarget removes the followed entry only after its insert.
