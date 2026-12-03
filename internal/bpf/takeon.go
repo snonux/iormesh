@@ -35,31 +35,75 @@ import (
 // word. A full map is an error: ErrFollowedFull for a followed process,
 // E2BIG for a target.
 func (t *Tracer) TakeOn(pid uint32, class types.Class, same func() bool) (bound uint64, a Adoption, err error) {
-	fd, err := unix.PidfdOpen(int(pid), 0)
-	if errors.Is(err, unix.ESRCH) {
-		return 0, AdoptGone, nil
-	}
-	if err != nil {
-		return 0, AdoptFailed, fmt.Errorf("pidfd of %d: %w", pid, err)
+	fd, a, err := pin(pid, same)
+	if fd < 0 {
+		return 0, a, err
 	}
 	defer func() { _ = unix.Close(fd) }()
-	if !same() {
-		return 0, AdoptGone, nil
-	}
 	bound, ok, err := t.TakeBound()
 	if err != nil || !ok {
 		return 0, AdoptUnbound, err
 	}
+	if a, err = t.adoptRunning(pid, fd, class, bound); a == AdoptGone || a == AdoptFailed {
+		return 0, a, err
+	}
+	return bound, a, err
+}
+
+// Promote moves pid's followed process to the targets (decision #52) with
+// bound, the process's own identity: its exact start (its activation
+// record's, or its matching exec's leader_start) or, if it has not run
+// yet, its fork bound, the time of its fork record. It is TakeOn without a
+// new bound: a new bound is after the start of a process that got pid
+// within the same clock tick as the one meant, which same cannot tell
+// apart, and would let it pass. No process that started after bound
+// passes it, so an old record never moves pid's next process: that one
+// refuses the word at its next event, counted (Activations). The pidfd
+// only keeps a word from being written for a process that has gone. The
+// process activates the word at its next event, with one more activation
+// record of the same start, and frees its followed room (userop.c,
+// activate.c). The answers are TakeOn's; a full target_map is E2BIG.
+func (t *Tracer) Promote(pid uint32, bound uint64, same func() bool) (Adoption, error) {
+	fd, a, err := pin(pid, same)
+	if fd < 0 {
+		return a, err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	return t.adoptRunning(pid, fd, types.ClassTarget, bound)
+}
+
+// pin is TakeOn's steps 1 and 2: a pidfd of pid's process, which same
+// confirms. fd is -1 if there is none, with AdoptGone (no process, or same
+// said no) or AdoptFailed and the error.
+func pin(pid uint32, same func() bool) (fd int, a Adoption, err error) {
+	fd, err = unix.PidfdOpen(int(pid), 0)
+	switch {
+	case errors.Is(err, unix.ESRCH):
+		return -1, AdoptGone, nil
+	case err != nil:
+		return -1, AdoptFailed, fmt.Errorf("pidfd of %d: %w", pid, err)
+	case !same():
+		_ = unix.Close(fd)
+		return -1, AdoptGone, nil
+	}
+	return fd, AdoptWritten, nil
+}
+
+// adoptRunning is TakeOn's steps 4 and 5: if the process of pidfd fd still
+// runs, pid's word of class becomes UNANN(bound) (Adopt). A refusal for
+// want of room or by lost exchanges is an error too (adoptErr).
+func (t *Tracer) adoptRunning(pid uint32, fd int, class types.Class, bound uint64) (Adoption, error) {
 	switch ended, err := pidfdExited(fd); {
 	case err != nil:
-		return 0, AdoptFailed, fmt.Errorf("pidfd of %d: %w", pid, err)
+		return AdoptFailed, fmt.Errorf("pidfd of %d: %w", pid, err)
 	case ended:
-		return 0, AdoptGone, nil
+		return AdoptGone, nil
 	}
-	if a, err = t.Adopt(pid, class, bound); err != nil {
-		return 0, AdoptFailed, err
+	a, err := t.Adopt(pid, class, bound)
+	if err != nil {
+		return AdoptFailed, err
 	}
-	return bound, a, adoptErr(pid, class, a)
+	return a, adoptErr(pid, class, a)
 }
 
 // adoptErr is the error of an adoption the kernel refused for want of room

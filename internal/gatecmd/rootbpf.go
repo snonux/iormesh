@@ -51,8 +51,8 @@ import (
 // kernel floor's compare-and-exchange probe, and the activation record
 // before a taken-on process's records, its refusal of a stranger and its
 // order under a race of two threads, task kq4; the creator a followed
-// process's activation record names, and the followed room a promoted
-// process frees, task oq4). They
+// process's activation record names, the followed room a promoted process
+// frees, and a promotion's exact bound, task oq4). They
 // skip for anybody but root, so `mage test` passes them by, and `mage
 // bpfRootTest` is the one place that runs them. The names are listed
 // rather than matched by a pattern so that a renamed test fails a gate
@@ -141,6 +141,7 @@ func RootBPFTests() []string {
 		"TestAdoptSweep",
 		"TestAdoptLink",
 		"TestPromotedFreesSlot",
+		"TestAdoptPromote",
 	}
 }
 

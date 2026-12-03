@@ -49,6 +49,7 @@ var adoptChecks = map[string]func(first *classWorker) error{
 	"verdict":      checkVerdict,
 	"sweep":        checkSweep,
 	"link":         checkLink,
+	"promote":      checkPromote,
 }
 
 // runAdoptCheck runs the check name in a private PID namespace.
@@ -509,6 +510,92 @@ func checkLink(first *classWorker) error {
 			rearmed.CreatorPid, rearmed.CreatorStart)
 	}
 	return nil
+}
+
+// TestAdoptPromote (decision #52): the session moves a followed process to
+// the targets with its own identity as the bound, here its fork bound, the
+// time of its fork record. p, a followed child of pid 1, exits, and q gets
+// its pid, also followed. Promote with p's bound finds q, which passes the
+// pidfd check and the identity (same says yes, as for a process within
+// one clock tick of p's start), but started after the bound: q refuses the
+// word, counted, and stays followed. Promote with q's own fork bound moves
+// q: its exit record says target. A new bound, as an adoption takes, would
+// have moved q the first time.
+func TestAdoptPromote(t *testing.T) { runAdoptCheck(t, "promote") }
+
+func checkPromote(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if _, a, err := tr.TakeOn(1, types.ClassFollowed, func() bool { return true }); err != nil || !a.Taken() {
+		return fmt.Errorf("take pid 1 on as followed: %d, %w", a, err)
+	}
+	p, err := heldFork(tr, first, adoptPid)
+	if err != nil {
+		return err
+	}
+	if _, err := first.do("kill %d", adoptPid); err != nil {
+		return err
+	}
+	q, err := heldFork(tr, first, adoptPid)
+	if err != nil {
+		return err
+	}
+	stale, err1 := tr.Promote(adoptPid, p.Time, func() bool { return true })
+	entries, err2 := settled(tr, adoptPid)
+	refused, _, err3 := tr.Activations()
+	own, err4 := tr.Promote(adoptPid, q.Time, func() bool { return true })
+	moved, err5 := exitClass(tr, first, adoptPid)
+	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
+		return err
+	}
+	if !stale.Taken() || entries != "NF" || refused != 1 || !own.Taken() || moved != types.ClassTarget {
+		return fmt.Errorf("p's bound: %d, then entries %s, %d refused; q's bound: %d, then q exits as class %d; "+
+			"want written, NF, 1, written, a target", stale, entries, refused, own, moved)
+	}
+	return nil
+}
+
+// exitClass has first kill its child pid, whose exit hook activates a word
+// written for it (its own event: the activation pass does not look at the
+// target word of a process whose followed word is traced), and returns the
+// class of its group-dead exit record.
+func exitClass(tr *ibpf.Tracer, first *classWorker, pid uint32) (types.Class, error) {
+	if _, err := first.do("kill %d", pid); err != nil {
+		return types.ClassUnknown, err
+	}
+	var exit *types.ProcessExitEvent
+	_, err := recordsUntil(tr, 5*time.Second, func(rec any) bool {
+		if groupExitOf(rec, pid) {
+			exit = rec.(*types.ProcessExitEvent)
+		}
+		return exit != nil
+	})
+	if err != nil {
+		return types.ClassUnknown, err
+	}
+	return exit.Class(), nil
+}
+
+// heldFork has first fork a child at pid that waits, and returns its fork
+// record.
+func heldFork(tr *ibpf.Tracer, first *classWorker, pid uint32) (*types.TaskNewtaskEvent, error) {
+	if _, err := first.do("hold %d", pid); err != nil {
+		return nil, err
+	}
+	var f *types.TaskNewtaskEvent
+	_, err := recordsUntil(tr, 5*time.Second, func(rec any) bool {
+		if r, ok := rec.(*types.TaskNewtaskEvent); ok && r.Pid == pid && r.Tid == pid {
+			f = r
+		}
+		return f != nil
+	})
+	if err == nil && f.Class() != types.ClassFollowed {
+		err = fmt.Errorf("fork record of %d has class %d, want followed", pid, f.Class())
+	}
+	return f, err
 }
 
 // linkRecords runs the activation pass and returns pid's followed
