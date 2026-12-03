@@ -1116,6 +1116,28 @@ iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
     return IOR_NEWTASK_CHILD_OUT_OF_SCOPE;
 }
 
+// iormesh_promoted says whether tgid, a followed creator and the current
+// process, is being promoted to a target (decision #52): its target_map
+// word is UNANN(b), which userspace writes with the process's own identity
+// as b (its exact start, or its fork bound), and it started at or before b.
+// Its activation of that word comes at its next event, after this fork:
+// the promotion changes the class first and reserves its record after (the
+// order of trial fq4), so a fork record after that activation record
+// always says target. A word written for an earlier process of the pid,
+// after that one's pidfd check and before this one's fork, has a b this
+// process started after: it raises nothing, and this process refuses the
+// word at its next event. One target_map lookup per fork of a followed
+// creator, and the start read only if it finds UNANN.
+static __always_inline int iormesh_promoted(__u32 tgid) {
+    struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &tgid);
+    __u64 w;
+
+    if (!t)
+        return 0;
+    w = *(volatile __u64 *)&t->word;
+    return IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && iormesh_current_start() <= IORMESH_WORD_TIME(w);
+}
+
 // iormesh_creator_class is the creator's class for good, read after the
 // fork hook's reserve: iormesh_entry_class, except that a word of the class
 // the gate gave (gated) that is UNANN now still counts as that class.
@@ -1130,13 +1152,19 @@ iormesh_newtask_scope(__u64 clone_flags, __u32 child_pid, __u32 child_tid,
 // hook re-arms a pid that runs), and it passes that bound at its next
 // event. A creator the gate did not trace gets nothing from this: its
 // activation record must come first. The extra lookup costs only a fork
-// whose class changed since the gate.
+// whose class changed since the gate, and a followed creator's
+// (iormesh_promoted).
 static __always_inline __u32 iormesh_creator_class(__u32 tgid, __u32 gated) {
     struct iormesh_target *t;
     __u32 cls = iormesh_entry_class(tgid);
     struct iormesh_followed *f;
 
-    if (cls == gated || !gated)
+    if (!gated)
+        return cls;
+    if ((cls == IORMESH_CLASS_FOLLOWED || (cls == IORMESH_CLASS_UNKNOWN && gated == IORMESH_CLASS_FOLLOWED)) &&
+        iormesh_promoted(tgid))
+        return IORMESH_CLASS_TARGET;
+    if (cls == gated)
         return cls;
     if (gated == IORMESH_CLASS_TARGET) {
         t = bpf_map_lookup_elem(&target_map, &tgid);
@@ -1159,9 +1187,11 @@ static __always_inline __u32 iormesh_creator_class(__u32 tgid, __u32 gated) {
 // It re-arms the child's stale words first, then activates the creator if
 // it was taken on (decision #51), so the creator's activation record comes
 // before its folded calls and this record. Then it reserves the record,
-// reads the creator's class, gives the child its entry and submits. A promotion will change the class
-// and then reserve its own record (oq4). So if that record comes first,
-// this fork sees the new class, and if it comes second, userspace knows the
+// reads the creator's class, gives the child its entry and submits. A
+// promotion changes the class (the creator's UNANN target word,
+// iormesh_promoted) and then reserves its own record, the creator's
+// activation record (decision #52). So if that record comes first, this
+// fork sees the new class, and if it comes second, userspace knows the
 // child already (trial fq4, decision #48). The record is reserved before it
 // is known to be due, so it may be discarded. A failed reserve changes
 // nothing for the child, and is a drop only if the record was due.

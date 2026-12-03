@@ -44,7 +44,11 @@ import (
 // (0: never), userspace takes the child on as a target, with a bound after
 // its start. In mode 3, before that map call, userspace takes the creator
 // on again: its TRACED words become UNANN with a bound after its start (an
-// adoption's re-arm). In mode 4, at the at-th exchange on the child's
+// adoption's re-arm). In mode 5, before that map call, userspace promotes
+// the creator (decision #52): its target_map word becomes UNANN(60), a
+// bound after its start; in mode 6 UNANN(40), a word an earlier process of
+// its pid was given, before this one's start. In mode 4, at the at-th
+// exchange on the child's
 // target_map element, the map has reused that element: it was deleted and
 // given to pid 201 with a new bound, and the child's key was inserted
 // again, in another element, with another; the line then ends with = if
@@ -238,10 +242,17 @@ static void sim_rearm(__u64 *w) {
 
 // sim_step is before each map call of the hook. Userspace takes the child
 // on (a, a bound after its start), or moves it from followed to target (r,
-// for the readers), or takes the creator on again (c, mode 3).
+// for the readers), or takes the creator on again (c, mode 3), or promotes
+// the creator (p, modes 5 and 6: its target_map word becomes UNANN with a
+// bound at or after its start, or, in mode 6, one an earlier process of
+// its pid had, before its start).
 static void sim_step(void) {
     if (++sim_calls != sim_at || !sim_user)
         return;
+    if (sim_user == 'p') {
+        SIM_T(sim_creator).word = IORMESH_WORD(IORMESH_STATE_UNANN, sim_mode == 6 ? 40 : 60);
+        return;
+    }
     if (sim_user == 'c') {
         sim_rearm(&SIM_T(sim_creator).word);
         sim_rearm(&sim_followed[sim_creator].word);
@@ -462,7 +473,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < followed - '0'; i++)
         sim_put(240 + i, 'f');
     sim_creator = creator;
-    sim_user = sim_mode == 3 ? 'c' : sim_mode == 4 ? 0 : 'a';
+    sim_user = sim_mode == 3 ? 'c' : sim_mode == 4 ? 0 : sim_mode >= 5 ? 'p' : 'a';
     iormesh_on_newtask(0, CHILD);
     if (sim_user && sim_at > sim_calls)
         printf("userspace did not act in the hook's %%d map calls: ", sim_calls);
@@ -548,7 +559,20 @@ var forkCreatorRace = map[string]struct {
 }{
 	"creator taken on again, target":   {"100 t n 00 %d 3", "2 U- 2 0 0 0 1 0", 6},
 	"creator taken on again, followed": {"100 f n 00 %d 3", "3 -U 3 0 0 0 1 0", 8},
+	// Decision #52: userspace promotes a followed creator before each map
+	// call up to the hook's look at its target_map word after the reserve,
+	// the fifth: its child is a target. Later, the fork record says
+	// followed, and comes before the promotion's activation record.
+	"followed creator promoted": {"100 f n 00 %d 5", "2 U- 2 0 0 0 1 0", 5},
+	// A word written for an earlier process of the creator's pid, before
+	// this one's start, raises nothing (the start compare): this one
+	// refuses it at its next event.
+	"followed creator, an earlier process's word": {"100 f n 00 %d 6", "3 -U 3 0 0 0 1 0", 0},
 }
+
+// forkPromoteAt are the map calls at which forkCreatorRace's entries with
+// no calls of their own are run: after the gate, before the class read.
+var forkPromoteAt = []int{3, 4, 5}
 
 // forkWatchScenarios are the exec watch's words (sim_watch): its line is
 // <child's entry> <at> <mode>, its output the child's target_map word and
@@ -627,6 +651,11 @@ var forkClassMutations = map[string]struct{ from, to, catch string }{
 			"                return 0;\n            }", "link: element there before"},
 	"no link": {"                                 .creator_pid = creator};", "                                 .creator_pid = 0};",
 		"link: new element"},
+	"a promoted creator without the start compare": {
+		"IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && iormesh_current_start() <= IORMESH_WORD_TIME(w);",
+		"IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN;", "followed creator, an earlier process's word"},
+	"a promoted creator stays followed": {"        iormesh_promoted(tgid))\n        return IORMESH_CLASS_TARGET;",
+		"        0)\n        return IORMESH_CLASS_TARGET;", "followed creator promoted"},
 	"nothing is inherited": {"        iormesh_make_target(child, *bound);\n        return cls;", "        return cls;",
 		"target creator"},
 	"target is always inherited": {"        return iormesh_make_followed(creator, child, *bound);",
@@ -696,7 +725,8 @@ var forkClassFunctions = map[string][]string{
 	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_watch_exec", "iormesh_put_target",
 		"iormesh_put_followed", "iormesh_rearm_word", "iormesh_rearm", "iormesh_make_target",
 		"iormesh_make_followed", "iormesh_raise", "iormesh_older_than_session", "iormesh_inherit",
-		"iormesh_tid_in_scope", "iormesh_newtask_scope", "iormesh_creator_class", "iormesh_on_newtask"},
+		"iormesh_tid_in_scope", "iormesh_newtask_scope", "iormesh_promoted", "iormesh_creator_class",
+		"iormesh_on_newtask"},
 }
 
 // forkClassSource cuts the functions out of the sources (by file name),
@@ -803,7 +833,14 @@ func forkRaceProblems(binary string, problems map[string]string) {
 		}
 	}
 	for name, race := range forkCreatorRace {
-		for at := 1; at <= race.calls; at++ {
+		ats := forkPromoteAt
+		if race.calls > 0 {
+			ats = nil
+			for at := 1; at <= race.calls; at++ {
+				ats = append(ats, at)
+			}
+		}
+		for _, at := range ats {
 			in := fmt.Sprintf(race.in, at)
 			if got := runForkClass(binary, in); got != race.want {
 				problems[name] += fmt.Sprintf("%q printed %q, want %q; ", in, got, race.want)
