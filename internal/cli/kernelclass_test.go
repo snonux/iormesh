@@ -116,11 +116,13 @@ func TestFollowedHopUnknown(t *testing.T) {
 	}
 }
 
-// TestSessionMadeTarget: the session makes a followed process a target,
-// which changes nothing in the kernel yet (oq4). Its children stay targets
-// although their records say followed, also one forked before that whose
-// record comes later, and so do theirs. With movedTarget, the kernel's
-// class has changed, so records of both classes come.
+// TestSessionMadeTarget: the session makes a followed process a target. A
+// peer taken on has no bound for a move until its activation record (the
+// fakes send none), so the kernel still follows it (decision #52). Its
+// children stay targets although their records say followed, also one
+// forked before that whose record comes later, and so do theirs. With
+// movedTarget, the kernel's class has changed, so records of both classes
+// come.
 func TestSessionMadeTarget(t *testing.T) {
 	for _, moved := range []bool{false, true} {
 		ft := newFollowTest(t, runConfig{})
@@ -192,18 +194,18 @@ func TestFollowLimitNamed(t *testing.T) {
 	}
 }
 
-// TestFollowLimitPattern: only in a pattern session can refused children
-// also be those of a process that the session has made a target, as its
-// exec matched (until oq4). Only there does the message say so.
+// TestFollowLimitPattern: refused children are no longer said to include
+// those of a process whose exec matched -pattern, in any session: it moves
+// to the targets with its descendants (decision #52).
 func TestFollowLimitPattern(t *testing.T) {
-	for pattern, n := range map[string]int{"": 0, "*app*": 1} {
+	for _, pattern := range []string{"", "*app*"} {
 		ft := newFollowTest(t, runConfig{spec: target.Spec{Pattern: pattern}})
 		ft.tr.setLosses(bpf.Losses{Refused: 3}, nil)
 		if err := ft.s.poll(); err != nil {
 			t.Fatal(err)
 		}
 		ft.wantLog(1, "follow_limit: 3 children of followed processes are not traced")
-		ft.wantLog(n, "they can include children of followed processes that have since matched -pattern")
+		ft.wantLog(0, "matched -pattern")
 	}
 }
 

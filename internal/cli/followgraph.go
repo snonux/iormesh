@@ -70,11 +70,17 @@ type followNode struct {
 	// givesFollowed and givesTarget say which class the fork records of a
 	// traced process's children can have: its class in the kernel
 	// (decision #48), or both if the session has moved it to target_map
-	// since. At hop 0 with givesFollowed, the session itself has made it a
-	// target. A child whose record says followed is then a target in the
-	// session, but followed in the kernel. With both, it was forked before
-	// the move. Otherwise (execTraced) new children are, too (oq4).
+	// since. At hop 0 with givesFollowed alone, the session has made it a
+	// target, and the kernel still follows it: the session moves it
+	// (decision #52, due), and then it has both. A child whose record says
+	// followed was then forked before the move, and is a target too.
 	givesFollowed, givesTarget bool
+	// bound is the process's own identity for a move (decision #52): its
+	// exact start, or until that is known its fork bound, 0 if neither is
+	// (a peer taken on, before its activation record). tried says the
+	// session has moved it, or tried to.
+	bound uint64
+	tried bool
 
 	links    map[incarnation]bool
 	children map[incarnation]bool
@@ -175,6 +181,54 @@ func (g *followGraph) kin(p incarnation) (kin [len(target.PeerQuery{}.Kin)]targe
 func (g *followGraph) moved(p incarnation) {
 	if n := g.nodes[p]; n != nil {
 		n.givesFollowed, n.givesTarget = true, true
+	}
+}
+
+// setBound notes p's identity for a move: an exact start replaces a fork
+// bound (exact), a fork bound fills only a missing one.
+func (g *followGraph) setBound(p incarnation, bound uint64, exact bool) {
+	if n := g.nodes[p]; n != nil && bound != 0 && (exact || n.bound == 0) {
+		n.bound = bound
+	}
+}
+
+// movable is a process the session moves to target_map, with its bound.
+type movable struct {
+	p     incarnation
+	bound uint64
+}
+
+// due returns p and its descendants that the session moves to target_map
+// (decision #52): targets in the session (hop 0) that the kernel follows
+// (givesFollowed alone), not tried yet, whose bound is known. One whose
+// bound is not known yet is due again once its activation record gives it.
+func (g *followGraph) due(p incarnation) []movable {
+	var out []movable
+	seen := map[incarnation]bool{}
+	for todo := []incarnation{p}; len(todo) > 0; {
+		q := todo[len(todo)-1]
+		todo = todo[:len(todo)-1]
+		n := g.nodes[q]
+		if n == nil || seen[q] {
+			continue
+		}
+		seen[q] = true
+		if n.hop == 0 && n.givesFollowed && !n.givesTarget && !n.tried && n.bound != 0 {
+			out = append(out, movable{q, n.bound})
+		}
+		for child := range n.children {
+			todo = append(todo, child)
+		}
+	}
+	return out
+}
+
+// triedMove notes that the session tried to move p; moved says the kernel
+// took the word, so fork records of either class may come (moved).
+func (g *followGraph) triedMove(p incarnation, moved bool) {
+	if n := g.nodes[p]; n != nil {
+		n.tried = true
+		n.givesTarget = n.givesTarget || moved
 	}
 }
 

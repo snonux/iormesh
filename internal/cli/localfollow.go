@@ -149,19 +149,16 @@ func refusedText(cfg runConfig, l bpf.Losses) string {
 // nameRefused says on stderr, once, that children of followed processes
 // had no room. The summary has their number (refusedText). They are not in
 // the trace: they were never traced, so none of their records was lost. A
-// process whose exec matched the pattern is still followed in the kernel
-// (execTraced), so its children can be among them.
+// process whose exec matched the pattern moves to the targets with its
+// descendants (decision #52), so their children are not among them, but
+// for a descendant target_map had no room for (promote).
 func (s *session) nameRefused(l bpf.Losses) {
 	if s.local == nil || l.Refused == 0 || s.local.saidRefused {
 		return
 	}
 	s.local.saidRefused = true
-	more := ""
-	if s.pattern != "" {
-		more = "; they can include children of followed processes that have since matched -pattern"
-	}
 	_, _ = fmt.Fprintf(s.log, "iormesh: follow_limit: %d children of followed processes are not traced, nor are "+
-		"their own children: %v%s\n", l.Refused, bpf.ErrFollowedFull, more)
+		"their own children: %v\n", l.Refused, bpf.ErrFollowedFull)
 }
 
 // startFollowing starts the lookups.
@@ -187,20 +184,28 @@ func (s *session) peersFound() <-chan struct{} {
 }
 
 // setTarget makes pid, traced since start, a target of the session: hop
-// 0, also if it was followed before. Its class in the kernel does not
-// change by that.
+// 0, also if it was followed before, and so are its descendants. Those the
+// kernel follows move to target_map (promoteDue, decision #52): it, if the
+// caller has not moved it, and its descendants forked before.
 func (s *session) setTarget(pid uint32, start uint64) error {
 	if s.local == nil || start == 0 {
 		return nil
 	}
 	s.late.promote(pid)
-	return s.takePeers(s.local.graph.target(incarnation{pid, start}))
+	p := incarnation{pid, start}
+	ready := s.local.graph.target(p)
+	s.promoteDue(p)
+	return s.takePeers(ready)
 }
 
 // movedTarget is setTarget for a process that ran already when the session
 // put it into target_map. The kernel may have followed it before. A new
-// port owner is one, also if the session followed it (moveHolder).
+// port owner is one, also if the session followed it (moveHolder): it is
+// noted as moved first, so only its descendants move here.
 func (s *session) movedTarget(pid uint32, start uint64) error {
+	if s.local != nil {
+		s.local.graph.moved(incarnation{pid, start})
+	}
 	err := s.setTarget(pid, start)
 	if s.local != nil {
 		s.local.graph.moved(incarnation{pid, start})
@@ -264,8 +269,14 @@ func (s *session) forked(r *types.TaskNewtaskEvent, start uint64) error {
 		return s.stopPeer(r.Pid, start)
 	}
 	ready := s.local.graph.fork(from, child, r.Class())
+	if r.Class() == types.ClassFollowed {
+		// The fork bound: the child's identity for a move until its
+		// activation record gives its exact start (decision #52).
+		s.local.graph.setBound(child, r.Time, false)
+	}
 	if s.isTarget(r.Pid, start) {
 		s.late.promote(r.Pid)
+		s.promoteDue(child)
 	}
 	if err := s.takePeers(ready); err != nil {
 		return err

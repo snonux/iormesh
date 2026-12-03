@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -76,6 +78,41 @@ type fakeTracer struct {
 	// each take-on, at its bound (a test's clock moves there).
 	tracingFrom uint64
 	onAdd       func(pid uint32)
+	// promoted are the moves of Promote (decision #52); a move of a pid in
+	// full finds target_map full. fullPasses counts ActivationPass's calls.
+	promoted   []promotion
+	full       map[uint32]bool
+	fullPasses int
+}
+
+// promotion is one fakeTracer.Promote: the pid and the bound it used.
+type promotion struct {
+	pid   uint32
+	bound uint64
+}
+
+// Promote moves pid's process to the targets with bound, its own identity
+// (decision #52), in bpf.Tracer.Promote's order: same (the identity and
+// the pidfd check), then the word, unless full has pid.
+func (f *fakeTracer) Promote(pid uint32, bound uint64, same func() bool) (bpf.Adoption, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	switch {
+	case !same():
+		return bpf.AdoptGone, nil
+	case f.full[pid]:
+		return bpf.AdoptFull, fmt.Errorf("add target %d: %w", pid, syscall.E2BIG)
+	}
+	f.promoted = append(f.promoted, promotion{pid, bound})
+	return bpf.AdoptWritten, nil
+}
+
+// ActivationPass counts its calls.
+func (f *fakeTracer) ActivationPass() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.fullPasses++
+	return nil
 }
 
 func (f *fakeTracer) MarkDrain() error {

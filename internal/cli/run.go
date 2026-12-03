@@ -83,9 +83,11 @@ type tracer interface {
 	Release(batch []any)
 	Losses() (bpf.Losses, error)
 	TakeOn(pid uint32, class types.Class, same func() bool) (bound uint64, a bpf.Adoption, err error)
+	Promote(pid uint32, bound uint64, same func() bool) (bpf.Adoption, error)
 	StartTarget(pid uint32) bool
 	StartsKnown() bool
 	Sweep(age time.Duration, proc bpf.ProcStart) (int, error)
+	ActivationPass() error
 	ActivationPassFor(pid uint32) error
 	Activations() (refused, unbound uint64, err error)
 	RemoveTarget(pid uint32) error

@@ -81,6 +81,9 @@ type session struct {
 	refused, young uint64
 	noStart        map[uint32]bool
 	passFailed     bool
+	// unmoved counts the targets' descendants the kernel did not take into
+	// target_map (decision #52, promote.go).
+	unmoved uint64
 	// unsure holds, by pid, the start of a process whose target entry was
 	// refused, until its pid's next record says whether its followed entry
 	// activated (refusedLive).
@@ -302,11 +305,17 @@ func (s *session) exec(r *types.ExecArgvEvent) error {
 		return s.judgeExec(r)
 	}
 	argv, cut := execArgv(r)
-	if err := s.execTraced(r, argv); err != nil {
+	promoted, err := s.execTraced(r, argv)
+	if err != nil {
 		return err
 	}
 	s.lateExec(r.Pid, r.Time)
-	return s.c.Exec(execInfo(r, argv, cut))
+	info := execInfo(r, argv, cut)
+	if promoted {
+		// The match that made it a target links it to the app (#52).
+		info.Pattern = s.pattern
+	}
+	return s.c.Exec(info)
 }
 
 // fork handles a fork record's part in the session: a new process (not a
@@ -386,17 +395,23 @@ func (s *session) earlierExit(r *types.ProcessExitEvent) (earlier, byStamp bool)
 	return start > r.Time || processAlive(r.Pid, start), false
 }
 
-// execTraced makes a traced process whose exec matches the session's
-// pattern a target: it may have been followed until now. The kernel still
-// follows it then, so its new children can be refused by the followed
-// ones' budget or get the followed class. The record may be old, so
-// AddTarget could add the pid's next process here. oq4 has to fix that
-// with an exact identity (decision #48).
-func (s *session) execTraced(r *types.ExecArgvEvent, argv []string) error {
+// execTraced makes a followed process whose exec matches the session's
+// pattern a target, and reports whether it did (promoted): the exec event
+// then links it to the app. It moves to target_map with its descendants
+// (decision #52), with the exec's leader_start, its exact start, as its
+// bound: the record may be old, and only that process passes it, never the
+// pid's next one. A process that is a target already, a target's child,
+// stays unlinked, as before.
+func (s *session) execTraced(r *types.ExecArgvEvent, argv []string) (promoted bool, err error) {
 	if s.local == nil || s.pattern == "" || !s.match.Match(types.StringValue(r.Exe[:]), argv) {
-		return nil
+		return false, nil
 	}
-	return s.setTarget(r.Pid, s.live[r.Pid])
+	p := incarnation{r.Pid, s.live[r.Pid]}
+	if hop, traced := s.local.graph.traced(p); !traced || hop == 0 {
+		return false, nil
+	}
+	s.local.graph.setBound(p, r.LeaderStart, true)
+	return true, s.setTarget(r.Pid, p.start)
 }
 
 // judgeExec matches an untraced process's exec against the pattern

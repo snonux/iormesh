@@ -93,22 +93,24 @@ func classWord(c types.Class) string {
 	return "target"
 }
 
-// activated makes a followed process a target in the session when its
-// activation record has the target class: the kernel raised it (a child
-// of an unknown creator, decision #48), or its fork hook gave it a
-// target's word. The correlator says which incarnation activated.
+// activated handles an activation record once the correlator has it,
+// which says which incarnation activated: one of the target class
+// (activatedTarget) or of the followed class (activatedFollowed, which
+// needs following), both in promote.go (decision #52).
 func (s *session) activated(r *types.ActivationEvent) error {
-	if s.local == nil || types.Class(r.Class) != types.ClassTarget {
-		return nil
-	}
 	inc, ok := s.c.IncarnationOf(r.Pid, r.Start)
 	if !ok || inc == 0 {
 		return nil
 	}
-	if hop, traced := s.local.graph.traced(incarnation{r.Pid, inc}); !traced || hop == 0 {
-		return nil
+	switch types.Class(r.Class) {
+	case types.ClassTarget:
+		return s.activatedTarget(r.Pid, inc)
+	case types.ClassFollowed:
+		if s.local != nil {
+			return s.activatedFollowed(r, inc)
+		}
 	}
-	return s.setTarget(r.Pid, inc)
+	return nil
 }
 
 // youngCreator notes a fork record of unknown class for a process the
@@ -160,7 +162,8 @@ func (s *session) passFor(pid uint32) {
 // the kernel refused (its count, which has those whose record a full ring
 // lost too), the bounds it could not take, the words the sweeps withdrew,
 // and, when there were any, the followed processes raised for an unknown
-// creator and the running processes not taken on without exact starts.
+// creator, the running processes not taken on without exact starts and
+// the targets' descendants not moved to target_map (decision #52).
 // The first two count every entry with a bound: a fork's child, an exec's
 // pending word, a take-on; the labels say so, where "take-ons" said less
 // (review of task kq4). Each is counted once. It reads the kernel's
@@ -177,6 +180,9 @@ func (s *session) activationText() string {
 	}
 	if len(s.noStart) > 0 {
 		text += fmt.Sprintf(", running processes not taken on without exact starts %d", len(s.noStart))
+	}
+	if s.unmoved > 0 {
+		text += fmt.Sprintf(", descendants not moved to the targets %d", s.unmoved)
 	}
 	return text
 }

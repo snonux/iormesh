@@ -93,6 +93,9 @@ type portFollow struct {
 	// the one line about a kernel without exact starts was printed.
 	refused map[uint32]bool
 	noStart bool
+	// passed says the activation pass ran since the last target went
+	// (passBeforeEnd).
+	passed bool
 	// activation is the listener pinned when only the service manager
 	// held the port at start (portActivation, task lk4): until its
 	// activated service is adopted the session has no owner key, and
@@ -153,7 +156,7 @@ func (f *portFollow) remember(pids []uint32) {
 func (s *session) ended() (bool, error) {
 	if !s.over() {
 		if s.follow != nil {
-			s.follow.since = time.Time{}
+			s.follow.since, s.follow.passed = time.Time{}, false
 		}
 		return false, nil
 	}
@@ -162,7 +165,29 @@ func (s *session) ended() (bool, error) {
 	if s.follow == nil || s.settling() {
 		return true, nil
 	}
+	if !s.follow.passed && s.local != nil {
+		return false, s.passBeforeEnd()
+	}
 	return s.followPort()
+}
+
+// passBeforeEnd runs the activation pass once when a port session that
+// follows has no target left, before it may end (decision #52, the
+// orchestrator's answer): a target's descendant whose fork record was lost
+// and that has made no record yet then shows itself, by its activation
+// record and its link, and keeps the session going. The grace starts
+// now. A failed pass is named, as passFor names one, and ends nothing.
+func (s *session) passBeforeEnd() error {
+	f := s.follow
+	f.passed = true
+	if f.since.IsZero() {
+		f.since = f.now()
+	}
+	if err := s.tr.ActivationPass(); err != nil && !s.passFailed {
+		s.passFailed = true
+		_, _ = fmt.Fprintf(s.log, "iormesh: activation pass: %v\n", err)
+	}
+	return nil
 }
 
 // recognises reports whether o, a new holder's owner key, is the app of
