@@ -1364,7 +1364,7 @@ static __always_inline void iormesh_on_newtask(__u64 clone_flags, __u32 child_ti
     creator_cls = iormesh_gate(creator_pid);
     // TestDrainSwitchStopsFollowed's window (decision #53): a followed
     // creator's look at the drain switch kept apart from its reserve; pruned
-    // at load unless Config.TestWiden.
+    // at load unless IORMESH_TEST_WIDEN is set.
     if (creator_cls == IORMESH_CLASS_FOLLOWED)
         iormesh_widen();
     // The creator's folded reads and writes precede the child, which
