@@ -189,8 +189,8 @@ activation, and settles what both left to task oq4.
     activation (a counted refusal), and an exited ancestor's followed word
     loaded ahead of a later process's `UNANN` word could pass that
     process (task ps4; open and untested, as
-    [#51's arm64 entry](../activation.md)). The session cannot tell which children the budget refused: one
-    it learns of all the same (its pid had a live word of an earlier
+    [#51's arm64 entry](../activation.md)). The session cannot tell
+    which children the budget refused: one it learns of all the same (its pid had a live word of an earlier
     process, so its fork record came) and that descends from a target
     is moved and traced; the stderr line and the summary say "refused",
     and that the session may still move such a one.
@@ -262,6 +262,13 @@ activation, and settles what both left to task oq4.
     pass and the seeding iterator by 1; `iormesh_user_op` by 4. The
     object's 751 functions hold 356,068 slots, 1,617 or 0.46 % over
     354,451. Nothing was loaded or timed for this (task uq4).
+    *Task ps4* adds one load, the second read of an ancestor's target
+    word, in the fork hook and its walk, run only when that ancestor's
+    followed element does not answer. ps4's final object (the C
+    sources of 8392703, built by task nq4 with the same clang and flags
+    as `mage bpfBuild`) holds 356,082 slots, 14 more: the fork hooks
+    1741 (+6) and 1764 (+8), `iormesh_activate` still 364. #53 (task
+    nq4) measures its own growth from there.
   - **Constructions compared** (task oq4's notes):
     - *A kernel walk of the descendants at the move*, from the
       process's children list: forbidden by the identity design, and

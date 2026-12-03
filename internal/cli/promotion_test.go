@@ -171,6 +171,35 @@ func TestStaleExecSameTickMovesNothing(t *testing.T) {
 	ft.wantHop(20, 1)
 }
 
+// TestExecNoStartPromotes (ps4's review): a matching exec record without a
+// start (a failed start read, or a kernel without the fields) made at or
+// after the live process's /proc start is that process's own: the followed
+// 20 becomes a target (hop 0), and its exec event links it to the app.
+// ps4's two tests of such records are negative; this one guards a real
+// promotion against being missed.
+func TestExecNoStartPromotes(t *testing.T) {
+	const pattern = "*iormesh.test.NoSuchRestartApp*"
+	for _, at := range []uint64{startTick, 2 * startTick} {
+		ft := patternFollowTest(t, pattern, 20)
+		exec := matchedExec()
+		exec.Time, exec.LeaderStart = at, 0
+		ft.handle(exec)
+		ft.wantHop(20, 0)
+		if err := ft.c.Close(); err != nil {
+			t.Fatal(err)
+		}
+		linked := 0
+		for _, e := range readEvents(t, ft.dir) {
+			if e.Event == schema.KindExec && e.PID == 20 && e.Args.Pattern != nil && *e.Args.Pattern == pattern {
+				linked++
+			}
+		}
+		if linked != 1 {
+			t.Errorf("exec at %d: %d exec events of 20 with the pattern, want 1", at, linked)
+		}
+	}
+}
+
 // TestRefusedTargetWordOfFollowedTarget (review of task oq4): 21, forked
 // followed by the promoted 20, is a target in the session (hop 0), but
 // target_map is full, so the kernel still follows it. Its first event
