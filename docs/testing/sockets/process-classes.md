@@ -218,5 +218,7 @@ worktree.
   removed alone fails it (log `nq4-09`).
 - **End to end** (`TestFollowLocalDrainSwitch`): the target exits with
   eight connections while a followed server forks without pause; the
-  session ends `targets_exited` within 15 s, without a cut-off.
+  session ends `targets_exited` within 15 s, without a cut-off. It
+  is an acceptance test, not red evidence: it likely passes without
+  the switch too.
 - **Cost:** static slots in #53's entry. Nothing timed (uq4).

@@ -54,9 +54,10 @@ type fakeTracer struct {
 	// targeted are those of added that were taken on as targets, so those
 	// that are targets in the kernel. A target take-on fails with
 	// targetErr. bounded, if set, runs after a take-on's bound, before its
-	// pidfd check. RemoveTarget, which the session no longer calls
-	// (decision #53), notes its pid in removed and returns removeErr, so
-	// tests can still check that nothing is removed.
+	// pidfd check. RemoveTarget notes its pid in removed and returns
+	// removeErr. It left the session's tracer interface (decision #53), so
+	// the compiler now keeps the session from removing an entry, and the
+	// tests' checks that removed is empty can no longer fail.
 	targeted             []uint32
 	targetErr, removeErr error
 	bounded              func(pid uint32)
