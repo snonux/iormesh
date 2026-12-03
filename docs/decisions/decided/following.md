@@ -31,3 +31,8 @@ Each part is its own file; open only the one you need.
   hides, forks while it flips, promotions in flight, words that never
   activate, the entries left, #48's last open point, the races and
   the constructions compared.
+- [One seeding per round, beside the trace loop](following/seeding.md)
+  — #54: what a seeding pass costs and how often it ran, one pass for
+  all take-ons of a round on a goroutine of its own, at most one
+  running and one waiting, where the loop still waits, the lines, the
+  races and the constructions compared.

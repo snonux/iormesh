@@ -44,7 +44,9 @@ Each part is its own file; open only the one you need.
   followed ones a budget; [#52](decided/following/promotion.md) a
   followed process that becomes a target takes its descendants
   along; [#53](decided/following/drain-switch.md) one kernel switch
-  stops the followed processes at a session's end.
+  stops the followed processes at a session's end;
+  [#54](decided/following/seeding.md) one seeding per round, beside
+  the trace loop.
 - [Which process a queued record belongs to](decided/process-order.md)
   — #46 no userspace fix for the records queued when a running
   process is taken on: the open bug, the rejected fixes and what the
