@@ -344,7 +344,9 @@ The summary's figures:
   them (a followed one is not named, and does not keep a session
   open). Each shown only when not zero.
 - **local peers followed** (a session that follows, always
-  shown): every process the session took on, each once; in
+  shown): every local peer the session took on, each once,
+  also one that became a port's owner later; a port's new owner
+  is a target and not counted; in
   brackets, when not zero, those whose line says that
   connections it had open may be missing. stderr names the first
   256, then says `further followed processes are not named; the

@@ -74,11 +74,11 @@ type localFollow struct {
 	max   int
 	slots []followSlot
 	named map[string]bool
-	// followed counts the processes the session took on, each once, and
-	// unseeded those of them whose open sockets may be missing: their
-	// lines stop at maxFollowedNamed, the summary has both (followedText).
-	// said counts the plain lines (not a port's).
-	followed, unseeded, said int
+	// followed counts the local peers the session took on, each once at
+	// its one peer line (not a port owner's line), and unseeded those of
+	// them whose open sockets may be missing: the lines stop at
+	// maxFollowedNamed, the summary has both (followedText).
+	followed, unseeded int
 	// saidRefused says nameRefused has printed its line. It is not one of
 	// named, whose number is limited.
 	saidRefused bool
@@ -512,36 +512,36 @@ func (s *session) adoptPeers(ready []incarnation) ([]takenPeer, error) {
 
 // sayFollowing prints t's line: the plain one once its open sockets were
 // seeded, else one that says that its connections may be missing. A port's
-// holder has the port's line (decision #23), with the same two forms.
-// Every one is counted for the summary (followedText). A port's line is
-// always printed, as a port has few owners; the others stop after
-// maxFollowedNamed, with one line that says so (decision #45: one line
-// per adoption, then summaries past a fixed number; task uq4).
+// holder has the port's line (decision #23), with the same two forms. A
+// port's line is always printed, as a port has few owners, and is not
+// counted: a new owner is a target, and a followed peer that became one
+// (moveHolder) was counted at its peer line. Each local peer gets exactly
+// one peer line, so it is counted there, once, for the summary
+// (followedText); those lines stop after maxFollowedNamed, with one line
+// that says so (decision #45: one line per adoption, then summaries past
+// a fixed number; task uq4).
 func (s *session) sayFollowing(t takenPeer, seeded bool) {
 	l := s.local
 	but := ""
 	if !seeded {
 		but = ", but connections it had open may be missing"
 	}
-	if l != nil {
-		l.followed++
-		if !seeded {
-			l.unseeded++
-		}
-	}
 	if t.what != "" {
 		_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d%s\n", s.follow.port, t.what, t.p.pid, but)
 		return
 	}
 	if l != nil {
-		l.said++
-		if l.said > maxFollowedNamed {
+		l.followed++
+		if !seeded {
+			l.unseeded++
+		}
+		if l.followed > maxFollowedNamed {
 			return
 		}
 	}
 	_, _ = fmt.Fprintf(s.log, "iormesh: following pid %d%s (hop %s): %s of pid %d\n",
 		t.p.pid, but, hopText(t.hop), connText(t.via), t.via.PID)
-	if l != nil && l.said == maxFollowedNamed {
+	if l != nil && l.followed == maxFollowedNamed {
 		_, _ = fmt.Fprintf(s.log, "iormesh: further followed processes are not named; "+
 			"the summary counts them\n")
 	}

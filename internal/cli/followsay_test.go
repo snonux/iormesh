@@ -44,6 +44,31 @@ func TestFollowSummaryCountsUnseeded(t *testing.T) {
 	}
 }
 
+// TestFollowSummaryMovedOwnerOnce: a followed peer that becomes the port's
+// owner (moveHolder, task 7t4) has two lines, its peer line and its owner
+// line, but is one local peer followed, counted once.
+func TestFollowSummaryMovedOwnerOnce(t *testing.T) {
+	ft, _ := movedOwner(t)
+	endedNoFlush(ft, "the followed process owns the port")
+	ft.s.flushSeeding()
+	ft.wantLog(1, ownerLine(20))
+	want := ", local peers followed 1"
+	if got := ft.s.activationText(); !strings.HasSuffix(got, want) {
+		t.Errorf("summary %q, want it to end in %q", got, want)
+	}
+}
+
+// TestFollowSummaryNoPortOwners: a -listen-port session's new owners are
+// targets, not local peers, so they raise no "local peers followed".
+func TestFollowSummaryNoPortOwners(t *testing.T) {
+	ft := newOwners(t)
+	mustEnded(t, ft.s, false, "new owners")
+	ft.wantLog(1, ownerLine(20))
+	if got := ft.s.activationText(); !strings.HasSuffix(got, ", local peers followed 0") {
+		t.Errorf("summary %q, want no port owner among the local peers followed", got)
+	}
+}
+
 // TestNoFollowSummaryWithoutFollowing: a session that does not follow
 // says nothing about followed processes in its summary.
 func TestNoFollowSummaryWithoutFollowing(t *testing.T) {
