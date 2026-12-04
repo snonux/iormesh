@@ -421,9 +421,13 @@ func (j *JavaJoin) scan() error {
 // A ring the join has already, read or waiting, is closed at once: the
 // same inode found again (decision #58: the spool and the JVM's mappings
 // both lead to it) is no new ring, and a second open's Take would find
-// the first one's lock for ever.
+// the first one's lock for ever. The copy kept takes the closed one's
+// spool name, should it have none (task rq4 review): the spool lists a
+// file once, and only that name lets the join remove the ring once its
+// JVM is dead (task 2j4).
 func (j *JavaJoin) addRing(r AgentRing) {
-	if j.known(r.ID()) {
+	if held := j.known(r.ID()); held != nil {
+		adoptName(held, r)
 		if err := r.Close(); err != nil {
 			j.warn(fmt.Errorf("java ring, pid %d: close: %w", r.Header().PID, err))
 		}
@@ -442,18 +446,32 @@ func (j *JavaJoin) addRing(r AgentRing) {
 	}
 }
 
-// known reports whether the join holds a ring of inode id, read or
-// waiting. The zero ID (a ring that cannot say) matches nothing.
-func (j *JavaJoin) known(id agentspool.RingID) bool {
+// known returns the ring of inode id the join holds, read or waiting, or
+// nil. The zero ID (a ring that cannot say) matches nothing.
+func (j *JavaJoin) known(id agentspool.RingID) AgentRing {
 	if id == (agentspool.RingID{}) {
-		return false
+		return nil
 	}
 	for _, v := range j.jvms {
 		if v.ring.ID() == id {
-			return true
+			return v.ring
 		}
 	}
-	return slices.ContainsFunc(j.waiting, func(v *jvm) bool { return v.ring.ID() == id })
+	if i := slices.IndexFunc(j.waiting, func(v *jvm) bool { return v.ring.ID() == id }); i >= 0 {
+		return j.waiting[i].ring
+	}
+	return nil
+}
+
+// adoptName gives the ring held the spool name of dup, a second open of
+// its file (agentspool.Ring.AdoptName); rings other than the spool's
+// (tests' fakes) have no names to pass.
+func adoptName(held, dup AgentRing) {
+	h, ok := held.(*agentspool.Ring)
+	d, ok2 := dup.(*agentspool.Ring)
+	if ok && ok2 {
+		h.AdoptName(d)
+	}
 }
 
 // accept takes a traced process's ring and registers it under its JVM's

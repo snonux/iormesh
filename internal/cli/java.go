@@ -208,9 +208,14 @@ func (o *javaOutput) mark(r *types.JavaMarkEvent) {
 // scan hands the joiner the rings that appeared, those of its spools and
 // those its lookups found among traced JVMs' mappings (lookups, decision
 // #58), and reports each file the spool refused (a planted or foreign
-// file) once on stderr.
+// file) once on stderr. The spools come first: a JVM whose ring is in
+// the session's own spool (a -pid target, a JVM it just loaded the agent
+// into) is found by both, and the joiner keeps the copy it gets first —
+// the spool's, which can remove the file once the JVM is dead. Should a
+// lookup still come first (the ring appeared between the two), the
+// joiner passes the spool's name on to it (task rq4 review).
 func (o *javaOutput) scan() ([]correlate.AgentRing, error) {
-	out := o.lookups()
+	var out []correlate.AgentRing
 	var errs []error
 	for _, d := range o.dirs {
 		rings, skipped, err := d.Scan()
@@ -223,7 +228,7 @@ func (o *javaOutput) scan() ([]correlate.AgentRing, error) {
 		}
 		errs = append(errs, err)
 	}
-	return out, errors.Join(errs...)
+	return append(out, o.lookups()...), errors.Join(errs...)
 }
 
 // addStages makes the stages `run -agent` made inside JVMs' roots part
