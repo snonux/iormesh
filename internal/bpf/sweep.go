@@ -45,16 +45,29 @@ func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	limit, ok, err := bootLimit(age)
+	if err != nil || !ok {
+		return 0, err
+	}
+	return t.withdraw(stranded(liveWords(m, f), limit, proc))
+}
+
+// bootLimit is sweepLimit at the boot clock's current reading.
+func bootLimit(age time.Duration) (uint64, bool, error) {
 	var now unix.Timespec
 	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &now); err != nil {
-		return 0, fmt.Errorf("read the boot clock: %w", err)
+		return 0, false, fmt.Errorf("read the boot clock: %w", err)
 	}
 	limit, ok := sweepLimit(uint64(now.Nano()), age)
-	if !ok {
-		return 0, nil
-	}
+	return limit, ok, nil
+}
+
+// withdraw exchanges each of words for NONE in the kernel (opWithdraw,
+// which checks that the word is still the one read) and returns how many
+// the kernel withdrew, up to the first error.
+func (t *Tracer) withdraw(words []Word) (int, error) {
 	withdrawn := 0
-	for _, w := range stranded(liveWords(m, f), limit, proc) {
+	for _, w := range words {
 		ret, err := t.userOp(opWithdraw, uint64(w.Pid), uint64(w.Class), w.word())
 		if err != nil {
 			return withdrawn, fmt.Errorf("withdraw the word of %d: %w", w.Pid, err)
