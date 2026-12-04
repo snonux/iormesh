@@ -248,6 +248,36 @@ before the gate fails. `internal/buildgate` keeps that list
 equal to the tests the package declares. Set `IORMESH_IT_KEEP=DIR`
 to keep a failed test's trace directories.
 
+## Following tests run alone (task ot4)
+
+The following tests (`TestFollowLocal*`, every test built on the
+rig's `newFollowRig`) never call `t.Parallel`: the testing package
+runs each of them, and each subtest in turn, alone before the
+parallel tests start. The rest of the suite runs in pairs.
+
+The reason is the kernel's skipped program runs. A following test
+judges its one run and skips as unexercised when that run lost or
+skipped records in the kernel; the judged tests (`judge`) retry up
+to three times first. A skip is a host-wide event: the guard that
+stops nested BPF runs is one per CPU, shared by every tracer, so
+one skip counts in each tracer attached at the time — two following
+subtests running together both reported `skipped runs 8` — and its
+odds grow with the tracers and JVMs beside a run (the mechanism:
+`internal/bpf/progmiss.go`). Before the change, a different
+following test skipped in each full gate (`TestFollowLocalUDPOutbound`
+in sq4's, `TestFollowLocalSessionEnd` in tq4's), and the gate failed
+on the skip. Across fifteen earlier gate logs, none of 18 tracer
+runs of the serial phase reported a skipped run, against 8 of about
+1,500 in the parallel phase.
+
+Running alone changes when a following test runs, not what it
+accepts: a run that lost or skipped records is still never judged,
+and still skips and fails the gate. On the laptop (2026-12-05) the
+following tests alone took 845 s with 79 tracer runs and no skipped
+run; in pairs 538 s, also without one, but two Java following cases
+were not followed in time (no loss reported), which they never were
+alone.
+
 ## The JDKs of the Java following tests
 
 The `TestFollowLocalJava*` tests run each case once per JDK, as

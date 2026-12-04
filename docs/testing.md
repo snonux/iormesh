@@ -46,6 +46,11 @@ then open only the part you need.
   suite, and the rig runs for M2–M6.
   - [The suite today](testing/integration/suite.md) — what the integration
     suite covers; M2 acceptance.
+    - [Following tests run alone (task
+      ot4)](testing/integration/suite.md#following-tests-run-alone-task-ot4)
+      — no t.Parallel for the following tests: a skipped program run
+      counts in every tracer attached at the time, and they judge one
+      run.
     - [The JDKs of the Java following
       tests](testing/integration/suite.md#the-jdks-of-the-java-following-tests)
       — JDK 25 and Amazon Corretto 21, named by `IORMESH_JDK25_JAVA` and
