@@ -1,9 +1,13 @@
 package internal_test
 
 import (
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -18,8 +22,15 @@ import (
 // startSocketHolder starts a process of the test's own, a sleep, that holds
 // n connected loopback TCP connections, both ends of each: 2n sockets. The
 // test's own copies are closed, so the sockets are the child's alone.
+//
+// The child gets the test's raised open-file limit (raiseFileLimit): Go
+// gives a child the soft limit the test started with, and under 1024, the
+// default of a root shell on el9, a sleep handed 4000 files was gone
+// half a second after its start, holding nothing (task vq4; the laptop's
+// sudo gives 524288). The holder is checked to hold its 2n sockets.
 func startSocketHolder(t *testing.T, n int) uint32 {
 	t.Helper()
+	raiseFileLimit(t)
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +54,42 @@ func startSocketHolder(t *testing.T, n int) uint32 {
 		_ = cmd.Process.Kill()
 		_ = cmd.Wait()
 	})
+	if held := heldSockets(t, cmd.Process.Pid); held != 2*n {
+		t.Fatalf("the holder %d holds %d sockets, want %d", cmd.Process.Pid, held, 2*n)
+	}
 	return uint32(cmd.Process.Pid)
+}
+
+// raiseFileLimit sets the soft open-file limit to the hard one. Setting it
+// through syscall.Setrlimit also makes Go give children this limit instead
+// of the one the test started with.
+func raiseFileLimit(t *testing.T) {
+	t.Helper()
+	var lim syscall.Rlimit
+	if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &lim); err != nil {
+		t.Fatal(err)
+	}
+	lim.Cur = lim.Max
+	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &lim); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// heldSockets counts the sockets in pid's file table.
+func heldSockets(t *testing.T, pid int) int {
+	t.Helper()
+	dir := fmt.Sprintf("/proc/%d/fd", pid)
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatalf("the holder's files: %v", err)
+	}
+	n := 0
+	for _, e := range ents {
+		if l, err := os.Readlink(filepath.Join(dir, e.Name())); err == nil && strings.HasPrefix(l, "socket:") {
+			n++
+		}
+	}
+	return n
 }
 
 // connFiles connects to ln once and returns both ends as files; the
