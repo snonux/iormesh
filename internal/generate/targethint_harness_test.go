@@ -34,6 +34,9 @@ import (
 //	set2 P    two writers setting P's bit at once (a fork hook and
 //	          userspace's op): both check the bit before either writes
 //	exit P    one group-dead exit of P (iormesh_forget_target)
+//	exitlive P an exit of P whose record took the group for live:
+//	          the handler passes that verdict, which must hold even
+//	          though ior_exit_group_dead would now say dead (task vq4)
 //	exit2 P   two threads of P exiting at once: every atomic write of
 //	          both exits is held back until both have run their checks,
 //	          which is the interleaving the fallback allows. It is done
@@ -46,7 +49,7 @@ import (
 //	hint P    iormesh_target_hint(P): 1 may be a target, 0 surely not
 //	entries   how many entries target_map and follow_map have
 //
-// add, follow, set2, exit, exit2 and drop print "ok", or exit2 the number
+// add, follow, set2, exit, exitlive, exit2 and drop print "ok", or exit2 the number
 // of the map call whose order gave another result; hint prints 1 or 0.
 const targetHintHarnessTemplate = `#include <stdio.h>
 #include <string.h>
@@ -158,7 +161,7 @@ static int ior_exit_group_dead(void *ctx) {
 static void sim_other(void) {
     if (++sim_calls == sim_at) {
         sim_at = 0;
-        iormesh_forget_target(NULL, sim_pid);
+        iormesh_forget_target(NULL, sim_pid, 0, 0);
     }
 }
 
@@ -167,11 +170,11 @@ static void sim_exit2(__u32 pid, int at) {
     sim_at = at;
     sim_calls = 0;
     sim_pid = pid;
-    iormesh_forget_target(NULL, pid);
+    iormesh_forget_target(NULL, pid, 0, 0);
     at = sim_at; // the other one has not run yet
     sim_at = 0;
     if (at)
-        iormesh_forget_target(NULL, pid);
+        iormesh_forget_target(NULL, pid, 0, 0);
     sim_release();
 }
 
@@ -215,7 +218,9 @@ int main(void) {
             iormesh_hint_set(pid);
             sim_release();
         } else if (!strcmp(cmd, "exit")) {
-            iormesh_forget_target(NULL, pid);
+            iormesh_forget_target(NULL, pid, 0, 0);
+        } else if (!strcmp(cmd, "exitlive")) {
+            iormesh_forget_target(NULL, pid, 1, 0);
         } else if (!strcmp(cmd, "exit2")) {
             int bad = sim_orders(pid);
 
@@ -277,14 +282,20 @@ var targetHintScenarios = []targetHintScenario{
 		{"follow 100", "ok"}, {"add 100", "ok"}, {"follow 101", "ok"}, {"exit2 100", "ok"},
 		{"hint 101", "1"}, {"hint 100", "0"}, {"entries 0", "1"},
 	}},
+	{name: "an exit recorded as live keeps the entries", steps: []targetHintStep{
+		{"add 100", "ok"}, {"follow 100", "ok"}, {"exitlive 100", "ok"},
+		{"hint 100", "1"}, {"entries 0", "2"}, {"exit 100", "ok"}, {"entries 0", "0"},
+	}},
 }
 
 // targetHintMutations are regressions of exec.c or targethint.c, each with
 // the scenario that must catch it: the clear and the set by a plain add,
 // the code before decision #51 (the double exit then borrows pid 101's bit,
 // two setters carry into it), a followed entry or a target entry that
-// stays, so its room is never free again, and a clear that waits for a
-// deleted entry, which leaves a dismissed exec's bit set.
+// stays, so its room is never free again, a clear that waits for a
+// deleted entry, which leaves a dismissed exec's bit set, and a second read
+// of the group's death after the exit record's, which on el9 dropped the
+// entries before the last thread's exit (task vq4).
 var targetHintMutations = map[string]struct{ file, from, to, catch string }{
 	"clear by a plain subtraction": {"targethint.c",
 		"__sync_fetch_and_and(k, ~bit);",
@@ -302,6 +313,10 @@ var targetHintMutations = map[string]struct{ file, from, to, catch string }{
 		"    bpf_map_delete_elem(&target_map, &tgid);\n}",
 		"}",
 		"double exit of a process in both maps"},
+	"the group read again after the record": {"exec.c",
+		"    if (!read)\n        group_dead = ior_exit_group_dead(ctx);",
+		"    group_dead = ior_exit_group_dead(ctx);",
+		"an exit recorded as live keeps the entries"},
 	"clear only after a delete": {"exec.c",
 		"    iormesh_drop_entries(tgid);\n    iormesh_hint_clear(tgid);",
 		"    if (!bpf_map_delete_elem(&target_map, &tgid))\n        iormesh_hint_clear(tgid);\n" +

@@ -497,6 +497,9 @@ struct trace_event_raw_sched_process_exit___ior {
 // whose sched_process_exit has no group_dead (task nf4). A thread exiting
 // alone reports 0 and leaves the process traced; the process's exit_group
 // reports 1 on its last thread (one record in each of ten runs there).
+// Each exit handler must read it once: two reads in one handler can
+// differ, which on el9 cost processes their group-dead record (task vq4,
+// iormesh_forget_target).
 static __always_inline __u32
 ior_exit_group_dead(void *raw_ctx) {
     struct trace_event_raw_sched_process_exit___ior *ctx = raw_ctx;
@@ -704,10 +707,22 @@ static __always_inline void iormesh_drop_entries(__u32 tgid) {
 // without an entry (a dismissed exec) goes too: nothing of this pid can be
 // inserted before the process is released but its own late words, which
 // never activate (decision #51).
-static __always_inline void iormesh_forget_target(void *ctx, __u32 tgid) {
+//
+// read says whether group_dead already holds this thread's verdict: the
+// handler's record took it, and it must be the same one here (task vq4).
+// On the signal->live fallback a second read can differ from the first,
+// since a sibling may decrement live in between: a thread that recorded
+// group_dead 0 would then drop the entries, the last thread, out of scope
+// without them, would emit nothing, and the process would have no
+// group-dead exit record at all. el9 showed exactly that (every thread's
+// record 0, no loss). Only an exit not in scope reads it here.
+static __always_inline void iormesh_forget_target(void *ctx, __u32 tgid,
+                                                  int read, __u32 group_dead) {
     if (!tgid || !iormesh_target_hint(tgid))
         return;
-    if (!ior_exit_group_dead(ctx))
+    if (!read)
+        group_dead = ior_exit_group_dead(ctx);
+    if (!group_dead)
         return;
     iormesh_drop_entries(tgid);
     iormesh_hint_clear(tgid);
@@ -737,8 +752,9 @@ int handle_sched_process_exit(void *ctx) {
     iormesh_java_mark_forget((__u32)ids);
     if (in_scope)
         ior_emit_process_exit(pid, tid, group_dead);
-    // After the scope check, which needs the entry to judge the exit.
-    iormesh_forget_target(ctx, (__u32)(ids >> 32));
+    // After the scope check, which needs the entry to judge the exit, and
+    // with its group_dead, read once (iormesh_forget_target).
+    iormesh_forget_target(ctx, (__u32)(ids >> 32), in_scope, group_dead);
     return 0;
 }
 
