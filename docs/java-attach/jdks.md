@@ -81,6 +81,22 @@ had none. They are reads and writes (the largest group), `fcntl`s, one
 `fstat` in each round of the test program, and a few others. The
 causes were not checked (task jr4); el9.md has the counts.
 
+**Following a JVM (task tq4, laptop, 2026-12-04).** The
+`TestFollowLocalJava*` tests run each case on JDK 25 (OpenJDK
+25.0.5, root's `/usr/bin/java`) and on Amazon Corretto 21.0.13.1.2
+(x86-64, a local tarball named by `IORMESH_CORRETTO21_JAVA`;
+[suite.md](../testing/integration/suite.md#the-jdks-of-the-java-following-tests)
+says how to provide it). A session that follows a running JVM loads the
+agent into it late, once, and attributes its HTTP and file work after
+the load, in both directions and over the rig's eth0 address; with
+`-follow-local=false` the JVM gets nothing; two projects share one JVM
+through the claim or the hand-over (#58). All 12 cases passed five
+times on both JDKs at the merge of c2fe7fc, 60 of 60; each logs which
+binary every JVM ran (`/proc/<pid>/exe`). The ring is there before the
+agent has installed its hooks: a request served between the join and
+the end of the load has no `http` event, so the tests wait for the
+load's line.
+
 Not checked on Corretto:
 
 - arm64, the Alpine (musl) build, other Corretto versions, and el9 on

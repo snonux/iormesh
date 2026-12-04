@@ -41,6 +41,6 @@ then open only the part you need.
     - [Another session's
       ring](java-attach/sessions.md#another-sessions-ring)
 - [The JDKs the attach was checked on](java-attach/jdks.md) — the JDK table,
-  Amazon Corretto 21 on the laptop and on Rocky 9.9 (bq4), and what is not
-  checked on Corretto.
+  Amazon Corretto 21 on the laptop and on Rocky 9.9 (bq4), following a JVM
+  on JDK 25 and Corretto 21 (tq4), and what is not checked on Corretto.
   - [Checked JDKs](java-attach/jdks.md#checked-jdks)
