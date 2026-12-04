@@ -102,12 +102,15 @@ then open only the part you need.
     2026-11-26)](testing/arm64-and-release.md#reproducible-agent-jar-task-bm4-2026-11-26)
 - [el9 runbook and record layout](testing/el9.md) — the el9 runbook and runs,
   Corretto 21 on el9 (bq4: two runs, the second with the full gate and
-  systemd services), the el9 record layout check (of4).
+  systemd services), following on el9 (vq4: the gates, every link,
+  load time, two defects fixed), the el9 record layout check (of4).
   - [el9 runbook and runs](testing/el9.md#el9-runbook-and-runs)
   - [Corretto 21 on el9 (task bq4,
     2026-11-30)](testing/el9.md#corretto-21-on-el9-task-bq4-2026-11-30)
   - [Corretto 21 on el9, full gate and services (task bq4,
     2026-12-01)](testing/el9.md#corretto-21-on-el9-full-gate-and-services-task-bq4-2026-12-01)
+  - [Following on el9 (task vq4,
+    2026-12-04)](testing/el9.md#following-on-el9-task-vq4-2026-12-04)
   - [el9 record layout (task of4)](testing/el9.md#el9-record-layout-task-of4)
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,

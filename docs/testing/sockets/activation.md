@@ -174,14 +174,16 @@ activation record (a fork record is 64), one more per take-on that
 re-arms it, and a refusal record per refusal; `TestActivationFirst`
 counts one per child. Nothing is timed (task uq4).
 
-Not tested yet: el9 and arm64. To try on el9 x86_64 before the merge
-(task vq4): the full `mage bpfRootTest` and `mage integrationTest`, the
-load (BTF fields, `BPF_CMPXCHG`, `BPF_XCHG`, the fetching atomics, a
-non-inlined subprogram in a tail-called handler), the preallocated
-elements' reuse under the root tests' pid reuse, and the clocksource
-check. On arm64, after its BTF fixture (task ks4): the compare-and-
-exchange probe, and whether a record can come before its process's
-activation record (`TestActivationOrderRace`).
+el9 x86_64 is tested since task vq4: the full root BPF and
+integration gates pass there, so the load (BTF fields, `BPF_CMPXCHG`,
+`BPF_XCHG`, the fetching atomics, a non-inlined subprogram in a
+tail-called handler), the preallocated elements' reuse under the root
+tests' pid reuse and the clocksource check (`kvm-clock`) work on
+5.14 ([el9](../el9.md#following-on-el9-task-vq4-2026-12-04)). arm64
+is not tested yet, and no arm64 machine was available to vq4: after
+its BTF fixture (task ks4), the compare-and-exchange probe, and
+whether a record can come before its process's activation record
+(`TestActivationOrderRace`).
 
 ## Promotion (task oq4, 2026-12-03)
 

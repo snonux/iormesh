@@ -286,7 +286,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     `de_thread` holds `tasklist_lock`, but the BPF read does not
     take it. So on a weakly ordered CPU, a socket seeded during that
     exec might get the thread's own start. That is not shown to
-    happen. x86 keeps writes in order.
+    happen. x86 keeps writes in order. No arm64 machine was
+    available to check it (task vq4), so it stays a limit.
   - **The owner is whoever registered the socket last:** the process
     that called connect or accept, or the one the seeding walk found
     holding it. Passing the descriptor on, dup, fork and exec do not

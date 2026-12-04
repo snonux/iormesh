@@ -510,7 +510,9 @@ It settles what [#46](process-order.md) left open, uses
     (task vq4, which comes before wq4). Not tried here: the BTF
     fields, `BPF_CMPXCHG`, `BPF_XCHG` and the fetching atomics, a
     non-inlined subprogram in a tail-called handler, and the
-    preallocated elements' reuse on 5.14.
+    preallocated elements' reuse on 5.14. *Done in vq4*: el9
+    loads it and passes the root BPF and integration gates
+    ([el9](../../testing/el9.md#following-on-el9-task-vq4-2026-12-04)).
   - **arm64.** Open and untested. A reader that sees `TRACED`
     takes the ring's lock after a plain load; whether a record can
     be placed before the activation record there is not shown. A

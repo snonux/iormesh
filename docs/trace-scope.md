@@ -400,7 +400,8 @@ are task vq4's), with the deployed caps of one core and 1 GiB:
 
 - **Load.** Following on makes the kernel's verifier check 61 % more
   instructions: the session takes 5 s of CPU to attach instead of
-  3.5 s, once.
+  3.5 s, once. On el9 (task vq4, an idle guest) it took 2.5 s
+  instead of 1.6 s.
 - **Per event.** A followed process's event costs the tracer 1.3 µs,
   a target's 1.0–1.2 µs, both within decision #25's 2 µs, and the
   kernel about 23 ns more. A process the session does not trace pays

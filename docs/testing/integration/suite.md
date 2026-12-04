@@ -32,19 +32,27 @@ ior source and what changed:
   tells it over stdin. The `TestFollowLocal*` tests run such
   nodes only in the mesh rig's private network namespaces, so
   no process of the machine can be followed, while the tracer
-  stays in the machine's own namespace. They use `veth` links
-  only: a bond, VLAN, bridge or dummy link would load a kernel
-  module, and a bond would also create bond0 on the machine.
+  stays in the machine's own namespace. The rig's links are
+  `veth` pairs. The four direction tests (TCP and UDP, outbound
+  and inbound) also run on a bond (IPv4 and IPv6), a VLAN and a
+  bridge, built in the client namespace
+  (`integrationtests/followlinks_test.go`, task vq4), but only
+  where the module is loaded already: creating such a link
+  would load it, and loading bonding also creates bond0 on the
+  machine. Otherwise the case is logged as not run, not
+  skipped. On the laptop only `bridge` is loaded; the el9 guest
+  of task vq4 loaded all three and ran every case, and also
+  followed over its real `eth0` and a VIP on it
+  ([el9](../el9.md#following-on-el9-task-vq4-2026-12-04)).
   Every session of the test binary uses one lock file of its
   own (decision #55, set in `TestMain`), so the
   `TestFollowLocal*` tests need no other following tracer on
   the host with a different lock file: one would make each
   session follow nothing.
-  Those links have no end-to-end test yet; a followed JVM with
-  the agent has, on JDK 25 and Corretto 21 (the
-  `TestFollowLocalJava*` tests, task tq4). A following session's
-  final drain waits
-  for a mark behind its targets' own records. On a real ring
+  A followed JVM with the agent has its tests, on JDK 25 and
+  Corretto 21 (the `TestFollowLocalJava*` tests, task tq4). A
+  following session's final drain waits for a mark behind its
+  targets' own records. On a real ring
   (`mage bpfRootTest`), `TestDrainMarkAfterRecords` checks that
   the mark comes after 50 opens' records, twice, and
   `TestDrainMarkAfterEnd` that a mark asked for once a target

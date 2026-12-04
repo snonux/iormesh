@@ -257,7 +257,7 @@ out and the docs say why."
   retransmits, uid, timeout, inode, refcount, pointer, drops; the
   IPv4 table lists only IPv4 sockets, the IPv6 one the dual-stack
   ones too. The end-to-end tests check the behaviour on this laptop's
-  kernel and, in task vq4, on el9.
+  kernel and, in task vq4, on el9, where they pass.
 
   **Tests** (task sq4): unit tests of the resolver on `/proc`
   fixtures, each red first, for the three cases, the order, the same

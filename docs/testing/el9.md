@@ -37,15 +37,17 @@ relocated against the el9 BTF:
 
 Nothing was pending on el9 for the root BPF gate until task cq4.
 
-**Pending on el9 (task cq4): the TCP records' network
+**On el9 since task vq4 (task cq4): the TCP records' network
 namespace.** The state-change handler and the accept exit now
-read `skc_net.net` and `ns.inum` (decision #45). **No el9 kernel
-has loaded them yet**: an el9 run of both root gates must come
-before any claim that this works there. Since task kq4 the trimmed
-x86_64 el9 BTF has the fields (below), as el9's full BTF does, so
-the reads relocate against el9's types without poison. What a kernel
-without them gets, `TestNetnsFallback` tests with the host's BTF
-with `skc_net` renamed: libbpf poisons the reads, and the compiled
+read `skc_net.net` and `ns.inum` (decision #45). Until task vq4 no
+el9 kernel had loaded them; there both root gates and the
+integration gate pass
+([Following on el9](#following-on-el9-task-vq4-2026-12-04)).
+Since task kq4 the trimmed x86_64 el9 BTF has the fields (below),
+as el9's full BTF does, so the reads relocate against el9's types
+without poison. What a kernel without them gets,
+`TestNetnsFallback` tests with the host's BTF with `skc_net`
+renamed: libbpf poisons the reads, and the compiled
 programs cannot reach them, so the verifier prunes them and the
 records carry namespace 0 (unknown). Its check follows the
 relocated instructions and takes a branch as decided only if the
@@ -53,22 +55,24 @@ register is known to hold a constant; it is not the verifier.
 `ns.inum` is not renamed: `pidns.c` reads it unchecked. The
 seeding iterators do not read the fields.
 
-**Pending on el9 (task jq4): classes and the followed processes'
-budget.** No el9 kernel has loaded or run any of decision #48. Its
-reasoning about the map's room is from upstream's v5.14 source.
+**On el9 since task vq4 (task jq4): classes and the followed
+processes' budget.** Decision #48's root tests (`TestForkClass*`,
+`TestFollowBudget*`) pass on el9 in task vq4; its reasoning about
+the map's room is still from upstream's v5.14 source, not el9's.
 
-**Pending on el9 (task iq4): the exact process starts.** The exec,
-exit, fork, connect and accept programs and the seeding read
+**On el9 since task vq4 (task iq4): the exact process starts.** The
+exec, exit, fork, connect and accept programs and the seeding read
 `group_leader` and `start_boottime` (decision #47), the seeding
 `sighand` too; since decision #51 every syscall handler reads the
-first two on its activation path (`filter.c`, task kq4). **No el9
-kernel has loaded them yet.** Until task kq4 the trimmed x86_64 el9
+first two on its activation path (`filter.c`, task kq4). Task vq4
+loaded and ran them on el9 (the stamp tests pass there). Until task
+kq4 the trimmed x86_64 el9
 BTF lacked `group_leader` and `sighand`, so it tested only what a
 kernel without them gets: start 0. Its regeneration (below) has all
 three, so the reads now relocate against el9's own offsets without
-poison. That is relocation against el9's types only, not that el9
-runs the code (task vq4). What vq4 has to try there before the cq4
-branch is merged, and what arm64 has to show, is listed under
+poison. That is relocation against el9's types only; that el9 runs
+the code is task vq4's run. What vq4 tried there, and what arm64
+still has to show, is listed under
 [the activation's costs](sockets/activation.md#taking-a-running-process-on-task-kq4-step-6).
 
 `TestStartFallback` therefore changes one field name at a time in a
@@ -362,6 +366,81 @@ the JVM's working directory or in `/tmp`, `/var/tmp`, `/run` or
   el9, they ran only on 2026-11-30), and mage itself in the guest;
 - performance, arm64, the Alpine (musl) build, other Corretto versions
   or kernels, real hardware, and a comparison with stock OpenJDK 21.
+
+## Following on el9 (task vq4, 2026-12-04)
+
+The cq4 branch (decisions #45 to #55) on Rocky 9.9: a QEMU/KVM guest
+on the laptop (the owner's yes of 2026-12-03; no f3), the image and
+checks of bq4, 5.14.0-741.22.1.el9_9.x86_64, 4 CPUs, 6 GiB, SELinux
+enforcing, user-mode networking. The guest loaded `bonding`, `8021q`
+and `bridge` itself. Binaries were built on the laptop as in 2k4, from
+b1edabe's tree (its BPF object byte for byte), staged under
+`/opt/vq4` and run serially as root with the gates' lists and
+arguments minus `-test.failfast`; JDK 25.0.5.1 and Corretto 21.0.13.1.
+The guest was stopped and its disk removed afterwards.
+
+| Gate | Result | Wall time |
+|---|---|---|
+| Root BPF (`gatecmd.RootBPFTests`) | 93 of 93 pass, 24 subtests | 618 s |
+| Root CLI (`TestFollowLimitRealCounter` and two more) | 3 of 3 | 25 s |
+| Integration (`gatecmd.IntegrationTests`) | 98 of 98, 145 subtests | 1312 s |
+
+No test or subtest skipped; all 172 tracer summaries of the
+integration run say "skipped runs 0". The follow tests ran every case in both directions, TCP and
+UDP, over the rig's `eth0` (a veth), a secondary address, a VIP, IPv6,
+both loopbacks, and a bond (`bond0`, IPv4 and IPv6), a VLAN and a
+bridge (`integrationtests/followlinks_test.go`), and the Java ones on
+both JDKs. Outside the rig, a script started mesh-nodes in the guest's
+own namespace, over its real `eth0` (virtio): 10.0.2.15, its own IPv6
+address `fec0::5054:ff:fe12:3456`, and the VIPs 10.0.2.99/32 and
+`fd00:99::99/128` added to `eth0` for the run. In all 16 cases (four
+addresses, TCP and UDP, outbound and inbound) the peer was followed
+and its write was in the trace.
+
+**Two defects found, red first, fixed:**
+
+- `TestForkClassPidNS` failed in 3 of 26 and 2 of 30 runs: "no exit
+  record of 17". el9's `sched_process_exit` has no `group_dead`, so
+  the exit handler read `signal->live` twice; a thread that saw the
+  group live for its record and dead for the forget dropped the
+  entries, and no group-dead record came. The handler now reads it
+  once (b1edabe); 60 of 60 runs pass. An el9 kernel gap.
+- `TestAdoptSweep` failed in the guest's first minutes: the sweep's
+  limit, boot clock minus age, wrapped in uint64 on a host up for
+  less than the age (989a8e3). Not el9's: any freshly booted host.
+
+`TestSeedPassCost` also failed there, from el9's root default of 1024
+open files, not the kernel; its holder now raises its limit (4f2d423).
+
+**Load time**, by the method of
+[s3-overhead/following.md](../spikes/s3-overhead/following.md)
+(the deployed caps, CPU 3 of 4, idle guest), medians of 5:
+
+| build | verified insns | xlated MB | load wall / CPU |
+|---|--:|--:|--:|
+| main (`5df913b`) | 1 112 476 | 2.07 | 1.4 / 0.96 s |
+| head, following off | 2 002 719 | 3.75 | 2.75 / 1.64 s |
+| head, following on | 3 171 115 | 5.35 | 3.63 / 2.51 s |
+
+Following on costs +58 % verified instructions and +0.9 s of CPU
+once per session; with it off, head takes 1.7 times main's CPU. el9's
+verifier was not slower here: the laptop (7.3, busy) took 3.5 and
+5.2 s.
+
+**Also checked on el9:** the start stamps (`TestStartStamps`,
+`…PidNS`, `…ExecWatch`, `TestStartFallback`,
+`TestSockOwnerStartPair`); `BPF_MAP_LOOKUP_AND_DELETE_ELEM` on a hash
+map, which `IgnoreExec` uses (a raw probe: it takes the value out;
+an array refuses with ENOTSUPP), and `TestExecWatchAdoptAndIgnore`;
+the clocksource check (`kvm-clock`) and `TestCmpxchgProbe`. Skipped
+runs are counted on el9: its `trace_call_bpf` and `bpf_trace_run2`
+call `bpf_prog_inc_misses_counter` (read from `/proc/kcore`), so the
+backport is there; no skip was forced.
+
+**Not covered:** arm64 (no machine was available; the `de_thread`
+order of [process-order.md](../decisions/decided/process-order.md)
+stays an open limit), real hardware, f3's VMs, a bond over two real
+NICs.
 
 ## el9 record layout (task of4)
 

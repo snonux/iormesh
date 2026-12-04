@@ -282,7 +282,9 @@ and its amendment "Claims".
   is written above; before, they had been read from a copy in a
   scratch directory. libbpfgo's `GetMapFDByID` opens
   read-write, so the calls are raw; x/sys has no `NS_GET_PARENT`
-  (`_IO(0xb7, 0x2)`). **el9 is checked in vq4**, not here.
+  (`_IO(0xb7, 0x2)`). **el9 is checked in vq4**, not here: the
+  `TestClaims*` root tests and the `TestFollowLocalClaims*`
+  integration tests pass there.
 
   **Known limits.** A session below another's PID namespace, or
   beside a following session in another mount namespace, follows

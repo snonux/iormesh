@@ -74,7 +74,8 @@ Part of [Following local peers](../following.md), in
     `ARRAY_OF_MAPS` (an fd array) and then calls
     `maybe_wait_bpf_programs`, which runs `synchronize_rcu()` for the
     two map-in-map types, also when the update failed. el9's source was
-    not read; its root runs are task vq4's.
+    not read; its root runs (`TestDrainSwitch*`) pass on el9 in
+    task vq4.
   - **The mark.** So no record a followed process makes itself, of
     any kind, comes after that mark: syscalls, fork, exec, exit,
     signal and rename records, activations and seeded sockets. The
