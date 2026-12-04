@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"iormesh/internal/types"
 )
@@ -62,6 +63,31 @@ func TestStranded(t *testing.T) {
 	}
 	if !slices.Equal(pids, []uint32{1, 4}) {
 		t.Fatalf("withdrawn %v, want [1 4]", pids)
+	}
+}
+
+// TestSweepLimit: a word must be age old on the boot clock before the
+// sweep may withdraw it, also on a host that booted less than age ago:
+// there no word is that old, and the limit must not wrap below zero to
+// make every word old (task vq4: TestAdoptSweep's Sweep(time.Hour)
+// withdrew two young words in an el9 guest up for minutes).
+func TestSweepLimit(t *testing.T) {
+	const s = uint64(time.Second)
+	for _, c := range []struct {
+		now   uint64
+		age   time.Duration
+		limit uint64
+		ok    bool
+	}{
+		{now: 3600 * s, age: 10 * time.Second, limit: 3590 * s, ok: true},
+		{now: 10 * s, age: 10 * time.Second, limit: 0, ok: true},
+		{now: 5 * s, age: 10 * time.Second, ok: false},
+		{now: 600 * s, age: time.Hour, ok: false},
+	} {
+		limit, ok := sweepLimit(c.now, c.age)
+		if ok != c.ok || (ok && limit != c.limit) {
+			t.Errorf("sweepLimit(%d, %v) = %d, %v; want %d, %v", c.now, c.age, limit, ok, c.limit, c.ok)
+		}
 	}
 }
 

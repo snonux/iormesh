@@ -49,7 +49,10 @@ func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &now); err != nil {
 		return 0, fmt.Errorf("read the boot clock: %w", err)
 	}
-	limit := uint64(now.Nano()) - uint64(age)
+	limit, ok := sweepLimit(uint64(now.Nano()), age)
+	if !ok {
+		return 0, nil
+	}
 	withdrawn := 0
 	for _, w := range stranded(liveWords(m, f), limit, proc) {
 		ret, err := t.userOp(opWithdraw, uint64(w.Pid), uint64(w.Class), w.word())
@@ -59,6 +62,20 @@ func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 		withdrawn += int(ret)
 	}
 	return withdrawn, nil
+}
+
+// sweepLimit is the latest bound a word may have and still be age old at
+// now, a boot clock reading. On a host that booted less than age ago no
+// word is that old (false): the subtraction would wrap and make every word
+// old, and the sweep would withdraw young ones, whose processes may still
+// activate them (task vq4, found in an el9 guest just booted; SweepAge is
+// 10 s, so a session started in a host's first seconds, as a boot-time
+// unit may be, would meet it).
+func sweepLimit(now uint64, age time.Duration) (uint64, bool) {
+	if now < uint64(age) {
+		return 0, false
+	}
+	return now - uint64(age), true
 }
 
 // stranded is the words of words that Sweep withdraws: UNANN words whose
