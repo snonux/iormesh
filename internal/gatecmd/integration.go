@@ -152,11 +152,15 @@ func IntegrationTests() []string {
 // IntegrationTestArgs are the arguments of the integration test binary.
 // parallel > 0 adds -test.parallel and IntegrationParallelFlag; 0 runs
 // serially. failfast stops at the first failure, as in ior; -test.v is
-// what IntegrationTestsNotPassed reads. The timeouts are ior's.
+// what IntegrationTestsNotPassed reads. The serial timeout is ior's. The
+// parallel one was ior's 30 minutes until the following tests began to
+// run alone (task ot4): the first such run of the whole target took 26
+// minutes on the laptop, its build included, so it is 45 - a limit that
+// stops a hung test, not a slow run.
 func IntegrationTestArgs(parallel int) []string {
 	timeout := "90m"
 	if parallel > 0 {
-		timeout = "30m"
+		timeout = "45m"
 	}
 	args := []string{
 		"-test.run", "^(" + strings.Join(IntegrationTests(), "|") + ")$",
