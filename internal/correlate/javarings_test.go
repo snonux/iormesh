@@ -129,6 +129,36 @@ func TestJavaRingBusy(t *testing.T) {
 	second.close()
 }
 
+// TestJavaRingFoundTwice (task rq4, decision #58): one ring file found
+// twice by one session — in its spool and by the lookup of the JVM's
+// mappings, or by two spools naming one directory — is one ring. Two opens
+// of one inode are two open files, and flock is per open file: the
+// session's second take would find its own first one's lock and wait
+// for ever, naming the ring busy.
+func TestJavaRingFoundTwice(t *testing.T) {
+	dir := spoolWithOwnRing(t)
+	s := newRingSession(t, dir, true)
+	again := agentspool.NewDir(dir)
+	scan := s.j.cfg.Scan
+	s.j.cfg.Scan = func() ([]AgentRing, error) {
+		rings, err := scan()
+		twice, _, err2 := again.Scan()
+		for _, r := range twice {
+			rings = append(rings, r)
+		}
+		return rings, errors.Join(err, err2)
+	}
+	s.poll(1, 0)
+	s.poll(1, 0)
+	if len(s.warns) != 0 {
+		t.Fatalf("warnings %v, want none", s.warns)
+	}
+	if n := s.j.Stats().Rings; n != 1 {
+		t.Fatalf("%d rings counted as read, want 1", n)
+	}
+	s.close()
+}
+
 // TestJavaRingRefusedWhenTaken: a ring that fails its check when it is
 // taken is closed, named once and never tried again.
 func TestJavaRingRefusedWhenTaken(t *testing.T) {

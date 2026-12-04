@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"iormesh/internal/federate"
+	"iormesh/internal/report"
 	"iormesh/internal/schema"
 	"iormesh/internal/segment"
 	"iormesh/internal/viewmodel"
@@ -22,16 +23,24 @@ import (
 // like every segment (check.go).
 
 // recordedSegment is a segment whose http events also feed the
-// recorder as Observe reads it.
+// recorder, and whose events the rollup, as Observe reads it.
 type recordedSegment struct {
 	*federate.Segment
 	rec *viewmodel.Recorder
+	// rep is the rollup, fed only the records dedup keeps: a process two
+	// sessions of a host traced counts once (decision #58).
+	rep   *report.Collector
+	dedup *federate.Dedup
 }
 
 func (s recordedSegment) Events(ctx context.Context, fn func(*schema.Event) error) error {
 	o := originOf(s.Segment)
+	src, session := reportSource(s.Segment), federate.DedupSession(s.Segment)
 	return s.Segment.Events(ctx, func(ev *schema.Event) error {
 		s.rec.HTTP(o, ev)
+		if s.rep != nil && s.dedup.Keep(session, ev) {
+			s.rep.Add(src, ev)
+		}
 		return fn(ev)
 	})
 }

@@ -32,7 +32,8 @@ and its amendment "Claims".
     followed class, #45 and #51) asks. Explicit targets, pattern
     matches, a port's new owner and a promotion (#52) never look at
     claims and never wait for the lock: overlapping explicit
-    sessions keep today's behaviour (#45), and a hand-over is rq4's.
+    sessions keep today's behaviour (#45), and a hand-over is
+    [#58](handover.md)'s, which reads these claims too.
   - *The lock.* A session that follows opens
     `/run/iormesh/follow.lock` before it loads its BPF object and
     keeps it open, close-on-exec, until it exits. Each round's

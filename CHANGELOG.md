@@ -194,6 +194,23 @@ then the features and changes of the latest round.
   the line of. A session that cannot look follows nothing new and
   says so once; a following session ignores the terminal's stop
   signals. Explicit targets are unchanged.
+- A JVM's ring between sessions (decisions.md #58): a session with
+  `-spool` also finds a traced JVM's ring among the JVM's own
+  mappings (`/proc/<pid>/map_files`, checked as a spool's ring), so a
+  JVM that got the agent from another project's session, ended,
+  killed or running, or from a `-javaagent` with another spool, is
+  read; a ring found twice is one, and keeps its spool name, so the
+  ring of a JVM killed with SIGKILL is still removed; a ring not
+  written yet is tried again, a JVM in another PID namespace is
+  passed over quietly. A session that only follows a JVM
+  hands its ring over to a session that targets it (its `target_map`
+  entry is the request) and takes it back once none does; stderr
+  names each move, and the Java summary gains `handed over N`. A load
+  into a JVM that already had the agent now says so. The build
+  counts a process two sessions traced once (per-process spans,
+  later session first), folds another session's end of a connection
+  one session saw whole into it, and counts a request read under
+  another session's conn id on its connection.
 - Lost fork records (decisions.md #57): before a `-pid` or
   `-listen-port` session ends, it runs the activation pass, waits for
   a mark behind it and looks at the kernel's maps, so a target's child

@@ -41,6 +41,10 @@ type Ring struct {
 	// did, and the ring may be read.
 	file  *os.File
 	taken bool
+	// mapped says the ring was opened through its JVM's mappings
+	// (FindMapped), not found in a spool of this session's: Remove leaves
+	// it to its own spool's scan.
+	mapped bool
 }
 
 // Open is OpenOwned without an owner check, and Take.
@@ -135,6 +139,23 @@ func (r *Ring) Take() error {
 			syscall.Flock(int(r.file.Fd()), syscall.LOCK_UN))
 	}
 	r.taken = true
+	return nil
+}
+
+// Give hands the ring over (decision #58): it gives the lock up, so
+// another session can take it, and the ring may not be drained until it
+// is taken again. Nothing is unlinked, and the mapping stays, for Losses
+// and a later Take, which reads on from where the last reader stopped
+// (the header's tail) and bumps the epoch, as for any new reader. A ring
+// not taken has nothing to give.
+func (r *Ring) Give() error {
+	if !r.taken {
+		return nil
+	}
+	r.taken = false
+	if err := syscall.Flock(int(r.file.Fd()), syscall.LOCK_UN); err != nil {
+		return fmt.Errorf("agentspool: unlock %s: %w", r.path, err)
+	}
 	return nil
 }
 
@@ -253,6 +274,18 @@ func (r *Ring) Close() error {
 	err := syscall.Munmap(r.mem)
 	r.mem, r.taken = nil, false
 	return errors.Join(err, r.file.Close())
+}
+
+// RingID names a ring file by its inode: the device and inode it was
+// mapped from. The zero RingID names none.
+type RingID struct{ Dev, Ino uint64 }
+
+// ID is the inode the ring was mapped from. A session can find one ring
+// twice — in its spool and among its JVM's mappings (decision #58) — and
+// must open it once: flock is per open file, so a second open's Take
+// would find the first one's lock and wait for ever.
+func (r *Ring) ID() RingID {
+	return RingID{Dev: r.dev, Ino: r.ino}
 }
 
 // Owner is the uid owning the ring file: the JVM that created it, unless

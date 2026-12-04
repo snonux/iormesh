@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"iormesh/internal/agentspool"
 	"iormesh/internal/bpf"
@@ -39,6 +40,13 @@ type javaOutput struct {
 	// from tells the join when the session began to trace a process (the
 	// join's TracedFrom, task yr4); tests record the calls instead.
 	from func(pid uint32, start, mono uint64)
+	// looks are the processes whose ring is looked for among their
+	// mappings (ringlookup.go, decision #58), under lookMu: the late
+	// attacher asks from its own goroutine. lookFull says the overflow
+	// was named.
+	lookMu   sync.Mutex
+	looks    map[lookupKey]*ringLookup
+	lookFull bool
 }
 
 // monoNow and monoOffset read CLOCK_MONOTONIC and sample boot − mono
@@ -128,12 +136,16 @@ func (o *javaOutput) sink(next schema.Sink) schema.Sink {
 }
 
 // tracedFrom tells the join that the session traces pid, started at
-// start, from mono (CLOCK_MONOTONIC) on. Without -spool it does nothing.
+// start, from mono (CLOCK_MONOTONIC) on, and looks for its ring outside
+// the spools (lookFor, decision #58). Without -spool it does nothing.
 func (o *javaOutput) tracedFrom(pid uint32, start, mono uint64) {
-	if o == nil || o.from == nil {
+	if o == nil {
 		return
 	}
-	o.from(pid, start, mono)
+	o.lookFor(pid, start)
+	if o.from != nil {
+		o.from(pid, start, mono)
+	}
 }
 
 // attachMarks probes one JVM's natives through the tracer, in the
@@ -193,8 +205,15 @@ func (o *javaOutput) mark(r *types.JavaMarkEvent) {
 		Cookie: r.Cookie, EntryMono: r.Entry})
 }
 
-// scan hands the joiner the rings that appeared, and reports each file
-// the spool refused (a planted or foreign file) once on stderr.
+// scan hands the joiner the rings that appeared, those of its spools and
+// those its lookups found among traced JVMs' mappings (lookups, decision
+// #58), and reports each file the spool refused (a planted or foreign
+// file) once on stderr. The spools come first: a JVM whose ring is in
+// the session's own spool (a -pid target, a JVM it just loaded the agent
+// into) is found by both, and the joiner keeps the copy it gets first —
+// the spool's, which can remove the file once the JVM is dead. Should a
+// lookup still come first (the ring appeared between the two), the
+// joiner passes the spool's name on to it (task rq4 review).
 func (o *javaOutput) scan() ([]correlate.AgentRing, error) {
 	var out []correlate.AgentRing
 	var errs []error
@@ -209,7 +228,7 @@ func (o *javaOutput) scan() ([]correlate.AgentRing, error) {
 		}
 		errs = append(errs, err)
 	}
-	return out, errors.Join(errs...)
+	return append(out, o.lookups()...), errors.Join(errs...)
 }
 
 // addStages makes the stages `run -agent` made inside JVMs' roots part
@@ -293,7 +312,8 @@ func (o *javaOutput) close() error {
 // watermark, the http events (and how many found no connection), the dns
 // events (task wd4), the HTTP and DNS records that completed before the
 // session traced their JVM, which got no event and are no loss (task yr4),
-// and what the agents lost.
+// the events of JVMs whose ring went to another session, decided none
+// (decision #58), and what the agents lost.
 func (o *javaOutput) summary() string {
 	if o == nil || o.join == nil {
 		return ""
@@ -303,8 +323,8 @@ func (o *javaOutput) summary() string {
 		"attributed %d (carrier %d; none: unmarked %d, other native %d, unbracketed %d "+
 		"(stale %d), "+
 		"other kind %d, ambiguous %d, no stack %d), released by timeout %d, http %d "+
-		"(no connection %d), dns %d, before the session %d, agent lost %d",
+		"(no connection %d), dns %d, before the session %d, handed over %d, agent lost %d",
 		s.Rings, o.skipped, s.Corrupt, s.MarkFailed, s.Brackets, s.Attributed, s.Carrier,
 		s.Unmarked, s.OtherNative, s.Unbracketed, s.Stale, s.OtherKind, s.Ambiguous, s.NoStack,
-		s.TimedOut, s.HTTP, s.HTTPNoConn, s.DNS, s.BeforeSession, s.Lost.Total())
+		s.TimedOut, s.HTTP, s.HTTPNoConn, s.DNS, s.BeforeSession, s.HandedOver, s.Lost.Total())
 }

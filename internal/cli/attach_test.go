@@ -112,7 +112,11 @@ func TestLoadAgentChecksRing(t *testing.T) {
 	agent, spool := agentFiles(t)
 	l := &fakeLoader{errs: map[uint32]error{30: javaattach.ErrDynamicLoadingDisabled}}
 	note, err := loadAgent(context.Background(), l, 10, agentTarget{agent, spool, spool})
-	if err != nil || !strings.Contains(note, "wrote no ring") {
+	// No ring in the spool: the JVM may have had the agent already, with
+	// another spool, whose ring the session looks for among its mappings
+	// (decision #58), or the agent gave up.
+	if err != nil || !strings.Contains(note, "had the agent already") ||
+		!strings.Contains(note, "on the JVM's stderr") {
 		t.Errorf("no ring: %q, %v", note, err)
 	}
 	if err := os.WriteFile(filepath.Join(spool, "10.ring"), nil, 0o644); err != nil {

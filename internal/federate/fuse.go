@@ -72,6 +72,11 @@ type Unresolved struct {
 type Fusion struct {
 	Conns      []Conn
 	Unresolved []Unresolved
+	// Pairs are the ends of connections one session saw both ends of
+	// (Half.Pair) that took other sessions' halves of the same socket as
+	// aliases (foldPairs, decision #58), sorted by (host, conn_id, role):
+	// no connection of their own, only names the merge renames.
+	Pairs []Half
 }
 
 // Fuse pairs client and server halves by ISN pair. A client and a server
@@ -93,6 +98,10 @@ func Fuse(halves []Half, window time.Duration) Fusion {
 	ns := uint64(max(window, 0))
 	groups := map[ISNPair][]Half{}
 	for _, h := range foldSessions(halves, ns) {
+		if h.Pair { // fused by its correlator; it only names aliases
+			f.Pairs = append(f.Pairs, h)
+			continue
+		}
 		if reason := unkeyed(h); reason != "" {
 			f.Unresolved = append(f.Unresolved, Unresolved{h, reason})
 			continue

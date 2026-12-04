@@ -102,6 +102,10 @@ type lateAttacher struct {
 	// not yet collected by the loop.
 	lines []string
 	made  []agentStage
+	// lookups are the processes whose load succeeded, not yet collected:
+	// the loop looks for their ring among their mappings, should the JVM
+	// have had the agent already with another spool (decision #58).
+	lookups []lookupKey
 	// full says the current overflow of the targets' pending limit was
 	// named; it is cleared when the attach of one of them ends and frees
 	// a slot, so the next overflow is named again.
@@ -301,21 +305,26 @@ func (a *lateAttacher) start(j *lateJob) {
 	go a.run(j)
 }
 
-// collect prints the attaches' lines on w and hands the stages made
-// since the last call to the Java join (javaOutput.addStages). The trace
-// loop calls it before it polls the join, so a new ring is scanned then.
+// collect prints the attaches' lines on w, hands the stages made since
+// the last call to the Java join (javaOutput.addStages) and has it look
+// for the rings of the JVMs loaded since (lookFor, decision #58). The
+// trace loop calls it before it polls the join, so a new ring is scanned
+// then.
 func (a *lateAttacher) collect(java *javaOutput, w io.Writer) {
 	if a == nil {
 		return
 	}
 	a.mu.Lock()
-	lines, fresh := a.lines, a.made
-	a.lines, a.made = nil, nil
+	lines, fresh, loaded := a.lines, a.made, a.lookups
+	a.lines, a.made, a.lookups = nil, nil, nil
 	a.mu.Unlock()
 	for _, l := range lines {
 		_, _ = fmt.Fprintf(w, "iormesh: %s\n", l)
 	}
 	java.addStages(fresh)
+	for _, k := range loaded {
+		java.lookFor(k.pid, k.start)
+	}
 }
 
 // stop cancels the attaches still running, waits for them and collects
@@ -397,6 +406,13 @@ func (a *lateAttacher) try(j *lateJob) (done, starting bool) {
 	switch {
 	case err == nil:
 		a.report("%s", note)
+		start := j.start
+		if start == 0 {
+			start = processStart(j.pid)
+		}
+		a.mu.Lock()
+		a.lookups = append(a.lookups, lookupKey{j.pid, start})
+		a.mu.Unlock()
 		return true, false
 	case a.ctx.Err() != nil:
 		return true, false // the session ends; nothing to report

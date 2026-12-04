@@ -36,14 +36,43 @@ import (
 // ring mapped; a missing file or another inode under the name is not an
 // error. Call it only once the JVM is dead: its agent never recreates a
 // ring it lost, and a later session would find nothing to read. The
-// mapping stays valid until Close.
+// mapping stays valid until Close. A ring found through its JVM's
+// mappings (FindMapped, decision #58) is never removed here: its name is
+// in another session's spool, whose scan removes it once its JVM is gone
+// — unless this session's own spool listed it too (AdoptName).
 func (r *Ring) Remove() error {
-	if r.path == "" {
+	if r.path == "" || r.mapped {
 		return nil
 	}
 	return unlinkIf(filepath.Dir(r.path), filepath.Base(r.path), func(st *unix.Stat_t) bool {
 		return uint64(st.Dev) == r.dev && uint64(st.Ino) == r.ino
 	})
+}
+
+// SpoolName is the ring file's name in a spool of this session's, the
+// one Remove unlinks; "" for a ring found through its JVM's mappings
+// (FindMapped), whose name is no spool's of this session.
+func (r *Ring) SpoolName() string {
+	if r.mapped {
+		return ""
+	}
+	return r.path
+}
+
+// AdoptName gives a ring the spool name of a second open of the same
+// file (task rq4 review): a session finds a ring in its own spool twice,
+// by the lookup of its JVM's mappings and by the spool scan, reads only
+// the copy it opened first and closes the other. The spool lists a file
+// once, so if the copy kept is the lookup's, it must take the spool's
+// name, or Remove would leave the dead JVM's ring in the spool. A copy
+// without a spool name, of another inode, or a ring that has its own
+// name already change nothing; Remove still unlinks the name only while
+// it names the inode this ring mapped.
+func (r *Ring) AdoptName(other *Ring) {
+	if other == nil || other.ID() != r.ID() || other.SpoolName() == "" || !r.mapped {
+		return
+	}
+	r.path, r.mapped = other.path, false
 }
 
 // removeDead unlinks a ring of process pid, which the scan found gone,

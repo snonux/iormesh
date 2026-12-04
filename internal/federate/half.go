@@ -46,6 +46,11 @@ type Half struct {
 	// established, and the fusion window bounds it from one side only
 	// (countCandidates).
 	Before bool
+	// Pair marks one end of a connection whose session saw both ends, which
+	// its correlator fused under one conn id: no half to fuse, but the
+	// socket other sessions of the host may have one end of (foldPairs,
+	// decision #58). Its tuple is its own end's.
+	Pair bool
 }
 
 // stateRec is one tcp_state record of a half, kept until the half's role
@@ -71,9 +76,13 @@ type halfAcc struct {
 	tcp            bool // a tcp_state record: only TCP ends are halves
 	before         bool // an initial snapshot: open before the session (Half.Before)
 	local, peer    netip.AddrPort
-	first          uint64 // earliest wall ns of any record
-	recs           []stateRec
-	timing         timing // what the clock bounds read (clock.go)
+	// cli and srv are the 4-tuples the connect and the accept named, as
+	// (local, peer): a loopback pair's two ends, one conn id, each with its
+	// own (pairHalves).
+	cli, srv [2]netip.AddrPort
+	first    uint64 // earliest wall ns of any record
+	recs     []stateRec
+	timing   timing // what the clock bounds read (clock.go)
 	// sessions are the open-ended sessions (collector.cur) whose records
 	// name the half, usually one: never a candidate to hold its far end
 	// (pending.go).
@@ -104,6 +113,11 @@ type collector struct {
 	cur     string
 	spans   map[string]*sessionSpan
 	maxWall uint64
+	// sess is the session of the source being read, always set
+	// (DedupSession), and dd the spans of each session's processes that
+	// say which records a build counts (dedup.go, decision #58).
+	sess string
+	dd   dedupAcc
 }
 
 // hostProject names one host's sessions of one project: a drop is the
@@ -145,6 +159,7 @@ func (c *collector) add(ev *schema.Event) {
 		c.ends[k] = append(c.ends[k], *ev.Args.EndReason)
 	}
 	c.span(ev)
+	c.dd.add(c.sess, ev)
 	if ev.ConnID == "" {
 		return
 	}
@@ -168,9 +183,11 @@ func (c *collector) add(ev *schema.Event) {
 	case schema.KindConnect:
 		a.client = true
 		a.tuple(&ev.Args)
+		a.cli = endTuple(a.cli, &ev.Args)
 	case schema.KindAccept, schema.KindAccept4:
 		a.server = true
 		a.tuple(&ev.Args)
+		a.srv = endTuple(a.srv, &ev.Args)
 	case schema.KindTCPState:
 		a.tuple(&ev.Args)
 		if !isFinal(ev) {
@@ -200,6 +217,38 @@ func (a *halfAcc) initialRole(ev *schema.Event) {
 // records do, as before.
 func isFinal(ev *schema.Event) bool {
 	return ev.Args.SockSnapshot != nil && *ev.Args.SockSnapshot == schema.SockSnapshotFinal
+}
+
+// endTuple keeps the 4-tuple args names, (local, peer), each side only
+// when present; old keeps the sides args lacks.
+func endTuple(old [2]netip.AddrPort, args *schema.Args) [2]netip.AddrPort {
+	a := halfAcc{local: old[0], peer: old[1]}
+	a.tuple(args)
+	return [2]netip.AddrPort{a.local, a.peer}
+}
+
+// pairHalves returns a fused pair's two ends (Half.Pair): the client's
+// tuple from its connect, the server's from its accept, each mirrored from
+// the other when it lacks a side. A pair without both addresses gives
+// none: nothing could fold into it.
+func (a *halfAcc) pairHalves(k LocalConn) []Half {
+	cli, srv := a.cli, a.srv
+	if !cli[0].IsValid() || !cli[1].IsValid() {
+		cli = [2]netip.AddrPort{srv[1], srv[0]}
+	}
+	if !srv[0].IsValid() || !srv[1].IsValid() {
+		srv = [2]netip.AddrPort{cli[1], cli[0]}
+	}
+	if !cli[0].IsValid() || !cli[1].IsValid() {
+		return nil
+	}
+	procs := slices.Sorted(maps.Keys(a.procs))
+	return []Half{
+		{Host: k.Host, Project: a.project, ConnID: k.ConnID, Procs: procs, Role: RoleClient,
+			Local: cli[0], Peer: cli[1], Established: a.first, Pair: true},
+		{Host: k.Host, Project: a.project, ConnID: k.ConnID, Procs: procs, Role: RoleServer,
+			Local: srv[0], Peer: srv[1], Established: a.first, Pair: true},
+	}
 }
 
 // tuple keeps the newest 4-tuple the records name. Each side is taken
@@ -241,14 +290,19 @@ func (a *halfAcc) addState(ev *schema.Event) {
 
 // halves returns every TCP half, sorted by (host, conn_id). A conn_id
 // with both a connecting and an accepting end on one host is a loopback
-// pair the host's correlator already fused; it is no half.
+// pair the host's correlator already fused; it is no half to fuse, but
+// its two ends come as pair halves (Half.Pair), which another session's
+// half of the same socket folds into (foldPairs, decision #58).
 func (c *collector) halves() []Half {
 	var out []Half
 	for k, a := range c.acc {
-		if !a.tcp || (a.client && a.server) {
-			continue
+		switch {
+		case !a.tcp:
+		case a.client && a.server:
+			out = append(out, a.pairHalves(k)...)
+		default:
+			out = append(out, a.half(k))
 		}
-		out = append(out, a.half(k))
 	}
 	slices.SortFunc(out, func(x, y Half) int {
 		return cmp.Or(cmp.Compare(x.Host, y.Host), cmp.Compare(x.ConnID, y.ConnID))

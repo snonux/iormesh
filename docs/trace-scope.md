@@ -348,11 +348,25 @@ and both trace it. "Never" has two more gaps, which #55 accepts: a
 child forked with `CLONE_PARENT`, and a child whose creator was
 preempted between entering the process table and its session's
 fork hook for longer than one round, can be followed by a second
-session too. With the agent, only one session reads a JVM's ring
-at a time, and the agent keeps the spool it was first loaded with. So
-a session that follows a JVM can keep Java stacks from another
-session that targets it, even after it has ended if their spools
-differ (task rq4).
+session too.
+
+With the agent, only one session reads a JVM's ring at a time, and
+the agent keeps the spool it was first loaded with
+([decision #58](decisions/decided/following/handover.md)). A
+session that only follows a JVM gives its ring up to a session that
+traces the JVM as a target, at its next tick (200 ms), and says
+`java ring of pid N handed over …`; it takes it back once no session
+targets the JVM (`… read again …`). Meanwhile its events of that JVM
+are unattributed and counted in its summary (`handed over N`). The
+targeting session finds the ring among the JVM's own mappings, in
+whatever spool it lives, and reads it; so does any session whose
+JVM got the agent from another project's session, ended, killed or
+running. The window in which the target's session misses the JVM's
+Java records is one follower tick, which the owner accepted; the
+resync any new reader of a ring needs comes on top
+([java-attach/sessions.md](java-attach/sessions.md#another-sessions-ring)).
+A target is never handed over. A build over two sessions that both
+traced a process counts its connections, bytes and requests once.
 
 Deployed sessions never follow. On a server, `iormesh start`, and
 `run` through the sudoers rule, refuse `-follow-local` and accept

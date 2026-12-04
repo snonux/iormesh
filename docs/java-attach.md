@@ -33,10 +33,13 @@ then open only the part you need.
   - [Safety](java-attach/live-attach.md#safety)
 - [A JVM across sessions](java-attach/sessions.md) — the reader epoch and
   resync, one reader per ring, a ring's lifetime, the dormant agent, mixed
-  versions, and why a session shows only its own requests.
+  versions, why a session shows only its own requests, and a ring in
+  another session's spool: its lookup and the hand-over.
   - [Second sessions](java-attach/sessions.md#second-sessions)
     - [Only the session's own
       requests](java-attach/sessions.md#only-the-sessions-own-requests)
+    - [Another session's
+      ring](java-attach/sessions.md#another-sessions-ring)
 - [The JDKs the attach was checked on](java-attach/jdks.md) — the JDK table,
   Amazon Corretto 21 on the laptop and on Rocky 9.9 (bq4), and what is not
   checked on Corretto.

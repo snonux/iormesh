@@ -28,6 +28,10 @@ type claimer interface {
 	// every tick (retryPeers): held, they keep those maps alive and every
 	// other session from following (decision #55).
 	Prune()
+	// Targeted says whether another session traces the process pid,
+	// started at start (/proc's), as a target: the hand-over request of
+	// decision #58 (claims.Scanner.Targeted).
+	Targeted(pid uint32, start uint64) (bool, error)
 }
 
 // hostClaims is the claimer of a real session: the lock file it opened
@@ -43,6 +47,10 @@ func (h *hostClaims) Round() error           { return h.scan.Round() }
 func (h *hostClaims) Prune()                 { h.scan.Prune() }
 
 func (h *hostClaims) Claimed(pid uint32) (claims.Verdict, error) { return h.scan.Claimed(pid) }
+
+func (h *hostClaims) Targeted(pid uint32, start uint64) (bool, error) {
+	return h.scan.Targeted(pid, start)
+}
 
 // close closes the scanner's maps and the lock file.
 func (h *hostClaims) close() error {
@@ -60,6 +68,8 @@ func (f failedClaims) Round() error           { return f.err }
 func (f failedClaims) Prune()                 {}
 
 func (f failedClaims) Claimed(uint32) (claims.Verdict, error) { return claims.Free, f.err }
+
+func (f failedClaims) Targeted(uint32, uint64) (bool, error) { return false, f.err }
 
 // openLock opens the lock file of a session that follows, before its
 // tracer loads (decision #55), and from then on ignores the terminal's

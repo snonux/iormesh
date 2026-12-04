@@ -41,7 +41,8 @@ replaced by then is still read through the open file, since its
 JVM deletes it as it exits. If another session reads the ring, it
 is left as it is, named once on stderr, and tried again at every
 poll (every 50 ms while events come, else at the 200 ms tick), so
-the session takes over once the other one ends. Until then its
+the session takes over once the other one ends, or hands it over
+(below, "Another session's ring"). Until then its
 events of that JVM stay unattributed. Before this lock both sessions read the ring and
 each lost what the other took; a tracer older than the lock does
 not take it and still does. The JVM's own user can hold the lock
@@ -159,3 +160,57 @@ so it may leave out more, never show older. And a JVM that was
 SIGKILLed or crashed within about 50 ms (one spool scan) of creating
 its ring, and is adopted while still an unreaped zombie, gets no
 moment at all, so its older records can still appear.
+
+### Another session's ring
+
+The agent keeps the spool of its first load (task rq4, decision
+#58). A JVM that got it from another session — one that followed
+it, one of another project, one that has ended or was killed — or
+from a `-javaagent` with another `spool=`, writes its ring where
+this session never scans. So a session with `-spool` also looks for
+a traced process's ring among the process's own mappings: when it
+begins to trace a running or exec'ing process or takes one on,
+after each of its own agent loads, and 1, 2, 4, 8 and 16 s after
+either. It opens the mapping through `/proc/<pid>/map_files`, the
+very file the JVM maps, and checks it as a spool's ring: a regular
+file of the JVM's user with at most one link, a header naming the
+JVM's pid, created after the JVM started, and the process still the
+one traced after the open. Exactly one mapping must pass. A ring
+whose header is not written yet is tried again; a JVM in another PID
+namespace is not looked up, without a word. The ring is then read
+like a spool's (one reader, one lock), and found twice — in the
+session's own spool too, as after its own load — it is still one
+ring, which keeps the spool's name: the session removes it once a
+SIGKILL ended the JVM, as above. A ring in another spool this
+session never deletes; that spool's scan does once the JVM is gone.
+A load that finds no ring
+in the session's spool now says that the JVM may have had the agent
+already. At most 1024 processes wait for a lookup; the next one is
+named once (`java ring of pid N not looked for: …`). A traced child
+that execs a JVM is looked up only after a load of the session's
+own.
+
+A session that only *follows* a JVM gives its ring up when another
+live session traces that JVM as a target: the request is that
+session's entry in its kernel `target_map`, read as decision #55
+reads claims, so no file and no user can make or stop one. At each
+tick (200 ms) it reads the ring once more, gives up its lock
+without deleting anything, and names it once (`java ring of pid N
+handed over to the session that traces it as a target`). Its later
+events of that JVM are unattributed at once and counted in its
+summary line (`handed over N`). When no session targets the JVM any
+more, it takes the ring back (`… read again: no other session
+targets it`), as a new reader, with the resync that brings; a
+session that cannot see the other sessions keeps its rings and says
+so once. A target, explicit or not, never gives its ring up.
+
+The window in which the targeting session misses Java records of
+the JVM is the follower's last tick before the hand-over (the ring
+is consume-once; the owner accepted this). On top comes what any
+new reader of a ring waits for: the agent's resync, at most once a
+second. Measured on JDK 25 (TestFollowLocalHandover, five runs):
+the hand-over came 0.03 to 153 ms after the target's session was
+ready, and that session read the ring's resent hook table 1.205 to
+1.216 s after it was ready. A session of another spool read a ring
+left by an ended or killed session about 200 ms (201 to 251 ms)
+after it was ready.

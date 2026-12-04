@@ -3,6 +3,7 @@ package correlate
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	"iormesh/internal/agentspool"
 	"iormesh/internal/redact"
@@ -121,9 +122,14 @@ type JavaJoin struct {
 }
 
 // AgentRing is what the joiner reads of one agent ring; *agentspool.Ring
-// implements it, tests fake it. Take comes before the first DrainTo.
+// implements it, tests fake it. Take comes before the first DrainTo. ID
+// is the ring file's inode (the zero ID: unknown), by which the join
+// keeps one ring found twice once (addRing). Give hands a taken ring over
+// to another session (Release, decision #58); Take takes it again.
 type AgentRing interface {
 	Take() error
+	Give() error
+	ID() agentspool.RingID
 	Header() agentspool.Header
 	DrainTo(v agentspool.Visitor) (int, error)
 	Losses() agentspool.Losses
@@ -230,6 +236,10 @@ type JavaStats struct {
 	// BeforeSession counts the HTTP and DNS records that completed before
 	// the session traced their process: no event (task yr4).
 	BeforeSession uint64
+	// HandedOver counts the events of JVMs whose ring the session handed
+	// over to another session (Release, decision #58), decided none at
+	// once past the ring's last watermark.
+	HandedOver uint64
 	// MarkSkipped counts marks passed over unclaimed because an event of
 	// their thread entered later: their own event never asked (not
 	// joinable, no ring) or never came (a lost exit). The join assumes a
@@ -371,6 +381,9 @@ func (j *JavaJoin) poll(now uint64) error {
 	// A traced process's ring only waits while another session reads it.
 	j.adoptWaiting()
 	for _, v := range j.jvms {
+		if v.released {
+			continue // handed over: another session reads it (Release)
+		}
 		if err := j.drain(v); err != nil {
 			return err
 		}
@@ -405,7 +418,21 @@ func (j *JavaJoin) scan() error {
 // file's, and only the stream knows which of them the session traces.
 // The process's start time is read now, while the scan's owner check
 // still holds, to tell its incarnation from a later one under the pid.
+// A ring the join has already, read or waiting, is closed at once: the
+// same inode found again (decision #58: the spool and the JVM's mappings
+// both lead to it) is no new ring, and a second open's Take would find
+// the first one's lock for ever. The copy kept takes the closed one's
+// spool name, should it have none (task rq4 review): the spool lists a
+// file once, and only that name lets the join remove the ring once its
+// JVM is dead (task 2j4).
 func (j *JavaJoin) addRing(r AgentRing) {
+	if held := j.known(r.ID()); held != nil {
+		adoptName(held, r)
+		if err := r.Close(); err != nil {
+			j.warn(fmt.Errorf("java ring, pid %d: close: %w", r.Header().PID, err))
+		}
+		return
+	}
 	h := r.Header()
 	pid := uint32(h.PID)
 	comm, start := j.cfg.ProcInfo(pid)
@@ -416,6 +443,34 @@ func (j *JavaJoin) addRing(r AgentRing) {
 	v.from = j.fromOf(pid, start)
 	if !j.isTraced(v) || !j.accept(v) {
 		j.hold(v)
+	}
+}
+
+// known returns the ring of inode id the join holds, read or waiting, or
+// nil. The zero ID (a ring that cannot say) matches nothing.
+func (j *JavaJoin) known(id agentspool.RingID) AgentRing {
+	if id == (agentspool.RingID{}) {
+		return nil
+	}
+	for _, v := range j.jvms {
+		if v.ring.ID() == id {
+			return v.ring
+		}
+	}
+	if i := slices.IndexFunc(j.waiting, func(v *jvm) bool { return v.ring.ID() == id }); i >= 0 {
+		return j.waiting[i].ring
+	}
+	return nil
+}
+
+// adoptName gives the ring held the spool name of dup, a second open of
+// its file (agentspool.Ring.AdoptName); rings other than the spool's
+// (tests' fakes) have no names to pass.
+func adoptName(held, dup AgentRing) {
+	h, ok := held.(*agentspool.Ring)
+	d, ok2 := dup.(*agentspool.Ring)
+	if ok && ok2 {
+		h.AdoptName(d)
 	}
 }
 
@@ -548,7 +603,14 @@ func (j *JavaJoin) pending(ev *schema.Event) (v *jvm, wait bool) {
 	}
 	// Decidable: the ring failed, the watermark passed, or the syscall
 	// ended before the ring existed (JVM startup: no bracket can hold it).
-	if mono := j.mono(end); v.failed || v.watermark >= mono+j.cfg.Grace || mono < v.createdMono {
+	mono := j.mono(end)
+	if v.failed || v.watermark >= mono+j.cfg.Grace || mono < v.createdMono {
+		return v, false
+	}
+	// A ring handed over (Release) is read no more: nothing past its last
+	// watermark will come.
+	if v.released {
+		j.stats.HandedOver++
 		return v, false
 	}
 	if j.scanned >= end+j.cfg.Timeout {

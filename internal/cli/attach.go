@@ -188,9 +188,14 @@ func loadAgent(ctx context.Context, l agentLoader, pid uint32, t agentTarget) (s
 	// — Dir rejects it at its scan anyway. The agent names its ring
 	// <pid>.<hex>.ring when another user holds <pid>.ring (task 9j4), so
 	// either name counts.
+	// No ring there: either the JVM had the agent already, which keeps its
+	// first load's spool — its ring is looked for among the JVM's mappings
+	// (decision #58) — or the agent gave up.
 	if !agentspool.HasRing(t.ringDir, uint64(pid)) {
-		return fmt.Sprintf("agent loaded into pid %d, but it wrote no ring %s: no Java attribution "+
-			"(its reason, iormesh-agent: …, is on the JVM's stderr)", pid, filepath.Join(t.spool, name)), nil
+		return fmt.Sprintf("agent loaded into pid %d, but it wrote no ring %s: either the JVM had the agent "+
+			"already, with another spool, whose ring is looked for among its mappings, or no Java "+
+			"attribution (its reason, iormesh-agent: …, is on the JVM's stderr)", pid,
+			filepath.Join(t.spool, name)), nil
 	}
 	// JEP 451: the JVM itself prints the warning, on its own stderr.
 	return fmt.Sprintf("agent loaded into pid %d; its I/O before now stays unattributed, and unless "+
@@ -281,6 +286,11 @@ func (s *session) attachAgents(ctx context.Context, agent, spool string, stderr 
 			// The late attacher got the stages and the pids as each load
 			// ended (lateAttacher.loaded).
 			s.java.addStages(r.stages)
+			// A JVM that had the agent already keeps its first spool: its
+			// ring is looked for again now (decision #58).
+			for _, pid := range pids {
+				s.java.lookFor(pid, s.live[pid])
+			}
 			return s.java.poll()
 		case <-ctx.Done():
 			// A signal during the loads. nil, not ctx.Err(): traceLoop

@@ -50,6 +50,8 @@ Each part is its own file; open only the one you need.
   follows nothing that another live session traces;
   [#56](decided/following/udp.md) a UDP peer is followed where a
   connect ties it.
+  [#58](decided/following/handover.md) a following session hands a
+  JVM's ring over to the session that targets it.
 - [Which process a queued record belongs to](decided/process-order.md)
   — #46 no userspace fix for the records queued when a running
   process is taken on: the open bug, the rejected fixes and what the

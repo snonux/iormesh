@@ -335,7 +335,11 @@ Part of [Following local peers](../following.md), in
     traces and gains no other file access. No file a user can
     write may start or block a handover. *This is a condition for
     turning the default on.* If it cannot be made sound, the work
-    stops, and only the owner can choose a weaker rule.
+    stops, and only the owner can choose a weaker rule. *Built as
+    [#58](handover.md) (task rq4):* the request is the other session's
+    `target_map` entry, the ring is found through `map_files`, and the
+    owner accepted the window of about one follower poll in which the
+    explicit session's Java records are the follower's.
   - **The final drain (phase 1 review, replaced after the phase 2
     one).** A process does not stop making records when it exits.
     The kernel sets `PF_EXITING` first, then runs the exit

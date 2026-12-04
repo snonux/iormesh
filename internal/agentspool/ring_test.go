@@ -34,6 +34,42 @@ func drainAll(t *testing.T, r *Ring) []Record {
 	return out
 }
 
+// TestGiveHandsOver (decision #58): a reader that gives its ring up lets
+// another take it, reading on where it stopped; it may not drain until
+// it takes the ring again, which waits while the other reads.
+func TestGiveHandsOver(t *testing.T) {
+	path, w := newTestRing(t, testCap)
+	first := openRing(t, path)
+	write(w, Watermark{Mono: 1})
+	if got := drainAll(t, first); len(got) != 1 {
+		t.Fatalf("first read %d records, want 1", len(got))
+	}
+	if err := first.Give(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := first.Drain(func(Record) {}); !errors.Is(err, ErrNotTaken) {
+		t.Fatalf("drain after Give: %v, want ErrNotTaken", err)
+	}
+	write(w, Watermark{Mono: 2})
+	second := openRing(t, path)
+	if got := drainAll(t, second); len(got) != 1 {
+		t.Fatalf("second read %d records, want the 1 written since", len(got))
+	}
+	if err := first.Take(); !errors.Is(err, ErrBusy) {
+		t.Fatalf("take back while the other reads: %v, want ErrBusy", err)
+	}
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+	write(w, Watermark{Mono: 3})
+	if err := first.Take(); err != nil {
+		t.Fatal(err)
+	}
+	if got := drainAll(t, first); len(got) != 1 {
+		t.Fatalf("first read %d records after taking back, want 1", len(got))
+	}
+}
+
 // TestOneReader (decision #45): a ring has one reader at a time. Before
 // its lock both opened it, each consumed records the other never saw,
 // and the epoch rose twice. Now the second gets ErrBusy and leaves every

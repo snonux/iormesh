@@ -116,7 +116,7 @@ func Observe(ctx context.Context, sources []federate.Source, r federate.Result,
 			return Snapshot{}, err
 		}
 	}
-	b := builder{t: t, procs: procInfo(r.Graph), renames: r.Renames}
+	b := newBuilder(t, r)
 	var out []Observation
 	for _, c := range r.Conns {
 		out = append(out, b.fused(c))

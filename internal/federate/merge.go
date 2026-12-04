@@ -48,6 +48,20 @@ type Result struct {
 	// per host pair (internal/viewmodel Clock), and its summary prints
 	// them.
 	Clocks []ClockBound
+	// Dedup says which of the sources' records a build counts: a process
+	// two sessions of a host traced is counted from one at each instant
+	// (dedup.go, decision #58). The graph needs none: it is a union.
+	Dedup *Dedup
+}
+
+// DedupSession is the session a source's records belong to for Dedup.Keep:
+// a collected segment's tracer run (Segment.Session), else the source
+// itself (an NDJSON trace directory is one session).
+func DedupSession(s Source) string {
+	if k := sessionOf(s); k != "" {
+		return k
+	}
+	return s.Name()
 }
 
 // hostGraph is one source's graph with the host it describes, which
@@ -82,14 +96,14 @@ func Merge(ctx context.Context, sources []Source, opt Options) (Result, error) {
 	col := newCollector()
 	traces := make([]hostGraph, 0, len(sorted))
 	for _, s := range sorted {
-		col.cur = sessionOf(s)
+		col.cur, col.sess = sessionOf(s), DedupSession(s)
 		hg, err := readSource(ctx, s, col)
 		if err != nil {
 			return Result{}, err
 		}
 		traces = append(traces, hg)
 	}
-	r := Result{Fusion: Fuse(col.halves(), window), Renames: map[LocalConn]string{}}
+	r := Result{Fusion: Fuse(col.halves(), window), Renames: map[LocalConn]string{}, Dedup: col.dedup()}
 	col.settle(&r.Fusion)
 	fused := map[string]bool{}
 	for _, c := range r.Conns {
@@ -251,6 +265,11 @@ func renameAliases(f Fusion, renames map[LocalConn]string) {
 	}
 	for _, u := range f.Unresolved {
 		alias(u.Half)
+	}
+	// Another session's end of a socket one session saw whole goes to the
+	// pair's id (foldPairs, decision #58).
+	for _, p := range f.Pairs {
+		alias(p)
 	}
 }
 

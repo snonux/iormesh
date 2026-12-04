@@ -107,24 +107,29 @@ func readMethodTable(ctx context.Context, check federate.Checker, t federate.Tab
 	return errors.New(strings.ReplaceAll(err.Error(), t.Path, t.Name()))
 }
 
-// reportSegment is a segment whose events also feed the run's tally and
-// rollup as the merge reads them: neither costs a pass of its own.
+// reportSegment is a segment whose events also feed the run's tally as the
+// merge reads them: it costs no pass of its own. The tally counts what each
+// session recorded, so it sees every event; the rollup counts the mesh's
+// work once and reads the next pass (recordedSegment), once the merge's
+// Dedup knows which records two sessions both made (decision #58).
 type reportSegment struct {
 	*federate.Segment
 	tally *viewmodel.Tally
-	rep   *report.Collector
 }
 
 func (s reportSegment) Events(ctx context.Context, fn func(*schema.Event) error) error {
 	k := viewmodel.SessionKey{Project: s.Project, Host: s.Host, FQDN: s.File.FQDN, ID: s.File.Session}
-	src := report.Source{Project: s.Project, Host: s.Host, FQDN: s.File.FQDN, Session: s.Session()}
 	name := s.Name()
 	s.tally.Segment(k, name)
 	return s.Segment.Events(ctx, func(ev *schema.Event) error {
 		s.tally.Add(k, name, ev)
-		s.rep.Add(src, ev)
 		return fn(ev)
 	})
+}
+
+// reportSource is the rollup's name for a segment's session.
+func reportSource(s *federate.Segment) report.Source {
+	return report.Source{Project: s.Project, Host: s.Host, FQDN: s.File.FQDN, Session: s.Session()}
 }
 
 // writeReport writes report.json into the build directory, atomically.
