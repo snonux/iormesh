@@ -8,6 +8,13 @@ package integrationtests
 // must not follow (A's claim), or as its explicit target, which gets the
 // ring from A. Either way the JVM maps one ring, the agent's first, and
 // each request is in one trace only.
+//
+// Two tracers at once skip program runs now and then: their programs share
+// each CPU's guard against nested BPF runs, so one's run is skipped when it
+// fires inside the other's (the recursion_misses the summary counts as
+// skipped runs; 2 in each of 2 of the first 4 runs). A case is therefore
+// tried again on a fresh JVM, like judge does, until no session of it lost
+// or skipped a record, and skipped as unexercised after lossAttempts.
 
 import (
 	"fmt"
@@ -28,23 +35,45 @@ func (r *javaRig) asProject(p string) {
 	r.h.Project, r.h.Spool = p, filepath.Join(r.h.Dir, "spool-"+p)
 }
 
-// finishLoose is session.finish judged on kernel loss, as endLoose.
-func (s *session) finishLoose(t *testing.T) Run {
+// twoProjectRun is one attempt's two traces and its JVM.
+type twoProjectRun struct {
+	a, b   Run
+	jvm    *Workload
+	spoolB string
+}
+
+// untilNoLoss runs attempt until neither of its runs lost or skipped a
+// record in the kernel, at most lossAttempts times, and skips the test as
+// unexercised if every attempt did.
+func untilNoLoss(t *testing.T, attempt func() twoProjectRun) twoProjectRun {
 	t.Helper()
-	run := s.finish(t)
-	if run.Loss.Any() {
-		SkipUnexercised(t, os.Stdout, "the run lost or skipped records in the kernel ("+run.Loss.String()+")")
+	var last string
+	for i := range lossAttempts {
+		r := attempt()
+		last = ""
+		for _, run := range []Run{r.a, r.b} {
+			if run.Loss.Any() {
+				last = run.Loss.String()
+			}
+		}
+		if last == "" {
+			return r
+		}
+		t.Logf("attempt %d lost or skipped records in the kernel (%s)", i+1, last)
 	}
-	return run
+	SkipUnexercised(t, os.Stdout, fmt.Sprintf("every one of %d attempts lost or skipped records in the kernel "+
+		"(last: %s)", lossAttempts, last))
+	return twoProjectRun{}
 }
 
 // TestFollowLocalJavaTwoProjects: two projects' sessions on one JVM.
 // "two followers": A's shell reveals the JVM to A, which follows it and
-// loads the agent; B's shell then calls it, and B names A's claim, traces
-// nothing of the JVM, loads no agent, and A's trace has the stock query
-// and the JVM's file work, attributed. "follower and target": B targets
-// the JVM (-pid, spool B, no -agent): A hands the ring over, B reads it
-// and has the stock query and the file work, attributed; A has not.
+// loads the agent; B's shell then connects to it, and B names A's claim,
+// traces nothing of the JVM, loads no agent, and A's trace has the stock
+// query and the JVM's file work, attributed. "follower and target": B
+// targets the JVM (-pid, spool B, no -agent): A hands the ring over, B
+// reads it and has the stock query and the file work, attributed; A has
+// not.
 func TestFollowLocalJavaTwoProjects(t *testing.T) {
 	forEachJDK(t, func(t *testing.T, jdk followJDK) {
 		t.Run("two followers", func(t *testing.T) { twoFollowers(t, jdk) })
@@ -55,47 +84,77 @@ func TestFollowLocalJavaTwoProjects(t *testing.T) {
 // twoFollowers is TestFollowLocalJavaTwoProjects's first case.
 func twoFollowers(t *testing.T, jdk followJDK) {
 	r := newJavaRig(t, jdk, "-follow-local")
-	jvm, url := r.inventory("127.0.0.1")
-	a, b := r.shell(url), r.shell(url)
-	r.asProject(projectA)
-	sa := r.session(a)
-	r.asProject(projectB)
-	sb := r.session(b)
-	spoolB := r.h.Spool
-	if err := release([]*Workload{a.Workload, b.Workload}); err != nil {
-		t.Fatal(err)
+	run := untilNoLoss(t, func() twoProjectRun { return r.twoFollowersOnce() })
+	jvm := run.jvm
+	assertAgentOnce(t, run.a, jvm)
+	assertJavaHTTP(t, run.a, jvm, stockPath, serveMethod)
+	assertJavaFile(t, run.a, jvm, filepath.Join(r.h.Tmp, "inventory.d", "reservation-42.json"), retireMethod)
+	if tracedPID(run.b, jvm.PID) || agentLoads(run.b.Logged, jvm) != 0 {
+		t.Errorf("project B traced the JVM %d or loaded the agent into it:\n%s", jvm.PID, run.b.Logged)
 	}
-	a.call(reserveCall)
-	if err := sa.tracer.waitStderr(fmt.Sprintf("following pid %d (hop ", jvm.PID), followWait); err != nil {
-		t.Fatal(err)
+	if n := strings.Count(run.b.Logged, claimedLine(r.jvmNode(jvm))); n != 1 {
+		t.Errorf("project B named A's claim %d times, want once:\n%s", n, run.b.Logged)
 	}
-	r.joined(sa.tracer, jvm)
-	b.call(stockCall)
-	if err := sb.tracer.waitStderr(claimedLine(r.jvmNode(jvm)), followWait); err != nil {
-		t.Fatal(err)
-	}
-	assertRings(t, jvm, 1)
-	waitAll(t, jvm)
-	a.exit()
-	b.exit()
-	ra, rb := sa.finishLoose(t), sb.finishLoose(t)
-	assertAgentOnce(t, ra, jvm)
-	assertJavaHTTP(t, ra, jvm, stockPath, serveMethod)
-	assertJavaFile(t, ra, jvm, filepath.Join(r.h.Tmp, "inventory.d", "reservation-42.json"), retireMethod)
-	if tracedPID(rb, jvm.PID) || agentLoads(rb.Logged, jvm) != 0 {
-		t.Errorf("project B traced the JVM %d or loaded the agent into it:\n%s", jvm.PID, rb.Logged)
-	}
-	if n := strings.Count(rb.Logged, claimedLine(r.jvmNode(jvm))); n != 1 {
-		t.Errorf("project B named A's claim %d times, want once:\n%s", n, rb.Logged)
-	}
-	if rings := ringsOf(spoolB, jvm.PID); len(rings) != 0 {
+	if rings := ringsOf(run.spoolB, jvm.PID); len(rings) != 0 {
 		t.Errorf("spool B holds the JVM's rings %v", rings)
 	}
 }
 
-// followerAndTarget is TestFollowLocalJavaTwoProjects's second case.
+// twoFollowersOnce is one attempt of twoFollowers.
+func (r *javaRig) twoFollowersOnce() twoProjectRun {
+	t := r.t
+	jvm, port := r.inventory("127.0.0.1")
+	a, b := r.shell("127.0.0.1", port), r.shell("127.0.0.1", port)
+	r.asProject(projectA)
+	sa := r.session(a)
+	r.asProject(projectB)
+	sb := r.session(b)
+	run := twoProjectRun{jvm: jvm, spoolB: r.h.Spool}
+	if err := release([]*Workload{a.Workload, b.Workload}); err != nil {
+		t.Fatal(err)
+	}
+	a.call(reserveCall)
+	r.followedOrLoss(sa.tracer, sa.dir, jvm)
+	r.loaded(sa.tracer, jvm)
+	// B's own connection, kept open, so that the JVM still runs when B
+	// looks it up: after the stock query it exits at once, and B names
+	// nothing of a peer that is gone (the first runs of task tq4).
+	b.call("open")
+	if err := sb.tracer.waitStderr(claimedLine(r.jvmNode(jvm)), followWait); err != nil {
+		t.Fatal(err)
+	}
+	assertRings(t, jvm, 1)
+	b.call("close")
+	b.call(stockCall)
+	waitAll(t, jvm)
+	a.exit()
+	b.exit()
+	run.a, run.b = sa.finish(t), sb.finish(t)
+	return run
+}
+
+// followerAndTarget is TestFollowLocalJavaTwoProjects's second case; a is
+// the follower's run, b the target's.
 func followerAndTarget(t *testing.T, jdk followJDK) {
 	r := newJavaRig(t, jdk, "-follow-local")
+	run := untilNoLoss(t, func() twoProjectRun { return r.followerAndTargetOnce() })
+	jvm := run.jvm
+	assertAgentOnce(t, run.a, jvm)
+	if agentLoads(run.b.Logged, jvm) != 0 {
+		t.Errorf("project B loaded the agent:\n%s", run.b.Logged)
+	}
+	if n := strings.Count(run.a.Logged, fmt.Sprintf("java ring of pid %d handed over", jvm.PID)); n != 1 {
+		t.Errorf("project A handed the ring over %d times, want once:\n%s", n, run.a.Logged)
+	}
+	assertJavaHTTP(t, run.b, jvm, stockPath, serveMethod)
+	assertJavaFile(t, run.b, jvm, filepath.Join(r.h.Tmp, "inventory.d", "reservation-42.json"), retireMethod)
+	noStock(t, "project A's trace", run.a, jvm)
+}
+
+// followerAndTargetOnce is one attempt of followerAndTarget.
+func (r *javaRig) followerAndTargetOnce() twoProjectRun {
+	t := r.t
+	r.h.TracerArgs, r.h.AgentAtStart = []string{"-follow-local"}, true
 	r.asProject(projectA)
 	jvm, sh := r.revealInventory("127.0.0.1")
 	r.asProject(projectB)
@@ -108,14 +167,11 @@ func followerAndTarget(t *testing.T, jdk followJDK) {
 	assertRings(t, jvm, 1)
 	sh.call(stockCall)
 	waitAll(t, jvm)
-	ry := y.finishLoose(t)
+	run := twoProjectRun{jvm: jvm, b: y.finish(t)}
 	sh.exit()
-	rx := r.endLoose()
-	assertAgentOnce(t, rx, jvm)
-	if agentLoads(ry.Logged, jvm) != 0 {
-		t.Errorf("project B loaded the agent:\n%s", ry.Logged)
+	run.a = Run{Dir: r.dir}
+	if err := finishRun(r.tracer, &run.a); err != nil {
+		t.Fatal(err)
 	}
-	assertJavaHTTP(t, ry, jvm, stockPath, serveMethod)
-	assertJavaFile(t, ry, jvm, filepath.Join(r.h.Tmp, "inventory.d", "reservation-42.json"), retireMethod)
-	noStock(t, "project A's trace", rx, jvm)
+	return run
 }

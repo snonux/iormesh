@@ -10,7 +10,6 @@ package integrationtests
 
 import (
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,13 +22,23 @@ import (
 )
 
 const (
-	// apiScript is a traced shell that calls one HTTP server: the gate
-	// protocol (its pid, then the startup file), then one curl per stdin
-	// line "METHOD PATH [BODY]", answering "ok" and the status.
+	// apiScript is a traced bash that calls one HTTP server at $HOST and
+	// $PORT: the gate protocol (its pid, then the startup file), then one
+	// curl per stdin line "METHOD PATH [BODY]", answering "ok" and the
+	// status. The line "open" connects the shell itself to the server and
+	// keeps the connection idle on fd 3, "close" closes it (both answer
+	// "ok 200"): a connection that reveals the server without using up one
+	// of the calls it answers before it exits.
 	apiScript = `echo $$
+URL="http://$HOST:$PORT"
 while [ ! -e "$IORMESH_WORKLOAD_STARTUP_FILE" ]; do sleep 0.05; done
 while read -r m p b; do
-  if [ -n "$b" ]; then
+  code=failed
+  if [ "$m" = open ]; then
+    exec 3<>"/dev/tcp/$HOST/$PORT" && code=200
+  elif [ "$m" = close ]; then
+    exec 3>&- && code=200
+  elif [ -n "$b" ]; then
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$m" --data "$b" "$URL$p")
   else
     code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 -X "$m" "$URL$p")
@@ -69,7 +78,7 @@ func newJavaRig(t *testing.T, jdk followJDK, args ...string) *javaRig {
 }
 
 // inventory starts and releases microservices' inventory on host, checks
-// its JDK and returns it with its base URL.
+// its JDK and returns it with its port.
 func (r *javaRig) inventory(host string) (*Workload, string) {
 	r.t.Helper()
 	port := freePort(r.t)
@@ -82,14 +91,16 @@ func (r *javaRig) inventory(host string) (*Workload, string) {
 		r.t.Fatal(err)
 	}
 	r.jdk.check(r.t, "inventory", w)
-	return w, "http://" + net.JoinHostPort(host, port)
+	return w, port
 }
 
-// shell starts a traced shell in the rig's namespace that calls url.
-func (r *javaRig) shell(url string) *meshNodeProc {
+// shell starts a traced shell in the rig's namespace that calls the
+// server at host (an IPv4 literal) and port.
+func (r *javaRig) shell(host, port string) *meshNodeProc {
 	r.t.Helper()
-	// startGated sets the environment, so the URL is in the script.
-	cmd := exec.Command("nsenter", r.netns, "--", "sh", "-c", "URL="+url+"\n"+apiScript)
+	// startGated sets the environment, so the address is in the script.
+	cmd := exec.Command("nsenter", r.netns, "--", "bash", "-c",
+		"HOST="+host+" PORT="+port+"\n"+apiScript)
 	w, err := r.h.startGated("api-shell", cmd, true)
 	if err != nil {
 		r.t.Fatal(err)
@@ -115,27 +126,64 @@ func (r *javaRig) joined(tracer *process, w *Workload) {
 	}
 }
 
+// loaded waits until tracer's late load into w's JVM is done: the JVM
+// answered the attach, so the agent's agentmain, which installs the hooks,
+// has returned, and tracer read the ring's hook table. The join alone
+// comes sooner: the ring exists before agentmain has instrumented the
+// HTTP classes, and a request served in between has no http event (the
+// first runs of task tq4).
+func (r *javaRig) loaded(tracer *process, w *Workload) {
+	r.t.Helper()
+	r.joined(tracer, w)
+	if err := tracer.waitStderr(fmt.Sprintf("agent loaded into pid %d;", w.PID), attachTimeout); err != nil {
+		r.t.Fatal(err)
+	}
+}
+
 // revealInventory starts the inventory on host and a session on a shell
 // that calls it; the reservation makes the session follow the JVM, which
-// it waits for, and for the agent's join.
+// it waits for, and for the agent's load.
 func (r *javaRig) revealInventory(host string) (jvm *Workload, sh *meshNodeProc) {
 	r.t.Helper()
-	jvm, url := r.inventory(host)
-	sh = r.shell(url)
+	jvm, port := r.inventory(host)
+	sh = r.shell(host, port)
 	r.trace(sh)
 	if err := release([]*Workload{sh.Workload}); err != nil {
 		r.t.Fatal(err)
 	}
 	sh.call(reserveCall)
-	r.followed(r.jvmNode(jvm))
-	r.joined(r.tracer, jvm)
+	r.followedOrLoss(r.tracer, r.dir, jvm)
+	r.loaded(r.tracer, jvm)
 	return jvm, sh
+}
+
+// followedOrLoss waits until tracer, writing into dir, follows w. If it
+// does not, the tracer is stopped and its summary read: a run that lost
+// or skipped records in the kernel may have lost the connection's record
+// and skips as unexercised (with that summary); any other fails with it.
+// Once in the first five-fold run of task tq4, the inventory was not
+// followed within followWait on a loaded host, and the killed tracer left
+// no summary to tell why.
+func (r *javaRig) followedOrLoss(tracer *process, dir string, w *Workload) {
+	r.t.Helper()
+	err := tracer.waitStderr(fmt.Sprintf("following pid %d (hop ", w.PID), followWait)
+	if err == nil {
+		return
+	}
+	_ = stopPatternTracer(tracer)
+	run := Run{Dir: dir}
+	ferr := finishRun(tracer, &run)
+	if run.Loss.Any() {
+		SkipUnexercised(r.t, os.Stdout, fmt.Sprintf("pid %d was not followed, and the run lost or skipped "+
+			"records in the kernel (%s)", w.PID, run.Loss))
+	}
+	r.t.Fatalf("pid %d was not followed: %v; the stopped tracer: %v\n%s", w.PID, err, ferr, run.Logged)
 }
 
 // TestFollowLocalJavaOutbound: a JVM that ran before the session is
 // followed when the target calls it, over loopback and over the rig's
 // eth0 address: it gets the agent once, and its HTTP request and file
-// work after the join are attributed to their Java methods.
+// work after the load are attributed to their Java methods.
 func TestFollowLocalJavaOutbound(t *testing.T) {
 	forEachJDK(t, func(t *testing.T, jdk followJDK) {
 		for name, host := range map[string]string{"loopback": "127.0.0.1", "eth0": rigClientAddr} {
@@ -160,7 +208,7 @@ func TestFollowLocalJavaOutbound(t *testing.T) {
 
 // TestFollowLocalJavaInbound: a JVM client that ran before the session is
 // followed when it calls the target, http-plain's server (a JVM too): it
-// gets the agent once, waits at its gate until the agent joined, and its
+// gets the agent once, waits at its gate until the load is done, and its
 // file work and the two requests after it are attributed. The server's
 // session also has a target that never exits on its own, so the session
 // outlives the client's last records.
@@ -187,8 +235,8 @@ func TestFollowLocalJavaInbound(t *testing.T) {
 		if err := release([]*Workload{client}); err != nil {
 			t.Fatal(err)
 		}
-		r.followed(r.jvmNode(client))
-		r.joined(r.tracer, client)
+		r.followedOrLoss(r.tracer, r.dir, client)
+		r.loaded(r.tracer, client)
 		assertRings(t, client, 1)
 		if err := os.WriteFile(gate, nil, 0o600); err != nil {
 			t.Fatal(err)
@@ -209,8 +257,8 @@ func TestFollowLocalJavaInbound(t *testing.T) {
 func TestFollowLocalJavaOff(t *testing.T) {
 	forEachJDK(t, func(t *testing.T, jdk followJDK) {
 		r := newJavaRig(t, jdk, "-follow-local=false")
-		jvm, url := r.inventory("127.0.0.1")
-		sh := r.shell(url)
+		jvm, port := r.inventory("127.0.0.1")
+		sh := r.shell("127.0.0.1", port)
 		r.trace(sh)
 		if err := release([]*Workload{sh.Workload}); err != nil {
 			t.Fatal(err)
