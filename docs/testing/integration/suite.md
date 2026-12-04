@@ -40,8 +40,10 @@ ior source and what changed:
   `TestFollowLocal*` tests need no other following tracer on
   the host with a different lock file: one would make each
   session follow nothing.
-  Those links and a Java pair with the agent have no
-  end-to-end test yet. A following session's final drain waits
+  Those links have no end-to-end test yet; a followed JVM with
+  the agent has, on JDK 25 and Corretto 21 (the
+  `TestFollowLocalJava*` tests, task tq4). A following session's
+  final drain waits
   for a mark behind its targets' own records. On a real ring
   (`mage bpfRootTest`), `TestDrainMarkAfterRecords` checks that
   the mark comes after 50 opens' records, twice, and
@@ -178,6 +180,10 @@ The tests:
 | `TestFollowLocalUDPStub` | a client of 127.0.0.53:53 leads to the process with two `SO_REUSEPORT` sockets there, not to another one on 127.0.0.54:53 (decision #56) |
 | `TestFollowLocalUDPOff` | with `-follow-local=false` no UDP peer is followed in either direction (decision #45) |
 | `TestFollowLocalHandover` | a following session follows http-plain's server, a JVM in the rig's namespace that a traced shell's curl calls, and loads the agent into it with its own spool; a second session with `-pid` of the JVM, another spool and `-agent` gets its ring: the follower names the hand-over once, the second session reads the ring within 3 s of its ready file (the window, logged), and its `/plain/echo` is attributed java; after it stopped, the follower reads the ring again and attributes `/plain/missing` (decision #58) |
+| `TestFollowLocalJavaOutbound` | per JDK (below) and over loopback and the rig's eth0 address: microservices' `inventory`, a JVM without an agent that runs before the session, is followed when a traced shell's curl reserves stock; the session (`-agent`) loads the agent into it once (one load line, one attach event, one ring mapped, one JEP 451 warning); the stock query after the join is attributed java to `HttpServe#handle`, the unlinks of its exit to `ServiceNode#retire` (decision #45, task tq4) |
+| `TestFollowLocalJavaInbound` | per JDK: http-plain's client, a JVM that runs before the session, is followed when it calls the target, http-plain's server; it gets the agent once and waits at its gate until the agent joined; its file write and unlink after the gate are attributed to `HttpScenario$Followed#write`, its `/plain/echo` and `/plain/missing` to `HttpFetch#call` (decision #45, task tq4) |
+| `TestFollowLocalJavaOff` | per JDK: with `-follow-local=false` and `-agent`, the inventory JVM the target calls has no event in the trace, no load line, no ring mapped and no JEP 451 warning, and the tracer says it does not follow (decision #45, task tq4) |
+| `TestFollowLocalJavaTwoProjects` | per JDK, sessions of projects `iormesh-it-a` and `-b` with spools of their own on one inventory JVM. Two followers: A follows it and loads the agent; B's target calls it, and B names A's claim once, traces nothing of it, loads no agent, and spool B holds no ring of it; A has the stock query and the file work, attributed. Follower and target: B targets the JVM (`-pid`, no `-agent`), A hands the ring over, the JVM still maps one ring, and B, not A, has the stock query and the file work, attributed (decisions #55 and #58, task tq4) |
 | `TestBuildTwoSessions` | session A traces http-plain's server and client (its correlator fuses their loopback connection), session B beside it the server alone: the build over both counts exactly what the build over A alone counts — sockets, unresolved halves, the rollup's events and stream bytes — and the two traces hold the six `http` events once (decision #58) |
 | `TestFollowLocalDrainSwitch` | the target exits with eight connections open while a followed server forks a child without pause: the session ends `targets_exited` within 15 s and without a cut-off, the target's last write is in the trace, the server runs on, and the trace has only the target, the server and children it forked (decision #53); an acceptance test, not red evidence: it likely passes without the switch too, which the cli and root tests cover |
 | `TestSyscallBurstFoldsEveryCall` | a traced 2-thread `syscall-burst` (20 000 ops) loses no record, is folded (events with `args.count`, M2 step 11), and the counts of its write and read events on its own files add up to exactly its ops, each call one byte |
@@ -234,6 +240,56 @@ before the gate fails. `internal/buildgate` keeps that list
 equal to the tests the package declares. Set `IORMESH_IT_KEEP=DIR`
 to keep a failed test's trace directories.
 
+## The JDKs of the Java following tests
+
+The `TestFollowLocalJava*` tests run each case once per JDK, as
+the subtests `jdk25` and `corretto21`. Two variables name the
+`java` binaries, as absolute paths; `sudo -n -E` keeps them,
+while sudo's `secure_path` replaces the caller's `PATH`, so a
+`java` put first on that `PATH` never reaches the root tests:
+
+- `IORMESH_JDK25_JAVA`: a JDK 25 `java`. Unset, the tests use
+  the `java` on the test binary's own `PATH` (root's; on the
+  laptop `/usr/bin/java`, OpenJDK 25.0.5).
+- `IORMESH_CORRETTO21_JAVA`: Amazon Corretto 21's `java`. Unset,
+  the `corretto21` subtests skip with a message naming the
+  variable, and the gate fails on that skip.
+
+Each subtest logs the binary, where it came from (the variable
+or `PATH`), its resolved path and its `java -version`, and fails
+unless that says the wanted release (and `Corretto` for
+Corretto). It then checks `/proc/<pid>/exe` of every JVM it
+starts against the resolved path, and logs it: the proof of
+which JVM ran.
+
+Corretto 21 is a local tarball, used only by these tests; nothing
+is installed on the host and nothing goes on a global `PATH`.
+Task tq4 used 21.0.13.1.2 for linux x64 (2026-12-04). To provide
+it:
+
+1. Pick an exact version from the release list on GitHub
+   (`corretto/corretto-21`, Releases), never a `latest` link, and
+   download its `amazon-corretto-<version>-linux-x64.tar.gz` and
+   the `.sig` beside it from
+   `https://corretto.aws/downloads/resources/<version>/` into a
+   new, empty directory, such as `bin/jdk/download/` (`bin/` is
+   gitignored).
+2. Compare the tarball's `sha256sum` with the SHA256 the release
+   lists for it.
+3. Fetch the Corretto key (`https://yum.corretto.aws/corretto.key`),
+   check that its fingerprint is
+   `6DC3 636D AE53 4049 C8B9 4623 A122 542A B04F 24E3` (the key id
+   `A122542AB04F24E3` the Corretto download page names), import it
+   into a keyring of its own (`gpg --homedir DIR --import`), and
+   check the `.sig` with `gpg --homedir DIR --verify`: a good
+   signature from "Amazon Services LLC (Amazon Corretto
+   release)".
+4. Extract it with plain `tar -xzf … -C bin/jdk/corretto-21`,
+   into a new, empty directory.
+5. Set `IORMESH_CORRETTO21_JAVA` to the absolute path of its
+   `bin/java` (for tq4's, the checkout's
+   `bin/jdk/corretto-21/amazon-corretto-21.0.13.1.2-linux-x64/bin/java`)
+   and run `mage integrationTest`.
 
 ## M2 acceptance (2026-11-19)
 

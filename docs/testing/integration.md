@@ -84,7 +84,8 @@ the replacement:
 Each part is its own file; open only the one you need.
 
 - [The suite today](integration/suite.md) — what the integration suite
-  covers; M2 acceptance.
+  covers; the JDKs of the Java following tests and how to provide
+  Corretto 21; M2 acceptance.
 - [M3 scenarios and live attach](integration/m3.md) — M3 scenarios
   ahead of the agent; live attach (ge4).
 - [M4 on the rig](integration/m4.md) — the microservices scenario

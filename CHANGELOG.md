@@ -87,6 +87,13 @@ then the features and changes of the latest round.
   it says that its connections may be missing.
 - Late Java attach: a JVM started after the session gets the
   agent ([java-attach.md](docs/java-attach.md)).
+- End-to-end tests of following a running JVM with the agent, on
+  JDK 25 and Amazon Corretto 21 (each named by an environment
+  variable and checked in the JVM's `/proc/<pid>/exe`), in both
+  directions, over a non-loopback address, opted out, and with
+  two projects on one JVM
+  ([testing.md](docs/testing.md), "The JDKs of the Java following
+  tests"). http-plain's client takes `--attach-gate` for them.
 - `sendmsg`, `recvmsg`, `sendmmsg` and `recvmmsg` tracing
   ([schema.md](docs/schema.md)).
 - Pod, namespace and container id on every event of an in-pod

@@ -46,6 +46,13 @@ then open only the part you need.
   suite, and the rig runs for M2–M6.
   - [The suite today](testing/integration/suite.md) — what the integration
     suite covers; M2 acceptance.
+    - [The JDKs of the Java following
+      tests](testing/integration/suite.md#the-jdks-of-the-java-following-tests)
+      — JDK 25 and Amazon Corretto 21, named by `IORMESH_JDK25_JAVA` and
+      `IORMESH_CORRETTO21_JAVA` (sudo's `secure_path` hides a `java` on
+      the caller's `PATH`), and how to provide Corretto 21: a pinned
+      tarball under `bin/jdk/`, checked against its SHA256 and GPG
+      signature, nothing installed.
   - [M3 scenarios and live attach](testing/integration/m3.md) — M3 scenarios
     ahead of the agent; live attach (ge4).
   - [M4 on the rig](testing/integration/m4.md) — the microservices scenario
