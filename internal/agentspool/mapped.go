@@ -32,6 +32,11 @@ var (
 	ErrNoMappedRing = errors.New("agentspool: the process maps no ring")
 	// ErrGone: the process is gone, or its pid is another process's now.
 	ErrGone = errors.New("agentspool: the process is gone")
+	// ErrOtherPIDNamespace: the process sees another pid than the
+	// tracer's for it. The join keys rings by the tracer's pid and the
+	// ring's header holds the JVM's own, so such a process is not looked
+	// up (decision #58), as staging refuses it; never retried.
+	ErrOtherPIDNamespace = errors.New("agentspool: the process is in another PID namespace")
 )
 
 // monoToBoot is boot − mono now, ns: the header's creation stamp is on
@@ -63,8 +68,10 @@ var procDirUID = func(dfd int) (uint32, error) {
 // even if the pid is reused. Candidates are shared read-write mappings at
 // offset 0 named <pid>.ring or <pid>.<hex>.ring (deleted or not) with the
 // pid the JVM sees, which must be the tracer's own number for it (the
-// join keys rings by pid; another PID namespace is refused, as staging
-// refuses it). Exactly one may pass: two make an error (ErrNotRing). The
+// join keys rings by pid; another PID namespace is refused with
+// ErrOtherPIDNamespace, as staging refuses it). A ring whose header is
+// not written yet is ErrNotReady, as in a spool. Exactly one may pass:
+// two make an error (ErrNotRing). The
 // ring is never removed by this session (Remove does nothing): its spool
 // is another's, whose scan removes it once its JVM is gone.
 func FindMapped(procRoot string, pid uint32, start uint64) (*Ring, error) {
@@ -123,7 +130,7 @@ func readMappedProc(dfd int, pid uint32, start uint64) (mappedProc, error) {
 	}
 	ns, ok := innermostPID(status)
 	if !ok || ns != pid {
-		return p, fmt.Errorf("pid %d: in another PID namespace (pid %d there): %w", pid, ns, ErrNotRing)
+		return p, fmt.Errorf("pid %d: in another PID namespace (pid %d there): %w", pid, ns, ErrOtherPIDNamespace)
 	}
 	p.nsPID = ns
 	return p, nil

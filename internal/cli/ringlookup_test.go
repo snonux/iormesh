@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -139,6 +140,33 @@ func TestJavaLookupGone(t *testing.T) {
 	if out := lt.o.stderr.(*bytes.Buffer).String(); !bytes.Contains([]byte(out), []byte("pid 20")) ||
 		bytes.Contains([]byte(out), []byte("pid 10")) {
 		t.Fatalf("stderr %q, want the refused ring of pid 20 named, the gone pid 10 not", out)
+	}
+}
+
+// TestJavaLookupNotReadyOrNamespaced (review of task rq4): a ring whose
+// header the agent has not finished (ErrNotReady) is no ring yet, tried
+// again on the backoff, as the spool scan tries it again; a process in
+// another PID namespace is not looked up (decision #58), quietly, as a
+// process gone is: neither is named, nor counted as a skipped ring.
+func TestJavaLookupNotReadyOrNamespaced(t *testing.T) {
+	lt := newLookupTest(t)
+	findMapped = func(pid uint32, start uint64) (correlate.AgentRing, error) {
+		lt.asks[pid] = append(lt.asks[pid], lt.now.Sub(lt.start))
+		if pid == 10 {
+			return nil, fmt.Errorf("pid 10's mapped ring: %w", agentspool.ErrNotReady)
+		}
+		return nil, fmt.Errorf("pid 20: %w", agentspool.ErrOtherPIDNamespace)
+	}
+	lt.o.tracedFrom(10, 10_000, 0)
+	lt.o.tracedFrom(20, 20_000, 0)
+	for _, d := range []time.Duration{0, time.Second, 3 * time.Second} {
+		lt.scanAt(d)
+	}
+	if len(lt.asks[10]) != 3 || len(lt.asks[20]) != 1 {
+		t.Fatalf("asks %v, want pid 10 three times, pid 20 once", lt.asks)
+	}
+	if out := lt.o.stderr.(*bytes.Buffer).String(); out != "" || lt.o.skipped != 0 {
+		t.Fatalf("stderr %q, %d skipped; want neither named nor counted", out, lt.o.skipped)
 	}
 }
 

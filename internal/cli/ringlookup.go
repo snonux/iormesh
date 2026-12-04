@@ -82,7 +82,11 @@ func (o *javaOutput) lookFor(pid uint32, start uint64) {
 	o.looks[k] = &ringLookup{next: lookupNow()}
 }
 
-// lookups tries the lookups that are due and returns the rings found.
+// lookups tries the lookups that are due and returns the rings found. A
+// process with no ring yet is tried again on the backoff; one gone, or in
+// another PID namespace (decision #58: not looked up), is dropped
+// quietly; any other failure is a refused ring, named and counted as the
+// spool's skipped files are.
 func (o *javaOutput) lookups() []correlate.AgentRing {
 	o.lookMu.Lock()
 	defer o.lookMu.Unlock()
@@ -96,11 +100,12 @@ func (o *javaOutput) lookups() []correlate.AgentRing {
 		switch {
 		case err == nil:
 			out = append(out, r)
-		case errors.Is(err, agentspool.ErrNoMappedRing) && l.tries < len(lookupDelays):
+		case noRingYet(err) && l.tries < len(lookupDelays):
 			l.next = now.Add(lookupDelays[l.tries])
 			l.tries++
 			continue
-		case errors.Is(err, agentspool.ErrNoMappedRing), errors.Is(err, agentspool.ErrGone):
+		case noRingYet(err), errors.Is(err, agentspool.ErrGone),
+			errors.Is(err, agentspool.ErrOtherPIDNamespace):
 		default:
 			o.skipped++
 			o.warn(fmt.Errorf("skipped agent ring of pid %d: %w", k.pid, err))
@@ -111,4 +116,11 @@ func (o *javaOutput) lookups() []correlate.AgentRing {
 		o.lookFull = false
 	}
 	return out
+}
+
+// noRingYet says a lookup found no ring to read yet: none mapped (no
+// agent yet), or one whose header the agent has not finished, which the
+// spool scan tries again too (agentspool.ErrNotReady).
+func noRingYet(err error) bool {
+	return errors.Is(err, agentspool.ErrNoMappedRing) || errors.Is(err, agentspool.ErrNotReady)
 }

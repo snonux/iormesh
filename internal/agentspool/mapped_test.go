@@ -148,8 +148,14 @@ func TestFindMapped(t *testing.T) {
 			p.mapFile(path, "/s/4242.ring", "rw-s")
 			old := procDirUID
 			procDirUID = func(int) (uint32, error) { return uint32(os.Getuid()) + 1, nil }
-			t.Cleanup(func() { procDirUID = old })
+			p.t.Cleanup(func() { procDirUID = old }) // the subtest's: later cases see the real owner
+
 		}, ErrNotRing},
+		{"header not written yet", func(p *fakeProc) {
+			path, w := newTestRing(t, testCap)
+			le.PutUint64(w.mem[0:], 0)
+			p.mapFile(path, "/s/4242.ring", "rw-s")
+		}, ErrNotReady},
 		{"header names another pid", func(p *fakeProc) {
 			path, w := newTestRing(t, testCap)
 			le.PutUint64(w.mem[offPID:], 999)
@@ -159,7 +165,7 @@ func TestFindMapped(t *testing.T) {
 			path, _ := newTestRing(t, testCap)
 			p.mapFile(path, "/s/4242.ring", "rw-s")
 			p.nspid = "4242\t7"
-		}, ErrNotRing},
+		}, ErrOtherPIDNamespace},
 		{"two links", func(p *fakeProc) {
 			path, _ := newTestRing(t, testCap)
 			if err := os.Link(path, path+".2"); err != nil {
