@@ -68,7 +68,9 @@ func readProgMisses(fds []int, read func(fd int) (uint64, error)) (uint64, error
 // commit dd8657894c11 ("bpf: Count missed stats in trace_call_bpf"),
 // posted to bpf-next in September 2023, so presumably Linux 6.7 (no
 // release tag was checked); a kernel without it reads 0 whatever it
-// skipped. Whether el9's 5.14 carries a backport is not tested.
+// skipped. el9's 5.14.0-741.22.1 carries a backport: its trace_call_bpf
+// and bpf_trace_run2 call bpf_prog_inc_misses_counter (read from
+// /proc/kcore in task vq4; no skip was forced there).
 func (t *Tracer) ProgramMisses(program string) (uint64, error) {
 	if t.closed() {
 		return 0, errClosed
