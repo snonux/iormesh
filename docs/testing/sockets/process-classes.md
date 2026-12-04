@@ -110,6 +110,9 @@ These kinds of tests cover decision #48:
     `internal/cli`'s `followseed_test.go` checks the order of insert,
     agent schedule, seeding and line, also with several peers, with
     a seeding that fails, and with a peer that exits at each step.
+    Its `TestPortOwner*` tests check the same for a port's new
+    owners (task 4s4), and an error that ends the session at the
+    take-on.
 - **End to end** (`TestFollowLocalSessionEnd`): a followed server
   forks a child per connection. One that still serves a connection
   is traced and does not keep the session going when its only target

@@ -113,7 +113,9 @@ Part of [Decisions](../decisions.md).
   another login session is not followed (another scope): start
   a new session. An adopted holder
   gets an `attach` event of its own incarnation and the session
-  goes on; stderr names it. No match within the grace ends the
+  goes on; stderr names it once its open sockets were seeded
+  (amended 2026-12-04, task 4s4: [#54](decided/following/seeding.md),
+  "The lines"). No match within the grace ends the
   session `targets_exited`, stderr saying no new owner appeared.
   A service manager — a process whose executable is named
   `systemd`, pid 1 or a user manager, holding a socket-activated

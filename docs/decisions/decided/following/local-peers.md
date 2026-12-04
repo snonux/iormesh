@@ -474,6 +474,9 @@ Part of [Following local peers](../following.md), in
       one seeding covers every peer of a round of the trace loop and
       runs beside it; a peer's line comes once a seeding that began
       after its take-on has ended, which keeps the meaning above.
+      *Amended 2026-12-04 (task 4s4):* the line about a port's new
+      owner now comes the same way and means the same
+      ([#54](seeding.md), "The lines").
   - **Limits for an unprivileged user.** What such a user can
     cause (being followed, agent loads, CPU, memory, trace disk)
     is documented with the limit on each. stderr has one line

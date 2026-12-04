@@ -63,8 +63,22 @@ where the seeding runs and how often").
     second form. What the line means is unchanged. A take-on whose
     error ends the session gets the second form at once and asks for
     nothing, as before; peers of earlier rounds still get their
-    seeding at the end. The line about a port's new owner (#23) still
-    comes before its seeding (task 4s4).
+    seeding at the end. *Amended 2026-12-04 (task 4s4):* the line
+    about a port's new owner or socket-activated service (#23),
+    `port P: following new owner pid N`, came before its seeding.
+    Its owner may hold connections opened before (a client's pool),
+    and whoever waits for the line and then ends one could close it
+    before the seeding saw it, as with a peer. It now means what a
+    peer's line means and comes the same way: once a seeding that
+    began after its take-on has ended, else after the error as
+    `port P: following new owner pid N, but connections it had open
+    may be missing`; an error that ends the session at the take-on
+    gives that form at once. No seeding was added: the owners of one
+    look at the port still share the round's one. Not changed: a
+    followed peer that becomes the owner (#48, `moveHolder`) gets
+    its line at once, as nothing is seeded for it then; its own
+    seeding is the one its peer line waited for, which may still
+    run.
 
   **Races, and what decides each.**
 

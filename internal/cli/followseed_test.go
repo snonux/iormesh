@@ -3,6 +3,7 @@ package cli
 // When a followed peer gets its line (decision #45): after the round's one
 // seeding, so whoever reads the line can end the connection that revealed
 // the peer. followseed_root_test.go forces that order with a real session.
+// A port's new owner gets its line the same way (decision #54, task 4s4).
 
 import (
 	"context"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"iormesh/internal/bpf"
 	"iormesh/internal/target"
@@ -154,6 +156,106 @@ func TestFollowSeedingFails(t *testing.T) {
 	ft.tr.seedErr = nil
 	ft.reveal(10, 22)
 	st.want("insert 22", "seed, agent [20 21 22]", followingLine(22, 1, 10))
+}
+
+// ownerLine is the line about the port's new owner pid once its open
+// sockets were seeded (task 4s4), and ownerUnseenLine the one if they could
+// not be.
+func ownerLine(pid uint32) string { return fmt.Sprintf("port 8080: following new owner pid %d", pid) }
+
+func ownerUnseenLine(pid uint32) string {
+	return ownerLine(pid) + ", but connections it had open may be missing"
+}
+
+// newOwners is a port session whose owner 10 has exited. 20 and 21 run its
+// program and hold the port now, but the session has not looked yet. It
+// never followed either of them.
+func newOwners(t *testing.T) *followTest {
+	t.Helper()
+	ft := newFollowPortTest(t)
+	ft.up(21)
+	ft.owners[21] = ft.owners[20]
+	ft.live[10], ft.holders = false, nil
+	ft.handle(exitOf(10))
+	mustEnded(t, ft.s, false, "within the grace")
+	ft.now = ft.now.Add(2 * time.Second)
+	ft.holders = []uint32{20, 21}
+	return ft
+}
+
+// recordOwnerSteps is recordSteps for new owners. They are targets, whose
+// late attach would start at once; the attacher's context is done, so none
+// starts and the seeding names no agent.
+func recordOwnerSteps(ft *followTest) *stepTracer {
+	st := recordSteps(ft)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	ft.s.late.ctx = ctx
+	return st
+}
+
+// TestPortOwnerSeededBeforeLine (task 4s4): a look at the port takes on all
+// its new owners, and they share the round's one seeding (decision #54).
+// Each one's line comes only once that seeding has ended, as a followed
+// peer's does (decision #45), so whoever waits for it may end a connection
+// the owner had open.
+func TestPortOwnerSeededBeforeLine(t *testing.T) {
+	ft := newOwners(t)
+	st := recordOwnerSteps(ft)
+	mustEnded(t, ft.s, false, "new owners")
+	st.want("insert 20", "insert 21", "seed, agent []", ownerLine(20), ownerLine(21))
+}
+
+// TestPortOwnerSeedingFails: the owners stay targets. After the error, each
+// one's line says that its connections may be missing, so nobody who waits
+// for the plain line goes on.
+func TestPortOwnerSeedingFails(t *testing.T) {
+	ft := newOwners(t)
+	ft.tr.seedErr = errors.New("no iterators")
+	st := recordOwnerSteps(ft)
+	mustEnded(t, ft.s, false, "new owners")
+	st.want("insert 20", "insert 21", "seed, agent []",
+		"connections opened before the session stay unseen: no iterators",
+		ownerUnseenLine(20), ownerUnseenLine(21))
+	if !ft.s.isTarget(20, 1) || !ft.s.isTarget(21, 1) {
+		t.Fatalf("live %v, want both owners as targets", ft.s.live)
+	}
+}
+
+// TestPortOwnerExits: an owner that exits once it was taken on still gets
+// its one line, as its attach event is in the trace.
+func TestPortOwnerExits(t *testing.T) {
+	for _, at := range []string{"insert 21", "seed, agent []"} {
+		t.Run(at, func(t *testing.T) {
+			ft := newOwners(t)
+			st := recordOwnerSteps(ft)
+			st.at = func(step string) {
+				if step == at {
+					ft.live[20] = false
+				}
+			}
+			mustEnded(t, ft.s, false, "new owners")
+			st.want("insert 20", "insert 21", "seed, agent []", ownerLine(20), ownerLine(21))
+		})
+	}
+}
+
+// TestPortOwnerErrorEndsRound: an error after an owner was taken on ends the
+// session before the round's seeding. The owner gets the second form at
+// once, and nothing asks for a seeding.
+func TestPortOwnerErrorEndsRound(t *testing.T) {
+	ft := newOwners(t)
+	if err := ft.c.Close(); err != nil { // its attach event cannot be written
+		t.Fatal(err)
+	}
+	st := recordOwnerSteps(ft)
+	if _, err := endedWithMarks(ft.s); err == nil {
+		t.Fatal("ended: no error, want the correlator's")
+	}
+	st.want("insert 20", ownerUnseenLine(20))
+	if ft.s.seeds.asked || ft.s.seeds.running {
+		t.Fatalf("seeding asked %v, running %v; want none", ft.s.seeds.asked, ft.s.seeds.running)
+	}
 }
 
 // TestFollowPeerExits: pid 20 exits at each step of the round that takes it

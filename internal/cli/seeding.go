@@ -23,7 +23,8 @@ import "fmt"
 // and sends its result.
 type seeding struct {
 	// asked says a take-on needs a seeding that has not started yet, and
-	// queued holds the lines of the followed peers among them.
+	// queued holds the lines of the followed peers and the port's new
+	// owners among them (task 4s4).
 	asked  bool
 	queued []takenPeer
 	// running says a pass runs, covered are the lines it prints when it
@@ -36,7 +37,8 @@ type seeding struct {
 func newSeeding() *seeding { return &seeding{done: make(chan error, 1)} }
 
 // askSeeding notes that a take-on of this round needs a seeding: its peers
-// get their lines once a seeding that begins after now has ended.
+// and new owners get their lines once a seeding that begins after now has
+// ended.
 func (s *session) askSeeding(peers ...takenPeer) {
 	s.seeds.asked = true
 	s.seeds.queued = append(s.seeds.queued, peers...)
@@ -69,9 +71,9 @@ func (s *session) seedDone() <-chan error {
 
 // seedEnded takes the result err of the pass that ran. A failure costs
 // only the connections opened before their process was taken on, so it is
-// said on stderr and the session goes on. Each peer it covered gets its
-// line (sayFollowing), the plain one if it worked. A seeding that waited
-// starts now.
+// said on stderr and the session goes on. Each peer or owner it covered
+// gets its line (sayFollowing), the plain one if it worked. A seeding that
+// waited starts now.
 func (s *session) seedEnded(err error) {
 	sd := s.seeds
 	sd.running = false

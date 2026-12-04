@@ -180,6 +180,10 @@ then the features and changes of the latest round.
   loop seeded once per take-on (three peers of one batch, or three
   new owners of a port, were three walks of the host's file table)
   and read no record meanwhile.
+- The line `port P: following new owner pid N` (and `… socket-activated
+  service …`) comes once the owner's open sockets were seeded, as a
+  followed peer's does; if that failed, it says that its connections
+  may be missing (decisions.md #54, "The lines").
 - Claims between sessions (decisions.md #55): a session that follows
   local peers takes no process on that another live session on the
   host traces. The other sessions' kernel maps are the claims, found

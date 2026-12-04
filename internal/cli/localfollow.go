@@ -426,12 +426,15 @@ func (s *session) seePeers(r target.PeerResult) []incarnation {
 	return ready
 }
 
-// takenPeer is a peer a round took on, with what its line names: its hop
-// then and the connection that revealed it.
+// takenPeer is a process a round took on, with what its line names: for a
+// peer its hop then and the connection that revealed it; for a holder of a
+// port session's port (traceHolder, task 4s4) what it is to the port ("new
+// owner", "socket-activated service"), set only for such a holder.
 type takenPeer struct {
-	p   incarnation
-	hop int
-	via target.PeerQuery
+	p    incarnation
+	hop  int
+	via  target.PeerQuery
+	what string
 }
 
 // takePeers follows ready, and the peers each adoption lets it follow.
@@ -493,11 +496,16 @@ func (s *session) adoptPeers(ready []incarnation) ([]takenPeer, error) {
 }
 
 // sayFollowing prints t's line: the plain one once its open sockets were
-// seeded, else one that says that its connections may be missing.
+// seeded, else one that says that its connections may be missing. A port's
+// holder has the port's line (decision #23), with the same two forms.
 func (s *session) sayFollowing(t takenPeer, seeded bool) {
 	but := ""
 	if !seeded {
 		but = ", but connections it had open may be missing"
+	}
+	if t.what != "" {
+		_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d%s\n", s.follow.port, t.what, t.p.pid, but)
+		return
 	}
 	_, _ = fmt.Fprintf(s.log, "iormesh: following pid %d%s (hop %s): %s of pid %d\n",
 		t.p.pid, but, hopText(t.hop), connText(t.via), t.via.PID)

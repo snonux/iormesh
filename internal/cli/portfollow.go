@@ -290,15 +290,19 @@ func (s *session) refuseHolder(pid uint32, why string) {
 }
 
 // traceHolder traces pid, a holder of the port whose identity id was
-// checked against the listing: taken on by addRunning, into the live set, a stderr line naming it as what,
-// an -agent late attach (task lh4), the correlator's attach event of
-// this incarnation, and a request for the seeding of its open sockets
-// (task cm4), which the round's one seeding serves (decision #54). It
-// reports whether pid is a target now. A holder the session follows as a
-// local peer already is only moved (moveHolder). On a kernel without exact
-// starts no holder is taken on (decision #51): the activation could not
-// tell it from a later process of its pid, and a session never guesses an
-// owner.
+// checked against the listing: taken on by addRunning, into the live set,
+// an -agent late attach (task lh4), the correlator's attach event of this
+// incarnation, and a request for the seeding of its open sockets (task
+// cm4), which the round's one seeding serves (decision #54). Its stderr
+// line, naming it as what, comes once that seeding has ended (seedEnded),
+// as a followed peer's does (decision #45, task 4s4): whoever waits for it
+// may end a connection the holder had open, so the seeding must have seen
+// it by then. If the seeding fails, or an error ends the session before
+// it, the line says that connections may be missing. It reports whether
+// pid is a target now. A holder the session follows as a local peer
+// already is only moved (moveHolder). On a kernel without exact starts no
+// holder is taken on (decision #51): the activation could not tell it from
+// a later process of its pid, and a session never guesses an owner.
 func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (bool, error) {
 	if !s.tr.StartsKnown() {
 		s.noStart[pid] = true // the summary counts each once; one line says why
@@ -316,15 +320,17 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 	if err != nil || !added {
 		return false, err
 	}
-	_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d\n", s.follow.port, what, pid)
+	t := takenPeer{p: incarnation{pid, id.StartNS}, what: what}
 	s.late.exec(pid)
 	if err := errors.Join(s.takeOn(pid, id), s.movedTarget(pid, id.StartNS)); err != nil {
+		s.sayFollowing(t, false) // the session ends: no seeding for it
 		return true, err
 	}
 	// It ran before the session took it on: its open connections need
 	// seeding like the start targets' (decision #35), by the round's one
-	// seeding (decision #54), which also covers the port's other new owners.
-	s.askSeeding()
+	// seeding (decision #54), which also covers the port's other new owners
+	// and prints the line.
+	s.askSeeding(t)
 	return true, nil
 }
 
