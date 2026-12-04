@@ -13,7 +13,8 @@ import (
 // udpHosts are the host's own addresses a client that binds none reaches
 // from the same address: the destination is its own preferred source.
 // A secondary address is left out: its local route's source was not read
-// (decision #56).
+// (decision #56). The tests add the primary addresses of a bond, a VLAN
+// and a bridge where their modules are loaded (withLinks).
 var udpHosts = map[string]string{"loopback": "127.0.0.1", "eth0": rigClientAddr, "vip": followVIP,
 	"ipv6": followIPv6, "ipv6 loopback": "::1"}
 
@@ -22,10 +23,11 @@ var udpHosts = map[string]string{"loopback": "127.0.0.1", "eth0": rigClientAddr,
 // of those addresses; its work from then on is traced, and an unrelated
 // UDP service stays untraced.
 func TestFollowLocalUDPOutbound(t *testing.T) {
-	for name, host := range udpHosts {
+	for name, host := range withLinks(t, udpHosts) {
 		t.Run(name, func(t *testing.T) {
 			f := newFollowRig(t, "-follow-local")
 			followAddresses(t, f.rig)
+			buildLinkOf(t, f.rig, name)
 			service := net.JoinHostPort(host, followPort)
 			a, b, other := f.local(), f.local(), f.local()
 			b.do("udpserve " + service)
@@ -48,10 +50,11 @@ func TestFollowLocalUDPOutbound(t *testing.T) {
 // connects a UDP socket to the target's unconnected one is followed when
 // the target answers it (case 3), at each of those addresses.
 func TestFollowLocalUDPInbound(t *testing.T) {
-	for name, host := range udpHosts {
+	for name, host := range withLinks(t, udpHosts) {
 		t.Run(name, func(t *testing.T) {
 			f := newFollowRig(t, "-follow-local")
 			followAddresses(t, f.rig)
+			buildLinkOf(t, f.rig, name)
 			service := net.JoinHostPort(host, followPort)
 			s, c := f.local(), f.local()
 			s.do("udpserve " + service)

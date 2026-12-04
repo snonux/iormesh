@@ -260,7 +260,9 @@ func followAddresses(t *testing.T, rig meshRig) {
 	rigCmd(t, "ip", "-n", rig.client, "-6", "addr", "add", followIPv6+"/64", "dev", "eth0", "nodad")
 }
 
-// followHosts are the host's own addresses, whatever they are on.
+// followHosts are the host's own addresses, whatever they are on. The
+// tests add those on a bond, a VLAN and a bridge where their modules are
+// loaded (withLinks, followlinks_test.go).
 var followHosts = map[string]string{"loopback": "127.0.0.1", "eth0": rigClientAddr, "secondary": "10.231.0.7",
 	"vip": followVIP, "ipv6": followIPv6, "ipv6 loopback": "::1"}
 
@@ -270,10 +272,11 @@ var followHosts = map[string]string{"loopback": "127.0.0.1", "eth0": rigClientAd
 // revealed it fuses, and an unrelated process stays untraced. No process
 // connects to the target, so only this direction can find the server.
 func TestFollowLocalOutbound(t *testing.T) {
-	for name, host := range followHosts {
+	for name, host := range withLinks(t, followHosts) {
 		t.Run(name, func(t *testing.T) {
 			f := newFollowRig(t, "-follow-local")
 			followAddresses(t, f.rig)
+			buildLinkOf(t, f.rig, name)
 			server := net.JoinHostPort(host, followPort)
 			a, b, other, friend := f.local(), f.local(), f.local(), f.local()
 			b.do("listen " + server)
@@ -300,10 +303,11 @@ func TestFollowLocalOutbound(t *testing.T) {
 // addresses. The target connects to nothing, so only this direction can
 // find the client.
 func TestFollowLocalInbound(t *testing.T) {
-	for name, host := range followHosts {
+	for name, host := range withLinks(t, followHosts) {
 		t.Run(name, func(t *testing.T) {
 			f := newFollowRig(t, "-follow-local")
 			followAddresses(t, f.rig)
+			buildLinkOf(t, f.rig, name)
 			server := net.JoinHostPort(host, followPort)
 			s, c := f.local(), f.local()
 			s.do("listen " + server)
