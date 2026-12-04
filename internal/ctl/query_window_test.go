@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // TestQueryWindowBadSegment (review of task ik4, anchor changed by task

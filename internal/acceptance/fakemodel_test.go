@@ -5,8 +5,8 @@ import (
 	"slices"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // model is the view model the fake build writes for projects.

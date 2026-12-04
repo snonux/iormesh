@@ -12,7 +12,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // servicesCommand is `iormeshctl services [VERB] ...` (docs/milestones.md M4

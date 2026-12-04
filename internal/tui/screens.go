@@ -6,7 +6,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // What each screen lists and what its detail pane says about the

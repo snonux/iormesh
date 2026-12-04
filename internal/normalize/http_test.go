@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestCheckHTTP: every declared request field must equal the event's and

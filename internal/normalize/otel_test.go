@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestOtelGoldenIDsDeclaredByScenario: every id the otel golden expects

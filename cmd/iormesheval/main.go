@@ -11,8 +11,8 @@ import (
 	"fmt"
 	"os"
 
-	"iormesh/internal/eval"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 func main() {

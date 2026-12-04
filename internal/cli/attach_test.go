@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/javaattach"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/javaattach"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // fakeLoader records the loads asked of it and answers per pid.

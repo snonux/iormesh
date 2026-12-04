@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // finalRaw encodes ev as sock_final_map holds it.

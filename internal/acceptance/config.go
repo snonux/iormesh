@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // Environment variables the run takes besides the two host arguments

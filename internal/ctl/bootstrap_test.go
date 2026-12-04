@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/hostlayout"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // The bootstrap tests run on deploy's fixture: a registered app1, a

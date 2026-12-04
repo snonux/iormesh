@@ -6,8 +6,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // M2 step 7 (docs/trace-scope.md: local IPC, UDP, poll/epoll): the records of

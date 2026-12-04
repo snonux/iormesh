@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // fakePodEnv makes podEnv return env's values, as the downward API would

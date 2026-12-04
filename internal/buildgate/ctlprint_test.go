@@ -18,7 +18,7 @@ import (
 
 // ctlPkg is the controller's command package: everything iormeshctl
 // prints to the operator's terminal is printed there.
-const ctlPkg = "iormesh/internal/ctl"
+const ctlPkg = "git.buetow.org/iormesh/internal/ctl"
 
 // printFuncs are the fmt functions TestCtlPrintsAreTerminalSafe checks,
 // each with the index of its first value argument; the f-variants'
@@ -39,13 +39,13 @@ var printFuncs = map[string]int{
 // nothing, because termsafe.String leaves printable text, its own output
 // included, unchanged.
 var sanitizers = map[string]bool{
-	"iormesh/internal/termsafe.String": true,
-	"iormesh/internal/termsafe.JSON":   true,
-	"iormesh/internal/termsafe.Lines":  true,
-	ctlPkg + ".safe":                   true,
-	ctlPkg + ".errText":                true,
-	ctlPkg + ".errLines":               true,
-	ctlPkg + ".fileBaseSuggestion":     true,
+	"git.buetow.org/iormesh/internal/termsafe.String": true,
+	"git.buetow.org/iormesh/internal/termsafe.JSON":   true,
+	"git.buetow.org/iormesh/internal/termsafe.Lines":  true,
+	ctlPkg + ".safe":               true,
+	ctlPkg + ".errText":            true,
+	ctlPkg + ".errLines":           true,
+	ctlPkg + ".fileBaseSuggestion": true,
 }
 
 // rawAllowed are the reviewed exceptions, "file.go: expression" to why
@@ -102,7 +102,7 @@ import (
 	"io"
 	"time"
 
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 type level int
@@ -136,7 +136,7 @@ func f(w io.Writer, host string, err error, d time.Duration, args []any) {
 	want := []string{
 		"fixture.go:24: fmt.Fprintf prints host (string) raw",
 		"fixture.go:25: fmt.Fprintln prints err (error) raw",
-		"fixture.go:26: fmt.Fprint prints level(1) (iormesh/internal/ctl.level) raw",
+		"fixture.go:26: fmt.Fprint prints level(1) (git.buetow.org/iormesh/internal/ctl.level) raw",
 		"fixture.go:26: fmt.Fprint prints d (time.Duration) raw",
 		"fixture.go:27: fmt.Printf has a format that is not a constant",
 		"fixture.go:28: fmt.Println spreads args...; list the values",

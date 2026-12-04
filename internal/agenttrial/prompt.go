@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // SystemPrompt replaces the agent CLI's own (claude --system-prompt, pi

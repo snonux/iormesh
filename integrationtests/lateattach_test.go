@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestJavaLateAttach is `run -agent`'s late attach end to end

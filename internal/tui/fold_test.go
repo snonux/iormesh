@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // TestFoldedStepDetail: a folded run's detail (task vg4) says its bytes

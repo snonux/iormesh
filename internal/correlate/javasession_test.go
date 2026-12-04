@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The tests of which agent records a session's trace shows (task yr4).

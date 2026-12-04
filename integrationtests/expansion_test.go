@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/expand"
-	"iormesh/internal/federate"
-	"iormesh/internal/meshcheck"
-	"iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/expand"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/meshcheck"
+	"git.buetow.org/iormesh/internal/normalize"
 )
 
 // Mesh expansion's acceptance on the rig (task tb4; docs/milestones.md M6

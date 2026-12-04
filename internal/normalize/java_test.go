@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // javaMethods is a method table: the JDK frames and the scenario's.

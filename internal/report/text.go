@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // The text rendering, what `iormeshctl show report` prints after the

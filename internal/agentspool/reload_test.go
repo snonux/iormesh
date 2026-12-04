@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/javaattach"
+	"git.buetow.org/iormesh/internal/javaattach"
 )
 
 // TestJavaRepeatedLoadNoLeak (task 8j4): an agent loaded into a JVM that

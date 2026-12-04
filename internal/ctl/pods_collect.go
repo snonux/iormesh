@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8s"
-	"iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/project"
 )
 
 // cutFlag splits a "-key=value" or "--key" argument; key is "" for an

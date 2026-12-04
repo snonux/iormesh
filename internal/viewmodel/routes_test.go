@@ -4,9 +4,9 @@ import (
 	"net/netip"
 	"testing"
 
-	"iormesh/internal/routemap"
-	"iormesh/internal/schema"
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // routeUID is the backend pod's UID in TestRoutesNameTracedPod.

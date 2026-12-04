@@ -3,7 +3,7 @@ package render
 import (
 	"strings"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // Names are the view model's names for the merged graph's nodes, so

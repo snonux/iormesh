@@ -4,7 +4,7 @@ import (
 	"math"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestOverflowingEndSaturates: an event whose wall_ns + latency_ns

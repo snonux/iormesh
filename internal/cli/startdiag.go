@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // Why a start's systemd-run failed (task rf4). systemd-run --quiet

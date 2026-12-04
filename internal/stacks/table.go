@@ -13,7 +13,7 @@ import (
 	"sync"
 	"syscall"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // jobQueue bounds the stacks waiting for the worker. A full queue blocks

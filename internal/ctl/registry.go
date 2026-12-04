@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // ownedFlags are flags the registry entry or deploy sets itself — the

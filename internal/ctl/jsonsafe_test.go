@@ -9,9 +9,9 @@ import (
 	"testing"
 	"unicode"
 
-	"iormesh/internal/expand"
-	"iormesh/internal/report"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/expand"
+	"git.buetow.org/iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // hostile is a traced string a compromised server could plant: a C1 CSI

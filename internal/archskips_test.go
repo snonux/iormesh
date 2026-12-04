@@ -9,8 +9,8 @@ import (
 	"slices"
 	"testing"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/tracepoints"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/tracepoints"
 )
 
 // unexpectedSkips returns the skipped probes that goarch does not excuse:

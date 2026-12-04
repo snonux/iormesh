@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/query"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
-	"iormesh/internal/termsafe"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/query"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // `iormeshctl query` (docs/milestones.md M5 "Query / slice interface", task

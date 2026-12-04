@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // Two pods of the namespace filter's tests (task sh4).

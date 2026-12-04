@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"iormesh/internal/pathtmpl"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/pathtmpl"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // withPaths is the mesh fixture with a1's two client requests and b1's

@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	iortypes "iormesh/internal/types"
+	iortypes "git.buetow.org/iormesh/internal/types"
 )
 
 type syscallSemantics struct {

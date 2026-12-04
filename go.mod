@@ -1,4 +1,4 @@
-module iormesh
+module git.buetow.org/iormesh
 
 go 1.26.0
 

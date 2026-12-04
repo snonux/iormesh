@@ -31,9 +31,9 @@ import (
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/buildenv"
-	"iormesh/internal/containerbuild"
-	"iormesh/internal/gatecmd"
+	"git.buetow.org/iormesh/internal/buildenv"
+	"git.buetow.org/iormesh/internal/containerbuild"
+	"git.buetow.org/iormesh/internal/gatecmd"
 )
 
 // Build-input and output paths of the BPF and generation targets. They

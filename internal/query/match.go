@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // maxTracked bounds each piece of state the filters build from earlier

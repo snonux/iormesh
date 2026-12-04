@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestChildChecker: the segment check runs in a child of this binary

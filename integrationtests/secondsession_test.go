@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The tests of which requests a session shows when the agent's ring holds

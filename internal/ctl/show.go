@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"iormesh/internal/termsafe"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // `iormeshctl refresh` and `iormeshctl show` (docs/milestones.md M4 "Three

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // ms is a millisecond in ns; base an instant well inside the test

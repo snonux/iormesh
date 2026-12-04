@@ -1,6 +1,6 @@
 package federate
 
-import "iormesh/internal/schema"
+import "git.buetow.org/iormesh/internal/schema"
 
 // Which data messages the clock bounds may use (docs/milestones.md M4, "Clock
 // reconciliation from the traffic itself"; task jf4).

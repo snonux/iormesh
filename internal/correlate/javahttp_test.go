@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // lossyRing is a fakeRing whose agent reports the given losses.

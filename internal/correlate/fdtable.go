@@ -5,8 +5,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // The fd lifecycle (M2 step 6, docs/trace-scope.md "Descriptor lifecycle"):

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"iormesh/internal/hostlayout"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/hostlayout"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // The one sudoers rule (docs/milestones.md M4, decision #1) lets a deploying

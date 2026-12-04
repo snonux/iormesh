@@ -3,7 +3,7 @@ package normalize
 import (
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestBracketKeepsForkedChildren: a process without markers that a

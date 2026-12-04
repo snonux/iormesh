@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"strings"
 
-	"iormesh/internal/pathtmpl"
+	"git.buetow.org/iormesh/internal/pathtmpl"
 )
 
 // Origins: where an entry of the compiled table came from.

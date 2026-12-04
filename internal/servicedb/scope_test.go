@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // localConn is a fused connection on host between two apps of project,

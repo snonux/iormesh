@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // TestInterruptStillTearsDown: a run cancelled mid-way (^C during the

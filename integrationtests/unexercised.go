@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"iormesh/internal/gatecmd"
+	"git.buetow.org/iormesh/internal/gatecmd"
 )
 
 // skipVerdict is what SkipUnexercised needs of a test (*testing.T).

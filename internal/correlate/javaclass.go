@@ -1,8 +1,8 @@
 package correlate
 
 import (
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // methodKey identifies a method table row (task fe4): a frame of one

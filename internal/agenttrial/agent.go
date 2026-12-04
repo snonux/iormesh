@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // Agent is the model under trial: one call is one turn (decision #37:

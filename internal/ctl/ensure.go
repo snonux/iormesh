@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8s"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // `iormeshctl ensure [-project P]... [HOST|POD...]` (docs/milestones.md M4 "No

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // hostile is trace text written to break out of every context the page

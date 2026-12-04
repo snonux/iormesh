@@ -15,7 +15,7 @@ import (
 
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/containerbuild"
+	"git.buetow.org/iormesh/internal/containerbuild"
 )
 
 // SelinuxRPM builds the iormesh-selinux RPM and its source RPM into

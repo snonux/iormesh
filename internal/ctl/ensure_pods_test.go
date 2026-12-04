@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // podOnlyRegistry is podRegistry's pod: entry alone, so a bare `ensure`

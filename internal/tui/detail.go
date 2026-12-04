@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // The detail pane: what the selected row is, in full. Where a text view

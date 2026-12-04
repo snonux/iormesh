@@ -7,11 +7,11 @@ import (
 	"os"
 	"path/filepath"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/bpf"
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // javaOutput is a -spool run's Java join (M3): the spool directory the

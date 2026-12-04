@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // symbolRE matches one expectation symbol: $p1 (process), $t1 (thread),

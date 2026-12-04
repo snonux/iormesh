@@ -6,7 +6,7 @@ import (
 	"math"
 	"strconv"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // truncatedReserve is the longest truncation record: both counts at

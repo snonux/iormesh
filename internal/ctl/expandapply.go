@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/expand"
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/expand"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // `iormeshctl expand -apply` (docs/milestones.md M6 "Apply", "Rounds"): one

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // testConfig is a full config on two fake hosts, with local inputs that

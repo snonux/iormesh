@@ -3,8 +3,8 @@ package correlate
 import (
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // creatFlags is what creat(2) is defined as: O_CREAT|O_WRONLY|O_TRUNC.

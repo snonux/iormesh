@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // hostGate hands out a Transport for the two named hosts and refuses

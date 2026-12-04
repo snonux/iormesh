@@ -21,8 +21,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // The edgepeer brackets of the PID reuse choreography.

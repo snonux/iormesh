@@ -7,7 +7,7 @@ import (
 	"os/exec"
 	"strings"
 
-	"iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/project"
 )
 
 // The tracer's systemd units (docs/milestones.md M4, decision #19): one

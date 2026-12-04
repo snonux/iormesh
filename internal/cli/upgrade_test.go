@@ -12,7 +12,7 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/release"
 )
 
 // upgradeRig is a temporary install layout the test's own uid owns, with

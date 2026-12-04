@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestInitialSnapshotLocalPair (decision #35, task cm4): a same-host

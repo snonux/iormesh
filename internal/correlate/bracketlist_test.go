@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/agentspool"
 )
 
 // TestBracketListMatchesSlice holds the chunked list to the plain sorted

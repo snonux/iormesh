@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // BenchmarkWriterEvent is the segment writer's whole per-event cost on

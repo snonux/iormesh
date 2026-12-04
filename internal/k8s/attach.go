@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/project"
 )
 
 // Waiting for a debug tracer to attach (task ef4). `kubectl debug`

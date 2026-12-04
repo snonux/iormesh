@@ -7,7 +7,7 @@ import (
 	"net/netip"
 	"slices"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // Why a peer is not a candidate (Skip.Reason). Each one names a fact the

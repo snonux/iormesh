@@ -10,9 +10,9 @@ import (
 	"regexp"
 	"slices"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/project"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // TracesMount is where the size-bounded emptyDir (#13) is mounted in the

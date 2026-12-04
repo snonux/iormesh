@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Options tune a merge.

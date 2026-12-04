@@ -7,7 +7,7 @@ import (
 
 	"modernc.org/sqlite"
 
-	"iormesh/internal/pathtmpl"
+	"git.buetow.org/iormesh/internal/pathtmpl"
 )
 
 // Path templates (task xh4, internal/pathtmpl). Observe stores every

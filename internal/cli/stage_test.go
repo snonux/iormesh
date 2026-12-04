@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/javaattach"
+	"git.buetow.org/iormesh/internal/javaattach"
 )
 
 // fakeStage is a stage in a temporary directory: the paths the JVM is

@@ -3,7 +3,7 @@ package viewmodel
 import (
 	"slices"
 
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // Safe is safeModel for a renderer outside this package: the TUI

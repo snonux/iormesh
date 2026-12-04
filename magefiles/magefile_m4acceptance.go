@@ -16,8 +16,8 @@ import (
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/acceptance"
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/acceptance"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // M4Acceptance deploys to, traces on and finally removes iormesh from

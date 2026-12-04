@@ -16,8 +16,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/javaattach"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/javaattach"
 )
 
 // agentLoader live-loads the Java agent into one JVM (decision #2's

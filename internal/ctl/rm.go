@@ -7,9 +7,9 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/project"
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // `iormeshctl rm [-project P] [-force] HOST` (docs/milestones.md M4 "Cleanup

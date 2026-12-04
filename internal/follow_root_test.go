@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	ibpf "iormesh/internal/bpf"
-	tspec "iormesh/internal/target"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	tspec "git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // forkingScript makes bash fork a child that execs bash, which opens,

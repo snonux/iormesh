@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Decision #3: the server keeps no graph — a segment holds events and

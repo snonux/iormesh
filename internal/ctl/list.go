@@ -7,7 +7,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // `iormeshctl list [-registry FILE]` (task ph4) prints the registry: one

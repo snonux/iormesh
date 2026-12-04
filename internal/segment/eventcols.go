@@ -7,7 +7,7 @@ import (
 
 	parquetgo "github.com/parquet-go/parquet-go"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The events file's leaf columns, in the order of the parquet schema

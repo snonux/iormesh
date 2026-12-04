@@ -6,7 +6,7 @@ import (
 	"io"
 	"net/netip"
 
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // WriteText prints a proposal as `iormeshctl expand` shows it: the

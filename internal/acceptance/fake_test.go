@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // fakeWorld plays both servers and iormeshctl for the dry run: enough

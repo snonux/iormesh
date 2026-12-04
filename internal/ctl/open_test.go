@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/site"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/site"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // sitePath is the site line of build's or open's output.

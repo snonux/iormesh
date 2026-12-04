@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"iormesh/internal/release"
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // keygenCommand makes the operator's minisign key pair without a terminal

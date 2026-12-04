@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 const uid2 = "9d8e7f60-1a2b-4c3d-8e9f-0a1b2c3d4e5f"

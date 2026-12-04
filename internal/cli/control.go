@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/hostlayout"
-	"iormesh/internal/project"
-	"iormesh/internal/release"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/hostlayout"
+	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // installRoot is what uninstall removes: the binary and the default

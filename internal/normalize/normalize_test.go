@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestNormalizeDeterministic: the same trace normalized twice is

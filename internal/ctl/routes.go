@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8s"
-	"iormesh/internal/k8sname"
-	"iormesh/internal/routemap"
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // The route map (docs/milestones.md M7, decision #15). Two sources, compiled

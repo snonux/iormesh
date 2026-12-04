@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // Command is cmd/iormeshtrial: -version, the flags, the run, and the

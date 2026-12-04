@@ -3,8 +3,8 @@ package correlate
 import (
 	"testing"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // tickJoin is a Correlator feeding a joinTest's JavaJoin, both on the

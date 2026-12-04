@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // The registry's Kubernetes sections (docs/milestones.md M7, decision #18 —

@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/redact"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/redact"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // JavaJoin attributes the syscall events of JVMs running the iormesh agent

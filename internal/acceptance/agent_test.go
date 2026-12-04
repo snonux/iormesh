@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // wantAgentProjects maps each microservices JVM — host, role and --dir —

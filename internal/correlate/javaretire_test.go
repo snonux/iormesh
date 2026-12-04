@@ -3,7 +3,7 @@ package correlate
 import (
 	"testing"
 
-	"iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/agentspool"
 )
 
 // pollAt moves the test clock to now and polls.

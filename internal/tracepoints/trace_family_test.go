@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestFamilySyscallsAreAttachableKinds: every syscall a family can attach

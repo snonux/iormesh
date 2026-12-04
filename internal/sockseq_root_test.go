@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // The M4 tcp_sock fields of tcp_state_event (snd_una, rcv_nxt,

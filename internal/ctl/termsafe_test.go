@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/k8s"
-	"iormesh/internal/routemap"
-	"iormesh/internal/servicedb"
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // escText is text a compromised host, cluster or file system could hand

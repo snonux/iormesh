@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // execRecord is the exec report of pid with argv (NUL-separated, as the

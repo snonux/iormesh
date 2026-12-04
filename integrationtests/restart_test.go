@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // restartPattern matches RestartApp's command line (java … -cp <jar>

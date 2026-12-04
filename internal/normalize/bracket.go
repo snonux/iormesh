@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Bracket errors. A golden check on a trace without a complete bracket

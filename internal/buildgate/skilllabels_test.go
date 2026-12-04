@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/agenttrial"
+	"git.buetow.org/iormesh/internal/agenttrial"
 )
 
 // The skill's explanation form (docs/skills/iormesh/SKILL.md, section 2)

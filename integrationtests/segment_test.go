@@ -14,8 +14,8 @@ import (
 
 	parquetgo "github.com/parquet-go/parquet-go"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // TestParquetSegments: non-java-peer with -native-stacks and -trace-dir

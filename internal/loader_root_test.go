@@ -19,9 +19,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/tracepoints"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/tracepoints"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // target is a bash process that opens, reads and closes probePath with

@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // evidence is what the merge and the registry prove about addresses and

@@ -8,7 +8,7 @@ import (
 	"time"
 	"unsafe"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // A sock_owner_map entry that outlives its socket (task if4): the kernel

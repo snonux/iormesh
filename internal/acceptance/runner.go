@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // Deps are the Runner's connections to the world, injected so the unit

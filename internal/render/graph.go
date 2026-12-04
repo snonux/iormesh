@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Graph layout: one column per host (host ids sorted), its host node on

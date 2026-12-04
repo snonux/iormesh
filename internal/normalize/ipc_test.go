@@ -3,7 +3,7 @@ package normalize
 import (
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // ipcEvent is a minimal valid event of pid 4242 for the step 7 tests.

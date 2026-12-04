@@ -21,9 +21,9 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Scenario is the workload scenario, and the marker bracket, the checks

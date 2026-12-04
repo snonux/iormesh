@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/segment"
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 func (f *fakeTracer) Skipped() []bpf.Probe { return nil }

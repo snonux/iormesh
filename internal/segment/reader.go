@@ -14,7 +14,7 @@ import (
 
 	parquetgo "github.com/parquet-go/parquet-go"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Content values of the iormesh.content footer key: the events file says

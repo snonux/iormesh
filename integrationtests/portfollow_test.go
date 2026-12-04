@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 const (

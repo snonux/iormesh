@@ -3,7 +3,7 @@ package report
 import (
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // selfTrace is one process (pid 50) that calls its own server over

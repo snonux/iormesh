@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // NativeMark is one kernel Java mark (a *types.JavaMarkEvent,

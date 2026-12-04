@@ -9,7 +9,7 @@ import (
 	"io"
 	"strings"
 
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // ErrStaleBuild is a dist/ artifact whose own version stamp is missing or

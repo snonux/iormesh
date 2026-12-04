@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // TestWindowOverlaps (task yh4): a segment's range is its named start

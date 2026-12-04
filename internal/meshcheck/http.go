@@ -1,8 +1,8 @@
 package meshcheck
 
 import (
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // RequestsPaired: the client's and the server's http events pair one to

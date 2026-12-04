@@ -1,8 +1,8 @@
 package correlate
 
 import (
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Signals (M2 step 7, the signal family; docs/trace-scope.md: delivery with

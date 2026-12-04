@@ -7,8 +7,8 @@ import (
 	"io"
 	"time"
 
-	"iormesh/internal/k8s"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // drainPollEvery is how often a run waiting at its disk limit

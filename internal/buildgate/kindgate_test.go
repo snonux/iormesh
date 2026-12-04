@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/gatecmd"
+	"git.buetow.org/iormesh/internal/gatecmd"
 )
 
 // TestKindTestsVerdict: the kind targets (mage k8sAcceptance,

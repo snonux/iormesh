@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"iormesh/internal/expand"
-	"iormesh/internal/federate"
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/expand"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // `iormeshctl expand` (docs/milestones.md M6 "Discover"): list the unresolved

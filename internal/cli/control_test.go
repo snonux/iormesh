@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/hostlayout"
-	"iormesh/internal/segment"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/hostlayout"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // fakeSystemd stands in for systemd-run and systemctl: the unit tests

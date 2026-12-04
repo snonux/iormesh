@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // a1With is the fixture's fused a1 connection carrying only reqs.

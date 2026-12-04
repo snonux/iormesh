@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The http events of the Java join (M3 step 7, decision #22). The agent's

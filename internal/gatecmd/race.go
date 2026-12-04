@@ -10,10 +10,10 @@ import "slices"
 // RaceExcluded are the packages the race gate leaves out, by import path.
 // Each costs far more under -race than it could find:
 //
-//   - iormesh/internal/generate took 2099 s under -race (2026-11-22). Its
+//   - git.buetow.org/iormesh/internal/generate took 2099 s under -race (2026-11-22). Its
 //     tests compile and run many small C harness programs and its Go code
 //     starts no goroutine, so the detector has nothing to watch there.
-//   - iormesh/internal/ctl took 947 s under -race. Its code starts no
+//   - git.buetow.org/iormesh/internal/ctl took 947 s under -race. Its code starts no
 //     goroutine and no test calls t.Parallel; the tests' one goroutine
 //     is runBounded's watchdog (collect_test.go, task bi4), synchronised
 //     by a channel. The packages it drives (segment, federate, k8s) are
@@ -25,7 +25,7 @@ import "slices"
 // first commit; one that turns out slow is added here with its measured
 // cost, and docs/testing.md updated.
 func RaceExcluded() []string {
-	return []string{"iormesh/internal/ctl", "iormesh/internal/generate"}
+	return []string{"git.buetow.org/iormesh/internal/ctl", "git.buetow.org/iormesh/internal/generate"}
 }
 
 // RacePackagesEnv, when set to a space-separated package list, replaces the

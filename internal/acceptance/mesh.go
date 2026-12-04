@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // phaseMesh refreshes once over the whole registry and checks the merged

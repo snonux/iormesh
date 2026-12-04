@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // buildFiles are a build's outputs the byte-for-byte check compares.

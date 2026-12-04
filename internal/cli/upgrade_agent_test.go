@@ -10,7 +10,7 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/release"
 )
 
 // agentMeta is the agent jar signed at the rig's running version (1.2.0).

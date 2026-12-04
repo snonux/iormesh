@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // burstOps and burstThreads size the traced burst: enough calls per thread

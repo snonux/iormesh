@@ -11,8 +11,8 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/release"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // testPassword is the throwaway key's password; no output may hold it.

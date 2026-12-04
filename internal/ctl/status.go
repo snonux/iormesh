@@ -13,9 +13,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8s"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // `iormeshctl status [-project NAME]... [-registry FILE] [K8S]

@@ -4,9 +4,9 @@ import (
 	"path"
 	"strings"
 
-	"iormesh/internal/redact"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/redact"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // cloneThread is CLONE_THREAD: a task_newtask record with it set is a new

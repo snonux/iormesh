@@ -15,9 +15,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"iormesh/internal/k8sname"
-	"iormesh/internal/project"
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // The server registry (docs/milestones.md M4 "Server registry", decisions #12,

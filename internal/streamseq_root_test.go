@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
 
 	"golang.org/x/sys/unix"
 )

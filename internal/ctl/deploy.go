@@ -14,11 +14,11 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/hostlayout"
-	"iormesh/internal/k8s"
-	"iormesh/internal/release"
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // `iormeshctl deploy [-project P] HOST...` (docs/milestones.md M4 "Deploy"):

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal"
-	"iormesh/internal/corereloc"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal"
+	"git.buetow.org/iormesh/internal/corereloc"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // sendmsg, recvmsg, sendmmsg and recvmmsg as socket data calls (task oh4)

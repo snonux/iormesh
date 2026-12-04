@@ -1,8 +1,8 @@
 package correlate
 
 import (
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The dns events of the Java join (task wd4, decision #8). The agent's

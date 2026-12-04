@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/javaattach"
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/javaattach"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // seqLoader answers each pid's loads from a script: the i-th load of a

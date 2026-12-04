@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"testing"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestJavaJoinClasses: frames join the class table (task fe4). Each

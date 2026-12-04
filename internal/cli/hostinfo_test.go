@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // envOf is a getenv over env.

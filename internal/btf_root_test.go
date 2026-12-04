@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal"
-	"iormesh/internal/corereloc"
+	"git.buetow.org/iormesh/internal"
+	"git.buetow.org/iormesh/internal/corereloc"
 )
 
 // el9BTFs are the Rocky 9.9 kernel's BTF per arch, trimmed by `bpftool gen

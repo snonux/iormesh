@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/meshcheck"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/meshcheck"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The microservices scenario as pods (task uh4; docs/milestones.md M0 "Runs on

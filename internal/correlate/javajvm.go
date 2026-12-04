@@ -4,8 +4,8 @@ import (
 	"errors"
 	"sort"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // startTolerance is how much earlier than a process's start (clock-tick

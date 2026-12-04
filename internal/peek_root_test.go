@@ -3,7 +3,7 @@ package internal_test
 import (
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestPeekCountedOnce (task ok4): the child peeks at one queued chunk with

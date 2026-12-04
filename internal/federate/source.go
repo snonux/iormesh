@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Trace-directory file names (docs/schema.md "Files").

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // Route discovery's reads (docs/milestones.md M7 "Ingress route mapping",

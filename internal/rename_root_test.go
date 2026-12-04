@@ -19,9 +19,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // renameChildEnv makes the test binary the child of TestRenameReflected

@@ -18,7 +18,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"iormesh/internal/gatecmd"
+	"git.buetow.org/iormesh/internal/gatecmd"
 )
 
 // repoRoot returns the repository root, resolved from this test's own location
@@ -383,11 +383,11 @@ func TestRaceArgvRunsTheChosenSet(t *testing.T) {
 	assertArgvAllowed(t, "TestRace", gatecmd.TestRace([]string{"p/a", "p/b"}),
 		[]string{"go", "test", "-race", "-count=1", "-failfast", "-timeout=15m", "p/a", "p/b"})
 	assertArgvAllowed(t, "RaceExcluded", gatecmd.RaceExcluded(),
-		[]string{"iormesh/internal/ctl", "iormesh/internal/generate"})
+		[]string{"git.buetow.org/iormesh/internal/ctl", "git.buetow.org/iormesh/internal/generate"})
 
-	listed := []string{"iormesh/cmd/iormesh", "iormesh/internal/ctl",
-		"iormesh/internal/ctlx", "iormesh/internal/generate", "iormesh/internal/segment"}
-	want := []string{"iormesh/cmd/iormesh", "iormesh/internal/ctlx", "iormesh/internal/segment"}
+	listed := []string{"git.buetow.org/iormesh/cmd/iormesh", "git.buetow.org/iormesh/internal/ctl",
+		"git.buetow.org/iormesh/internal/ctlx", "git.buetow.org/iormesh/internal/generate", "git.buetow.org/iormesh/internal/segment"}
+	want := []string{"git.buetow.org/iormesh/cmd/iormesh", "git.buetow.org/iormesh/internal/ctlx", "git.buetow.org/iormesh/internal/segment"}
 	if got := gatecmd.RacePackages(listed); !slices.Equal(got, want) {
 		t.Errorf("RacePackages(%v) = %v, want %v: only the exact excluded paths may go", listed, got, want)
 	}

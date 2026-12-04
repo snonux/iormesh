@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // TestReadyRoundTrip: `iormesh ready -project P` streams the project's

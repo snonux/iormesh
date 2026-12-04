@@ -15,8 +15,8 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/release"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // `iormesh upgrade FILE` replaces the installed binary with a staged one

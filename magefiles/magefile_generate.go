@@ -23,7 +23,7 @@ import (
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/generate"
+	"git.buetow.org/iormesh/internal/generate"
 )
 
 // Generate regenerates the C tracepoint handlers, the Go tracepoint list,

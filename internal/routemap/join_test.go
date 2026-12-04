@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/*.golden from the current output")

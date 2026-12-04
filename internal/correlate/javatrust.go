@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Which rings the join reads (task yi4). The spool (decision #27) is

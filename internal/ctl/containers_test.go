@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // Container names (task jk4): collect stores each pod's container id →

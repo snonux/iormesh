@@ -21,8 +21,8 @@ import (
 
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/dist"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/dist"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // releaseExtras are packed into every archive when the repository has

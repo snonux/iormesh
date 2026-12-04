@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // bindings maps expectation symbols to collected values. It is a

@@ -1,6 +1,6 @@
 package correlate
 
-import "iormesh/internal/agentspool"
+import "git.buetow.org/iormesh/internal/agentspool"
 
 // bracketChunkShift sets a bracketList's chunk length, 1<<shift
 // brackets (1024, ~80 KiB).

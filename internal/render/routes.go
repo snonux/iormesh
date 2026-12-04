@@ -3,8 +3,8 @@ package render
 import (
 	"strconv"
 
-	"iormesh/internal/routemap"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // The routed edges in graph.svg (docs/milestones.md M7 "Ingress route

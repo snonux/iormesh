@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/site"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/site"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // siteBrowserEnv opts in to loading the site in a headless browser, as

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/segment"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // M5's acceptance on the rig (task rb4; docs/milestones.md M5 "Acceptance"):

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/report"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // stories builds r's conversations and thread stories with an empty

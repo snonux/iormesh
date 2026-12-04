@@ -14,9 +14,9 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/hostlayout"
-	"iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
+	"git.buetow.org/iormesh/internal/release"
 )
 
 // `iormeshctl bootstrap [-apply] HOST` (docs/decisions.md #1, task

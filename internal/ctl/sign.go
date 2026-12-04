@@ -9,9 +9,9 @@ import (
 	"aead.dev/minisign"
 	"golang.org/x/term"
 
-	"iormesh/internal/release"
-	"iormesh/internal/termsafe"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // signPasswordEnv may carry the secret key's password for unattended

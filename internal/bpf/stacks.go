@@ -7,7 +7,7 @@ import (
 
 	bpf "github.com/aquasecurity/libbpfgo"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Native stacks (internal/c/stack.c, maps.h stack_map; M2 step 9,

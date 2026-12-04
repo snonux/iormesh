@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // memSink collects events and validates each, so every test also proves

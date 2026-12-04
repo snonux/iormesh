@@ -9,8 +9,8 @@ import (
 	"reflect"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestObserve checks every kind of connection the fixture holds: fused

@@ -7,9 +7,9 @@ import (
 	"io"
 	"strconv"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // Source is one checked segment as the query reads it.

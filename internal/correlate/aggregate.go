@@ -1,8 +1,8 @@
 package correlate
 
 import (
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Folded reads and writes (M2 step 11, decision #25). The kernel sums a

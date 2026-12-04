@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // keygenRun runs iormeshctl args with the release key default at pubPath

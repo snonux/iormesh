@@ -6,9 +6,9 @@ import (
 	"os"
 	"strings"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // cloneThread is CLONE_THREAD: a task_newtask record with it is a new

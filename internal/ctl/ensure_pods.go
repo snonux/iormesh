@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // ensure on a pod entry (docs/milestones.md M4 "No management plane", task

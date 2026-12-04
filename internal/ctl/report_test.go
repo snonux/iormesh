@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/report"
 )
 
 // readReport reads the report.json in dir back.
