@@ -263,12 +263,13 @@ stops nested BPF runs is one per CPU, shared by every tracer, so
 one skip counts in each tracer attached at the time — two following
 subtests running together both reported `skipped runs 8` — and its
 odds grow with the tracers and JVMs beside a run (the mechanism:
-`internal/bpf/progmiss.go`). Before the change, a different
-following test skipped in each full gate (`TestFollowLocalUDPOutbound`
-in sq4's, `TestFollowLocalSessionEnd` in tq4's), and the gate failed
-on the skip. Across fifteen earlier gate logs, none of 18 tracer
-runs of the serial phase reported a skipped run, against 8 of about
-1,500 in the parallel phase.
+`internal/bpf/progmiss.go`). Before the change, the gate failed on
+a different following test's skip in sq4's and tq4's runs
+(`TestFollowLocalUDPOutbound`, two subtests running together;
+`TestFollowLocalSessionEnd`, beside `TestBuildTwoSessions`). In
+fifteen earlier gate logs, 8 of about 1,500 tracer summaries
+reported skipped runs, each with another tracer running; none of
+the 18 printed by a test running alone did.
 
 Running alone changes when a following test runs, not what it
 accepts: a run that lost or skipped records is still never judged,
@@ -276,7 +277,11 @@ and still skips and fails the gate. On the laptop (2026-12-05) the
 following tests alone took 845 s with 79 tracer runs and no skipped
 run; in pairs 538 s, also without one, but two Java following cases
 were not followed in time (no loss reported), which they never were
-alone.
+alone. The whole `mage integrationTest` now takes 19 to 26 minutes
+there, its build included, so the parallel run's limit is 45
+minutes (ior's 30 before). Four consecutive full gates passed with
+all 98 tests and no skip: one at 15ac174 (1,559 s) and three at
+b259c6c (1,543 s, 1,146 s, 1,158 s), none across a suspend.
 
 ## The JDKs of the Java following tests
 
