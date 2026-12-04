@@ -52,17 +52,22 @@ type followRig struct {
 	forked []int
 }
 
+// newFollowRig returns the rig of one following test, which runs alone:
+// it never calls t.Parallel, so the testing package runs it, and each of
+// its subtests in turn, before the parallel tests start (task ot4).
+//
+// Two reasons. A following test judges its single run and skips as
+// unexercised when that run lost or skipped records in the kernel (end,
+// followedOrLoss); it has no retry, unlike the judged tests (judge). A
+// skipped program run is a host-wide event: the kernel's guard against
+// nested BPF runs is one per CPU, shared by every tracer, so a skip
+// counts in each tracer attached at the time - two concurrent tracers
+// reported the same count - and its odds grow with the tracers and the
+// JVMs beside it; in full gates a different following test skipped each
+// run. And some following tests trace outside the binary's shared lock
+// file (claims off, or a lock of its own), so by decision #55 every other
+// following session beside them would refuse to follow anything.
 func newFollowRig(t *testing.T, args ...string) *followRig {
-	t.Helper()
-	enableParallelIfRequested(t)
-	return newSerialFollowRig(t, args...)
-}
-
-// newSerialFollowRig is newFollowRig for a test that never runs beside
-// the parallel ones: its tracer follows outside the binary's shared lock
-// file (claims off, or a lock of its own), and by decision #55 every other
-// following session would then refuse to follow anything.
-func newSerialFollowRig(t *testing.T, args ...string) *followRig {
 	t.Helper()
 	h := newHarness(t)
 	h.TracerArgs = args
