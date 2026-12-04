@@ -1,6 +1,9 @@
 package cli
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // The seeding of the sockets that the processes a session takes on hold
 // already (decision #35), once per round of the trace loop and beside it
@@ -24,7 +27,8 @@ import "fmt"
 type seeding struct {
 	// asked says a take-on needs a seeding that has not started yet, and
 	// queued holds the lines of the followed peers and the port's new
-	// owners among them (task 4s4).
+	// owners among them (task 4s4), and the owner line of a peer that
+	// became the owner behind its peer line (sayBehind, task 7t4).
 	asked  bool
 	queued []takenPeer
 	// running says a pass runs, covered are the lines it prints when it
@@ -42,6 +46,23 @@ func newSeeding() *seeding { return &seeding{done: make(chan error, 1)} }
 func (s *session) askSeeding(peers ...takenPeer) {
 	s.seeds.asked = true
 	s.seeds.queued = append(s.seeds.queued, peers...)
+}
+
+// sayBehind gives t, a followed peer that became the port's owner
+// (moveHolder, task 7t4), its owner line once the seeding its peer line
+// waits for has ended: it joins that line, queued or covered by the
+// running pass, after it, with the form of that pass's result. It adds no
+// seeding. If the peer's line is out already, so was its seeding, and the
+// owner line comes at once.
+func (s *session) sayBehind(t takenPeer) {
+	sd := s.seeds
+	for _, lines := range []*[]takenPeer{&sd.covered, &sd.queued} {
+		if slices.ContainsFunc(*lines, func(w takenPeer) bool { return w.p == t.p }) {
+			*lines = append(*lines, t)
+			return
+		}
+	}
+	s.sayFollowing(t, true)
 }
 
 // endRound ends a round of the trace loop: if a take-on asked for a

@@ -337,8 +337,10 @@ func (s *session) traceHolder(pid uint32, id correlate.Identity, what string) (b
 // moveHolder makes pid, which the session traces since start, a target in
 // the kernel too, so that its new children are targets and have their room
 // (decision #48). What following it has done is not repeated: the seeding,
-// the attach event and the agent's load. It reports whether pid is a
-// target now.
+// the attach event and the agent's load. Its owner line waits behind its
+// peer line for the seeding that line waits for, if that has not ended
+// (sayBehind, decision #54, task 7t4), and comes at once otherwise. It
+// reports whether pid is a target now.
 //
 // If pid has exited, it is no new owner, and nothing is touched: the
 // take-on (addRunning) writes nothing for a process that has gone and
@@ -361,7 +363,7 @@ func (s *session) moveHolder(pid uint32, start uint64, what string) (bool, error
 	case !added:
 		return false, nil
 	}
-	_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d\n", s.follow.port, what, pid)
+	s.sayBehind(takenPeer{p: incarnation{pid, start}, what: what})
 	return true, s.movedTarget(pid, start)
 }
 

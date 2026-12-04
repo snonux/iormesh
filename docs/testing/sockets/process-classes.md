@@ -112,7 +112,10 @@ These kinds of tests cover decision #48:
     a seeding that fails, and with a peer that exits at each step.
     Its `TestPortOwner*` tests check the same for a port's new
     owners (task 4s4), and an error that ends the session at the
-    take-on.
+    take-on, also in a session that does not follow; and that a
+    followed peer that becomes the owner gets its owner line after
+    its peer line's seeding, whether that is queued or running
+    (task 7t4).
 - **End to end** (`TestFollowLocalSessionEnd`): a followed server
   forks a child per connection. One that still serves a connection
   is traced and does not keep the session going when its only target

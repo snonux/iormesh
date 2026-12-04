@@ -78,7 +78,12 @@ where the seeding runs and how often").
     followed peer that becomes the owner (#48, `moveHolder`) gets
     its line at once, as nothing is seeded for it then; its own
     seeding is the one its peer line waited for, which may still
-    run.
+    run. *Amended 2026-12-04 (task 7t4):* so that owner's line now
+    waits too: if its peer line still waits for its seeding (queued,
+    or covered by the running pass), the owner line joins it, right
+    after it, with the form of that seeding's result; only if the
+    peer line is out already does it come at once. No seeding was
+    added for it.
 
   **Races, and what decides each.**
 

@@ -61,11 +61,14 @@ func (st *stepTracer) RemoveTarget(pid uint32) error {
 	return err
 }
 
-// SeedSockets also notes whose agent load is scheduled by then.
+// SeedSockets also notes whose agent load is scheduled by then (none
+// without a late attacher).
 func (st *stepTracer) SeedSockets() error {
 	var agents []uint32
-	for _, w := range st.ft.s.late.waiting {
-		agents = append(agents, w.pid)
+	if late := st.ft.s.late; late != nil {
+		for _, w := range late.waiting {
+			agents = append(agents, w.pid)
+		}
 	}
 	st.step("seed, agent %v", agents)
 	return st.fakeTracer.SeedSockets()
@@ -172,7 +175,14 @@ func ownerUnseenLine(pid uint32) string {
 // never followed either of them.
 func newOwners(t *testing.T) *followTest {
 	t.Helper()
-	ft := newFollowPortTest(t)
+	return ownersOf(newFollowPortTest(t))
+}
+
+// ownersOf is newOwners on ft, a port session that follows local peers or
+// not (newPortTest).
+func ownersOf(ft *followTest) *followTest {
+	t := ft.t
+	t.Helper()
 	ft.up(21)
 	ft.owners[21] = ft.owners[20]
 	ft.live[10], ft.holders = false, nil
@@ -204,6 +214,97 @@ func TestPortOwnerSeededBeforeLine(t *testing.T) {
 	st := recordOwnerSteps(ft)
 	mustEnded(t, ft.s, false, "new owners")
 	st.want("insert 20", "insert 21", "seed, agent []", ownerLine(20), ownerLine(21))
+}
+
+// TestPortOwnerSeededUnfollowed (task 7t4): a port session that follows no
+// local peers gives its new owners' lines in the same order.
+func TestPortOwnerSeededUnfollowed(t *testing.T) {
+	ft := ownersOf(newPortTest(t, false))
+	st := recordOwnerSteps(ft)
+	mustEnded(t, ft.s, false, "new owners")
+	st.want("insert 20", "insert 21", "seed, agent []", ownerLine(20), ownerLine(21))
+}
+
+// movedOwner is a port session that took on the followed pid 20 in a round
+// whose seeding has not begun (peersOf). Then its owner 10 exits, and 20
+// holds the port, but the session has not looked yet. Its steps are noted
+// from the take-on of 20 on. It has no late attacher: its move would start
+// an agent load at once (latefollow.go's promote).
+func movedOwner(t *testing.T) (*followTest, *stepTracer) {
+	t.Helper()
+	ft := newFollowPortTest(t)
+	st := recordSteps(ft)
+	ft.s.late = nil
+	ft.peersOf(10, 20)
+	ft.live[10], ft.holders = false, nil
+	if err := ft.s.handle(exitOf(10)); err != nil {
+		t.Fatal(err)
+	}
+	endedNoFlush(ft, "within the grace")
+	ft.now = ft.now.Add(2 * time.Second)
+	ft.holders = []uint32{20}
+	return ft, st
+}
+
+// endedNoFlush is mustEnded that leaves the round's seeding alone.
+func endedNoFlush(ft *followTest, why string) {
+	ft.t.Helper()
+	if got, err := endedWithMarks(ft.s); got || err != nil {
+		ft.t.Fatalf("%s: ended() = %v, %v; want false", why, got, err)
+	}
+}
+
+// TestPortOwnerMovedWaits (task 7t4): the followed pid 20 becomes the port's
+// owner (moveHolder) while its peer line waits for a seeding that has not
+// begun. Its owner line waits behind it, so it does not come before its
+// sockets were seeded; no seeding is added for it.
+func TestPortOwnerMovedWaits(t *testing.T) {
+	ft, st := movedOwner(t)
+	st.want("insert 20")
+	endedNoFlush(ft, "the followed process owns the port")
+	st.want("insert 20")
+	ft.s.flushSeeding()
+	st.want("seed, agent []", followingLine(20, 1, 10), ownerLine(20))
+	if len(ft.tr.seeded) != 2 {
+		t.Fatalf("seedings after %v processes taken on, want one at start and one for 20", ft.tr.seeded)
+	}
+}
+
+// TestPortOwnerMovedWhileSeeding (task 7t4): the same while that seeding
+// runs. The owner line comes once it has ended, after the peer line.
+func TestPortOwnerMovedWhileSeeding(t *testing.T) {
+	ft := newFollowPortTest(t)
+	b := newBlockedSeeding(ft.tr)
+	ft.s.tr = b
+	ft.peersOf(10, 20)
+	ft.endRoundWithin()
+	waitEntered(t, b)
+	ft.live[10], ft.holders = false, nil
+	if err := ft.s.handle(exitOf(10)); err != nil {
+		t.Fatal(err)
+	}
+	endedNoFlush(ft, "within the grace")
+	ft.now = ft.now.Add(2 * time.Second)
+	ft.holders = []uint32{20}
+	endedNoFlush(ft, "the followed process owns the port")
+	ft.wantLog(0, "following")
+	b.release <- struct{}{}
+	ft.s.seedEnded(<-ft.s.seedDone())
+	peer, owner := strings.Index(ft.log.String(), "following pid 20 (hop 1)"), strings.Index(ft.log.String(), ownerLine(20))
+	if peer < 0 || owner < peer || ft.s.seeds.asked || ft.s.seeds.running {
+		t.Fatalf("seeding asked %v, running %v; stderr:\n%s\nwant the peer line, then the owner line, and no seeding",
+			ft.s.seeds.asked, ft.s.seeds.running, ft.log.String())
+	}
+}
+
+// TestPortOwnerMovedAtOnce: once the followed pid's seeding has ended, the
+// owner line comes at once (TestPortOwnerOnce has the rest).
+func TestPortOwnerMovedAtOnce(t *testing.T) {
+	ft := followedOwner(t)
+	st := recordSteps(ft)
+	ft.s.late = nil // as in movedOwner
+	endedNoFlush(ft, "the followed process owns the port")
+	st.want("insert 20", ownerLine(20))
 }
 
 // TestPortOwnerSeedingFails: the owners stay targets. After the error, each

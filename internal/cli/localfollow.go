@@ -428,8 +428,9 @@ func (s *session) seePeers(r target.PeerResult) []incarnation {
 
 // takenPeer is a process a round took on, with what its line names: for a
 // peer its hop then and the connection that revealed it; for a holder of a
-// port session's port (traceHolder, task 4s4) what it is to the port ("new
-// owner", "socket-activated service"), set only for such a holder.
+// port session's port (traceHolder, task 4s4; moveHolder, task 7t4) what
+// it is to the port ("new owner", "socket-activated service"), set only
+// for such a holder.
 type takenPeer struct {
 	p    incarnation
 	hop  int

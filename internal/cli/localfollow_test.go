@@ -449,14 +449,23 @@ func TestFollowSessionEnd(t *testing.T) {
 // port's owner 10 as its target. Pid 20 runs the same program.
 func newFollowPortTest(t *testing.T) *followTest {
 	t.Helper()
+	return newPortTest(t, true)
+}
+
+// newPortTest is newFollowPortTest's session, which follows local peers
+// only if follow says so.
+func newPortTest(t *testing.T, follow bool) *followTest {
+	t.Helper()
 	f := newFakePort(t)
 	app := target.Owner{Exe: "/usr/bin/app", UID: 1000}
 	f.live[10], f.owners[10], f.holders = true, app, []uint32{10}
 	ft := &followTest{fakePort: f, t: t, tr: newFakeTracer(), dir: t.TempDir()}
 	ft.c = testCorrelator(t, ft.dir)
 	ft.s = newSession(ft.tr, ft.c, runConfig{spec: target.Spec{ListenPort: 8080},
-		project: "p", listenGrace: time.Minute, followLocal: true})
-	ft.s.local.finder = &peerFinder{}
+		project: "p", listenGrace: time.Minute, followLocal: follow})
+	if follow {
+		ft.s.local.finder = &peerFinder{}
+	}
 	ft.s.follow.now = func() time.Time { return f.now }
 	ft.s.log = &ft.log
 	if err := ft.s.start([]uint32{10}); err != nil {
