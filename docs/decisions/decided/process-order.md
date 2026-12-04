@@ -333,9 +333,9 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     current task would save two of the three calls, but would need a
     second read path, with guards of its own, for kernels without
     that helper. Neither was built or timed.
-  - **Not proven on el9.** No el9 kernel has loaded these programs.
-    The trimmed el9 BTF lacked `group_leader` and `sighand`, so it
-    only tested that fallback. Task kq4 checked the full x86_64 el9
-    BTF, which has all three fields, and regenerated the trimmed one
-    from it: relocation against el9's types, not a run there
-    ([el9](../../testing/el9.md)).
+  - **Run on el9 since task vq4.** Task kq4 checked the full x86_64
+    el9 BTF, which has all three fields, and regenerated the trimmed
+    one from it (the old trimmed BTF lacked `group_leader` and
+    `sighand`, so it only tested that fallback). Task vq4 then loaded
+    and ran these programs on an el9 guest (5.14.0-741.22.1): the start
+    stamp tests pass there ([el9](../../testing/el9.md)).

@@ -101,7 +101,7 @@ drain switch of iq4 to nq4, which every session carries (#47, #48,
 5.14.0-741.22.1.el9_9, idle; the same method and caps, medians
 of 5): main 1 112 476 verified instructions, 0.96 s CPU (1.4 s
 wall) to ready; head with following off 2 002 719, 1.64 s (2.75 s);
-with it on 3 171 115, 2.51 s (3.63 s). Following on: +58 %
+with it on 3 171 115, 2.50 s (3.63 s). Following on: +58 %
 instructions, +0.9 s CPU. The 5.14 verifier was not slower than
 7.3's here; the laptop's figures above came on a host with load
 2–7. Details in

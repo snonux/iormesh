@@ -39,7 +39,8 @@ type ProcStart func(pid uint32) (start uint64, exists bool)
 // exchange of exactly the word read, never a delete, which could take a
 // newer entry of the pid; a NONE word goes with the group-dead exit of the
 // pid's next process. It returns how many it withdrew; the kernel counts
-// them, too (Withdrawn).
+// them, too (Withdrawn). On a host up for less than age no bound is old
+// enough, so it withdraws nothing.
 func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 	m, f, err := t.entryMaps()
 	if err != nil {

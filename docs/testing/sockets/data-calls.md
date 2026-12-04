@@ -44,7 +44,7 @@ change the peeks were unmarked and the receives counted 48
 bytes. `recvmmsg`'s enter moved from `fd_event` to
 `fd_size_event` to carry its flags; no CO-RE relocation was
 added (`TestEl9RecordLayout` already relocates the handler).
-Not yet run on el9.
+It passes on el9 since task vq4 ([el9](../el9.md)).
 
 
 ## The msghdr calls' datagram peer (task nk4, 2026-11-24)
@@ -61,4 +61,4 @@ that the four calls park their msghdr and read it as one, and
 that bind, connect, sendto and recvfrom do not. The mmsg exits'
 verifier count on 7.2 grew from 41,943/41,964 (sendmmsg/recvmmsg)
 to 42,554/42,579; `TestEl9RecordLayout` still relocates them
-clean against the el9 BTF. Not yet run on el9.
+clean against the el9 BTF. It passes on el9 since task vq4.

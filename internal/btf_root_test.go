@@ -171,7 +171,7 @@ var (
 // its read of signal_struct's group_exit_task, the older name of
 // group_exec_task (exec.c), behind that read's own check. The trimmed el9
 // BTF is checked for reach only: it may lack other fields, and the host's
-// kernel may refuse its offsets. No el9 kernel has loaded the programs.
+// kernel may refuse its offsets. Task vq4 loaded and ran them on el9.
 func TestStartFallback(t *testing.T) {
 	requireRoot(t)
 	host := relocated(t, "", startPrograms...)

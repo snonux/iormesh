@@ -271,6 +271,7 @@ Part of [Following local peers](../following.md), in
   - **Left to others.** oq4: promotion with descendants and its
     record (decided and built in [#52](promotion.md)). nq4: the drain
     removed followed processes one by one; one kernel switch replaces
-    that ([#53](drain-switch.md)). **Not proven on el9:**
-    nothing here was loaded or run there.
-    The v5.14 source above is upstream's, not el9's.
+    that ([#53](drain-switch.md)). **Run on el9 since task vq4:**
+    the `TestForkClass*` and `TestFollowBudget*` tests pass on an
+    el9 guest ([el9](../../../testing/el9.md)). The v5.14 source
+    above is upstream's, not el9's.

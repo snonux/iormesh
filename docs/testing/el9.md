@@ -386,9 +386,13 @@ The guest was stopped and its disk removed afterwards.
 | Integration (`gatecmd.IntegrationTests`) | 98 of 98, 145 subtests | 1312 s |
 
 No test or subtest skipped; all 172 tracer summaries of the
-integration run say "skipped runs 0". The follow tests ran every case in both directions, TCP and
-UDP, over the rig's `eth0` (a veth), a secondary address, a VIP, IPv6,
-both loopbacks, and a bond (`bond0`, IPv4 and IPv6), a VLAN and a
+integration run say "skipped runs 0". An earlier integration run of
+the same task did count one ("skipped runs 1"), which made
+`TestFollowLocalInbound/bridge` skip, so a clean run still depends
+on the guest's load. The follow tests ran every case in both
+directions, TCP and UDP, over the rig's `eth0` (a veth), a
+secondary address, a VIP, IPv6, both loopbacks, and a bond
+(`bond0`, IPv4 and IPv6), a VLAN and a
 bridge (`integrationtests/followlinks_test.go`), and the Java ones on
 both JDKs. Outside the rig, a script started mesh-nodes in the guest's
 own namespace, over its real `eth0` (virtio): 10.0.2.15, its own IPv6
@@ -399,7 +403,8 @@ and its write was in the trace.
 
 **Two defects found, red first, fixed:**
 
-- `TestForkClassPidNS` failed in 3 of 26 and 2 of 30 runs: "no exit
+- `TestForkClassPidNS` failed in 2 of 20 runs (8 of 60 in an
+  instrumented build): "no exit
   record of 17". el9's `sched_process_exit` has no `group_dead`, so
   the exit handler read `signal->live` twice; a thread that saw the
   group live for its record and dead for the forget dropped the
@@ -420,7 +425,7 @@ open files, not the kernel; its holder now raises its limit (4f2d423).
 |---|--:|--:|--:|
 | main (`5df913b`) | 1 112 476 | 2.07 | 1.4 / 0.96 s |
 | head, following off | 2 002 719 | 3.75 | 2.75 / 1.64 s |
-| head, following on | 3 171 115 | 5.35 | 3.63 / 2.51 s |
+| head, following on | 3 171 115 | 5.35 | 3.63 / 2.50 s |
 
 Following on costs +58 % verified instructions and +0.9 s of CPU
 once per session; with it off, head takes 1.7 times main's CPU. el9's
@@ -435,7 +440,8 @@ an array refuses with ENOTSUPP), and `TestExecWatchAdoptAndIgnore`;
 the clocksource check (`kvm-clock`) and `TestCmpxchgProbe`. Skipped
 runs are counted on el9: its `trace_call_bpf` and `bpf_trace_run2`
 call `bpf_prog_inc_misses_counter` (read from `/proc/kcore`), so the
-backport is there; no skip was forced.
+backport is there. No skip was forced, but the first integration
+run counted one (above).
 
 **Not covered:** arm64 (no machine was available; the `de_thread`
 order of [process-order.md](../decisions/decided/process-order.md)
