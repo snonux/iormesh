@@ -219,7 +219,9 @@ Part of [Following local peers](../following.md), in
     inheritance and the scope, and the test's window, which the loader
     prunes), `iormesh_user_op` by 225 (the switch and the refused
     adoption), the signal, exec, exit and rename hooks by 45, 30, 29
-    and 28, `iormesh_activate` by 16. Nothing was timed (task uq4).
+    and 28, `iormesh_activate` by 16. Task uq4 timed it with the
+    rest: about 23 ns more in the kernel per followed event
+    ([s3-overhead/following.md](../../../spikes/s3-overhead/following.md)).
   - **Constructions compared.**
     - *Removing followed processes one by one* (until #53): the four
       holes above. Replaced.

@@ -239,8 +239,10 @@ out and the docs say why."
   per new flow reads the namespace's two UDP tables, its addresses,
   conntrack's table where it is loaded (for each flow it judges; a
   failure is kept for 1 s) and, for a proof, the host's fd tables,
-  within #45's worker limit of a fifth of a CPU. To be measured
-  against #25 (task uq4).
+  within #45's worker limit of a fifth of a CPU. Task uq4 measured
+  TCP following against #25
+  ([s3-overhead/following.md](../../../spikes/s3-overhead/following.md));
+  a UDP flow's lookup was not timed on its own (open).
 
   **Kernel facts.** Read in the Linux 5.14 source for this entry:
   `net/ipv4/udp.c` and `net/ipv6/udp.c` (`compute_score`,

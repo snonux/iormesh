@@ -268,7 +268,7 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
 
 | Where | What you see |
 |---|---|
-| the unit's journal, at the end | `iormesh: stopped (…); lost records N (kernel N), skipped runs N, unpaired exits N, unreadable paths N, unattributed aggregates N, activations refused N, bounds not taken N, words withdrawn N`; a following session has `children of followed processes refused N (follow_limit)` before `activations refused`, and the figures of [processes taken on](#processes-taken-on) and of a `-spool` run follow when they apply |
+| the unit's journal, at the end | `iormesh: stopped (…); lost records N (kernel N), skipped runs N, unpaired exits N, unreadable paths N, unattributed aggregates N, activations refused N, bounds not taken N, words withdrawn N`; a following session has `children of followed processes refused N (follow_limit)` before `activations refused` and `local peers followed N` after the activation figures, and the figures of [processes taken on](#processes-taken-on) and of a `-spool` run follow when they apply |
 | `iormeshctl show` | `health     N lost, N skipped runs, N unattributed, N attach gap; …` |
 | `iormeshctl show health` | `loss       …`, then per session its segments, events and end |
 
@@ -343,6 +343,14 @@ The summary's figures:
   kernel's maps still held at the end without the session knowing
   them (a followed one is not named, and does not keep a session
   open). Each shown only when not zero.
+- **local peers followed** (a session that follows, always
+  shown): every local peer the session took on, each once,
+  also one that became a port's owner later; a port's new owner
+  is a target and not counted; in
+  brackets, when not zero, those whose line says that
+  connections it had open may be missing. stderr names the first
+  256, then says `further followed processes are not named; the
+  summary counts them` (task uq4).
 
 ## Unresolved edges and missing clock bounds
 

@@ -1,0 +1,26 @@
+{"header": "/home/paul/tmp/claude/claude-1001/-home-paul-git-iormesh/4af6f5f6-6345-4a05-a52d-1f2e15889242/scratchpad/uq4cost.py short /home/paul/git/iormesh/.claude/worktrees/agent-ab136b01c91abc835/bin/uq4-short-fine --rounds 5 --holds 25,30,35,40,45", "date": "2026-12-04T17:12:48+0200", "kernel": "7.3.4-300.fc45.x86_64"}
+{"mode": "short", "hold_ms": 25.0, "conn_ms": 25.8, "pid": 1821447, "caught": false}
+{"mode": "short", "hold_ms": 30.0, "conn_ms": 31.0, "pid": 1821454, "caught": false}
+{"mode": "short", "hold_ms": 35.0, "conn_ms": 36.2, "pid": 1821459, "caught": false}
+{"mode": "short", "hold_ms": 40.0, "conn_ms": 40.8, "pid": 1821466, "caught": true}
+{"mode": "short", "hold_ms": 45.0, "conn_ms": 45.8, "pid": 1821472, "caught": true}
+{"mode": "short", "hold_ms": 25.0, "conn_ms": 25.7, "pid": 1821479, "caught": false}
+{"mode": "short", "hold_ms": 30.0, "conn_ms": 30.7, "pid": 1821485, "caught": true}
+{"mode": "short", "hold_ms": 35.0, "conn_ms": 35.7, "pid": 1821491, "caught": true}
+{"mode": "short", "hold_ms": 40.0, "conn_ms": 40.7, "pid": 1821496, "caught": true}
+{"mode": "short", "hold_ms": 45.0, "conn_ms": 46.0, "pid": 1821503, "caught": true}
+{"mode": "short", "hold_ms": 25.0, "conn_ms": 25.8, "pid": 1821510, "caught": true}
+{"mode": "short", "hold_ms": 30.0, "conn_ms": 30.9, "pid": 1821516, "caught": true}
+{"mode": "short", "hold_ms": 35.0, "conn_ms": 36.3, "pid": 1821522, "caught": true}
+{"mode": "short", "hold_ms": 40.0, "conn_ms": 40.9, "pid": 1821530, "caught": true}
+{"mode": "short", "hold_ms": 45.0, "conn_ms": 46.1, "pid": 1821556, "caught": true}
+{"mode": "short", "hold_ms": 25.0, "conn_ms": 39.6, "pid": 1821658, "caught": false}
+{"mode": "short", "hold_ms": 30.0, "conn_ms": 31.2, "pid": 1821697, "caught": false}
+{"mode": "short", "hold_ms": 35.0, "conn_ms": 35.9, "pid": 1821732, "caught": true}
+{"mode": "short", "hold_ms": 40.0, "conn_ms": 42.2, "pid": 1821771, "caught": true}
+{"mode": "short", "hold_ms": 45.0, "conn_ms": 50.0, "pid": 1821853, "caught": true}
+{"mode": "short", "hold_ms": 25.0, "conn_ms": 26.5, "pid": 1821875, "caught": true}
+{"mode": "short", "hold_ms": 30.0, "conn_ms": 31.3, "pid": 1821882, "caught": true}
+{"mode": "short", "hold_ms": 35.0, "conn_ms": 35.8, "pid": 1821893, "caught": true}
+{"mode": "short", "hold_ms": 40.0, "conn_ms": 40.7, "pid": 1821899, "caught": true}
+{"mode": "short", "hold_ms": 45.0, "conn_ms": 46.6, "pid": 1821910, "caught": true}

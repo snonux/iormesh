@@ -264,7 +264,10 @@ activation, and settles what both left to task oq4.
     signal hook by 2; the exec hook, the rename hook, the activation
     pass and the seeding iterator by 1; `iormesh_user_op` by 4. The
     object's 751 functions hold 356,068 slots, 1,617 or 0.46 % over
-    354,451. Nothing was loaded or timed for this (task uq4).
+    354,451. Nothing was loaded or timed for this. *Measured by task
+    uq4* (whole object, with #53): following on, 1.26–1.34 µs of
+    tracer CPU per followed event, load 5 s against 3.5 s off
+    ([s3-overhead/following.md](../../../spikes/s3-overhead/following.md)).
     *Task ps4* adds one load, the second read of an ancestor's target
     word, in the fork hook and its walk, run only when that ancestor's
     followed element does not answer. ps4's final object (the C
@@ -335,7 +338,7 @@ activation, and settles what both left to task oq4.
     session can be followed in the kernel before its move. The walk
     stops after 8 steps, and a child it does not place is a counted
     refusal. The 16 bytes per activation record are accepted; task uq4
-    measures.
+    measured the whole (above).
   - **Tests** (as planned, built in task oq4; listed in
     [testing/sockets/activation.md](../../../testing/sockets/activation.md#promotion-task-oq4-2026-12-03)):
     the reversed two; the graph's lineage after

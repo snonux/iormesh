@@ -284,7 +284,10 @@ it proposes peers on other hosts.
   `follow_limit` line allows for.
 
 stderr names each followed process once, with its pid, hop and the
-connection that revealed it, never its command line. `following pid
+connection that revealed it, never its command line. It names the
+first 256 so, then says `further followed processes are not named;
+the summary counts them`; the summary at the end says `local peers
+followed N` (task uq4). `following pid
 N (hop H)` comes after the session has looked for the sockets the
 process had open. It looks once for all processes it took on in one
 turn of its loop, beside the loop, which reads records meanwhile: at
@@ -387,6 +390,38 @@ such a container cannot be told from a deployed one. It follows
 only with the flag `-follow-local`, which overrides all of this.
 A container you wrote yourself without any of these variables
 counts as a host.
+
+### What following costs
+
+Measured on a laptop (Linux 7.3, 2026-12-04, task uq4; method and
+all figures in
+[s3-overhead/following.md](spikes/s3-overhead/following.md); el9's
+are task vq4's), with the deployed caps of one core and 1 GiB:
+
+- **Load.** Following on makes the kernel's verifier check 61 % more
+  instructions: the session takes 5 s of CPU to attach instead of
+  3.5 s, once.
+- **Per event.** A followed process's event costs the tracer 1.3 µs,
+  a target's 1.0–1.2 µs, both within decision #25's 2 µs, and the
+  kernel about 23 ns more. A process the session does not trace pays
+  nothing more (bystander 1.11× on, 1.13× off). With nothing to
+  follow, a following session costs what one that does not follow
+  costs.
+- **Memory.** 0.24 GB of the 1 GiB cap with or without following
+  (the followed room's maps included). A connection whose other end
+  is not traced holds every event behind it for up to 5 s in memory;
+  a target with ~100 000 events/s can then come near the cap, with
+  following on or off (0.93 GiB seen with it off). Following a local
+  peer fuses the connection sooner and shortens that wait, but does
+  not remove it (0.24–0.39 GB seen).
+- **Who is caught.** A client that keeps its connection open for
+  40 ms or more was followed every time; one for 20 ms or less never
+  (25 ms: 2 of 5).
+- **Many peers.** Each followed process cost the tracer about 2.5 ms
+  of CPU when it was taken on (300 at once: 0.8 s).
+
+What a local user can make a following session do, and the limit
+on each: [security/following.md](security/following.md).
 
 ## Not traced as built
 

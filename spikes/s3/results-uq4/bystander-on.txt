@@ -1,0 +1,24 @@
+# S3 samples 2026-12-04T15:14:23Z commit bf485f5
+# kernel 7.3.4-300.fc45.x86_64; cpu 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz x8
+# java openjdk version "25.0.5" 2026-10-20; workdir fs btrfs
+# ops=200000 threads=4 runs=3 pairs=10 modes=bystander kind_ops=5000000 kind_call=getppid msg_loads=udp-mmsg netlink exec msg_ops=20000 tracer_cpu=3 load_cpus=0-2,4-6 tracer_flags=-aggregate=false -follow-local agent=0 perf=0 segment=0 tracer=/home/paul/git/iormesh/.claude/worktrees/agent-ab136b01c91abc835/bin/iormesh
+mode=untraced threads=4 ops=200000 pair=1 elapsed_ns=176272377 burst_cpu_ms=680 load=3.05
+mode=bystander threads=4 ops=200000 pair=1 elapsed_ns=207516137 burst_cpu_ms=800 tracer_cpu_ms=4250 events=3 load=3.04
+mode=untraced threads=4 ops=200000 pair=2 elapsed_ns=161037687 burst_cpu_ms=670 load=3.04
+mode=bystander threads=4 ops=200000 pair=2 elapsed_ns=201739423 burst_cpu_ms=770 tracer_cpu_ms=4510 events=3 load=3.26
+mode=untraced threads=4 ops=200000 pair=3 elapsed_ns=163033531 burst_cpu_ms=630 load=3.26
+mode=bystander threads=4 ops=200000 pair=3 elapsed_ns=197178060 burst_cpu_ms=750 tracer_cpu_ms=4350 events=3 load=3.08
+mode=untraced threads=4 ops=200000 pair=4 elapsed_ns=179219380 burst_cpu_ms=700 load=3.08
+mode=bystander threads=4 ops=200000 pair=4 elapsed_ns=212879981 burst_cpu_ms=810 tracer_cpu_ms=4340 events=3 load=3.31
+mode=untraced threads=4 ops=200000 pair=5 elapsed_ns=180289366 burst_cpu_ms=710 load=3.31
+mode=bystander threads=4 ops=200000 pair=5 elapsed_ns=199082885 burst_cpu_ms=770 tracer_cpu_ms=4319 events=3 load=3.11
+mode=untraced threads=4 ops=200000 pair=6 elapsed_ns=180369053 burst_cpu_ms=700 load=3.11
+mode=bystander threads=4 ops=200000 pair=6 elapsed_ns=203070950 burst_cpu_ms=760 tracer_cpu_ms=4380 events=3 load=3.02
+mode=untraced threads=4 ops=200000 pair=7 elapsed_ns=173000641 burst_cpu_ms=690 load=3.02
+mode=bystander threads=4 ops=200000 pair=7 elapsed_ns=195450123 burst_cpu_ms=740 tracer_cpu_ms=4390 events=3 load=3.02
+mode=untraced threads=4 ops=200000 pair=8 elapsed_ns=185242205 burst_cpu_ms=710 load=3.02
+mode=bystander threads=4 ops=200000 pair=8 elapsed_ns=193528604 burst_cpu_ms=810 tracer_cpu_ms=4390 events=3 load=2.78
+mode=untraced threads=4 ops=200000 pair=9 elapsed_ns=178047156 burst_cpu_ms=690 load=2.78
+mode=bystander threads=4 ops=200000 pair=9 elapsed_ns=202346598 burst_cpu_ms=750 tracer_cpu_ms=4360 events=3 load=2.96
+mode=untraced threads=4 ops=200000 pair=10 elapsed_ns=174391898 burst_cpu_ms=660 load=2.96
+mode=bystander threads=4 ops=200000 pair=10 elapsed_ns=156026207 burst_cpu_ms=570 tracer_cpu_ms=4330 events=3 load=2.96

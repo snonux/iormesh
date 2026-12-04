@@ -111,6 +111,12 @@ then the features and changes of the latest round.
 
 ### Changed
 
+- A session that follows names the first 256 followed processes on
+  stderr, then says that it names no more, and its summary ends with
+  `local peers followed N` (task uq4). The cost of following and
+  what a local user can make it do are documented
+  ([s3-overhead/following.md](docs/spikes/s3-overhead/following.md),
+  [security/following.md](docs/security/following.md)).
 - The tracer needs Linux 5.12 or later on x86_64, and on arm64 a
   kernel whose BPF JIT has compare-and-exchange (upstream 5.18),
   which it probes for. It refuses a kernel without, or a

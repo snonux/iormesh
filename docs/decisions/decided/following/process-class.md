@@ -140,8 +140,11 @@ Part of [Following local peers](../following.md), in
     without a bit needs no lookup. A new thread of an untraced one
     costs one more hint check, also without following. With following,
     a target costs one lookup per syscall record, a followed process
-    two, and one with a bit but no entry three. Nothing was timed
-    (uq4). Static counts, and all that differs without following, are
+    two, and one with a bit but no entry three. Timed by task uq4: a
+    followed event about 23 ns more in the kernel than a target's,
+    the bystander unchanged (1.11× on, 1.13× off;
+    [s3-overhead/following.md](../../../spikes/s3-overhead/following.md)).
+    Static counts, and all that differs without following, are
     in [sockets.md](../../../testing/sockets/process-classes.md#classes-of-processes-task-jq4-2026-12-01).
   - **A refused child** is a `follow_limit` drop, with a counter of
     its own: a line on stderr and a count in the summary. Only

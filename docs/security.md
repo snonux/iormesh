@@ -15,5 +15,7 @@ then open only the part you need.
   attach.
 - [Trace data](security/trace-data.md) — bounded sessions, metadata only,
   redaction, the trace directory, sensitive traces, prune.
+- [Following local peers](security/following.md) — what a local user
+  can make a `-follow-local` session do, and the limit on each.
 - [Kubernetes](security/kubernetes.md) — the tracer pod's privileges, SELinux,
   scoping, staging, kubectl, the image, collection.
