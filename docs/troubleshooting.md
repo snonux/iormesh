@@ -188,7 +188,7 @@ execs `java`, a restarted `-listen-port` owner — is tried every
 | `java ring of pid … read again: no other session targets it` | Not an error: the session that targeted the JVM is gone; this one reads its ring again, after the agent's resync. |
 | `java rings of followed processes kept for now: … (decision #58)` | The session cannot see the other sessions' maps (#55's reasons), so it keeps reading its followed JVMs' rings; a session that targets one of them waits. Said once, and once when it works again. |
 | `java ring of pid … not looked for: 1024 processes wait for a lookup already (named once)` | A burst of adoptions: that process's ring is looked for only in the session's own spool. |
-| `skipped agent ring of pid …: …` | A ring the process maps failed a check (another owner, a header naming another pid, two rings mapped, another PID namespace): not read. |
+| `skipped agent ring of pid …: …` | A ring the process maps failed a check (another owner, a header naming another pid, two rings mapped): not read. A JVM in another PID namespace is not looked up and not named. |
 | `agent loaded into pid …, but its ring could not be verified: the JVM is in another mount namespace …` | An `iormesh attach` into a containerised JVM; the line names the ways that work ([java-attach.md](java-attach.md)). |
 
 ## Ensure and stopped sessions

@@ -175,10 +175,15 @@ either. It opens the mapping through `/proc/<pid>/map_files`, the
 very file the JVM maps, and checks it as a spool's ring: a regular
 file of the JVM's user with at most one link, a header naming the
 JVM's pid, created after the JVM started, and the process still the
-one traced after the open. Exactly one mapping must pass. The ring
-is then read like a spool's (one reader, one lock), and found twice
-it is still one ring. This session never deletes it; its own
-spool's scan does once the JVM is gone. A load that finds no ring
+one traced after the open. Exactly one mapping must pass. A ring
+whose header is not written yet is tried again; a JVM in another PID
+namespace is not looked up, without a word. The ring is then read
+like a spool's (one reader, one lock), and found twice — in the
+session's own spool too, as after its own load — it is still one
+ring, which keeps the spool's name: the session removes it once a
+SIGKILL ended the JVM, as above. A ring in another spool this
+session never deletes; that spool's scan does once the JVM is gone.
+A load that finds no ring
 in the session's spool now says that the JVM may have had the agent
 already. At most 1024 processes wait for a lookup; the next one is
 named once (`java ring of pid N not looked for: …`). A traced child

@@ -24,7 +24,10 @@ harmed", on [#55](claims.md)'s claims.
   (#45), taken by `Take` before the epoch is bumped. A session knows a
   ring by its inode, so a ring it finds both in its spool and by the
   lookup below is one ring: two opens of one inode would make its own
-  second lock fail for ever.
+  second lock fail for ever. The spools are scanned before the lookups,
+  and the copy kept takes the spool's name if it has none (the review
+  of rq4): only that name lets the session remove the ring of a JVM
+  killed with SIGKILL (#27), and the spool lists a file once.
 
   **The request.** Root-only state that exists already: the JVM's
   entry in another live session's `target_map`, read through #55's
@@ -50,9 +53,11 @@ harmed", on [#55](claims.md)'s claims.
   drains the ring once more, gives its lock up (the file and its
   mapping stay; nothing is unlinked), and decides the JVM's later
   events past the ring's last watermark at once as attribution
-  none, counted in its summary; one stderr line names the pid. When
-  the request is gone and it still follows the live JVM, it takes the
-  ring again, with the resync every new reader gets. *The
+  none, counted in its summary; one stderr line names the pid. Once no
+  other session targets the JVM any more, while the JVM lives and the
+  session still holds its ring (until the JVM's exit retires it), it
+  takes the ring again, with the resync every new reader gets; whether
+  it still follows the JVM is not asked again. *The
   orchestrator's answer:* if it cannot look, it keeps its rings and
   says so once; the explicit session waits as for any busy ring, at
   most until the scan works again (after another session's death,
@@ -76,9 +81,11 @@ harmed", on [#55](claims.md)'s claims.
   file with at most one link, owned by the JVM's user, a valid header
   naming the JVM's pid, which must be the tracer's pid for it, created
   after the JVM started. It checks the start again. Exactly one
-  mapping must pass; two are refused and named. A ring found so is
-  never unlinked by this session: its spool's own scan removes it
-  once its JVM is gone. This covers an agent loaded by any session,
+  mapping must pass; two are refused and named. A ring not written
+  yet is tried again on the backoff; a JVM in another PID namespace is
+  dropped without a word. A ring found so in another spool is never
+  unlinked by this session: that spool's own scan removes it once its
+  JVM is gone. This covers an agent loaded by any session,
   ended or killed, or by `-javaagent` with another spool.
 
   **The build counts once.**
@@ -148,7 +155,9 @@ harmed", on [#55](claims.md)'s claims.
   reboot. *The orchestrator's answer:* UDP flows whose ends are in two
   sessions stay two rows until #56's flows have a key across sessions;
   a follow-up task adds the fold then. The rank can go the other way
-  in #55's start race; counts stay single.
+  in #55's start race; counts stay single. An entry of a tracer of
+  another build is taken without a start check, so a stale entry under
+  a reused pid could start a hand-over of the new JVM's ring.
 
   **Constructions compared.**
   - *A: the other session's `target_map` is the request* (chosen): no

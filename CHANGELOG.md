@@ -193,7 +193,10 @@ then the features and changes of the latest round.
   mappings (`/proc/<pid>/map_files`, checked as a spool's ring), so a
   JVM that got the agent from another project's session, ended,
   killed or running, or from a `-javaagent` with another spool, is
-  read; a ring found twice is one. A session that only follows a JVM
+  read; a ring found twice is one, and keeps its spool name, so the
+  ring of a JVM killed with SIGKILL is still removed; a ring not
+  written yet is tried again, a JVM in another PID namespace is
+  passed over quietly. A session that only follows a JVM
   hands its ring over to a session that targets it (its `target_map`
   entry is the request) and takes it back once none does; stderr
   names each move, and the Java summary gains `handed over N`. A load
