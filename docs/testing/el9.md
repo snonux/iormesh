@@ -387,9 +387,10 @@ The guest was stopped and its disk removed afterwards.
 
 No test or subtest skipped; all 172 tracer summaries of the
 integration run say "skipped runs 0". An earlier integration run of
-the same task did count one ("skipped runs 1"), which made
-`TestFollowLocalInbound/bridge` skip, so a clean run still depends
-on the guest's load. The follow tests ran every case in both
+the same task counted a skipped run in two of its 172 sessions: in
+one it made `TestFollowLocalInbound/bridge` skip, the other
+(`TestJavaRingOneReaderTwoPaths`) still passed. So a clean run still
+depends on the guest's load. The follow tests ran every case in both
 directions, TCP and UDP, over the rig's `eth0` (a veth), a
 secondary address, a VIP, IPv6, both loopbacks, and a bond
 (`bond0`, IPv4 and IPv6), a VLAN and a
@@ -441,7 +442,7 @@ the clocksource check (`kvm-clock`) and `TestCmpxchgProbe`. Skipped
 runs are counted on el9: its `trace_call_bpf` and `bpf_trace_run2`
 call `bpf_prog_inc_misses_counter` (read from `/proc/kcore`), so the
 backport is there. No skip was forced, but the first integration
-run counted one (above).
+run counted two (above).
 
 **Not covered:** arm64 (no machine was available; the `de_thread`
 order of [process-order.md](../decisions/decided/process-order.md)
