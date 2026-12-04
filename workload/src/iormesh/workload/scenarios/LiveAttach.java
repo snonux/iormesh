@@ -71,9 +71,10 @@ public final class LiveAttach implements Scenario {
      * line a harness waits for before it attaches) and waits for the gate
      * file. Files.exists is access(2), which the tracer's default set
      * leaves out, and the sleeps are no I/O: the wait adds nothing to the
-     * trace on either side of the attach.
+     * trace on either side of the attach. http-plain's client waits here
+     * too, for a following session's attach (task tq4).
      */
-    private static void awaitAttach(String gate) throws Exception {
+    static void awaitAttach(String gate) throws Exception {
         if (gate == null) {
             return;
         }

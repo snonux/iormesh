@@ -9,6 +9,7 @@ import java.net.InetAddress;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,14 +38,25 @@ import javax.net.ssl.SSLContext;
  *   --role client  --port N  [--dir D]   send the calls, then close
  * </pre>
  *
- * {@code --dir} is http-tls's only: the server writes the public
+ * {@code --dir} is http-tls's: the server writes the public
  * certificate to D/http-tls.crt before it prints {@code listening <port>}
  * and deletes it once served; the client reads it from the same D. The
  * private key never leaves the server's memory. Like tcp-loopback, the
  * client is started only after the listening line.
+ *
+ * <p>A client also takes {@code --attach-gate FILE} (task tq4: a JVM a
+ * following session finds when it connects to its target): it sends the
+ * first call alone, prints {@value LiveAttach#AWAITING} and waits for
+ * FILE like live-attach; then, on main, {@link Followed#write} creates,
+ * writes and closes {@code D/}{@value #FOLLOWED_FILE} and unlinks it
+ * (D is {@code --dir}, or a temp directory), and the other calls go out
+ * on a new client. Without the option nothing changes.
  */
 public final class HttpScenario implements Scenario {
     static final String CERT_FILE = "http-tls.crt";
+    /** The file a gated client writes after its gate (task tq4). */
+    static final String FOLLOWED_FILE = "http-followed.dat";
+    private static final int FOLLOWED_SIZE = 4096;
 
     // Planted secrets, each in its own place so a leak names its source.
     // expect.json lists them under must_not_appear; the server checks they
@@ -113,18 +125,35 @@ public final class HttpScenario implements Scenario {
     @Override
     public void run(String role, Map<String, String> opts) throws Exception {
         Options.requireRole(name, role, Set.of("client", "server"));
-        Options.requireKnown(opts, tls ? Set.of("port", Workdir.OPTION) : Set.of("port"));
+        String gate = role.equals("client") ? opts.get(LiveAttach.GATE_OPTION) : null;
+        Options.requireKnown(opts, known(role, gate != null));
         // Parse the port before any I/O, so a bad option is a usage error
         // with an empty bracket.
         int port = role.equals("server") ? Options.port(opts, 0) : Options.requiredPort(opts);
-        // Only http-tls has files; the others make no temp directory.
-        try (Workdir wd = tls ? Workdir.open(opts) : null) {
+        // Only http-tls and a gated client have files; the others make no
+        // temp directory.
+        try (Workdir wd = tls || gate != null ? Workdir.open(opts) : null) {
             if (role.equals("server")) {
                 server(wd, port);
             } else {
-                client(wd, port);
+                client(wd, port, gate);
             }
         }
+    }
+
+    /**
+     * The options a role takes: the port; --dir for http-tls and a gated
+     * client; --attach-gate for a client.
+     */
+    private Set<String> known(String role, boolean gated) {
+        Set<String> known = new HashSet<>(Set.of("port"));
+        if (tls || gated) {
+            known.add(Workdir.OPTION);
+        }
+        if (role.equals("client")) {
+            known.add(LiveAttach.GATE_OPTION);
+        }
+        return known;
     }
 
     /** Both roles in one process: the server's threads, this client. */
@@ -133,7 +162,7 @@ public final class HttpScenario implements Scenario {
         try (Workdir wd = Workdir.temp()) {
             SelfSignedCert cert = tls ? SelfSignedCert.generate() : null;
             try (HttpServe serve = HttpServe.start(LOOPBACK, 0, calls, serverContext(wd, cert))) {
-                client(wd, serve.port());
+                client(wd, serve.port(), null);
                 serve.awaitAll(SELF_TEST_WAIT_SECONDS);
             } finally {
                 Files.deleteIfExists(wd.file(CERT_FILE));
@@ -174,7 +203,11 @@ public final class HttpScenario implements Scenario {
         return cert.serverContext();
     }
 
-    private void client(Workdir wd, int port) throws Exception {
+    /**
+     * Sends the calls; with a gate, the first alone, then the wait, the
+     * file work and the rest on a new client (and so a new connection).
+     */
+    private void client(Workdir wd, int port, String gate) throws Exception {
         SSLContext ctx = null;
         if (tls) {
             Path crt = wd.file(CERT_FILE);
@@ -192,7 +225,29 @@ public final class HttpScenario implements Scenario {
         // the name's addresses), the others use the literal.
         URI base = URI.create((tls ? "https" : "http") + "://"
                 + (async ? "localhost" : "127.0.0.1") + ":" + port + "/");
-        HttpFetch.run(base, calls, ctx, async);
+        if (gate == null) {
+            HttpFetch.run(base, calls, ctx, async);
+            return;
+        }
+        HttpFetch.run(base, calls.subList(0, 1), ctx, async);
+        LiveAttach.awaitAttach(gate);
+        Followed.write(wd.file(FOLLOWED_FILE), new byte[FOLLOWED_SIZE]);
+        HttpFetch.run(base, calls.subList(1, calls.size()), ctx, async);
+    }
+
+    /**
+     * A gated client's file work after its gate, in a named method of its
+     * own: the causing method a test checks.
+     */
+    static final class Followed {
+        private Followed() {}
+
+        static void write(Path file, byte[] data) throws IOException {
+            try (FileOutputStream out = new FileOutputStream(file.toFile())) {
+                out.write(data);
+            }
+            Files.delete(file);
+        }
     }
 
     private static InetAddress loopback() {

@@ -25,7 +25,8 @@ package integrationtests
 // (finishRun) are shared with the emulated hosts of multihost.go (M4,
 // task kb4), where each host runs its own tracer. A JVM may run under a
 // wrapper command (Harness.JVMWrap: its own mount namespace and /tmp,
-// task cf4). Every run also writes
+// task cf4). A tracer may run under a project of its own
+// (Harness.Project, task tq4: two projects on one JVM). Every run also writes
 // parquet segments (-trace-dir, task ze4), from which the judged runs
 // rebuild the graph.
 
@@ -143,6 +144,9 @@ type Harness struct {
 	// Credential, when set, runs the workloads as another user (a root
 	// attacher reaching a JVM of another uid).
 	Credential *syscall.Credential
+	// Project, when set, is the tracer's -project instead of
+	// tracerProject: two sessions of two projects on one host (task tq4).
+	Project string
 
 	runs  int
 	procs []*process
@@ -344,7 +348,11 @@ func (h *Harness) Close() {
 func (h *Harness) startTracer(ws []*Workload, out string) (*process, error) {
 	ready := out + ".ready"
 	args := append([]string{"run"}, h.targetArgs(ws)...)
-	args = append(args, "-project", tracerProject, "-out", out, "-duration", tracerDuration, "-ready", ready)
+	project := h.Project
+	if project == "" {
+		project = tracerProject
+	}
+	args = append(args, "-project", project, "-out", out, "-duration", tracerDuration, "-ready", ready)
 	if h.Families != "" {
 		args = append(args, "-trace-families", h.Families)
 	}
