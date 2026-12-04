@@ -87,6 +87,7 @@ func IntegrationTests() []string {
 		"TestJavaRingOfEndedSession",
 		"TestJavaRingOfKilledSession",
 		"TestJavaRingOneReaderTwoPaths",
+		"TestJavaRingOfKilledJVM",
 		"TestBuildTwoSessions",
 		"TestMicroservices",
 		"TestMicroservicesAcrossHosts",

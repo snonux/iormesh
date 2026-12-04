@@ -167,6 +167,80 @@ func traceBesideFirst(t *testing.T, h *Harness) (lookupRun, error) {
 	return r, endSession(h, second, server, &r.Run, false)
 }
 
+// TestJavaRingOfKilledJVM (review of task rq4): a session loads the agent
+// into two JVMs (-agent), so each ring is in the session's own spool and
+// is looked up among the JVM's mappings right after the load: the session
+// finds it twice in one scan. One JVM is SIGKILLed, which skips its
+// shutdown hook: the session itself must remove that ring (task 2j4)
+// while it still runs, and leave the live JVM's. Before the fix, the
+// lookup's copy was the one kept, which never removes, and the ring
+// stayed in the spool after the session.
+func TestJavaRingOfKilledJVM(t *testing.T) {
+	enableParallelIfRequested(t)
+	h := newHarness(t)
+	h.AttachAgent, h.AgentAtStart = trustedAgentJar(t), true
+	run := judge(t, func() (lookupRun, error) { return killOneJVM(t, h) })
+	t.Logf("the killed JVM's ring was gone %v after the kill", run.joinWait)
+}
+
+// killedRingWait bounds the wait for a SIGKILLed JVM's ring to go: the
+// join retires it the correlator's fuse window plus its 2 s timeout
+// after the exit, at its next poll.
+const killedRingWait = 15 * time.Second
+
+// killOneJVM is one attempt of TestJavaRingOfKilledJVM; joinWait is how
+// long the killed JVM's ring outlived it.
+func killOneJVM(t *testing.T, h *Harness) (lookupRun, error) {
+	var r lookupRun
+	h.Spool = filepath.Join(h.Dir, "spool-a")
+	killed, _, err := startPlainServer(h, freePort(t))
+	if err != nil {
+		return r, err
+	}
+	kept, _, err := startPlainServer(h, freePort(t))
+	if err != nil {
+		return r, err
+	}
+	r.pids = []int{killed.PID, kept.PID}
+	h.runs++
+	r.Dir = filepath.Join(h.Dir, fmt.Sprintf("trace-%d", h.runs))
+	tracer, err := h.startTracer([]*Workload{killed, kept}, r.Dir)
+	if err != nil {
+		return r, err
+	}
+	for _, w := range []*Workload{killed, kept} {
+		if _, err := waitJoined(tracer, w); err != nil {
+			return r, err
+		}
+	}
+	killed.proc.kill()
+	start := time.Now()
+	for len(ringsOf(h.Spool, killed.PID)) != 0 {
+		if time.Since(start) > killedRingWait || tracer.exited() {
+			_ = endSession(h, tracer, kept, &r.Run, true)
+			return r, fmt.Errorf("the killed JVM's ring %v stays after %v", ringsOf(h.Spool, killed.PID),
+				time.Since(start))
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	r.joinWait = time.Since(start)
+	if len(ringsOf(h.Spool, kept.PID)) != 1 {
+		return r, fmt.Errorf("the live JVM's ring is gone")
+	}
+	return r, endSession(h, tracer, kept, &r.Run, true)
+}
+
+// ringsOf lists the rings of process pid in a spool, <pid>.ring or
+// <pid>.<hex>.ring.
+func ringsOf(spool string, pid int) []string {
+	var out []string
+	for _, p := range []string{"%d.ring", "%d.*.ring"} {
+		m, _ := filepath.Glob(filepath.Join(spool, fmt.Sprintf(p, pid)))
+		out = append(out, m...)
+	}
+	return out
+}
+
 // startLookupSession starts a session on the running server into run,
 // without waiting for the ring: it is not in the session's spool.
 func (h *Harness) startLookupSession(server *Workload, run *Run) (*process, error) {

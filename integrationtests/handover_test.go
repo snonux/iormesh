@@ -24,7 +24,8 @@ import (
 const handoverWindowMax = 3 * time.Second
 
 // resyncWait is more than the agent's one resync a second plus its
-// watermark tick (10 ms).
+// watermark tick (10 ms). A fixed wait, as no signal of the resync
+// exists (see its use).
 const resyncWait = 1500 * time.Millisecond
 
 // curlScript is the traced shell: the gate protocol (its pid, then the
@@ -104,7 +105,9 @@ func handover(t *testing.T) handoverRun {
 	// A new reader gets the agent's dictionary again, but at most once a
 	// second (java-attach/sessions.md), and Y's resync was less than a
 	// second ago: a request served before X's resync has stacks X never
-	// saw. Nothing in the trace says when the resync is done, so wait.
+	// saw. Nothing says when the resync is done: the joined line is
+	// printed once, at X's first probe, not after a retake, and no other
+	// line or record marks a resent dictionary. So the test waits.
 	time.Sleep(resyncWait)
 	shell.want("missing", "404")
 	if err := server.proc.wait(runTimeout); err != nil {
