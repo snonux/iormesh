@@ -33,6 +33,12 @@ const (
 	sweepPeers = 64
 	// maxNamed bounds the distinct lines about peers not followed.
 	maxNamed = 256
+	// maxFollowedNamed bounds the lines that name a followed process,
+	// one each; past it one line says that no more are named, and the
+	// summary counts them all (followedText; decision #45, task uq4).
+	// Without it a local user who connects to a target from ever new
+	// processes writes one line each into the session's journal.
+	maxFollowedNamed = 256
 )
 
 // The kernel's TCP states a connection's records are told apart by
@@ -68,6 +74,11 @@ type localFollow struct {
 	max   int
 	slots []followSlot
 	named map[string]bool
+	// followed counts the processes the session took on, each once, and
+	// unseeded those of them whose open sockets may be missing: their
+	// lines stop at maxFollowedNamed, the summary has both (followedText).
+	// said counts the plain lines (not a port's).
+	followed, unseeded, said int
 	// saidRefused says nameRefused has printed its line. It is not one of
 	// named, whose number is limited.
 	saidRefused bool
@@ -502,17 +513,51 @@ func (s *session) adoptPeers(ready []incarnation) ([]takenPeer, error) {
 // sayFollowing prints t's line: the plain one once its open sockets were
 // seeded, else one that says that its connections may be missing. A port's
 // holder has the port's line (decision #23), with the same two forms.
+// Every one is counted for the summary (followedText). A port's line is
+// always printed, as a port has few owners; the others stop after
+// maxFollowedNamed, with one line that says so (decision #45: one line
+// per adoption, then summaries past a fixed number; task uq4).
 func (s *session) sayFollowing(t takenPeer, seeded bool) {
+	l := s.local
 	but := ""
 	if !seeded {
 		but = ", but connections it had open may be missing"
+	}
+	if l != nil {
+		l.followed++
+		if !seeded {
+			l.unseeded++
+		}
 	}
 	if t.what != "" {
 		_, _ = fmt.Fprintf(s.log, "iormesh: port %d: following %s pid %d%s\n", s.follow.port, t.what, t.p.pid, but)
 		return
 	}
+	if l != nil {
+		l.said++
+		if l.said > maxFollowedNamed {
+			return
+		}
+	}
 	_, _ = fmt.Fprintf(s.log, "iormesh: following pid %d%s (hop %s): %s of pid %d\n",
 		t.p.pid, but, hopText(t.hop), connText(t.via), t.via.PID)
+	if l != nil && l.said == maxFollowedNamed {
+		_, _ = fmt.Fprintf(s.log, "iormesh: further followed processes are not named; "+
+			"the summary counts them\n")
+	}
+}
+
+// followedText is the summary's part about the processes the session
+// followed (sayFollowing), empty if it does not follow.
+func (l *localFollow) followedText() string {
+	if l == nil {
+		return ""
+	}
+	text := fmt.Sprintf(", local peers followed %d", l.followed)
+	if l.unseeded > 0 {
+		text += fmt.Sprintf(" (%d with connections maybe missing)", l.unseeded)
+	}
+	return text
 }
 
 // takePeer adopts p, which the graph offers, and reports whether it did.
