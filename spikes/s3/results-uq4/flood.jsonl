@@ -1,0 +1,2 @@
+{"header": "/home/paul/tmp/claude/claude-1001/-home-paul-git-iormesh/4af6f5f6-6345-4a05-a52d-1f2e15889242/scratchpad/uq4cost.py flood /home/paul/git/iormesh/.claude/worktrees/agent-ab136b01c91abc835/bin/uq4-flood --clients 300 --settle 10", "date": "2026-12-04T17:13:12+0200", "kernel": "7.3.4-300.fc45.x86_64"}
+{"mode": "flood", "clients": 300, "extra": [], "open_s": 0.39, "followed": 300, "tracer_cpu_ready_to_mid_ms": 754.754, "tracer_total_ms": 5352.0, "mem_peak": 119590912, "vm_hwm_kb": 104240, "ready_cpu_ms": 4565.192, "stderr_lines": 303, "load": 2.33}

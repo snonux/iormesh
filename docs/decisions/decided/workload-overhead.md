@@ -100,7 +100,17 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
      lh4): 1.06 / 1.05 µs at 1 / 4 threads, the build before them
      1.02 / 1.00 — passes; a msghdr event on a netlink-heavy load
      costs 3.9 µs (not gated; task am4), 1.50 µs after am4's
-     reflection-free decode (task 9m4, same VM);
+     reflection-free decode (task 9m4, same VM). Task uq4
+     (2026-12-04, laptop, Linux 7.3, the cq4 branch, under the
+     deployed one-core and 1 GiB caps): 1.05 / 1.20 µs at 1 / 4
+     threads with following off, 1.03 / 1.13 µs on, and 1.26 /
+     1.34 µs for a followed process's events — passes; peak memory
+     0.24 GB; bystander 1.13× off, 1.11× on; following on adds
+     61 % verified instructions and ~1.5 s of CPU at load, which
+     #25 does not budget. A connection waiting for its fuse holds
+     every later event in memory for up to 5 s, near the cap at
+     ~100 000 events/s, with following off or on: reported
+     ([s3-overhead/following.md](../../spikes/s3-overhead/following.md));
   2. *bystander cost* (host-wide, every untraced process) — M1:
      ~1.14× per traced-kind syscall at 4 and 16 threads. Budget: ≤ 1.25× on
      `syscall-burst` at 4 threads, paid only while a trace runs.

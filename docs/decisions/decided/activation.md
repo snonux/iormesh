@@ -499,8 +499,11 @@ It settles what [#46](process-order.md) left open, uses
     64, an exit's 40 and an exec's 56 plus 1320 for its argv. The
     fast path gains one compare. The static slots per program and
     the ring's added records are measured in the commits that
-    build this ([sockets](../../testing/sockets/activation.md)); nothing is
-    timed (task uq4).
+    build this ([sockets](../../testing/sockets/activation.md)). Task
+    uq4 timed the whole branch: with following off, 1.05–1.20 µs of
+    tracer CPU per event (#25: passes), and the verifier's work
+    1.9 times main's, load 3.5 s of CPU against 2.1 s
+    ([s3-overhead/following.md](../../spikes/s3-overhead/following.md)).
   - **el9 before the merge.** This code runs in every session,
     with following off too, so el9 x86_64 must load it and pass
     the root and integration suites before the cq4 branch is merged

@@ -84,6 +84,11 @@ servers:
   `-follow-local=false` after HOST; `list` shows it, and every
   deploy and `ensure` passes it on
   ([trace-scope.md](../trace-scope.md#following-local-peers)).
+  A session you start by hand with `iormesh run -follow-local`
+  does follow them: it loads more slowly and a local user decides,
+  by connecting, which processes it traces
+  ([what it costs](../trace-scope.md#what-following-costs),
+  [what a local user can cause](../security/following.md)).
 - For Java stacks, add `-spool` and `-agent` after HOST now
   ([chapter 8](08-java-query.md)); a project is registered once
   per host, and `add` refuses it again

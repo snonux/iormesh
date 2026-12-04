@@ -484,7 +484,11 @@ Part of [Following local peers](../following.md), in
   - **Limits for an unprivileged user.** What such a user can
     cause (being followed, agent loads, CPU, memory, trace disk)
     is documented with the limit on each. stderr has one line
-    per adoption, then summaries past a fixed number.
+    per adoption, then summaries past a fixed number. *Done by
+    task uq4:* the limits are in
+    [security/following.md](../../../security/following.md); the
+    fixed number is 256, then one line says no more are named and
+    the summary counts them all (`local peers followed N`).
 
   Rejected: an opt-in with an allowlist and small default limits
   (the first design; the owner's words replaced it); outbound
