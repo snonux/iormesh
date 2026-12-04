@@ -411,10 +411,12 @@ are task vq4's), with the deployed caps of one core and 1 GiB:
   (the followed room's maps included). A connection whose other end
   is not traced holds every event behind it for up to 5 s in memory;
   a target with ~100 000 events/s can then come near the cap, with
-  following on or off. Following a local peer fuses the connection
-  at once and ends that wait.
+  following on or off (0.93 GiB seen with it off). Following a local
+  peer fuses the connection sooner and shortens that wait, but does
+  not remove it (0.24–0.39 GB seen).
 - **Who is caught.** A client that keeps its connection open for
-  40 ms or more was followed every time; one under 25 ms never.
+  40 ms or more was followed every time; one for 20 ms or less never
+  (25 ms: 2 of 5).
 - **Many peers.** Each followed process cost the tracer about 2.5 ms
   of CPU when it was taken on (300 at once: 0.8 s).
 

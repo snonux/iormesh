@@ -105,7 +105,9 @@ slower verifier makes these larger (vq4).
   shrinks by 16 601 static slots (4.5 %), as kq4 estimated, but the
   loaded programs do not: xlated bytes are unchanged (+392 B), as
   each program carries its own copy of the subprogram, and the
-  verifier processes **0.5 % more** (1 923 587 / 3 126 535) and
+  verifier processes more: **+0.5 %** with following off
+  (1 923 587 against 1 914 858) and **+1.5 %** on (3 126 535
+  against 3 080 911), and
   jits 1.5–2 % more, as it now walks the read on both paths. Load
   time is within the noise. Not worth it: **not implemented**.
 - **Stamp only when following** (iq4): the stamps are 8 bytes on
@@ -120,22 +122,39 @@ slower verifier makes these larger (vq4).
 ### The correlator's hold-back: memory near the cap (not following)
 
 A first set of runs gave the burst JVM its connection to the
-mesh-node in every case (`results-uq4/cost-conn.jsonl`, rounds 1–3;
-rounds 4–5 overlapped another measurement). With following **off**
-the connection's other end is untraced, so its first socket event
-waits for a conn id for the 5 s fuse window, and **every** event
-behind it waits in the correlator's queue
-(`internal/correlate/queue.go`). For the 0.5 s burst that was ~400 000
-events: `memory.peak` **0.76–0.87 GB** (VmHWM 0.73–0.81 GB) against
-the 1 GiB cap, the tracer 2.7–3.5 µs per event, over budget, with
-104 000–122 000 records lost to the ring at 1 thread. main
-(`cost-main.jsonl`) does the same (0.66–0.88 GB, 180 000–264 000
-lost), so it is not new. With following **on** the peer was followed
-within 41 ms, the connection fused, and nothing was held (0.24 GB,
-no loss). The queue holds what a target makes in 5 s, so a target
-that sustains ~100 000 events/s while one of its connections waits
-for its fuse can reach the cap. Reported to the owner, not fixed
-here.
+mesh-node in every case (`results-uq4/cost-conn.jsonl`). Rounds 4
+and 5 of that set ran while the main build's runs
+(`cost-main.jsonl`) had started beside them, on the same CPUs, so
+only rounds 1–3 are quoted below; rounds 4–5 are in the file. Units:
+`memory.peak` is bytes, given in GB (10⁹) and GiB (2³⁰); `VmHWM` is
+KiB, given in GiB. With following **off** the connection's other end
+is untraced, so its first socket event waits for a conn id for the
+5 s fuse window, and **every** event behind it waits in the
+correlator's queue (`internal/correlate/queue.go`). The 0.5 s burst
+makes ~400 000 events. T-off, rounds 1–3:
+
+- 1 thread: `memory.peak` 793 546 752 – 877 076 480 B
+  (**0.79–0.88 GB, 0.74–0.82 GiB**), VmHWM 732 692 – 812 976 KiB
+  (0.70–0.78 GiB), the tracer 2.73–3.53 µs per event (over budget),
+  104 121 – 122 310 records lost to the ring;
+- 4 threads: 589 089 996 – 755 289 292 B (0.59–0.76 GB,
+  0.55–0.70 GiB), 184 724 – 266 680 lost.
+
+The highest seen was round 5 at 1 thread: 1 000 767 488 B
+(**0.93 GiB** of the 1 GiB cap). main does the same (`cost-main.jsonl`,
+T-none, 1 thread, 3 rounds, all beside rounds 4–5 above):
+691 339 264 – 884 490 240 B (0.69–0.88 GB, 0.64–0.82 GiB),
+179 538 – 264 176 lost, so it is not new.
+
+With following **on** (T-on) the peer was followed and the
+connection fused, which shortens the hold, but does not remove it:
+rounds 1–3 peaked at 239 214 592 – 389 525 504 B (0.24–0.39 GB) at 1
+thread with no loss, and at 243 798 016 – 258 846 720 B at 4 threads
+with 109 747, 85 376 and 4 659 records lost. F-on (the burst itself
+followed) lost 35 281 in round 1 at 4 threads, none in rounds 2–3.
+The queue holds what a target makes in 5 s, so a target that sustains
+~100 000 events/s while one of its connections waits for its fuse
+can reach the cap. Reported to the owner, not fixed here.
 
 ### The shortest client still followed
 
@@ -148,10 +167,10 @@ at a time (`short.jsonl`, `short-fine.jsonl`):
 | followed | 0 of 30 | 2 of 5 | 3 of 5 | 4 of 5 | 25 of 25 |
 
 So on this laptop a client is followed if it keeps its connection
-open for about 40 ms; below 25 ms never. A client gone before the
-lookup is never guessed. The lookup waits for two reads of the
-socket table (#49) and the worker's rest; on a host with more
-processes or sockets it takes longer. A followed peer was named
+open for about 40 ms; for 20 ms or less never (25 ms: 2 of 5). A
+client gone before the lookup is never guessed. The lookup waits for
+two reads of the socket table (#49) and the worker's rest; on a host
+with more processes or sockets it takes longer. A followed peer was named
 20–41 ms after its connection in the F-on runs.
 
 ### A flood of clients

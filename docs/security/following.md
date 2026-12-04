@@ -31,8 +31,8 @@ are from this laptop (Linux 7.3, 2026-12-04, task uq4,
   laptop, and taking a process on about 2.5 ms (300 clients that
   connected within 0.4 s: 0.8 s of CPU). *Limit:* the session's
   one-core cap (`CPUQuota=100%` for `iormesh start`; a
-  hand-started run has none unless it is given one). Past it the ring fills and records are lost, the
-  targets' too: a followed process shares the ring with them.
+  hand-started run has none unless it is given one). Past it the
+  ring fills and records are lost, the targets' too: a followed process shares the ring with them.
   Every loss is counted and is a `drop` event, never silent. The
   lookups that find peers run on a thread of their own and use at
   most a fifth of a CPU.
@@ -47,7 +47,7 @@ are from this laptop (Linux 7.3, 2026-12-04, task uq4,
   target's events behind it in memory for up to 5 s, which near
   ~100 000 events/s can reach the 1 GiB cap
   ([the cost page](../spikes/s3-overhead/following.md#the-correlators-hold-back-memory-near-the-cap-not-following));
-  following such a peer ends the wait.
+  following such a peer shortens the wait, but does not end it.
 - **Fill the followed room.** A user who starts many processes
   that connect to a target can take all 8192 places. *Limit:*
   targets keep their own room; later peers are refused and named
