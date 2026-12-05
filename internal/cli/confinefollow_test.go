@@ -196,7 +196,9 @@ func TestFollowSettingRealFiles(t *testing.T) {
 		}
 	}
 	if got := readFollowSetting(file, hostSettingFS); got.on || got.why == "" {
-		t.Errorf("a file not root's: %+v, want off", got)
+		// As non-root the temp dir is not root's either, so this proves a
+		// path not root's is off; as root, a file not root's.
+		t.Errorf("a file or its path not root's: %+v, want off", got)
 	}
 	link := filepath.Join(dir, "link")
 	if err := os.Symlink(file, link); err != nil {

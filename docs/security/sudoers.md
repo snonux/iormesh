@@ -296,8 +296,10 @@ Part of [Security & scope](../security.md).
     session load the agent into any user's JVMs that talk to its
     targets, also past a narrowed rule: that is what root allows.
     The file counts only if it says `on` and it, `/etc/iormesh`,
-    `/etc` and `/` are root's, no symlink, and writable by their
-    owner alone; a missing, unreadable, empty or longer file, one
+    `/etc` and `/` are root's and no symlink, the file and
+    `/etc/iormesh` writable by their owner alone (`/etc` or `/`
+    may be writable by others only if sticky); a missing,
+    unreadable, empty or longer file, one
     not root:root or group- or other-writable, a symlink anywhere
     in the path, or a directory a user owns or may write is off.
     It is opened without following a link and must be the file
