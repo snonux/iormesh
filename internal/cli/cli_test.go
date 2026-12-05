@@ -25,15 +25,19 @@ func fakeProcs(t *testing.T, pids ...uint32) {
 	for _, p := range pids {
 		live[p] = true
 	}
-	origAlive, origIdentity, origCommand, origEnv := processAlive, processIdentity, procCommand, podEnv
+	origAlive, origIdentity, origCommand, origEnv, origFile := processAlive, processIdentity, procCommand, podEnv,
+		containerFile
 	processAlive = func(pid uint32, _ uint64) bool { return live[pid] }
 	processIdentity = func(uint32) correlate.Identity { return correlate.Identity{Comm: "x", StartNS: 1} }
 	// No command lines: the real /proc must not lend a fake pid one.
 	procCommand = func(uint32, uint64) ([]string, string, bool) { return nil, "", false }
-	// No pod: the test's own environment must not supply a -project.
+	// No pod and no container: the test's own environment and machine
+	// must not supply a -project or turn following off.
 	podEnv = func(string) string { return "" }
+	containerFile = noFiles
 	t.Cleanup(func() {
-		processAlive, processIdentity, procCommand, podEnv = origAlive, origIdentity, origCommand, origEnv
+		processAlive, processIdentity, procCommand, podEnv, containerFile = origAlive, origIdentity, origCommand,
+			origEnv, origFile
 	})
 }
 

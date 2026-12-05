@@ -78,7 +78,7 @@ func TestFollowPodDefault(t *testing.T) {
 				why  string
 			}{{byDefault, why == "", why}, {off, false, ""}, {asked, true, ""}, {refused, false, ""}} {
 				f := c.flag
-				f.defaultFromEnv(func(k string) string { return env[k] })
+				f.defaultFromEnv(func(k string) string { return env[k] }, noFiles)
 				if f.value != c.on || f.why != c.why || f.set != c.flag.set {
 					t.Errorf("%s, %q, flag %+v: %+v, want on %v (%q)", where, value, c.flag, f, c.on, c.why)
 				}

@@ -187,17 +187,24 @@ const followOffEnv = k8s.EnvFollowLocal + " is set and not true; -follow-local o
 // followOffPod is why a run in a pod does not follow by default.
 const followOffPod = "not in a pod unless -follow-local asks for it"
 
-// defaultFromEnv turns b's default off in a pod, and if k8s.EnvFollowLocal
-// is set to anything but true: a value that is no boolean is no consent,
-// and no error either, which would crash-loop a sidecar. It never turns
-// following on, and changes nothing once the flag was given.
+// envKubernetes is set by the kubelet in every container of a pod, also
+// in one without the downward-API variables.
+const envKubernetes = "KUBERNETES_SERVICE_HOST"
+
+// defaultFromEnv turns b's default off in a pod or any other container,
+// and if k8s.EnvFollowLocal is set to anything but true: a value that is
+// no boolean is no consent, and no error either, which would crash-loop a
+// sidecar. It never turns following on, and changes nothing once the
+// flag was given. getenv reads the environment and exists says whether a
+// file exists (podEnv and containerFile in production).
 //
 // A pod is known by any of its downward-API variables. The files in
 // deploy/ have set them since they were added, so a sidecar made from
 // them before k8s.EnvFollowLocal stays off when only its image is
 // updated. A run started by hand in such a container cannot be told
-// apart, and needs the flag too.
-func (b *optionalBool) defaultFromEnv(getenv func(string) string) {
+// apart, and needs the flag too; so does one in any other container
+// (containerSign; decision #45, as the owner closed it in task xq4).
+func (b *optionalBool) defaultFromEnv(getenv func(string) string, exists func(string) bool) {
 	if b.set || !b.value {
 		return
 	}
@@ -209,7 +216,31 @@ func (b *optionalBool) defaultFromEnv(getenv func(string) string) {
 	}
 	if getenv(k8s.EnvPodName)+getenv(k8s.EnvPodNamespace)+getenv(k8s.EnvPodUID) != "" {
 		b.value, b.why = false, followOffPod
+		return
 	}
+	if sign := containerSign(getenv, exists); sign != "" {
+		b.value, b.why = false, "inside a container ("+sign+") unless -follow-local asks for it"
+	}
+}
+
+// containerSign names the first sign that the run is inside a container,
+// "" if there is none: Kubernetes' variable, the variable container
+// (podman, and systemd-nspawn and LXC for a container's init), Docker's
+// /.dockerenv or podman's /run/.containerenv. An empty variable is no
+// sign. Cgroups and namespaces are none either: every systemd service has
+// a cgroup, and a host's own processes may run in network namespaces.
+func containerSign(getenv func(string) string, exists func(string) bool) string {
+	for _, v := range []string{envKubernetes, "container"} {
+		if getenv(v) != "" {
+			return v + " is set"
+		}
+	}
+	for _, f := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if exists(f) {
+			return f + " exists"
+		}
+	}
+	return ""
 }
 
 func (b *optionalBool) String() string { return strconv.FormatBool(b.value) }
@@ -247,16 +278,25 @@ func parseRunFlags(args []string, stderr io.Writer) (runConfig, error) {
 	if err := f.podDefaults(podEnv); err != nil {
 		return runConfig{}, err
 	}
-	f.followLocal.defaultFromEnv(podEnv)
+	f.followLocal.defaultFromEnv(podEnv, containerFile)
 	cfg, err := f.config()
 	cfg.linger = *linger
 	return cfg, err
 }
 
-// podEnv reads the downward-API variables podDefaults looks at. A
-// variable like processAlive, so flag tests do not depend on the test's
-// own environment.
+// podEnv reads the downward-API variables podDefaults looks at, and the
+// variables that mark a container (containerSign). A variable like
+// processAlive, so flag tests do not depend on the test's own
+// environment.
 var podEnv = os.Getenv
+
+// containerFile reports whether a file that marks a container exists
+// (containerSign). A variable like podEnv, so flag tests do not depend on
+// the machine they run on.
+var containerFile = func(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
 
 // podDefaults fills in what a run in a pod (all three downward-API
 // variables set, k8s.PodFromEnv) needs no flag for: the project is the
