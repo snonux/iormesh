@@ -380,10 +380,17 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   correlator keeps a thread's entry once its enter is paired (a
   spent entry, without a name) instead of deleting it, until the
   thread's exit record drops it; an exit that finds no entry is
-  the thread's first. Limits: a thread whose first enter record a
-  full ring dropped counts as begun before tracing too, and so
-  does a new thread that reuses an exited one's tid and lost its
-  first enter, so the split is exact only while `lost records` is
+  the thread's first. The entries are keyed by tid, so a reused
+  tid overwrites one and the map stays bounded by `pid_max`
+  (#25); it grows past the live threads only by lost exit
+  records, as the other per-process state does (reap.go).
+  Limits: a thread whose first enter record a full ring dropped,
+  or whose enter program run the kernel skipped, counts as begun
+  before tracing too, and so does a new thread that reuses an
+  exited one's tid and lost its first enter; a thread that reuses
+  the tid of one whose exit record was lost, and is mid-call when
+  taken on, counts as unpaired, which errs toward loss. So the
+  split is exact only while `lost records` and `skipped runs` are
   0. Why: a figure that any idle server raises is no signal, and
   a test that requires zero unpaired exits on a loss-free run
   (the burst integration test) may then hold for a server.

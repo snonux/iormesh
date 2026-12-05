@@ -107,10 +107,11 @@ type seqCall struct{ Buf, Off, N int }
 // connection of TestSeedPreopenedConnection (preopen_root_test.go), the
 // blocked reader of TestBlockedReadBegunBeforeTracing
 // (inflight_root_test.go), the two processes of TestDrainMarkAfterEnd
-// (drainchild_test.go), and the namespace side and the traced processes of TestStartStamps
-// (startstamp_root_test.go, startstamp_child_test.go). Those processes come
-// first: they inherit the environment of the namespace side. The processes
-// of the class tests (forkclass_child_test.go) have one variable for all.
+// (drainchild_test.go), and the namespace side and the traced processes of
+// TestStartStamps (startstamp_root_test.go, startstamp_child_test.go). Those
+// processes come first: they inherit the environment of the namespace side.
+// The processes of the class tests (forkclass_child_test.go) have one
+// variable for all.
 func TestMain(m *testing.M) {
 	drainProcess()
 	if role := os.Getenv(classRoleEnv); role != "" {
