@@ -2,6 +2,7 @@ package target
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 )
@@ -22,6 +23,13 @@ var (
 	// ErrPeerGone: the traced process, the peer's socket or its holder is
 	// not there (any more), or no process holds it (a kernel socket).
 	ErrPeerGone = errors.New("target: no process holds the peer's socket")
+	// errViewGone: the process a netView reads through exited, or left
+	// the namespace, before or during the read, so the read proves
+	// nothing. The resolver then reads through the next process that is
+	// in the namespace (PeerResolver.sockets): a client that connects and
+	// exits within milliseconds, curl forked for one HTTP call, often goes
+	// while the lookup of its connection reads its tables (task st4).
+	errViewGone = fmt.Errorf("%w: the process read through has gone", ErrPeerGone)
 )
 
 // maxKin is how many ancestors a PeerQuery names.
@@ -135,13 +143,13 @@ func (v *netView) sockets(q PeerQuery) (PeerSockets, error) {
 		return PeerSockets{}, ErrPeerGone // unknown, or a socket connected to itself
 	}
 	if !v.valid() {
-		return PeerSockets{}, ErrPeerGone
+		return PeerSockets{}, errViewGone
 	}
 	socks, err := v.find(q)
 	// What was read through v.pid may be another namespace's if the pid
-	// was reused, or its process moved, meanwhile.
+	// was reused, or its process moved or exited, meanwhile.
 	if !v.valid() {
-		return PeerSockets{}, ErrPeerGone
+		return PeerSockets{}, errViewGone
 	}
 	return socks, err
 }

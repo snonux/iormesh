@@ -44,7 +44,9 @@ type PeerResult struct {
 // at most twice through each process it is read through; a view is read
 // anew only when that process exited or left the namespace (view), so
 // never more than twice per lookup per pass, and a round has resolveTries
-// passes. Repeated connections to a known listener that are
+// passes; a read whose process went during it is made once more through
+// the next process that is in the namespace, at most once per process
+// (sockets). Repeated connections to a known listener that are
 // closed, or not accepted yet, cost no scan, only the second read. The end
 // of a live connection is always searched for:
 // other processes than a known one may hold it too, a forked child say,
@@ -211,12 +213,27 @@ func (r *PeerResolver) goOn() bool {
 }
 
 // sockets returns the sockets at the other end of q's connection, read in
-// the namespace it is in, through views.
+// the namespace it is in, through views. A read whose process went
+// meanwhile (errViewGone) is made again through the next process view
+// offers, which no longer is that one: q's own process, then its traced
+// ancestors, at most once each (task st4).
 func (r *PeerResolver) sockets(views map[string]*netView, q PeerQuery) (PeerSockets, error) {
-	v := r.view(views, q)
-	if v == nil {
-		return PeerSockets{}, ErrPeerGone
+	for range 1 + maxKin {
+		v := r.view(views, q)
+		if v == nil {
+			break
+		}
+		socks, err := r.readView(v, q)
+		if !errors.Is(err, errViewGone) {
+			return socks, err
+		}
 	}
+	return PeerSockets{}, ErrPeerGone
+}
+
+// readView is sockets' read through v, with the remote addresses
+// remembered.
+func (r *PeerResolver) readView(v *netView, q PeerQuery) (PeerSockets, error) {
 	key := remoteKey{v.ns, q.Remote.Addr().Unmap()}
 	if until, ok := r.remote[key]; ok && r.now().Before(until) {
 		return PeerSockets{}, ErrPeerRemote
