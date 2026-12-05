@@ -42,11 +42,11 @@ type PeerResult struct {
 // read contradicted itself (readAgain): no lookup names a process on one
 // read, which can leave out a row (decision #49). A pass reads a namespace
 // at most twice through each process it is read through; a view is read
-// anew only when that process exited or left the namespace (view), so
-// never more than twice per lookup per pass, and a round has resolveTries
-// passes; a read whose process went during it is made once more through
-// the next process that is in the namespace, at most once per process
-// (sockets). Repeated connections to a known listener that are
+// anew only when that process exited or left the namespace (view), and a
+// round has resolveTries passes; a read whose process went during it is
+// made once more through the next process that is in the namespace, at
+// most once per process (sockets), so a pass reads at most twice through
+// each process it reads through. Repeated connections to a known listener that are
 // closed, or not accepted yet, cost no scan, only the second read. The end
 // of a live connection is always searched for:
 // other processes than a known one may hold it too, a forked child say,
