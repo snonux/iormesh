@@ -108,7 +108,14 @@ type Harness struct {
 	Families string
 	// TracerArgs are further arguments of the tracer, such as
 	// -follow-local. Emulated hosts refuse them (startHostTracer).
+	// Unless they name -follow-local themselves, or FollowDefault is
+	// set, the tracer gets -follow-local=false (followArgs).
 	TracerArgs []string
+	// FollowDefault runs the tracer without -follow-local=false when
+	// TracerArgs do not name -follow-local: it then follows by default
+	// (decision #45). Only a test whose processes all live in the mesh
+	// rig's namespaces may set it (localfollow_test.go).
+	FollowDefault bool
 	// TracerEnv is added to the tracer's environment, such as the claims'
 	// test switch (claims.TestOffEnv).
 	TracerEnv []string
@@ -370,7 +377,7 @@ func (h *Harness) startTracer(ws []*Workload, out string) (*process, error) {
 	if h.AgentAtStart {
 		args = append(args, "-agent", h.AttachAgent)
 	}
-	args = append(args, h.TracerArgs...)
+	args = append(args, h.followArgs()...)
 	cmd := exec.Command(h.TracerBinary, args...)
 	if h.BpfObject != "" {
 		cmd.Env = append(os.Environ(), bpfObjectOverrideEnv+"="+h.BpfObject)
@@ -387,6 +394,26 @@ func (h *Harness) startTracer(ws []*Workload, out string) (*process, error) {
 	}
 	h.procs = append(h.procs, tracer)
 	return tracer, waitReady(tracer, ready)
+}
+
+// followArgs are TracerArgs, with -follow-local=false in front unless
+// they name -follow-local or FollowDefault is set. Following is on by
+// default (decision #45), and most tests trace workloads in the
+// machine's own namespaces: a JVM's DNS lookup or a connection to any
+// local service would make the session follow the machine's real
+// processes, which no test may trace, and would change what the tests
+// judge. The following tests keep every process in the mesh rig's
+// namespaces and say -follow-local, or its opt-out, themselves.
+func (h *Harness) followArgs() []string {
+	for _, a := range h.TracerArgs {
+		if a == "-follow-local" || strings.HasPrefix(a, "-follow-local=") {
+			return h.TracerArgs
+		}
+	}
+	if h.FollowDefault {
+		return h.TracerArgs
+	}
+	return append([]string{"-follow-local=false"}, h.TracerArgs...)
 }
 
 // Attach live-loads AttachAgent into w's JVM with `iormesh attach`,

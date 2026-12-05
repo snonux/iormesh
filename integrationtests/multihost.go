@@ -166,8 +166,8 @@ func hostTarget(host Host) []string {
 // machine id, hostname and network namespace — and returns once it is
 // attached.
 func (h *Harness) startHostTracer(host Host, out string) (*process, error) {
-	// A host tracer is the default tracer plus, with Harness.JavaAgent,
-	// the host's own spool: the opt-in families, native stacks, a live
+	// A host tracer is the default tracer, not following, plus, with
+	// Harness.JavaAgent, the host's own spool: the opt-in families, native stacks, a live
 	// attach and a pattern are not passed on, so a test setting them
 	// would check what never ran.
 	if h.Families != "" || h.NativeStacks || h.AttachAgent != "" || h.Pattern != "" ||
@@ -189,7 +189,10 @@ func (h *Harness) startHostTracer(host Host, out string) (*process, error) {
 	args = append(args, "-project", host.Project,
 		"-out", out, "-duration", tracerDuration, "-ready", ready,
 		// Segments too, as startTracer writes them (task ze4).
-		"-trace-dir", out+segmentsSuffix, "-disk-limit", "0", "-disk-min-free", "0")
+		"-trace-dir", out+segmentsSuffix, "-disk-limit", "0", "-disk-min-free", "0",
+		// Not following, as startTracer's runs (followArgs): an emulated
+		// host's goldens are of its own workloads, which are its targets.
+		"-follow-local=false")
 	if h.JavaAgent != "" {
 		args = append(args, "-spool", host.Spool)
 	}
