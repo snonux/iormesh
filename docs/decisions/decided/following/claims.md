@@ -163,7 +163,9 @@ and its amendment "Claims".
     their own (`IORMESH_TEST_FOLLOW_LOCK`), and the integration
     test's control turns the claims off (`IORMESH_TEST_NO_CLAIMS`);
     a run through the sudoers rule refuses both, as it refuses
-    `IORMESH_TEST_CLOCK_SKEW`.
+    `IORMESH_TEST_CLOCK_SKEW`, and any other run that has one says
+    so on stderr in an `iormesh: TEST ONLY:` line, as for the clock
+    skew (task wq4).
 
   **Measured** (spike, root, on this laptop, Linux 7.3, 2026-12-03;
   `internal/claims_root_test.go`, log `bin/qq4-05-spike.log`): 73

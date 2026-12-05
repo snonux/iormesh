@@ -61,6 +61,7 @@ func runCommand(args []string, stderr io.Writer) error {
 		_, _ = fmt.Fprintf(stderr, "iormesh: TEST ONLY: every fork record of a new process is dropped "+
 			"and counted as lost (%s)\n", testLoseForksEnv)
 	}
+	sayClaimsTestEnv(stderr, os.Getenv)
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	return runSession(ctx, cfg, stderr)

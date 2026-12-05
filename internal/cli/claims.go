@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -129,6 +130,19 @@ func refuseClaimsTestEnv(env func(string) string, gated bool) error {
 		}
 	}
 	return nil
+}
+
+// sayClaimsTestEnv says on w, loudly as for the test clock skew
+// (runCommand), which claims test variables are set: a session whose
+// claims are off or use another lock file must never pass for a real one.
+func sayClaimsTestEnv(w io.Writer, env func(string) string) {
+	if p := env(claims.TestLockEnv); p != "" {
+		_, _ = fmt.Fprintf(w, "iormesh: TEST ONLY: the claims' lock file is %s (%s)\n", p, claims.TestLockEnv)
+	}
+	if env(claims.TestOffEnv) != "" {
+		_, _ = fmt.Fprintf(w, "iormesh: TEST ONLY: the claims between sessions are off (%s)\n",
+			claims.TestOffEnv)
+	}
 }
 
 // claimRound takes the lock for a round of take-ons of ready and looks at

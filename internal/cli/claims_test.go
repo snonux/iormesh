@@ -299,6 +299,27 @@ func TestClaimsTestEnvGated(t *testing.T) {
 	}
 }
 
+// TestClaimsTestEnvSaid: a run with a claims test variable says so on
+// stderr, loudly, as with the test clock skew; one without says nothing.
+func TestClaimsTestEnvSaid(t *testing.T) {
+	env := map[string]string{claims.TestLockEnv: "/tmp/x.lock", claims.TestOffEnv: "1"}
+	var b strings.Builder
+	sayClaimsTestEnv(&b, func(k string) string { return env[k] })
+	for _, want := range []string{
+		"iormesh: TEST ONLY: the claims' lock file is /tmp/x.lock (" + claims.TestLockEnv + ")\n",
+		"iormesh: TEST ONLY: the claims between sessions are off (" + claims.TestOffEnv + ")\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("stderr %q; want %q", b.String(), want)
+		}
+	}
+	b.Reset()
+	sayClaimsTestEnv(&b, func(string) string { return "" })
+	if b.Len() != 0 {
+		t.Errorf("stderr %q with no test variable; want nothing", b.String())
+	}
+}
+
 // TestRunRefusesClaimsTestEnv: runCommand itself refuses the claims' test
 // variables when the run came through the sudoers rule, before it traces.
 func TestRunRefusesClaimsTestEnv(t *testing.T) {
