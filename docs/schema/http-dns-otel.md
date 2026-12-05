@@ -145,7 +145,8 @@ its ordinal, so both ends count alike. It leaves `req_seq` out
 - over HTTP/2 (multiplexed, decision #22), and without a `conn_id`;
 - for every request of a JVM that may have lost an HTTP record —
   dropped by the ring, abandoned, undecodable, or a hook call that
-  failed or was skipped (the agent counts those as dropped);
+  failed or was skipped (the agent counts those as dropped), since a
+  reader last drained its ring empty (decisions.md #60);
 - for every java.net.http (HttpClient) client request of a JVM that
   completes after the JVM's first `sendAsync` call: an async request's
   HTTP/1.1 connection goes back to the pool once its body is read,

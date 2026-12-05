@@ -56,7 +56,9 @@ func (f funcVisitor) Record(rec Record)     { f(rec) }
 // skipped and counted in Losses. A framing error, or a fault reading the
 // mapping (the file was truncated under it), marks the ring corrupt:
 // this and every later drain return ErrCorrupt, after handing out what
-// was read before it.
+// was read before it. A drain that reaches the head leaves the loss
+// counters it found at its start as the mark for the next reader
+// (storeMark, decision #60).
 func (r *Ring) DrainTo(v Visitor) (int, error) {
 	if r.err != nil {
 		return 0, r.err
@@ -69,13 +71,21 @@ func (r *Ring) DrainTo(v Visitor) (int, error) {
 	r.batch = r.batch[:0]
 	n := 0
 	err := guarded(func() error {
+		before := r.counters()
 		for {
 			ok, err := r.next()
-			if err != nil || !ok {
+			if err != nil {
 				return err
+			}
+			if !ok {
+				break
 			}
 			n++
 		}
+		if r.tail == r.word(offHead) {
+			r.storeMark(before)
+		}
+		return nil
 	})
 	for i := range r.batch {
 		e := &r.batch[i]

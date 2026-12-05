@@ -147,3 +147,35 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   tracer cannot tell old from new without their times), and an
   agent that records nothing without a reader (no help for the
   agents already loaded, nor for a first reader).
+- **#60 A session counts the agent's drops since the ring was
+  last read empty** (task zr4, 2026-12-05) — the agent's drop
+  counters in the ring header run for the ring's lifetime, as
+  long as its JVM, so a later session reported an earlier one's
+  drops as its own `agent lost`, and one dropped HTTP record of
+  any earlier session stopped `req_seq` for every request of
+  that JVM in every later session. Now a reader that drains the
+  ring up to its head copies the counters it read before that
+  drain into the header at offset 1024 (the reader's mark,
+  eighteen words laid out like the counters at 192), and a
+  session subtracts the mark it finds at its first take. Every
+  record dropped before the copy would have sat at or before
+  that head, so that reader, not the next one, would have read
+  it. Drops after the mark count for the next session, even
+  those from before it began (the gap): the agent kept
+  recording until the ring was full, the next session reads
+  that content, and its earlier records still take their
+  ordinals (#27, amended by task yr4), so a drop among them
+  stops `req_seq` as before — over-counted loss, never silent
+  loss. A drain that stops short of the head (a reserved
+  record not yet published) leaves the mark alone. A take
+  after a give (#58) keeps the session's first base, so its
+  count goes on and holds the drops of the session that read in
+  between. A mark word past its counter (the traced user owns
+  the file) counts from zero. The tracer alone writes and reads
+  the mark, in what was zero padding: the agent never reads it
+  and the format version stays; a tracer without it leaves the
+  last mark (or none), so the next session counts more, never
+  less. Rejected: a base at take from the counters as they are
+  (it hides the gap's drops, and with them a broken numbering),
+  and per-session counters in the agent (a format change, no
+  help for the agents already loaded).

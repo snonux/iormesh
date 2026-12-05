@@ -490,7 +490,9 @@ func netHTTPNumbered(v *jvm, r agentspool.HTTP) bool {
 	return v.asyncFrom == 0 || r.ExitMono < v.asyncFrom
 }
 
-// httpLost reports whether a ring may have lost an HTTP record.
+// httpLost reports whether a ring may have lost an HTTP record this
+// session reads among (Ring.Losses: since the ring was last read empty,
+// decision #60).
 func httpLost(l agentspool.Losses) bool {
 	return l.DroppedHTTP+l.Abandoned+l.Malformed > 0
 }

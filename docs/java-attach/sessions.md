@@ -161,6 +161,14 @@ SIGKILLed or crashed within about 50 ms (one spool scan) of creating
 its ring, and is adopted while still an unreaped zombie, gets no
 moment at all, so its older records can still appear.
 
+The agent's drop counters in the ring header run as long as the
+ring, so a session counts only what the agent dropped since a
+reader last drained the ring up to its head (task zr4,
+decisions.md #60): its `agent lost` and the drops that stop
+`req_seq` are its own, not an earlier session's. Drops while no
+session read the ring do count: the next session reads what the
+agent kept, and those records still take their ordinals.
+
 ### Another session's ring
 
 The agent keeps the spool of its first load (task rq4, decision

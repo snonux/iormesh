@@ -28,10 +28,14 @@ type Ring struct {
 	hdr    Header
 	tail   uint64
 	mask   uint64
-	losses Losses  // reader-side counters (Unknown, Malformed)
-	err    error   // sticky ErrCorrupt
-	owner  uint32  // the file's uid
-	batch  []entry // DrainTo's records, reused between drains
+	losses Losses // reader-side counters (Unknown, Malformed)
+	// base is the agent's drops this session does not count, set at its
+	// first Take (based): see takeBase.
+	base  counters
+	based bool
+	err   error   // sticky ErrCorrupt
+	owner uint32  // the file's uid
+	batch []entry // DrainTo's records, reused between drains
 	// path names the file, and dev and ino are the inode it was mapped
 	// from: Remove unlinks the name only while it still names that inode.
 	path     string
@@ -114,8 +118,10 @@ func mapRing(f *os.File, st syscall.Stat_t, path string, owner func(uid uint32) 
 }
 
 // Take makes this session the ring's reader: it locks the file
-// (lockRing), checks it again (recheck), and bumps its reader epoch, so
-// the agent resends what an earlier reader consumed (announce). Only then
+// (lockRing), checks it again (recheck), bumps its reader epoch, so the
+// agent resends what an earlier reader consumed (announce), and, the
+// first time, leaves an earlier reader's drops out of Losses (takeBase,
+// decision #60). Only then
 // may the ring be drained. Take a ring only to read it: every reader
 // costs the JVM such a resend. ErrBusy means another session reads the
 // ring: nothing was changed; retry. After any other error the ring is
@@ -133,6 +139,9 @@ func (r *Ring) Take() error {
 	err := r.recheck()
 	if err == nil {
 		err = guarded(r.announce)
+	}
+	if err == nil {
+		err = guarded(r.takeBase)
 	}
 	if err != nil {
 		return errors.Join(fmt.Errorf("%s: %w", r.path, err),
@@ -312,35 +321,15 @@ func (r *Ring) Pending() uint64 {
 	return n
 }
 
-// Losses returns the cumulative loss counters: the agent's, read from the
-// header now, and the reader's own.
+// Losses returns the session's loss counters: the agent's, read from the
+// header now, less those before the session's base (decision #60,
+// takeBase; a ring never taken has none), and the reader's own.
 func (r *Ring) Losses() Losses {
 	l := r.losses
 	if err := guarded(func() error { l = r.agentLosses(l); return nil }); err != nil {
 		r.err = err
 		return r.losses
 	}
-	return l
-}
-
-// agentLosses adds the agent's header counters to l.
-func (r *Ring) agentLosses(l Losses) Losses {
-	l.DroppedBrackets = r.word(offDropped + 8*typeBracket)
-	l.DroppedStacks = r.word(offDropped + 8*typeStack)
-	l.DroppedThreads = r.word(offDropped + 8*typeThread)
-	l.DroppedWatermarks = r.word(offDropped + 8*typeWatermark)
-	l.DroppedHooks = r.word(offDropped + 8*typeHook)
-	l.DroppedHTTP = r.word(offDropped + 8*typeHTTP)
-	l.DroppedDNS = r.word(offDropped + 8*typeDNS)
-	l.DroppedClasses = r.word(offDropped + 8*typeClass)
-	// PAD and the slots past the last known type: no agent of this
-	// format counts there, but a count would still be a loss.
-	l.DroppedOther = r.word(offDropped + 8*typePad)
-	for t := typeClass + 1; t < droppedSlots; t++ {
-		l.DroppedOther += r.word(offDropped + 8*t)
-	}
-	l.DroppedBytes = r.word(offDroppedBytes)
-	l.Abandoned = r.word(offAbandoned)
 	return l
 }
 

@@ -43,6 +43,8 @@ import java.util.Set;
  *   128  tail — bytes consumed by the reader, written by the reader only
  *   192  dropped records per type, u64[16] (index = record type)
  *   320  dropped bytes        328  abandoned records (fill threw)
+ *   1024 reader's mark, u64[18]: 192..335 as a reader last saw them
+ *        before draining the ring empty; readers only (decision #60)
  *   4096 data[capacity]
  * </pre>
  * A record is one 8-byte word {@code len | type << 32} (len counts the

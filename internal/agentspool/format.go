@@ -61,7 +61,14 @@ const (
 	offDropped      = 192 // u64 per record type, droppedSlots of them
 	offDroppedBytes = offDropped + 8*droppedSlots
 	offAbandoned    = offDroppedBytes + 8
-	headerSize      = 4096
+	// offMark is the reader's mark (decision #60, task zr4): a copy of
+	// the counterWords words from offDropped on, as they were when a
+	// reader last emptied the ring, which the next reader subtracts
+	// (Ring.Losses). Readers write it, the agent never reads it: it lives
+	// in zero padding, so, like the epoch, it did not bump Version; a
+	// tracer that does not write it leaves the last mark, or zeros.
+	offMark    = 1024
+	headerSize = 4096
 
 	// The accepted data capacities (Ring.MIN_CAPACITY, MAX_CAPACITY). The
 	// cap is a bound on the tracer's heap, not only on the mapping (task
@@ -86,6 +93,9 @@ const (
 	wordLen = 8
 	// droppedSlots is the number of per-type drop counters in the header.
 	droppedSlots = 16
+	// counterWords is the agent's loss counters in the header: the
+	// per-type drops, dropped bytes and abandoned, one run of words.
+	counterWords = droppedSlots + 2
 )
 
 // Record types, as written in the framing word's upper half.

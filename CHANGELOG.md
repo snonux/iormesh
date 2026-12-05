@@ -306,6 +306,10 @@ then the features and changes of the latest round.
   DNS events its agent recorded while no session ran: only those
   that completed once the session traced the JVM
   ([java-attach.md](docs/java-attach/sessions.md#only-the-sessions-own-requests)).
+- A later session on a running JVM no longer reports an earlier
+  session's agent drops as its own loss, nor leaves out `req_seq`
+  for an HTTP record an earlier session lost
+  ([decisions.md](docs/decisions.md) #60).
 - Start-time and late attach never send one JVM a second SIGQUIT
   ([java-attach.md](docs/java-attach.md)).
 - The agent jar rebuilds to the same bytes from the same commit

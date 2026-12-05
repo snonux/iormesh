@@ -32,7 +32,8 @@ then open only the part you need.
   - [Test workload and overhead
     budget](decisions/decided/workload-overhead.md) — #5, #25.
   - [Runtime control, explorer and the Java
-    agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27.
+    agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
+    #60.
   - [Repository layout, BPF C, release and
     Go](decisions/decided/layout-release.md) — #30–#33, #38, #40,
     #50.
@@ -64,7 +65,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #60.
+next free number is #61.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -169,3 +170,5 @@ next free number is #60.
 - **#59** [Root lets confined sessions follow local peers, per server,
   through one root-owned file](decisions/decided/following/confined.md)
   — decided
+- **#60** [A session counts the agent's drops since the ring was last
+  read empty](decisions/decided/runtime-java.md) — decided
