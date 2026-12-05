@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/correlate"
 )
 
 // fakeHolder is a Java join's rings for the hand-over: it records what

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // TestFollowFlags: -follow-local's default, its values and its limits,

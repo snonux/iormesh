@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // A followed process that becomes a target takes its descendants along

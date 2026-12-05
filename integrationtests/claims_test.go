@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"testing"
 
-	"iormesh/internal/claims"
+	"git.buetow.org/iormesh/internal/claims"
 )
 
 // session is one more tracer of a followRig, with its own trace.

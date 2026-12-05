@@ -14,9 +14,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/report"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // buildCount is what a build counted.

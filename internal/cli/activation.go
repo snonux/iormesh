@@ -3,7 +3,7 @@ package cli
 import (
 	"fmt"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // The session's part of decision #51: what it says and counts of the

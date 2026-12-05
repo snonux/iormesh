@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // actLinked is the activation record of pid's followed process that

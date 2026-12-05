@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"time"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Decision #57: a target's child whose fork record a full ring lost is

@@ -9,7 +9,7 @@ import (
 
 	bpf "github.com/aquasecurity/libbpfgo"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // The followed processes' map, its counter of refused children and its

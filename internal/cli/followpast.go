@@ -4,7 +4,7 @@ import (
 	"slices"
 	"time"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // pastProcess is a process the session traced and that has exited, or

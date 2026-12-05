@@ -18,9 +18,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	ibpf "iormesh/internal/bpf"
-	tspec "iormesh/internal/target"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	tspec "git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // startPidNSEnv makes the test binary the namespace side of

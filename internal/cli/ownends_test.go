@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // inNS puts a record's socket into the network namespace ns.

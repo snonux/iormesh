@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	ibpf "iormesh/internal/bpf"
-	proctarget "iormesh/internal/target"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	proctarget "git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // TestDrainMarkAfterRecords (decision #45): the mark asked for after a

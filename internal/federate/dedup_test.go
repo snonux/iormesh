@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // dedupEv is an event of pid (incarnation 1) on host h at boot time at.

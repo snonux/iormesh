@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestFollowLimitSummary: the line a session ends with has the count that

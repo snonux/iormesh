@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // fakeResolver answers each round with answer, after gate (if set) lets

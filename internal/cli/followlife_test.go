@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // forkAt and exitAt are forkOf and exitOf for a record made at at.

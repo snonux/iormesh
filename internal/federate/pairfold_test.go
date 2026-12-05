@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // pairHalves are a loopback pair's two ends as one session's correlator

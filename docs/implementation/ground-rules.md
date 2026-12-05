@@ -12,9 +12,10 @@ kernel", "Code Style") and `integrationtests/README.md`.
 
 Conventions (ior's, kept):
 
-- **Module**: `module iormesh`, imports as
-  `"iormesh/internal/<pkg>"` — ior uses the bare name `ior` the
-  same way. Go version: whatever ior's `go.mod` declares.
+- **Module**: `module git.buetow.org/iormesh`, imports as
+  `"git.buetow.org/iormesh/internal/<pkg>"` (first the bare name
+  `iormesh`, as ior uses `ior`; moved in 145805b). Go version:
+  whatever ior's `go.mod` declares.
 - **Build through Mage**: `mage build`, `mage test`, `mage vet`,
   `mage lint`, `mage generate`, `mage integrationTest`. Bare
   `go test ./...` fails on packages that import libbpfgo, because

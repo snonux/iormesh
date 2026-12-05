@@ -5,8 +5,8 @@ import (
 	"net/netip"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // pairEnds are the two ends of hA's loopback pair conn, as Fuse sets them

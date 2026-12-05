@@ -21,9 +21,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/tracepoints"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/tracepoints"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // pidOf is a record's pid, if it has one.

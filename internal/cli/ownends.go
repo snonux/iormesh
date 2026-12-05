@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"time"
 
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 const (

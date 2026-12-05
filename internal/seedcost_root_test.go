@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // What one seeding pass costs (task mq4): bpf.Tracer.SeedSockets walks every

@@ -20,8 +20,8 @@ import (
 	bpf "github.com/aquasecurity/libbpfgo"
 	"golang.org/x/sys/unix"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // classWorker is a process that runs classCommand's commands.

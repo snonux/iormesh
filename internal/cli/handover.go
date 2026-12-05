@@ -4,9 +4,9 @@ import (
 	"errors"
 	"fmt"
 
-	"iormesh/internal/claims"
-	"iormesh/internal/correlate"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/claims"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Handing a followed JVM's ring over (decision #58, task rq4). A session

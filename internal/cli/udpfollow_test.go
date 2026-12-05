@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // udpRecord is the socket address record of pid's call id on a datagram

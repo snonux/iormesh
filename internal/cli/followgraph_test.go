@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 func inc(pid uint32) incarnation { return incarnation{pid: pid, start: 1} }

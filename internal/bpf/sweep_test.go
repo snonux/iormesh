@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // rawWord is the first 8 bytes of a map value holding word w, padded as a

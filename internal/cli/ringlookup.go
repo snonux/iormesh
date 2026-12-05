@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/correlate"
 )
 
 // Looking up a traced JVM's ring outside the session's spools (decision

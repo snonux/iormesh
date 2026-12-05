@@ -17,8 +17,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // inSyscall waits, at most 5 seconds, until pid's only running thread is in

@@ -13,8 +13,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // classRecords collects the classes of the fork records, and of the

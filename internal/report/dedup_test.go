@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // writeSession writes one session's trace directory: process 10 of host

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/correlate"
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // endedNow calls ended once, without handing the session a mark, and fails

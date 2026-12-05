@@ -15,7 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/claims"
+	"git.buetow.org/iormesh/internal/claims"
 )
 
 // Claims between sessions (decision #55), against the real kernel. Every

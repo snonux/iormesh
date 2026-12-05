@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"testing"
 
-	"iormesh/internal"
+	"git.buetow.org/iormesh/internal"
 )
 
 // Helper numbers (include/uapi/linux/bpf.h) that the fork hook's order is

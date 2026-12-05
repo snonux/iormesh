@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // lateFork handles the fork record of child, which the kernel gave class

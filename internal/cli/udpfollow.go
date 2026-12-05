@@ -4,8 +4,8 @@ import (
 	"net/netip"
 	"time"
 
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Following a traced process's UDP peers (decision #56). The triggers are

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestFollowSeededBeforeLine: the session follows the client of its

@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	tspec "iormesh/internal/target"
+	tspec "git.buetow.org/iormesh/internal/target"
 )
 
 // The processes of startstamp_root_test.go (decision #47): the test binary

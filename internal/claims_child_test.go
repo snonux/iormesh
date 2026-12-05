@@ -14,8 +14,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/claims"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/claims"
 )
 
 // The processes of claims_root_test.go (decision #55): the test binary

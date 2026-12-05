@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/correlate"
 )
 
 // lookupRing is a ring the fake lookup hands out.

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // stepTracer is a following session's fake tracer. It notes, in order, what

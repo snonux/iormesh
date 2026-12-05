@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/hostlayout"
+	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // DefaultLockPath is the lock file of every following session of a mount

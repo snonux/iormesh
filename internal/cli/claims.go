@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"iormesh/internal/claims"
+	"git.buetow.org/iormesh/internal/claims"
 )
 
 // The claims between sessions (decision #55): a session that follows

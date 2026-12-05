@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"testing"
 
-	"iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/agentspool"
 )
 
 // spoolWithOwnRing is a spool directory with an empty ring of this

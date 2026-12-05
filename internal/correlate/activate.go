@@ -4,8 +4,8 @@ import (
 	"maps"
 	"slices"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Decision #51 in the correlator: a pid switches from one process to the

@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/correlate"
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // followLocalDefault is -follow-local's default. Decision #45 wants it on,

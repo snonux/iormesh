@@ -8,7 +8,7 @@ import (
 
 	bpf "github.com/aquasecurity/libbpfgo"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 const targetMapName = "target_map"

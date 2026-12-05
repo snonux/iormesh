@@ -4,8 +4,8 @@ import (
 	"container/list"
 	"math"
 
-	"iormesh/internal/target"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 const (

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/agentspool"
 )
 
 // Handing a ring over (decision #58, task rq4). A ring has one reader

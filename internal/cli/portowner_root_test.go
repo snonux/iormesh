@@ -27,10 +27,10 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/target"
-	"iormesh/internal/tracepoints"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/tracepoints"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // portOwnerEnv names the role, "session" or "node", of such a process.

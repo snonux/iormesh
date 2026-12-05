@@ -9,7 +9,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 const (

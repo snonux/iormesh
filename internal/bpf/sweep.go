@@ -9,7 +9,7 @@ import (
 	bpf "github.com/aquasecurity/libbpfgo"
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // opWithdraw is IORMESH_OP_WITHDRAW: make one UNANN word NONE, exactly the

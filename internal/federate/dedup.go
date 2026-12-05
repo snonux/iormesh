@@ -1,7 +1,7 @@
 package federate
 
 import (
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Counting a process once when two sessions traced it (decision #58, task

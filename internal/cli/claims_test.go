@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"testing"
 
-	"iormesh/internal/claims"
+	"git.buetow.org/iormesh/internal/claims"
 )
 
 // testFollowLock points a root test's sessions at a lock file of its own
