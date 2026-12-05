@@ -119,7 +119,10 @@ func sudoCommandGate(cmd string) error {
 // and the unit's run checks them again — defence in depth, so a path
 // start checked but something changed before the unit ran (task kf4's
 // review: a re-pointed -agent symlink) is refused there too. The variable
-// only ever adds confinement, so setting it by hand gains nothing.
+// only ever adds confinement, so setting it by hand gains nothing: with it
+// a run not through the rule also reads testConfinedFollowEnv's setting
+// file, but that is a run as its caller, and the file must still be
+// root's (decision #59).
 const unitConfinedEnv = "IORMESH_CONFINED_UNIT"
 
 // runConfinement decides whether a run is confined: it came through the
