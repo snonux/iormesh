@@ -293,8 +293,9 @@ func (f runFlags) podDefaults(getenv func(string) string) error {
 func addRunFlags(fs *flag.FlagSet) runFlags {
 	follow := &optionalBool{value: followLocalDefault}
 	fs.Var(follow, "follow-local",
-		"also trace the local processes the targets talk to over TCP, in both directions, and theirs in "+
-			"turn, whoever runs them; -follow-local=false turns it off. Refused in a confined session")
+		"also trace the local processes the targets talk to over TCP or connected UDP, in both "+
+			"directions, and theirs in turn, whoever runs them; -follow-local=false turns it off. "+
+			"A confined session refuses -follow-local and accepts only -follow-local=false")
 	return runFlags{
 		followLocal: follow,
 		followHops: fs.Int("follow-local-hops", 0,
