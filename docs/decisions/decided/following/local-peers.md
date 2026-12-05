@@ -18,13 +18,14 @@ Part of [Following local peers](../following.md), in
   orchestrator's and the implementer's reading of them, not the
   owner's text.
 
-  **Status.** Decided before the code. Following does not ship on
-  by default yet; this entry describes the goal, not a release. The
-  claims between sessions (#55) are built and gated. What still
-  keeps the default off: the hand-written-container limit (below),
-  to be accepted or closed, and task xq4, which turns it on.
-  Confined sessions stay off until the root-only setting of the
-  open question below (task yq4) exists.
+  **Status.** Decided before the code; on by default since task
+  xq4 (2026-12-05), once the claims between sessions (#55) were
+  built and gated and the hand-written-container limit was closed
+  (the pods bullet below). A plain `iormesh run` on a host follows.
+  Off by default, so that only the explicit `-follow-local` turns
+  it on: a run in a pod or any other container (below). Off
+  whatever is asked: confined sessions, until the root-only
+  setting of the open question below (task yq4) exists.
 
   - **The switch.** `iormesh run` follows in every target mode.
     `-follow-local=false` turns it off for the whole session, and
@@ -419,8 +420,22 @@ Part of [Following local peers](../following.md), in
     containers have them. A run a user starts by hand there cannot
     be told from a deployed one, so in a pod only the explicit flag
     turns following on. A hand-written container with none of the
-    variables counts as a host; before the default is turned on,
-    that limit has to be accepted or closed.
+    variables counted as a host. *Closed by the owner (2026-12-05,
+    task xq4: "Close for all containers"):* a run inside any
+    container does not follow by default either, and only the
+    explicit `-follow-local` turns it on there. A container is
+    known by any of: `KUBERNETES_SERVICE_HOST` set, which the
+    kubelet puts into every container of a pod; the variable
+    `container` set, as podman does, and systemd-nspawn and LXC
+    for a container's init; `/.dockerenv`, which Docker creates;
+    `/run/.containerenv`, which podman creates. The start line
+    names the sign it saw. A container with none of these signs
+    still counts as a host. Cgroups and namespaces are no sign:
+    every systemd service has a cgroup of its own, and a host's
+    own processes may run in network namespaces (the tests' rig
+    does). These checks only turn the default off; none turns
+    following on, and `IORMESH_FOLLOW_LOCAL` and the pod's
+    variables keep their meaning.
   - **Hops and order.** The result is independent of the order of
     discovery only for peers that can still be found: a refused
     inbound client that has gone cannot be found again. *After the
