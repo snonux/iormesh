@@ -19,8 +19,11 @@ Part of [Following local peers](../following.md), in
   owner's text.
 
   **Status.** Decided before the code. Following does not ship on
-  by default until the claims between sessions (below) work and are
-  tested; until then this entry describes the goal, not a release.
+  by default yet; this entry describes the goal, not a release. The
+  claims between sessions (#55) are built and gated. What still
+  keeps it off: the root-only setting for confined sessions (the
+  open question below), the hand-written-container limit (below),
+  to be accepted or closed, and task xq4, which turns it on.
 
   - **The switch.** `iormesh run` follows in every target mode.
     `-follow-local=false` turns it off for the whole session, and
@@ -150,7 +153,9 @@ Part of [Following local peers](../following.md), in
     owner:* whether root should be able to allow following for
     confined sessions, and where that setting would live. Every
     `iormeshctl deploy` is confined, so until then deployed
-    sessions do not follow. The orchestrator is asking the owner.
+    sessions do not follow. The owner answered yes (2026-11-30,
+    task yq4): a setting per server only root can change, off by
+    default; its decision and code come after the cq4 merge.
 
   **Amended (design review, 2026-11-29, before the default is
   turned on).** The orchestrator accepted these points; where they

@@ -133,12 +133,13 @@ A session traces its targets and their forked children. With
 `iormesh run -follow-local` it also follows the processes of the
 same server that its traced processes talk to over TCP, or over
 UDP where a connect ties them (below), and theirs in turn (decision
-#45). It is off unless asked for: the
-decision wants it on by default, but only once sessions on one
-host keep out of each other's way. `-follow-local=false` turns
-it off in any case, for the whole session; the session's start
-line says which it is. `iormeshctl expand` is another feature:
-it proposes peers on other hosts.
+#45). It is off unless asked for: the decision wants it on by
+default, and the sessions on one host keep out of each other's
+way (#55); what still keeps it off is in
+[#45's Status](decisions/decided/following/local-peers.md).
+`-follow-local=false` turns it off in any case, for the whole
+session; the session's start line says which it is. `iormeshctl
+expand` is another feature: it proposes peers on other hosts.
 
 - **Both directions.** A live connection leads to the process
   that holds its other end, also when that is a child the server

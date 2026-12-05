@@ -14,9 +14,11 @@ import (
 	"git.buetow.org/iormesh/internal/types"
 )
 
-// followLocalDefault is -follow-local's default. Decision #45 wants it on,
-// but not before sessions on one host keep out of each other's way;
-// until then following is only on when asked for.
+// followLocalDefault is -follow-local's default. Decision #45 wants it on;
+// the claims between sessions (#55) are built, and #45's Status names what
+// still keeps it off (the root-only setting for confined sessions, the
+// hand-written-container limit, task xq4). Until then following is only
+// on when asked for.
 const followLocalDefault = false
 
 const (
