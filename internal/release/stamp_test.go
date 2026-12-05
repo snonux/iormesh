@@ -27,7 +27,7 @@ func jarWith(t *testing.T, manifest string) []byte {
 			t.Fatal(err)
 		}
 	}
-	w, err := zw.Create("git.buetow.org/iormesh/agent/Agent.class")
+	w, err := zw.Create("iormesh/agent/Agent.class")
 	if err != nil {
 		t.Fatal(err)
 	}
