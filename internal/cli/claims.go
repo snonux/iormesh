@@ -114,17 +114,19 @@ func newClaimer(lock *claims.Lock, err error) (c claimer, close func()) {
 	return h, func() { _ = h.close() }
 }
 
-// refuseClaimsTestEnv refuses the claims' test variables (another lock
-// file, claims off) in a run that came through the sudoers rule (gated),
-// as the test clock skew is refused (clockskew.go): a sudoer must not
-// choose the lock a root session trusts, nor turn its claims off. A
-// confined session does not follow anyway; this keeps that true should it
-// ever. Every error wraps errUsage.
-func refuseClaimsTestEnv(env func(string) string, gated bool) error {
+// refuseTestEnvUnderSudo refuses the claims' test variables (another
+// lock file, claims off) and the confined sessions' test setting file
+// (testConfinedFollowEnv) in a run that came through the sudoers rule
+// (gated), as the test clock skew is refused (clockskew.go): a sudoer must
+// not choose the lock a root session trusts, turn its claims off, or point
+// it at another setting file. A confined session follows only where root's
+// setting allows it (decision #59), and then it uses the real lock file.
+// Every error wraps errUsage.
+func refuseTestEnvUnderSudo(env func(string) string, gated bool) error {
 	if !gated {
 		return nil
 	}
-	for _, name := range []string{claims.TestLockEnv, claims.TestOffEnv} {
+	for _, name := range []string{claims.TestLockEnv, claims.TestOffEnv, testConfinedFollowEnv} {
 		if env(name) != "" {
 			return fmt.Errorf("%w: %s is test-only and not allowed under sudo", errUsage, name)
 		}

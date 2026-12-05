@@ -166,13 +166,16 @@ func (c control) start(ctx context.Context, args []string) error {
 
 // parseStart parses start's flags: run's, validated as run would (so a
 // bad flag fails here, not in the journal), plus the unit's own. The
-// test-only clock skew and forced loss are refused first: the unit would
-// never see them.
+// test-only clock skew, forced loss and setting file are refused first:
+// the unit would never see them.
 func (c control) parseStart(args []string) (startConfig, error) {
 	if err := refuseStartClockSkew(c.env); err != nil {
 		return startConfig{}, err
 	}
 	if err := refuseStartLoseForks(c.env); err != nil {
+		return startConfig{}, err
+	}
+	if err := refuseStartConfinedFollowTest(c.env); err != nil {
 		return startConfig{}, err
 	}
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
@@ -205,10 +208,16 @@ func (c control) parseStart(args []string) (startConfig, error) {
 
 // finishStart validates run's flags into cfg.run and confines them: the
 // unit's run is root, so a start takes no -out, -cpuprofile or -ready,
-// segments go to the pinned trace dir (where state.json lives too) and a
-// spool to the project's pinned one (confinement.check).
+// segments go to the pinned trace dir (where state.json lives too), a
+// spool to the project's pinned one (confinement.check), and following
+// local peers only where root's setting allows it (confinement.apply).
 func (c control) finishStart(cfg startConfig, rf runFlags) (startConfig, error) {
 	var err error
+	// The unit's run turns following's default off where it sees a
+	// container's marker file; start looks for the same files, so its line
+	// says what the unit will do where root's setting lets it follow
+	// (decision #59). Not the caller's environment: the unit's is systemd's.
+	rf.followLocal.defaultFromEnv(func(string) string { return "" }, containerFile)
 	if cfg.run, err = rf.config(); err != nil {
 		return cfg, err
 	}

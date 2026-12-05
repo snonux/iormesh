@@ -61,8 +61,8 @@ func runClockSkew() (time.Duration, error) {
 }
 
 // runGated is sudoGated for this process's run; an unknown own path
-// counts as gated. The claims' test variables are gated the same way
-// (refuseClaimsTestEnv). A variable, so a test can say that runCommand
+// counts as gated. The claims' test variables and the confined sessions'
+// test setting file are gated the same way (refuseTestEnvUnderSudo). A variable, so a test can say that runCommand
 // asks it.
 var runGated = func() bool {
 	self, err := os.Executable()

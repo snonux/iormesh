@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -36,17 +37,27 @@ const (
 
 // confinement is what a confined session may use: segments only under
 // traceRoot, a spool only at spoolRoot/<project>, the agent jar only at
-// agent, and ready/ only for the sudo caller.
+// agent, ready/ only for the sudo caller, and following local peers only
+// where root's setting allows it.
 type confinement struct {
 	traceRoot, spoolRoot, agent string
 	// sudoOwner is the sudo caller as UID:GID, "" without sudo (or under
 	// root's own sudo).
 	sudoOwner string
+	// follow is root's setting for confined sessions (decision #59),
+	// read once when the confinement is made; the zero value is off.
+	follow followSetting
 }
 
-// defaultConfinement is the production one, for env's sudo caller.
+// defaultConfinement is the production one, for env's sudo caller, with
+// the real setting file (start never reads the test variable's).
 func defaultConfinement(env func(string) string) confinement {
-	k := confinement{traceRoot: defaultTraceDir, spoolRoot: defaultSpoolRoot, agent: installedAgent}
+	return newConfinement(env, readConfinedFollow(env, false))
+}
+
+// newConfinement is the production confinement with the setting follow.
+func newConfinement(env func(string) string, follow followSetting) confinement {
+	k := confinement{traceRoot: defaultTraceDir, spoolRoot: defaultSpoolRoot, agent: installedAgent, follow: follow}
 	if uid := env("SUDO_UID"); uid != "" && uid != "0" {
 		k.sudoOwner = uid + ":" + env("SUDO_GID")
 	}
@@ -114,12 +125,16 @@ const unitConfinedEnv = "IORMESH_CONFINED_UNIT"
 // runConfinement decides whether a run is confined: it came through the
 // sudoers rule (sudoGated), or it is the unit's run of a start
 // (unitConfinedEnv). A build run with `sudo bin/iormesh run -out DIR` —
-// standalone use, the operator's own full sudo — is not.
+// standalone use, the operator's own full sudo — is not. Only a confined
+// run that did not come through the rule may read the test variable's
+// setting file (testConfinedFollowEnv); through the rule the run refuses
+// that variable (refuseTestEnvUnderSudo).
 func runConfinement(self string, env func(string) string) (confinement, bool) {
-	if !sudoGated(self, env, os.Lstat) && env(unitConfinedEnv) != "1" {
+	gated := sudoGated(self, env, os.Lstat)
+	if !gated && env(unitConfinedEnv) != "1" {
 		return confinement{}, false
 	}
-	return defaultConfinement(env), true
+	return newConfinement(env, readConfinedFollow(env, !gated)), true
 }
 
 // check refuses what a confined session may not do. Every error wraps
@@ -139,8 +154,9 @@ func (k confinement) check(cfg runConfig) error {
 		return refuse("-trace-dir "+cfg.traceDir, "segments go to "+k.traceRoot+" only")
 	case cfg.spool != "" && filepath.Clean(cfg.spool) != k.spool(cfg.project):
 		return refuse("-spool "+cfg.spool, "the project's spool is "+k.spool(cfg.project))
-	case cfg.followLocal && (cfg.followLocalSet || cfg.followHops > 0 || cfg.followMax > 0):
-		return refuse("-follow-local", "it traces processes the sudoers rule may not let you name")
+	case !k.follow.on && cfg.followLocal && (cfg.followLocalSet || cfg.followHops > 0 || cfg.followMax > 0):
+		return refuse("-follow-local", "it traces processes the sudoers rule may not let you name; "+
+			k.follow.followOffConfined())
 	case cfg.agent != "" && !k.isAgent(cfg.agent):
 		return refuse("-agent "+cfg.agent, "only the installed, signature-checked "+k.agent+" (iormesh upgrade)")
 	case k.sudoOwner != "" && cfg.readyOwner != nil && owner(cfg.readyOwner) != k.sudoOwner:
@@ -149,19 +165,23 @@ func (k confinement) check(cfg runConfig) error {
 	return nil
 }
 
-// followOffConfined is why a confined session does not follow local peers.
-const followOffConfined = "a session under start or sudo never does"
-
-// apply checks cfg and returns it as a confined session runs it: without
-// following local peers, whatever the default (decision #45). A site may
-// have narrowed the sudoers rule to one target, which following would
-// reach past, and the tracer cannot tell which rule let it run.
+// apply checks cfg and returns it as a confined session runs it. Without
+// root's setting it does not follow local peers, whatever the default
+// (decision #45): a site may have narrowed the sudoers rule to one
+// target, which following would reach past, and the tracer cannot tell
+// which rule let it run. With the setting on (decision #59) root allowed
+// that, and the session follows as a plain run does: by the default
+// parseRunFlags worked out (off in a pod or a container), or as its flags
+// ask, -follow-local=false included; the start line names the setting.
 func (k confinement) apply(cfg runConfig) (runConfig, error) {
 	if err := k.check(cfg); err != nil {
 		return cfg, err
 	}
-	if !cfg.followLocalSet {
-		cfg.followLocal, cfg.followOff = false, followOffConfined
+	switch {
+	case !k.follow.on && !cfg.followLocalSet:
+		cfg.followLocal, cfg.followOff = false, k.follow.followOffConfined()
+	case k.follow.on && cfg.followLocal:
+		cfg.followOn = k.follow.followOnConfined()
 	}
 	return cfg, nil
 }
@@ -200,8 +220,9 @@ func owner(o *segment.Owner) string {
 }
 
 // confineRun applies runConfinement to a parsed run and returns the run as
-// it may go on (apply).
-func confineRun(cfg runConfig) (runConfig, error) {
+// it may go on (apply). It says on stderr when the setting came from the
+// test variable (sayConfinedFollowTest).
+func confineRun(cfg runConfig, stderr io.Writer) (runConfig, error) {
 	self, err := os.Executable()
 	if err != nil {
 		return cfg, fmt.Errorf("own binary: %w", err)
@@ -210,6 +231,7 @@ func confineRun(cfg runConfig) (runConfig, error) {
 	if !ok {
 		return cfg, nil
 	}
+	sayConfinedFollowTest(stderr, k.follow)
 	if cfg, err = k.apply(cfg); err != nil {
 		return cfg, err
 	}

@@ -271,17 +271,19 @@ func checkDeployFlags(p federate.Project) error {
 	return nil
 }
 
-// errFollowDeployed refuses following on a host and in a pod alike:
-// whether a deployed session may follow is the owner's to decide
-// (decision #45).
-var errFollowDeployed = errors.New("a deployed session does not follow local peers; " +
-	"only -follow-local=false is allowed")
+// errFollowDeployed refuses following flags on a host and in a pod alike
+// (decision #45). A server's root may let its deployed sessions follow
+// with the default limits (decision #59), but the controller cannot know
+// that setting, and a flag a server refuses would fail its start there;
+// a pod never follows.
+var errFollowDeployed = errors.New("a deployed session follows local peers only where the server's root " +
+	"allows it (decision #59), never in a pod; only -follow-local=false is allowed")
 
 // followsLocal reports whether the flag key, with value val if hasVal,
-// asks for following local peers, which a confined start refuses
-// (decision #45, internal/cli confine.go) and a pod's run would not
-// (checkPodFlags): anything of it but the opt-out, which only restricts
-// the session.
+// asks for following local peers, which a confined start refuses unless
+// its server's root allows following (decisions #45 and #59,
+// internal/cli confine.go) and a pod's run would not (checkPodFlags):
+// anything of it but the opt-out, which only restricts the session.
 func followsLocal(key, val string, hasVal bool) bool {
 	switch key {
 	case "follow-local-hops", "follow-local-max":

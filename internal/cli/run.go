@@ -40,13 +40,13 @@ func runCommand(args []string, stderr io.Writer) error {
 	}
 	// The installed binary run through sudo is confined (confine.go): the
 	// sudoers rule must not be a way to write files as root.
-	if cfg, err = confineRun(cfg); err != nil {
+	if cfg, err = confineRun(cfg, stderr); err != nil {
 		return err
 	}
 	if cfg.clockSkew, err = runClockSkew(); err != nil {
 		return err
 	}
-	if err := refuseClaimsTestEnv(os.Getenv, runGated()); err != nil {
+	if err := refuseTestEnvUnderSudo(os.Getenv, runGated()); err != nil {
 		return err
 	}
 	if cfg.loseForks, err = runLoseForks(); err != nil {

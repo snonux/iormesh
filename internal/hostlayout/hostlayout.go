@@ -37,6 +37,12 @@ const (
 	// TmpfilesMarker, as with the rule.
 	TmpfilesFile   = "/etc/tmpfiles.d/iormesh.conf"
 	TmpfilesMarker = SudoersMarker
+	// ConfinedFollow is the root-only setting that lets confined sessions
+	// (start, run through the rule, the unit's run) follow local peers
+	// when it says "on" (decision #59). Root writes it by hand; nothing
+	// iormesh installs or removes touches it, so it lives outside Root,
+	// which upgrade writes into and uninstall removes.
+	ConfinedFollow = "/etc/iormesh/confined-follow-local"
 )
 
 // TmpfilesContent is TmpfilesFile's whole content: the marker, then

@@ -36,11 +36,12 @@ type runConfig struct {
 	// (decision #45, localfollow.go), at most followHops connections
 	// away and followMax of them (0: no limit).
 	followLocal bool
-	// followLocalSet says -follow-local was given, and followOff why a
+	// followLocalSet says -follow-local was given, followOff why a
 	// session that would follow by default does not (confinement.apply,
-	// optionalBool.defaultFromEnv).
+	// optionalBool.defaultFromEnv), and followOn why a confined session
+	// may follow (root's setting, decision #59).
 	followLocalSet        bool
-	followOff             string
+	followOff, followOn   string
 	followHops, followMax int
 	project               string
 	out                   string

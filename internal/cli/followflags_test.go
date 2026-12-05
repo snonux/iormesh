@@ -106,16 +106,16 @@ func TestFollowPodRun(t *testing.T) {
 	}
 }
 
-// TestFollowConfined: a confined session never follows, whatever the
-// default is. Its user cannot turn following on, also not through its
-// limits, and may turn it off.
+// TestFollowConfined: without root's setting (decision #59) a confined
+// session never follows, whatever the default is. Its user cannot turn
+// following on, also not through its limits, and may turn it off.
 func TestFollowConfined(t *testing.T) {
 	k := confinement{traceRoot: defaultTraceDir, spoolRoot: defaultSpoolRoot, agent: installedAgent}
 	base := runConfig{project: "p", traceDir: defaultTraceDir}
 
 	def := base
 	def.followLocal = true // the default once it is on
-	if got, err := k.apply(def); err != nil || got.followLocal || got.followOff != followOffConfined {
+	if got, err := k.apply(def); err != nil || got.followLocal || got.followOff != (followSetting{}).followOffConfined() {
 		t.Errorf("by default: following %v (%q), %v; want it off, saying why", got.followLocal, got.followOff, err)
 	}
 	off := base
@@ -157,7 +157,8 @@ func TestFollowText(t *testing.T) {
 		{runConfig{followLocal: true}, []string{"following local peers", "-follow-local=false"}},
 		{runConfig{followLocal: true, followHops: 2, followMax: 8}, []string{"2 hops", "8 processes", "-follow-local=false"}},
 		{runConfig{}, []string{"not following local peers"}},
-		{runConfig{followOff: followOffConfined}, []string{"not following local peers", followOffConfined}},
+		{runConfig{followOff: "x"}, []string{"not following local peers: x"}},
+		{runConfig{followLocal: true, followOn: "root allows it"}, []string{"following local peers (root allows it; -follow-local=false"}},
 	} {
 		got := followText(c.cfg)
 		for _, w := range c.want {

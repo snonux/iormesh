@@ -277,24 +277,25 @@ func TestOpenLockIgnoresStops(t *testing.T) {
 	}
 }
 
-// TestClaimsTestEnvGated: the claims' test variables are refused under
-// sudo, as the test clock skew is, and accepted otherwise.
+// TestClaimsTestEnvGated: the claims' test variables and the confined
+// sessions' test setting file are refused under sudo, as the test clock
+// skew is, and accepted otherwise.
 func TestClaimsTestEnvGated(t *testing.T) {
-	for _, name := range []string{claims.TestLockEnv, claims.TestOffEnv} {
+	for _, name := range []string{claims.TestLockEnv, claims.TestOffEnv, testConfinedFollowEnv} {
 		env := func(k string) string {
 			if k == name {
 				return "1"
 			}
 			return ""
 		}
-		if err := refuseClaimsTestEnv(env, true); !errors.Is(err, errUsage) || !strings.Contains(err.Error(), name) {
+		if err := refuseTestEnvUnderSudo(env, true); !errors.Is(err, errUsage) || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s under sudo: %v; want a usage error naming it", name, err)
 		}
-		if err := refuseClaimsTestEnv(env, false); err != nil {
+		if err := refuseTestEnvUnderSudo(env, false); err != nil {
 			t.Errorf("%s without sudo: %v", name, err)
 		}
 	}
-	if err := refuseClaimsTestEnv(func(string) string { return "" }, true); err != nil {
+	if err := refuseTestEnvUnderSudo(func(string) string { return "" }, true); err != nil {
 		t.Errorf("none set under sudo: %v", err)
 	}
 }

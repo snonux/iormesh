@@ -18,8 +18,8 @@ import (
 // xq4), since the claims between sessions (#55) are built and the
 // hand-written-container limit is closed. optionalBool.defaultFromEnv
 // turns it off in a pod or any other container, and confinement.apply in
-// a confined session (until yq4's root-only setting); -follow-local=false
-// turns it off for any run.
+// a confined session unless root's setting allows it (decision #59);
+// -follow-local=false turns it off for any run.
 const followLocalDefault = true
 
 const (
@@ -145,7 +145,8 @@ func followedRoom(cfg runConfig) uint32 {
 }
 
 // followText says whether a session run with cfg follows local peers, and
-// how to turn that off or why it is off.
+// how to turn that off or why it is off; a confined session that follows
+// also names root's setting (followOn).
 func followText(cfg runConfig) string {
 	switch {
 	case !cfg.followLocal && cfg.followOff != "":
@@ -160,7 +161,11 @@ func followText(cfg runConfig) string {
 	if cfg.followMax > 0 {
 		limits += fmt.Sprintf(", at most %d processes", cfg.followMax)
 	}
-	return "following local peers" + limits + " (-follow-local=false turns it off)"
+	why := ""
+	if cfg.followOn != "" {
+		why = cfg.followOn + "; "
+	}
+	return "following local peers" + limits + " (" + why + "-follow-local=false turns it off)"
 }
 
 // refusedText is the summary's part about the children of followed
