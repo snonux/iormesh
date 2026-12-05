@@ -21,7 +21,8 @@ Each part is its own file; open only the one you need.
   agent](decided/runtime-java.md) — #19 runtime control, #11
   explorer form factor, #2 Java agent attach strategy, #6 Java
   stack source, #27 agent → tracer transport, #60 a session counts
-  the agent's drops since the ring was last read empty.
+  the agent's drops since the ring was last read empty, #61 a JDK's
+  own plumbing stays unattributed.
 - [Repository layout, BPF C, release and
   Go](decided/layout-release.md) — #30 repository-root layout,
   #31 verifier-safe array indexes, #32 unsigned release archives,

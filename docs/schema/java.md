@@ -61,6 +61,22 @@ How an event gets `attribution: java` — never by guessing:
   it. The allowlist stays as a second guard: another kind under
   the hook's own native is that native's JVM work (a class loaded
   inside `open0`).
+- A JDK's own plumbing stays `none` by decision
+  ([#61](../decisions/decided/runtime-java.md)), though Java code
+  issues it: the 8-byte reads and writes on an eventfd with which
+  an NIO selector's `wakeup()` and the selector's thread signal each
+  other (`EventFD.set0`, `IOUtil.drain`; the JDK's `HttpServer` and
+  `HttpClient` do it several times per request), and the `F_GETFL`
+  and `F_SETFL` `fcntl`s of `configureBlocking` (`HttpServer`
+  switches each connection twice per request). No byte reaches a
+  file or a peer, and bracketing them would nearly double the
+  agent's stack walks per request. In a trace they are `read`s and
+  `write`s of 8 bytes on a descriptor without a path, and `fcntl`s
+  with `cmd` 3 or 4. HotSpot's `/proc/meminfo` reads during a live
+  attach, three per class the agent retransforms
+  (`VM_RedefineClasses`), are JVM work of the kind above. The
+  second `fstat` of `FileInputStream.readAllBytes`, its `length()`,
+  is hooked.
 - `none` also for: a syscall no bracket contains (JVM startup
   before the agent, JIT/GC threads, JNI, JVM-internal I/O), two
   brackets that overlap without nesting, a folded read/write

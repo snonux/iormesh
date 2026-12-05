@@ -177,7 +177,63 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   The tracer alone writes and reads the mark, in what was zero
   padding: the agent never reads it and the format version
   stays; a tracer without it leaves the last mark (or none), so
-  the next session counts more, never less. Rejected: a base at take from the counters as they are
-  (it hides the gap's drops, and with them a broken numbering),
-  and per-session counters in the agent (a format change, no
-  help for the agents already loaded).
+  the next session counts more, never less. Rejected: a base at
+  take from the counters as they are (it hides the gap's drops,
+  and with them a broken numbering), and per-session counters in
+  the agent (a format change, no help for the agents already
+  loaded).
+- **#61 A JDK's own plumbing stays unattributed; `FileInputStream`'s
+  `length` is hooked** — decided 2026-12-05 (task jr4). After
+  Corretto 21's live attach on el9 (task bq4) 42–48 % of a simple
+  JVM's events from the first Java event on had no Java method.
+  The same program under `strace -f -k` on the laptop, with
+  Corretto 21.0.13.1 and with stock OpenJDK 25.0.5, and the JDK 21
+  sources (Corretto's `src.zip`, the same as jdk21u in these
+  classes) name the native behind every group. Per round of a file
+  read and one request through the JDK's `HttpServer` and
+  `HttpClient`:
+  1. *one of the two `fstat`s of a `readAllBytes`* —
+     `FileInputStream.readAllBytes` (and `readNBytes(int)`,
+     `transferTo`) sizes the file through `length()`, whose native
+     `length0` calls `fstat(2)`; the table bracketed `open`, not
+     `length`. This is the application's own file I/O, so it is a
+     gap: `FileInputStream.length()J` (kind `stat`, native
+     `length0`, `fstat` only) joins all three table variants (in
+     17.0.9, 21 and 25, by `javap`). `position()`'s `lseek` stays
+     out: the tracer does not trace `lseek`.
+  2. *8-byte reads and writes on two descriptors* — eventfds. Each
+     NIO selector (`EPollSelectorImpl`) has one: `wakeup()` writes 8
+     bytes (`EventFD.set0`), and the selector's thread reads them
+     back after its `epoll_wait` (`IOUtil.drain`). The server's
+     dispatcher wakes its own selector once per exchange, when the
+     response body closes; the client's caller and workers wake the
+     client's selector thread three to four times per request.
+  3. *`fcntl`s on the server's end of the connection* —
+     `F_GETFL` and `F_SETFL` of `IOUtil.configureBlocking`: the
+     `HttpServer` dispatcher makes each connection blocking before
+     it runs the handler and non-blocking again when it re-registers
+     it, four `fcntl`s per request.
+  4. *the rest* — the JVM's own work: HotSpot's
+     `os::available_memory` reads `/proc/meminfo` for every class
+     the attach retransforms (`VM_RedefineClasses`: twice on the
+     attaching thread, once on the VM thread; the call stands
+     outside the log statement it feeds, in jdk21u as in 25), class
+     loading (stats on the class path, reads of a jar and of
+     `lib/modules`), the attach listener's reply, and the agent's
+     own `/proc/thread-self` lookup per thread (#27).
+
+  2 and 3 stay `none`, a documented limit
+  ([schema/java.md](../../schema/java.md)): no byte reaches a file
+  or a peer — an eventfd wakes one JVM thread from another, a
+  `fcntl` sets a flag —, the reading side runs on the selector's
+  thread, whose stack has JDK frames only, and bracketing them
+  would add a stack walk, the agent's largest cost (#6), to every
+  wakeup and every switch of blocking mode: about 13 per round
+  against about 15 attributed events, so it would nearly double the
+  agent's work per request for events whose meaning is fixed.
+  `fcntl` would also need a hook kind of its own. 4 has no Java
+  method to name. Corretto does not differ: Corretto 21 and
+  OpenJDK 25 issue the same calls from the same natives. #25 is
+  unchanged: the row adds one probed native (38 instead of 37) on a
+  call whose `fstat` event the tracer already emits, so it emits no
+  more events; the agent walks one more stack per sized read.

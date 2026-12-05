@@ -215,9 +215,13 @@ of 4959 (`attach`) were `none`, about 48% in both:
 | 8-byte reads and writes on two other descriptors | 1896 | 1498 |
 | Others (52 of the 73 are on `/proc/meminfo`) | 17 | 73 |
 
-`hooks-jdk21.tsv` has no `FileInputStream.length`. Whether that is why
-the `fstat` is not attributed, why the `fcntl`s are not, and what the
-8-byte calls are for was not checked (task jr4).
+`hooks-jdk21.tsv` had no `FileInputStream.length`. Task jr4 has since
+explained every group (decision #61): that `fstat` is `readAllBytes`
+sizing the file, hooked since; the 8-byte calls are eventfd wakeups of
+the HTTP server's and client's selectors (descriptors 7 and 11), the
+`fcntl`s the server's switches of blocking mode, and the `/proc/meminfo`
+reads HotSpot's, three per class the attach retransformed.
+Those stay `none`.
 
 **Not covered by this run** (the next section's run covers the whole
 integration list and four unconfined test services, and lists what is
@@ -324,8 +328,8 @@ flight at the start has an exit without an enter. That is the likely
 cause here too, not shown for this run.)
 
 42.1% to 42.7% of the events counted in the table have no Java method.
-About 65% of those are `read`s and `write`s, about 28% `fcntl`s.
-The causes were not checked (task jr4).
+About 65% of those are `read`s and `write`s, about 28% `fcntl`s, the
+same groups as in the run above (decision #61, task jr4).
 
 **A bug, fixed since (task yr4)**: the trace of a's second session has
 4854 HTTP events from before its command started at 20:58:12 UTC. They

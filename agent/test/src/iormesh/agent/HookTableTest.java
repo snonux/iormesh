@@ -48,6 +48,19 @@ final class HookTableTest {
             check(t.hasClass("java/io/FileOutputStream"), v + " lists FileOutputStream");
             check(t.lookup("java/io/FileOutputStream", "write", "([BII)V") != null,
                     v + " lists FileOutputStream.write([BII)V");
+            // Decision #61: readAllBytes, readNBytes(int) and transferTo
+            // size the file through length() → length0 → fstat(2), the
+            // second fstat of every such read; only that fstat belongs to
+            // it. position0's lseek is outside the traced set, so no row.
+            HookTable.Hook length = t.lookup("java/io/FileInputStream", "length", "()J");
+            check(length != null, v + " lists FileInputStream.length()J");
+            if (length != null) {
+                equal("stat", length.kind(), v + " FileInputStream.length kind");
+                equal("length0", length.nativeRef(), v + " FileInputStream.length native");
+                equal(List.of("fstat"), length.syscalls(), v + " FileInputStream.length syscalls");
+            }
+            check(t.lookup("java/io/FileInputStream", "position", "()J") == null,
+                    v + " leaves FileInputStream.position()J out (lseek is not traced)");
         }
         // The variants differ where S1 found the JDKs differ (#29).
         check(HookTable.load("jdk21").hasClass("sun/nio/ch/UnixDispatcher"), "21 UnixDispatcher");

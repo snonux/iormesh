@@ -54,7 +54,7 @@ and the session's log (`journalctl -u iormesh-shop.service`):
 
 ```text
 iormesh: agent loaded into pid 3876; its I/O before now stays unattributed, and unless it runs with -XX:+EnableDynamicAgentLoading the JVM printed JEP 451's warning on its stderr
-iormesh: java agent of pid 3876 joined, 37 natives probed
+iormesh: java agent of pid 3876 joined, 38 natives probed
 ```
 
 What `-agent` reaches:

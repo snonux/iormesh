@@ -31,6 +31,12 @@ var agentTestDir = filepath.Join(agentBuildDir, "test")
 var smokeKinds = []string{"open", "read", "write", "seek", "close", "socket",
 	"bind", "connect", "listen", "accept", "shutdown", "unlink", "rename", "stat", "http", "dns"}
 
+// smokeHooks are single hooks, owner.method+descriptor as the debug dump
+// names them, that AgentSmoke must close a bracket of beyond their kind:
+// FileInputStream.length, readAllBytes's fstat (decision #61), whose
+// kind, stat, Files.readAttributes already covers.
+var smokeHooks = []string{"java/io/FileInputStream.length()J"}
+
 // AgentTest builds the agent and runs its unit tests and smoke runs with
 // the java on PATH, then again with each JDK in IORMESH_AGENT_JDKS (a
 // colon-separated list of JAVA_HOMEs, e.g. a JDK 17 to check the jdk17
@@ -170,7 +176,7 @@ func smokeAgent(java string) error {
 	if strings.TrimSpace(string(out)) != "ok" {
 		return fmt.Errorf("%s: AgentSmoke printed %q, want ok", java, out)
 	}
-	return checkAgentDebug(java+" AgentSmoke", debug, smokeKinds)
+	return checkAgentDebug(java+" AgentSmoke", debug, smokeKinds, smokeHooks)
 }
 
 // smokeWorkloadFileBasic runs the file-basic scenario under the agent:
@@ -201,7 +207,7 @@ func smokeWorkloadFileBasic() error {
 			return fmt.Errorf("file-basic under the agent: no %q on stderr: %s", m, stderr.String())
 		}
 	}
-	return checkAgentDebug("file-basic", debug, []string{"open", "write", "read"})
+	return checkAgentDebug("file-basic", debug, []string{"open", "write", "read"}, nil)
 }
 
 // agentDebugPath returns a fresh path for the agent's debug dump and a
@@ -214,38 +220,56 @@ func agentDebugPath(name string) (string, func(), error) {
 	return filepath.Join(dir, name+".hooks.tsv"), func() { _ = os.RemoveAll(dir) }, nil
 }
 
-// checkAgentDebug reads the agent's debug dump (one row per hook: id,
-// kind, class, method, descriptor, status, closed brackets) and fails on
-// a "missing" row — a listed method this JDK lacks — or on a kind in
-// kinds that closed no bracket.
-func checkAgentDebug(run, path string, kinds []string) error {
-	b, err := os.ReadFile(path)
+// checkAgentDebug reads the agent's debug dump (readAgentDebug) and fails
+// on a kind in kinds that closed no bracket, or on a hook in hooks
+// (owner.method plus descriptor) that closed none or is not in the dump.
+func checkAgentDebug(run, path string, kinds, hooks []string) error {
+	closed, byHook, err := readAgentDebug(run, path)
 	if err != nil {
-		return fmt.Errorf("%s: no agent debug dump: %w", run, err)
-	}
-	closed := map[string]int64{}
-	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-		if strings.HasPrefix(line, "#") {
-			continue
-		}
-		f := strings.Split(line, "\t")
-		if len(f) != 7 {
-			return fmt.Errorf("%s: bad debug row %q", run, line)
-		}
-		if f[5] == "missing" {
-			return fmt.Errorf("%s: hook %s %s.%s%s missing from this JDK", run, f[0], f[2], f[3], f[4])
-		}
-		n, err := strconv.ParseInt(f[6], 10, 64)
-		if err != nil {
-			return fmt.Errorf("%s: bad count in %q: %w", run, line, err)
-		}
-		closed[f[1]] += n
+		return err
 	}
 	for _, k := range kinds {
 		if closed[k] == 0 {
 			return fmt.Errorf("%s: no %s bracket closed (%v)", run, k, closed)
 		}
 	}
+	for _, h := range hooks {
+		if byHook[h] == 0 {
+			return fmt.Errorf("%s: hook %s closed no bracket (or is not in the table)", run, h)
+		}
+	}
 	fmt.Printf("%s: hooks fired %v\n", run, closed)
 	return nil
+}
+
+// readAgentDebug sums the closed brackets of the agent's debug dump (one
+// row per hook: id, kind, class, method, descriptor, status, closed
+// brackets) per kind and per hook (owner.method plus descriptor), and
+// fails on a "missing" row — a listed method this JDK lacks — or a
+// malformed one.
+func readAgentDebug(run, path string) (closed, byHook map[string]int64, err error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%s: no agent debug dump: %w", run, err)
+	}
+	closed, byHook = map[string]int64{}, map[string]int64{}
+	for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(line, "\t")
+		if len(f) != 7 {
+			return nil, nil, fmt.Errorf("%s: bad debug row %q", run, line)
+		}
+		if f[5] == "missing" {
+			return nil, nil, fmt.Errorf("%s: hook %s %s.%s%s missing from this JDK", run, f[0], f[2], f[3], f[4])
+		}
+		n, err := strconv.ParseInt(f[6], 10, 64)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%s: bad count in %q: %w", run, line, err)
+		}
+		closed[f[1]] += n
+		byHook[f[2]+"."+f[3]+f[4]] += n
+	}
+	return closed, byHook, nil
 }

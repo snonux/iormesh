@@ -78,8 +78,22 @@ requests"; that run predates the fix). All four JVMs ran as
 event with a Java method on, about 48% of all the JVM's events in the
 two runs of 2026-11-30 and 42–43% in the five sessions of 2026-12-01
 had none. They are reads and writes (the largest group), `fcntl`s, one
-`fstat` in each round of the test program, and a few others. The
-causes were not checked (task jr4); el9.md has the counts.
+`fstat` in each round of the test program, and a few others; el9.md
+has the counts. Task jr4 named the native behind each group, the same
+on Corretto 21 and OpenJDK 25 (decision #61): the `fstat` is
+`FileInputStream.readAllBytes` sizing the file, hooked since; the
+reads and writes are the eventfd wakeups of the selectors behind the
+JDK's `HttpServer` and `HttpClient`, the `fcntl`s the server's
+switches of blocking mode, and the rest the JVM's own work. Those stay
+`none` ([schema/java.md](../schema/java.md)). On the laptop (Corretto
+21.0.13.1, 2026-12-05), `run -agent` on the same program after 20 s
+reproduced the el9 run with the old tables: 47.0% `none` from the
+first Java event on, 207 of 414 `fstat`s among them. With the new row
+the tracer probed 38 natives, all 414 `fstat`s carried
+`FileInputStream#length` or `#open` under `LiveApp#readFile`, and
+43.1% stayed `none`: the eventfd and `fcntl` groups, but for 17
+events: the agent's four `/proc/thread-self` lookups, the loads of two
+of its classes and the two connections' final socket states.
 
 **Following a JVM (task tq4, laptop, 2026-12-04).** The
 `TestFollowLocalJava*` tests run each case on JDK 25 (OpenJDK
