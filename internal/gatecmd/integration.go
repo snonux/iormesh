@@ -67,6 +67,7 @@ func IntegrationTests() []string {
 		"TestNativeStacks",
 		"TestParquetSegments",
 		"TestSystemdUnit",
+		"TestConfinedFollowSetting",
 		"TestJavaAttachDynamicLoading",
 		"TestJavaLiveAttach",
 		"TestJavaLiveAttachAtStart",
