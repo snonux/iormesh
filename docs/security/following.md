@@ -32,7 +32,8 @@ are from this laptop (Linux 7.3, 2026-12-04, task uq4,
   connected within 0.4 s: 0.8 s of CPU). *Limit:* the session's
   one-core cap (`CPUQuota=100%` for `iormesh start`; a
   hand-started run has none unless it is given one). Past it the
-  ring fills and records are lost, the targets' too: a followed process shares the ring with them.
+  ring fills and records are lost, the targets' too: a followed
+  process shares the ring with them.
   Every loss is counted and is a `drop` event, never silent. The
   lookups that find peers run on a thread of their own and use at
   most a fifth of a CPU.

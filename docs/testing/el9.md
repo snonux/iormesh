@@ -369,7 +369,7 @@ the JVM's working directory or in `/tmp`, `/var/tmp`, `/run` or
 
 ## Following on el9 (task vq4, 2026-12-04)
 
-The cq4 branch (decisions #45 to #55) on Rocky 9.9: a QEMU/KVM guest
+The cq4 branch (decisions #45 to #58) on Rocky 9.9: a QEMU/KVM guest
 on the laptop (the owner's yes of 2026-12-03; no f3), the image and
 checks of bq4, 5.14.0-741.22.1.el9_9.x86_64, 4 CPUs, 6 GiB, SELinux
 enforcing, user-mode networking. The guest loaded `bonding`, `8021q`

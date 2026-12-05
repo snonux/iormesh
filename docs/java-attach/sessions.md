@@ -42,9 +42,9 @@ JVM deletes it as it exits. If another session reads the ring, it
 is left as it is, named once on stderr, and tried again at every
 poll (every 50 ms while events come, else at the 200 ms tick), so
 the session takes over once the other one ends, or hands it over
-(below, "Another session's ring"). Until then its
-events of that JVM stay unattributed. Before this lock both sessions read the ring and
-each lost what the other took; a tracer older than the lock does
+(below, "Another session's ring"). Until then its events of that
+JVM stay unattributed. Before this lock both sessions read the
+ring and each lost what the other took; a tracer older than the lock does
 not take it and still does. The JVM's own user can hold the lock
 too and so keep their own JVM unattributed, which they can do
 anyway, by truncating the ring.

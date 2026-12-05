@@ -17,7 +17,10 @@ import (
 // internal/peek_root_test.go, internal/preopen_root_test.go,
 // internal/drainmark_root_test.go, internal/drainswitch_root_test.go,
 // internal/startstamp_root_test.go, internal/seedcost_root_test.go,
-// internal/claims_root_test.go and internal/lostfork_root_test.go: they
+// internal/claims_root_test.go, internal/lostfork_root_test.go,
+// internal/activation_root_test.go, internal/adoption_root_test.go,
+// internal/forkclass_root_test.go, internal/forkkinds_root_test.go and
+// internal/forkrows_root_test.go: they
 // load the real BPF object, attach the TCP programs or the loader's default
 // probe set, and read the ring buffer (M1 steps 4 and 5; process-tree
 // following and the exec watch, M2 steps 1–2; every event family, M2 step

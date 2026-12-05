@@ -85,12 +85,13 @@ and take none of that: 1 handshake, 16 processes being tried and
 1024 waiting for their turn, each checked by its start time
 before the load, so a reused pid never gets the agent. A process
 past those 1024 gets none, which is named. A followed JVM that
-becomes a target moves to the targets' bounds. A process exec'd while 64 wait gets nothing; the first
-one of each such overflow is named on stderr (`… pid N gets no
-agent, nor does any other process exec'd before one of them is
-done`), and once a waiting attach ends, processes exec'd after
-are tried again and the next overflow is named anew. The I/O
-such a JVM does before its load stays unattributed — its start-up, mostly —
+becomes a target moves to the targets' bounds. A process exec'd
+while 64 wait gets nothing; the first one of each such overflow
+is named on stderr (`… pid N gets no agent, nor does any other
+process exec'd before one of them is done`), and once a waiting
+attach ends, processes exec'd after are tried again and the next
+overflow is named anew. The I/O such a JVM does before its load
+stays unattributed — its start-up, mostly —
 so give a JVM whose start matters `-javaagent`, e.g. through
 `JAVA_TOOL_OPTIONS`. A process forked without an exec (a JVM's
 fork) is no new JVM and gets nothing; one that turns up in the
