@@ -199,11 +199,14 @@ func TestUnknownAndReusedFds(t *testing.T) {
 	}
 }
 
+// TestUnpairedExits: no exit without its own enter makes an event. The
+// thread's first record, an exit, is a call begun before tracing
+// (decision #63, inflight_test.go); the two after it are unpaired.
 func TestUnpairedExits(t *testing.T) {
 	c, sink := newTest(t)
 	now := uint64(0)
 	f := feeder{t, c, 10, 11, &now}
-	f.exit(types.SYS_EXIT_READ, 4) // enter lost
+	f.exit(types.SYS_EXIT_READ, 4) // the thread's first record: begun before tracing
 	f.handle(&types.FdEvent{EventType: types.ENTER_FD_EVENT, TraceId: types.SYS_ENTER_READ,
 		Time: f.tick(), Pid: 10, Tid: 11, Fd: 3})
 	f.exit(types.SYS_EXIT_WRITE, 4) // a different syscall's exit
@@ -211,8 +214,9 @@ func TestUnpairedExits(t *testing.T) {
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if len(sink.events) != 0 || c.Unpaired() != 3 {
-		t.Fatalf("events %d unpaired %d; want none emitted, 3 unpaired", len(sink.events), c.Unpaired())
+	if len(sink.events) != 0 || c.Unpaired() != 2 || c.BeforeTracing() != 1 {
+		t.Fatalf("events %d unpaired %d begun before tracing %d; want none emitted, 2 and 1",
+			len(sink.events), c.Unpaired(), c.BeforeTracing())
 	}
 }
 

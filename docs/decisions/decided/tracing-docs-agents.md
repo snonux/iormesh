@@ -1,4 +1,4 @@
-# Decided — container ids, pre-session connections, docs and agents
+# Decided — container ids, pre-session connections and calls, docs and agents
 
 Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
 
@@ -355,3 +355,43 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   its query tool does not offer the flag; only a guide note on
   reading `show report` — the rollup names a file's causing
   methods, not an event's stack.
+- **#63 A call begun before tracing is no unpaired exit** — task
+  2s4, 2026-12-05. A thread that is inside a syscall when it
+  becomes traced — a server blocked in `accept` or `read` at the
+  session's start, a process taken on in mid-call — returns from
+  it with an exit record whose enter no program saw: the call
+  began before either dispatcher was attached. Attaching the exit
+  dispatcher first (`internal/bpf/dispatch.go`) only decides the
+  short window between the two, not this. The correlator counted
+  such an exit as unpaired, the figure that otherwise means a
+  lost enter, so a clean session read like one that had lost
+  something. bq4's el9 run 3 (session a2, `unpaired exits 1`)
+  was a JVM's Attach Listener thread, created by the session
+  before and blocked in `accept` on its attach socket; the accept
+  returned when a2 loaded the agent, and a2's trace has the
+  thread's `read` of the attach command on fd 15 but no accept.
+  Task yr4 saw one in every session that started while a server
+  was blocked in a read. Now an exit that is its thread's first
+  syscall record in the session counts apart, as `calls begun
+  before tracing N` right after `unpaired exits N` in the stop
+  line; an unpaired exit is one without its enter on a thread
+  that has already made a call in the session. Neither makes an
+  event: its fd, path and start stay unknown, as before. How: the
+  correlator keeps a thread's entry once its enter is paired (a
+  spent entry, without a name) instead of deleting it, until the
+  thread's exit record drops it; an exit that finds no entry is
+  the thread's first. Limits: a thread whose first enter record a
+  full ring dropped counts as begun before tracing too, and so
+  does a new thread that reuses an exited one's tid and lost its
+  first enter, so the split is exact only while `lost records` is
+  0. Why: a figure that any idle server raises is no signal, and
+  a test that requires zero unpaired exits on a loss-free run
+  (the burst integration test) may then hold for a server.
+  Rejected: attaching the enter dispatcher first — the call began
+  before both; letting the kernel stamp an exit whose enter it
+  did not see — per-thread state in the dispatchers, paid on
+  every call, for a count; a set of the threads seen — a second
+  map write per call, where updating the entry costs no more than
+  the delete it replaces; leaving the count as it was and only
+  documenting it — every server session would then report a
+  symptom of loss.

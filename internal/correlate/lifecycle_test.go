@@ -201,7 +201,10 @@ func TestNewTaskChildGoneBeforeRecord(t *testing.T) {
 }
 
 // TestExitDropsPendingEnter: a thread that dies inside a syscall leaves
-// no enter behind for a later thread reusing its tid to pair with.
+// no enter behind for a later thread reusing its tid to pair with. The
+// tid has no entry after the exit, so the new thread's exit counts as
+// begun before tracing (decision #63): its first enter record must have
+// been lost, which the lost records then show.
 func TestExitDropsPendingEnter(t *testing.T) {
 	c, sink := newTest(t)
 	now := uint64(0)
@@ -213,8 +216,9 @@ func TestExitDropsPendingEnter(t *testing.T) {
 	if err := c.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if len(byKind(sink.events, schema.KindRead)) != 0 || c.Unpaired() != 1 {
-		t.Fatalf("events %v, unpaired %d: the dead thread's enter paired", sink.events, c.Unpaired())
+	if len(byKind(sink.events, schema.KindRead)) != 0 || c.BeforeTracing() != 1 {
+		t.Fatalf("events %v, begun before tracing %d: the dead thread's enter paired",
+			sink.events, c.BeforeTracing())
 	}
 }
 

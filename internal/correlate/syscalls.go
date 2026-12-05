@@ -153,10 +153,22 @@ func (c *Correlator) exitSeq(tid uint32, name string, ret int64, at uint64, seqS
 // (counted, not guessed at) or the detail dropped it. The exit records
 // that carry more than a ret (tcp_seq_event, mmsg_event) add theirs to ev
 // before it is queued.
+//
+// A consumed enter is not deleted but left as a spent one (an empty
+// name), so the thread keeps its entry: an exit of a thread with no
+// entry at all is the thread's first syscall record, a call begun
+// before the thread was traced (decision #63, counted apart from the
+// unpaired exits), and every later exit without its enter is unpaired.
+// Updating the entry costs no more than deleting and re-inserting it;
+// exitTask drops it with the thread.
 func (c *Correlator) pair(ev *schema.Event, tid uint32, name string, ret int64, at uint64) (*sockState, bool) {
 	en, ok := c.enters[tid]
-	delete(c.enters, tid)
-	if !ok || en.name != name {
+	c.enters[tid] = enter{}
+	if !ok {
+		c.before++
+		return nil, false
+	}
+	if en.name != name {
 		c.unpaired++
 		return nil, false
 	}

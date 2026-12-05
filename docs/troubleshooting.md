@@ -271,7 +271,7 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
 
 | Where | What you see |
 |---|---|
-| the unit's journal, at the end | `iormesh: stopped (…); lost records N (kernel N), skipped runs N, unpaired exits N, unreadable paths N, unattributed aggregates N, activations refused N, bounds not taken N, words withdrawn N`; a following session has `children of followed processes refused N (follow_limit)` before `activations refused` and `local peers followed N` after the activation figures, and the figures of [processes taken on](#processes-taken-on) and of a `-spool` run follow when they apply |
+| the unit's journal, at the end | `iormesh: stopped (…); lost records N (kernel N), skipped runs N, unpaired exits N, calls begun before tracing N, unreadable paths N, unattributed aggregates N, activations refused N, bounds not taken N, words withdrawn N`; a following session has `children of followed processes refused N (follow_limit)` before `activations refused` and `local peers followed N` after the activation figures, and the figures of [processes taken on](#processes-taken-on) and of a `-spool` run follow when they apply |
 | `iormeshctl show` | `health     N lost, N skipped runs, N unattributed, N attach gap; …` |
 | `iormeshctl show health` | `loss       …`, then per session its segments, events and end |
 
@@ -286,6 +286,14 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   Small hosts with many tracers or other BPF tools see more.
 - **attach gap**: what a pattern-matched process did between its
   exec and the tracer attaching to it. Expected once per match.
+- **unpaired exits**: syscall exits whose enter record is missing
+  on a thread that had already made a call in the session — a
+  symptom of lost records. They make no event.
+- **calls begun before tracing**: exits that were their thread's
+  first record — calls it was in when it became traced, such as
+  a server blocked in `accept` or `read` at the session's start.
+  No loss, and no event (decision #63). With lost records, some
+  may be lost enters too.
 - **unattributed**: folded reads or writes no single descriptor
   explains.
 - **before the session** (a `-spool` run's line, after `dns N`):

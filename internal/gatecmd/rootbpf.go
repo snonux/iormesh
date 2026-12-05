@@ -65,7 +65,9 @@ import (
 // other tracers' maps found with their holders, after kill -9, across PID
 // and mount namespaces and against an unprivileged user, task qq4; a
 // target's child whose fork record a full ring lost, found by the
-// activation pass before a mark, task pq4). They
+// activation pass before a mark, task pq4; the exit of a read a target
+// was blocked in when the tracer attached, a call begun before tracing,
+// task 2s4). They
 // skip for anybody but root, so `mage test` passes them by, and `mage
 // bpfRootTest` is the one place that runs them. The names are listed
 // rather than matched by a pattern so that a renamed test fails a gate
@@ -119,6 +121,7 @@ func RootBPFTests() []string {
 		"TestMsgCallsPeers",
 		"TestMmsgVerifierHeadroom",
 		"TestPeekCountedOnce",
+		"TestBlockedReadBegunBeforeTracing",
 		"TestDrainMarkAfterRecords",
 		"TestDrainMarkAfterEnd",
 		"TestDrainSwitchStopsFollowed",

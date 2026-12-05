@@ -30,13 +30,13 @@ Each part is its own file; open only the one you need.
   `iormeshctl keygen` makes the operator's key without a terminal,
   #40 an untagged build for tests, marked and kept apart, #50
   Linux 5.12 is the kernel floor.
-- [Container ids, pre-session connections, docs and
+- [Container ids, pre-session connections and calls, docs and
   agents](decided/tracing-docs-agents.md) — #34 the pod sandbox's
   container id, #35 connections open before the session, #36
   large docs as an index plus parts, #37 a smaller agent installs
   and uses iormesh, #41 a `-file` glob that matches only a last
   element says so, #42 `query -frames` names a Java stack's
-  frames.
+  frames, #63 a call begun before tracing is no unpaired exit.
 - [Redaction](decided/redaction.md) — #44 positional secrets are
   masked by per-program rules (under open #9 and #22).
 - [Following local peers](decided/following.md), an index of its

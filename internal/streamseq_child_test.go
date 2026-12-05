@@ -105,8 +105,9 @@ type seqCall struct{ Buf, Off, N int }
 // TestRenameReflected (rename_root_test.go), the fstat(-1) pair of
 // TestNegativeFdAcrossExec (badfd_root_test.go), the pre-opened
 // connection of TestSeedPreopenedConnection (preopen_root_test.go), the
-// two processes of TestDrainMarkAfterEnd (drainchild_test.go), and the
-// namespace side and the traced processes of TestStartStamps
+// blocked reader of TestBlockedReadBegunBeforeTracing
+// (inflight_root_test.go), the two processes of TestDrainMarkAfterEnd
+// (drainchild_test.go), and the namespace side and the traced processes of TestStartStamps
 // (startstamp_root_test.go, startstamp_child_test.go). Those processes come
 // first: they inherit the environment of the namespace side. The processes
 // of the class tests (forkclass_child_test.go) have one variable for all.
@@ -141,6 +142,9 @@ func TestMain(m *testing.M) {
 	}
 	if os.Getenv(preopenChildEnv) != "" {
 		os.Exit(preopenChildMain())
+	}
+	if os.Getenv(inflightChildEnv) != "" {
+		os.Exit(inflightChildMain())
 	}
 	if scenario := os.Getenv(seqChildEnv); scenario != "" {
 		if err := runSeqChild(scenario); err != nil {

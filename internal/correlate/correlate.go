@@ -118,11 +118,12 @@ type Correlator struct {
 	datagram *sockTable                       // UDP flows, apart from TCP: one tuple may be both
 	unix     *unixTable                       // AF_UNIX stream connections by their socket pair
 	flows    map[[2]netip.AddrPort]*sockState // UDP flows by (local, remote)
-	enters   map[uint32]enter                 // pending syscall enters by tid
+	enters   map[uint32]enter                 // pending syscall enters by tid; a spent one has no name (pair)
 	stacks   map[uint32]stackRef              // stacks awaiting their enter, by tid
 	queue    []queued                         // emitted in seq order, held for conn ids
 	graph    *graphBuilder
 	unpaired uint64
+	before   uint64 // exits of calls begun before tracing (BeforeTracing)
 	noPath   uint64
 	// unattributed counts folded read/write records no fd instance
 	// explains (aggregate.go).
@@ -307,10 +308,22 @@ func (c *Correlator) handleStack(rec any) (handled bool, err error) {
 }
 
 // Unpaired counts exits that arrived without their enter (or with a
-// different syscall's enter pending), e.g. after a ring-buffer drop. Such
-// exits produce no event: without the enter, fd and path are unknown.
+// different syscall's enter pending) on a thread that had already made a
+// call in the session, e.g. after a ring-buffer drop. Such exits produce
+// no event: without the enter, fd and path are unknown.
 func (c *Correlator) Unpaired() uint64 {
 	return c.unpaired
+}
+
+// BeforeTracing counts exits that were their thread's first syscall
+// record (decision #63): calls the thread was in when it became traced -
+// a server blocked in accept or read at the session's start - whose
+// enter no program saw, whichever of the two attached first. Like an
+// unpaired exit it makes no event, but it is no loss. A thread whose
+// first enter record a full ring dropped is counted here too, so the
+// count is exact only while no records were lost.
+func (c *Correlator) BeforeTracing() uint64 {
+	return c.before
 }
 
 // NoPath counts opens whose path could not be read (a NULL or faulting

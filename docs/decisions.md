@@ -37,9 +37,9 @@ then open only the part you need.
   - [Repository layout, BPF C, release and
     Go](decisions/decided/layout-release.md) — #30–#33, #38, #40,
     #50.
-  - [Container ids, pre-session connections, docs and
+  - [Container ids, pre-session connections and calls, docs and
     agents](decisions/decided/tracing-docs-agents.md) — #34–#37,
-    #41, #42.
+    #41, #42, #63.
   - [Redaction](decisions/decided/redaction.md) — #44.
   - [Following local peers](decisions/decided/following.md) — #45,
     #48, #52, #53, #54, #55, #56, #58, #59; an index of its own.
@@ -65,7 +65,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #62.
+next free number is #64.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -174,3 +174,5 @@ next free number is #62.
   read empty](decisions/decided/runtime-java.md) — decided
 - **#61** [A JDK's own plumbing stays unattributed; `FileInputStream`'s
   `length` is hooked](decisions/decided/runtime-java.md) — decided
+- **#63** [A call begun before tracing is no unpaired
+  exit](decisions/decided/tracing-docs-agents.md) — decided

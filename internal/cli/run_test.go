@@ -452,6 +452,9 @@ func TestRunWritesSessionDropsEnd(t *testing.T) {
 	tr := newFakeTracer()
 	tr.sendMarks = true // the end check's mark (decision #57)
 	c := testCorrelator(t, dir)
+	// Thread 11 was blocked in a read when the session began: its exit
+	// alone is a call begun before tracing (decision #63), not unpaired.
+	tr.records <- []any{&types.RetEvent{EventType: types.EXIT_RET_EVENT, TraceId: types.SYS_EXIT_READ, Time: 1, Pid: 10, Tid: 11, Ret: 1}}
 	tr.records <- []any{&types.FdEvent{EventType: types.ENTER_FD_EVENT, TraceId: types.SYS_ENTER_READ, Time: 1, Pid: 10, Tid: 10, Fd: 0}}
 	tr.records <- []any{&types.RetEvent{EventType: types.EXIT_RET_EVENT, TraceId: types.SYS_EXIT_READ, Time: 2, Pid: 10, Tid: 10, Ret: 1}}
 	tr.setLosses(bpf.Losses{Kernel: 3}, nil)
@@ -486,7 +489,8 @@ func TestRunWritesSessionDropsEnd(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, GraphFile)); err != nil {
 		t.Fatalf("graph not written: %v", err)
 	}
-	if !strings.Contains(stderr.String(), "stopped (targets_exited); lost records 4 (kernel 3), skipped runs 40,") {
+	if !strings.Contains(stderr.String(), "stopped (targets_exited); lost records 4 (kernel 3), skipped runs 40, "+
+		"unpaired exits 0, calls begun before tracing 1, unreadable paths 0,") {
 		t.Fatalf("summary %q", stderr.String())
 	}
 }

@@ -320,12 +320,14 @@ file calls and both ends of its requests, in `LiveApp#readFile`,
 namespaces, so the jar and spool were staged in their private `/tmp`,
 as [java-attach.md](../java-attach/live-attach.md#caveats) describes. In a's
 second session, the JVM logged `already installed, resyncing its ring`, and
-the tracer counted one unpaired exit, whose cause is not known. (Task
-yr4's tests on the laptop later saw one unpaired exit in every session
-that started while a JVM thread was blocked in a read: the tracer
-attaches its exit program before its enter program, so a syscall in
-flight at the start has an exit without an enter. That is the likely
-cause here too, not shown for this run.)
+the tracer counted one unpaired exit. Task 2s4 found it in the trace: the
+JVM's Attach Listener thread, which the first session's attach had
+created, was blocked in `accept` on its attach socket when the second
+began. The accept returned when the session loaded the agent, so its exit
+came without an enter; the trace has the thread's `read` of the attach
+command on fd 15 but no accept. Such an exit is no loss and is now counted
+apart, as a call begun before tracing ([decisions.md
+#63](../decisions/decided/tracing-docs-agents.md)).
 
 42.1% to 42.7% of the events counted in the table have no Java method.
 About 65% of those are `read`s and `write`s, about 28% `fcntl`s, the

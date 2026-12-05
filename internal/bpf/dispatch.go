@@ -38,7 +38,11 @@ var tracefsRoots = []string{"/sys/kernel/tracing", "/sys/kernel/debug/tracing"}
 
 // dispatchers are the two raw_syscalls programs, exit first: attached after
 // the slots are filled, the exit side runs before the enter side does, so
-// no enter is recorded whose exit could not be.
+// no enter is recorded whose exit could not be. The order cannot help a
+// call a target is already in when they attach (a server blocked in
+// accept or read): it began before both, so its exit comes without an
+// enter whichever attaches first, and the correlator counts it as a call
+// begun before tracing, not as an unpaired exit (decision #63).
 var dispatchers = []Probe{
 	{Program: "handle_raw_sys_exit", Category: rawSyscalls, Event: "sys_exit"},
 	{Program: "handle_raw_sys_enter", Category: rawSyscalls, Event: "sys_enter"},

@@ -2,7 +2,8 @@ package integrationtests
 
 // Adapted from ior integrationtests/kernelloss_test.go @ b21afc50328c.
 // Changes: iormesh's one summary line instead of ior's statistics block,
-// with its skipped program runs (task vd4).
+// with its skipped program runs (task vd4) and its calls begun before
+// tracing (decision #63).
 
 import (
 	"errors"
@@ -17,18 +18,23 @@ func TestParseKernelLoss(t *testing.T) {
 		wantErr bool
 	}{
 		{name: "clean run",
-			logged: "iormesh: attached\niormesh: stopped (targets exited); lost records 0 (kernel 0), skipped runs 0, unpaired exits 2, unreadable paths 0\n",
-			want:   KernelLoss{Unpaired: 2}},
+			logged: "iormesh: attached\niormesh: stopped (targets exited); lost records 0 (kernel 0), skipped runs 0, unpaired exits 2, calls begun before tracing 1, unreadable paths 0\n",
+			want:   KernelLoss{Unpaired: 2, BeforeTracing: 1}},
 		{name: "kernel and decode loss",
-			logged: "iormesh: stopped (duration); lost records 7 (kernel 5), skipped runs 0, unpaired exits 1, unreadable paths 3",
+			logged: "iormesh: stopped (duration); lost records 7 (kernel 5), skipped runs 0, unpaired exits 1, calls begun before tracing 0, unreadable paths 3",
 			want:   KernelLoss{Lost: 7, Kernel: 5, Unpaired: 1, NoPath: 3}},
 		{name: "skipped runs apart from lost records",
-			logged: "iormesh: stopped (targets_exited); lost records 0 (kernel 0), skipped runs 691, unpaired exits 0, unreadable paths 0",
+			logged: "iormesh: stopped (targets_exited); lost records 0 (kernel 0), skipped runs 691, unpaired exits 0, calls begun before tracing 0, unreadable paths 0",
 			want:   KernelLoss{Skipped: 691}},
 		// The pre-vd4 line lacks the skipped figure: reading it as 0 would
 		// hide possible loss, so it is no summary line at all.
 		{name: "line without skipped runs",
 			logged:  "iormesh: stopped (duration); lost records 0 (kernel 0), unpaired exits 0, unreadable paths 0",
+			wantErr: true},
+		// The pre-#63 line counts the calls begun before tracing in its
+		// unpaired exits: read as is, they would look like loss.
+		{name: "line without calls begun before tracing",
+			logged:  "iormesh: stopped (duration); lost records 0 (kernel 0), skipped runs 0, unpaired exits 1, unreadable paths 0",
 			wantErr: true},
 		{name: "no summary line", logged: "iormesh: attached\n", wantErr: true},
 	}

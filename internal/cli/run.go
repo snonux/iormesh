@@ -367,11 +367,13 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	stateErr := out.seg.markEnded(reason, time.Now())
 	tablesErr := out.close()
 	// Skipped runs are host-wide possible loss, reported beside the lost
-	// records and never in them (bpf.Losses.Missed, task vd4).
+	// records and never in them (bpf.Losses.Missed, task vd4). The calls
+	// begun before tracing follow the unpaired exits they used to be
+	// counted in: no loss, only exits without an enter (decision #63).
 	_, _ = fmt.Fprintf(stderr, "iormesh: stopped (%s); lost records %d (kernel %d), skipped runs %d, "+
-		"unpaired exits %d, unreadable paths %d, unattributed aggregates %d%s%s%s\n",
-		reason, losses.Total(), losses.Kernel, losses.Missed, c.Unpaired(), c.NoPath(), c.Unattributed(),
-		refusedText(cfg, losses), act, out.summary())
+		"unpaired exits %d, calls begun before tracing %d, unreadable paths %d, unattributed aggregates %d%s%s%s\n",
+		reason, losses.Total(), losses.Kernel, losses.Missed, c.Unpaired(), c.BeforeTracing(), c.NoPath(),
+		c.Unattributed(), refusedText(cfg, losses), act, out.summary())
 	return errors.Join(aggErr, lossErr, closeErr, endErr, sinkErr, graphErr, stateErr, tablesErr)
 }
 

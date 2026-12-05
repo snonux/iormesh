@@ -201,8 +201,22 @@ func eventsOf(evs []schema.Event, pid uint32, fd int32) []schema.Event {
 
 // all is events for every process and descriptor: it lets the last
 // records arrive, stops collecting and returns every event the
-// correlator emitted, each validated.
+// correlator emitted (correlated), each validated.
 func (l *recordLog) all(t *testing.T) []schema.Event {
+	t.Helper()
+	_, events := l.correlated(t)
+	for _, e := range events {
+		if err := e.Validate(); err != nil {
+			t.Errorf("%s event invalid: %v", e.Event, err)
+		}
+	}
+	return events
+}
+
+// correlated lets the last records arrive, stops collecting and runs the
+// records through a correlator, returned with the events it emitted for
+// its counters (inflight_root_test.go).
+func (l *recordLog) correlated(t *testing.T) (*correlate.Correlator, []schema.Event) {
 	t.Helper()
 	time.Sleep(300 * time.Millisecond)
 	close(l.stop)
@@ -217,12 +231,7 @@ func (l *recordLog) all(t *testing.T) []schema.Event {
 	if err := c.Close(); err != nil {
 		t.Fatalf("close correlator: %v", err)
 	}
-	for _, e := range sink.events {
-		if err := e.Validate(); err != nil {
-			t.Errorf("%s event invalid: %v", e.Event, err)
-		}
-	}
-	return sink.events
+	return c, sink.events
 }
 
 // established returns the ESTABLISHED tcp_state event among evs: its

@@ -310,6 +310,11 @@ then the features and changes of the latest round.
   session's agent drops as its own loss, nor leaves out `req_seq`
   for an HTTP record an earlier session lost
   ([decisions.md](docs/decisions.md) #60).
+- A session that starts while a target is blocked in a call (a
+  server waiting in `accept` or `read`) no longer reports that
+  call's exit as an unpaired exit, a sign of loss: the stop line
+  counts it apart, as `calls begun before tracing N`
+  ([decisions.md](docs/decisions.md) #63).
 - Start-time and late attach never send one JVM a second SIGQUIT
   ([java-attach.md](docs/java-attach.md)).
 - The agent jar rebuilds to the same bytes from the same commit

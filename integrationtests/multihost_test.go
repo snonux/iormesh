@@ -243,7 +243,8 @@ func traceMesh(t *testing.T, h *Harness, rig meshRig, pair meshPair) meshRun {
 // both of its tracers are.
 func sumLoss(a, b KernelLoss) KernelLoss {
 	return KernelLoss{Lost: a.Lost + b.Lost, Kernel: a.Kernel + b.Kernel,
-		Skipped: a.Skipped + b.Skipped, Unpaired: a.Unpaired + b.Unpaired, NoPath: a.NoPath + b.NoPath}
+		Skipped: a.Skipped + b.Skipped, Unpaired: a.Unpaired + b.Unpaired,
+		BeforeTracing: a.BeforeTracing + b.BeforeTracing, NoPath: a.NoPath + b.NoPath}
 }
 
 // assertHostGoldens checks each host's own trace against its golden
