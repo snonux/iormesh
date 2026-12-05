@@ -181,7 +181,7 @@ func waitEntered(t *testing.T, b *blockedSeeding) {
 // endRoundWithin ends a round of ft's session and fails the test if that
 // waits: a round's end only starts a seeding (decision #54). One that ran
 // the pass on the loop would block on the held pass, so the test fails
-// here at once instead of at the go test timeout.
+// here after 2 s instead of at the go test timeout.
 func (ft *followTest) endRoundWithin() {
 	ft.t.Helper()
 	done := make(chan struct{})

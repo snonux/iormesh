@@ -228,6 +228,8 @@ worktree.
   existed; without the guard in `promoteDue` it fails with
   `moved [{21 10000005}], want []`, as does `drainQuiet` not setting
   `draining` (which `TestStopDrainPromotesNothing` does not notice).
+  No log of these two mutation runs is kept: qs4's logs (`qs4-01` to
+  `qs4-07`) hold only runs without a mutation (task wq4).
 - **End to end** (`TestFollowLocalDrainSwitch`): the target exits with
   eight connections while a followed server forks without pause; the
   session ends `targets_exited` within 15 s, without a cut-off. It
@@ -263,7 +265,7 @@ worktree.
   end in the loop. Task qs4: the round's end in
   `TestSeedingWaitsAndShares` and `TestSeedingBeforeClose` fails after
   2 s if it waits (`endRoundWithin`), so the pass on the loop fails
-  them at once, `the round's end waits for the seeding; it must only
+  them within 2 s, `the round's end waits for the seeding; it must only
   start one`, not at the go test timeout; `TestPortSeedsOncePerRound`
   flushes the seeding before it reads the passes.
 - **Not caught by a test:** the lock around the iterator attach

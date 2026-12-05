@@ -250,9 +250,10 @@ func TestStopDrainPromotesNothing(t *testing.T) {
 // session moved nothing then. The activation record of 20's followed child
 // 21, which the session learns of only in the drain, makes 21 a target in
 // the session (hop 0, #52), but moves nothing: 21 stays followed in the
-// kernel, and the switch stops it. 20 runs on, so the drain's first part
-// is cut off (shortDrain). A pattern session never takes this drain, so a
-// matching exec is not tried here.
+// kernel, and the switch stops it. 20, now a target, runs on, so the
+// drain's first part is cut off after followedDrainMax, shortened to
+// 2*quietFor (shortDrain): "a target has not ended yet". A pattern session
+// never takes this drain, so a matching exec is not tried here.
 func TestQuietDrainPromotesNothing(t *testing.T) {
 	shortDrain(t, 2*quietFor, quietFor)
 	ft := newFollowTest(t, runConfig{})
