@@ -588,22 +588,43 @@ func TestWordMatchesC(t *testing.T) {
 	}
 }
 
-// TestUserOpMatchesC:userspace's operations (userop.go) name the program,
-// the codes and the argument count of userop.c; a mismatch would run
-// another operation or read past the arguments it was given.
+// TestUserOpMatchesC: userspace's operations (userop.go, sweep.go) name
+// the program, the argument count, every op code and the eight adoption
+// answers of userop.c, and the clock and activation-counter slots of
+// maps.h; a mismatch would run another operation, read past the arguments
+// it was given, misread an answer or read another counter.
 func TestUserOpMatchesC(t *testing.T) {
-	src, err := os.ReadFile("../c/userop.c")
-	if err != nil {
-		t.Fatal(err)
+	const userop, maps = "../c/userop.c", "../c/maps.h"
+	defines := []struct {
+		file, name string
+		val        int
+	}{
+		{userop, "OP_ARGS", userOpArgs}, {userop, "OP_HINT", opHint}, {userop, "OP_BOUND", opBound},
+		{userop, "OP_ADOPT", opAdopt}, {userop, "OP_EPOCH", opEpoch}, {userop, "OP_STARTS", opStarts},
+		{userop, "OP_VERDICT", opVerdict}, {userop, "OP_WITHDRAW", opWithdraw},
+		{userop, "OP_DRAIN", opDrain},
+		{userop, "ADOPT_FAILED", int(AdoptFailed)}, {userop, "ADOPT_WRITTEN", int(AdoptWritten)},
+		{userop, "ADOPT_KEPT", int(AdoptKept)}, {userop, "ADOPT_REARMED", int(AdoptRearmed)},
+		{userop, "ADOPT_STALE", int(AdoptStale)}, {userop, "ADOPT_FULL", int(AdoptFull)},
+		{userop, "ADOPT_BUSY", int(AdoptBusy)}, {userop, "ADOPT_STOPPED", int(AdoptStopped)},
+		{maps, "CLOCK_OUT", clockOut}, {maps, "ACT_REFUSED", actRefused},
+		{maps, "ACT_NOBOUND", actNoBound}, {maps, "ACT_WITHDRAWN", actWithdrawn},
 	}
-	for _, want := range []string{
-		fmt.Sprintf("#define IORMESH_OP_ARGS %d\n", userOpArgs),
-		fmt.Sprintf("#define IORMESH_OP_HINT %d\n", opHint),
-		"int " + userOpProg + "(struct bpf_raw_tracepoint_args *ctx) {",
-	} {
-		if !strings.Contains(string(src), want) {
-			t.Errorf("userop.c lacks %q", want)
+	src := map[string]string{}
+	for _, file := range []string{userop, maps} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
 		}
+		src[file] = string(b)
+	}
+	for _, d := range defines {
+		if want := fmt.Sprintf("#define IORMESH_%s %d\n", d.name, d.val); !strings.Contains(src[d.file], want) {
+			t.Errorf("%s lacks %q", d.file, want)
+		}
+	}
+	if want := "int " + userOpProg + "(struct bpf_raw_tracepoint_args *ctx) {"; !strings.Contains(src[userop], want) {
+		t.Errorf("%s lacks %q", userop, want)
 	}
 }
 
