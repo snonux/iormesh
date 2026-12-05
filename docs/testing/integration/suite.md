@@ -288,7 +288,13 @@ laptop (2026-12-04, into the 5th) the
 following tests alone took 845 s with 79 tracer runs and no skipped
 run; in pairs 538 s, also without one, but two Java following cases
 were not followed in time (no loss reported), which they never were
-alone; task st4 looks for the cause. The whole `mage
+alone. Task st4 found the cause, a race in the lookup, not the
+pairing: curl, forked by the traced shell for the call that reveals
+the JVM, exits within milliseconds, and when it went while the
+lookup read the namespace through it, the lookup gave up silently
+instead of reading through the shell. Load only makes the timing
+likelier. The lookup now reads through the traced ancestor then
+(`docs/trace-scope.md`, "What is local"). The whole `mage
 integrationTest` now takes 19 to 26 minutes
 there, its build included, so the parallel run's limit is 45
 minutes (ior's 30 before). Four consecutive full gates passed with

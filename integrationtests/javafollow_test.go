@@ -163,7 +163,9 @@ func (r *javaRig) revealInventory(host string) (jvm *Workload, sh *meshNodeProc)
 // and skips as unexercised (with that summary); any other fails with it.
 // Once in the first five-fold run of task tq4, the inventory was not
 // followed within followWait on a loaded host, and the killed tracer left
-// no summary to tell why.
+// no summary to tell why. Task st4 found the cause of such cases: the
+// lookup of the shell's curl gave up, with no line, when curl exited
+// while the lookup read the namespace through it.
 func (r *javaRig) followedOrLoss(tracer *process, dir string, w *Workload) {
 	r.t.Helper()
 	err := tracer.waitStderr(fmt.Sprintf("following pid %d (hop ", w.PID), followWait)

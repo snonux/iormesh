@@ -168,10 +168,11 @@ it proposes peers on other hosts.
   kernel's tables decide: a VIP that moved away stops counting at
   once, and an added address counts at once, or within 1 s if a
   connection just found it remote. The kernel names the
-  connection's namespace, so a short-lived child that has gone is
-  looked up through a traced ancestor in that namespace, or not
-  at all. An IPv6 address still under duplicate detection (unless
-  optimistic), or one that failed it, does not count. IPv6
+  connection's namespace, so a short-lived child that has gone,
+  or goes while the lookup reads through it, is looked up through
+  a traced ancestor in that namespace, or not at all. An IPv6
+  address still under duplicate detection (unless optimistic),
+  or one that failed it, does not count. IPv6
   link-local addresses count only if one interface alone has
   both, and only while the connection is accepted and open.
   Not proof, so not followed: a wider local route (AnyIP), and an
