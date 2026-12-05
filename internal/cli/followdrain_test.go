@@ -73,6 +73,15 @@ func (dt *drainTest) wantDone(within time.Duration) []schema.Event {
 // wantCut is wantDone for a drain cut off with why on stderr.
 func (dt *drainTest) wantCut(within time.Duration, why string) {
 	dt.t.Helper()
+	dt.wantDrop(within)
+	dt.wantLog(1, "cut off")
+	dt.wantLog(1, why)
+}
+
+// wantDrop waits for the drain's end and wants one drop event of a lost
+// record.
+func (dt *drainTest) wantDrop(within time.Duration) {
+	dt.t.Helper()
 	drops := 0
 	for _, e := range dt.wantDone(within) {
 		if e.Event == schema.KindDrop && e.Args.DropReason == nil && *e.Args.Lost == 1 {
@@ -82,8 +91,6 @@ func (dt *drainTest) wantCut(within time.Duration, why string) {
 	if drops != 1 {
 		dt.t.Errorf("%d drop events, want one", drops)
 	}
-	dt.wantLog(1, "cut off")
-	dt.wantLog(1, why)
 }
 
 // stream sends batches made by next until the test ends.
@@ -283,7 +290,11 @@ func TestDrainSwitchFails(t *testing.T) {
 	dt.tr.stopErr = errors.New("no grace period")
 	dt.ended.Store(true)
 	dt.drain()
-	dt.wantCut(5*time.Second, "the followed processes could not be stopped exactly")
+	// Its own line, not a cut-off after 0 s (task wq4).
+	dt.wantDrop(5 * time.Second)
+	dt.wantLog(0, "cut off")
+	dt.wantLog(1, "iormesh: the followed processes could not be stopped exactly (no grace period), "+
+		"so records of followed processes may be missing")
 	dt.wantLog(1, "no grace period")
 	if n := dt.tr.markCount(); n != 2 {
 		t.Errorf("%d marks, want one behind the target's records and one after the failed switch", n)
@@ -306,7 +317,7 @@ func TestDrainGivesUp(t *testing.T) {
 	// Cut off twice: the targets' mark, then the followed process's.
 	dt.wantDone(5 * time.Second)
 	dt.wantLog(1, "not all records were read, so records of the targets may be missing")
-	dt.wantLog(1, "so some of followed processes")
+	dt.wantLog(1, "so some records of followed processes")
 }
 
 // TestDrainSockets (phase 2 review): the sockets of a followed process

@@ -151,8 +151,8 @@ func (s *session) drainStep() (cut bool, err error) {
 	case came:
 		l.closing, l.endBy = true, time.Now().Add(followedRestMax)
 	case late:
-		return true, s.cutOff(followedDrainMax, "not all records were read, so some of followed processes, "+
-			"and state changes of the targets' sockets, may be missing")
+		return true, s.cutOff(followedDrainMax, "not all records were read, so some records of "+
+			"followed processes, and state changes of the targets' sockets, may be missing")
 	}
 	return false, nil
 }
@@ -179,8 +179,8 @@ func (s *session) beginDrain() error {
 // (bpf.Tracer.StopFollowed). No entry is removed, so a pid a followed
 // process left to a target's child keeps that child traced. If the switch
 // fails, the followed processes may still be traced and their last records
-// come after the mark, to be lost at the end: that is said as a cut-off,
-// and the drain goes on.
+// come after the mark, to be lost at the end: that is said in a line of
+// its own, recorded as a cut-off (a drop event), and the drain goes on.
 //
 // Before the switch it waits for the seeding beside the loop and runs the
 // one that waits (decision #54), so no seeding runs across the switch and
@@ -195,8 +195,9 @@ func (s *session) stopFollowed() error {
 	s.flushSeeding()
 	l.ending, l.stopped = true, true
 	if err := s.tr.StopFollowed(); err != nil {
-		return s.cutOff(0, fmt.Sprintf("the followed processes could not be stopped exactly (%v), "+
-			"so records of followed processes may be missing", err))
+		_, _ = fmt.Fprintf(s.log, "iormesh: the followed processes could not be stopped exactly (%v), "+
+			"so records of followed processes may be missing\n", err)
+		return s.c.RecordCutOff()
 	}
 	return nil
 }
