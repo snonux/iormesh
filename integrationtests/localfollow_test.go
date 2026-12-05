@@ -56,9 +56,10 @@ type followRig struct {
 // it never calls t.Parallel, so the testing package runs it, and each of
 // its subtests in turn, before the parallel tests start (task ot4).
 //
-// Two reasons. A following test judges its single run and skips as
+// Two reasons. Most following tests judge their single run and skip as
 // unexercised when that run lost or skipped records in the kernel (end,
-// followedOrLoss); it has no retry, unlike the judged tests (judge). A
+// followedOrLoss); they have no retry, unlike the judged tests (judge)
+// and TestFollowLocalJavaTwoProjects (untilNoLoss). A
 // skipped program run is a host-wide event: the kernel's guard against
 // nested BPF runs is one per CPU, shared by every tracer, so a skip
 // counts in each tracer attached at the time - two concurrent tracers

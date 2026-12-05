@@ -255,10 +255,11 @@ rig's `newFollowRig`) never call `t.Parallel`: the testing package
 runs each of them, and each subtest in turn, alone before the
 parallel tests start. The rest of the suite runs in pairs.
 
-The reason is the kernel's skipped program runs. A following test
-judges its one run and skips as unexercised when that run lost or
-skipped records in the kernel; the judged tests (`judge`) retry up
-to three times first. A skip is a host-wide event: the guard that
+The reason is the kernel's skipped program runs. Most following
+tests judge their one run and skip as unexercised when that run
+lost or skipped records in the kernel; the judged tests (`judge`)
+and `TestFollowLocalJavaTwoProjects` (`untilNoLoss`) retry up to
+three times first. A skip is a host-wide event: the guard that
 stops nested BPF runs is one per CPU, shared by every tracer, so
 one skip counts in each tracer attached at the time — two following
 subtests running together both reported `skipped runs 8` — and its
@@ -273,11 +274,16 @@ the 18 printed by a test running alone did.
 
 Running alone changes when a following test runs, not what it
 accepts: a run that lost or skipped records is still never judged,
-and still skips and fails the gate. On the laptop (2026-12-05) the
+and still skips and fails the gate. Skipped runs still occur in the
+parallel phase (two tracers beside `TestHTTPNetty` each reported
+`skipped runs 2` in the first gate below); the judged tests retry
+them, and a skip after three attempts still fails the gate. On the
+laptop (2026-12-04, into the 5th) the
 following tests alone took 845 s with 79 tracer runs and no skipped
 run; in pairs 538 s, also without one, but two Java following cases
 were not followed in time (no loss reported), which they never were
-alone. The whole `mage integrationTest` now takes 19 to 26 minutes
+alone; task st4 looks for the cause. The whole `mage
+integrationTest` now takes 19 to 26 minutes
 there, its build included, so the parallel run's limit is 45
 minutes (ior's 30 before). Four consecutive full gates passed with
 all 98 tests and no skip: one at 15ac174 (1,559 s) and three at
