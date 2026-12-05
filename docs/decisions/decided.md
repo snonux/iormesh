@@ -51,7 +51,9 @@ Each part is its own file; open only the one you need.
   [#56](decided/following/udp.md) a UDP peer is followed where a
   connect ties it.
   [#58](decided/following/handover.md) a following session hands a
-  JVM's ring over to the session that targets it.
+  JVM's ring over to the session that targets it;
+  [#59](decided/following/confined.md) root lets confined sessions
+  follow, per server, through one root-owned file.
 - [Which process a queued record belongs to](decided/process-order.md)
   — #46 no userspace fix for the records queued when a running
   process is taken on: the open bug, the rejected fixes and what the

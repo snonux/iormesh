@@ -55,3 +55,9 @@ Each part is its own file; open only the one you need.
   build counts a connection, bytes and requests once; the window the
   owner accepted, unprivileged users, limits and the constructions
   compared.
+- [Root lets confined sessions follow](following/confined.md) — #59:
+  the root-owned file `/etc/iormesh/confined-follow-local`, off
+  unless it says `on`; the checks of the file and its path, who
+  reads it, what it changes and what stays (`iormeshctl`, pods), the
+  start line, the claims, the test variable and why it is safe, why
+  `/etc/iormesh`, and the tests.

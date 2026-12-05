@@ -24,8 +24,9 @@ Part of [Following local peers](../following.md), in
   (the pods bullet below). A plain `iormesh run` on a host follows.
   Off by default, so that only the explicit `-follow-local` turns
   it on: a run in a pod or any other container (below). Off
-  whatever is asked: confined sessions, until the root-only
-  setting of the open question below (task yq4) exists.
+  whatever is asked: confined sessions, unless the server's root
+  allows them to follow (#59, which answers the open question
+  below).
 
   - **The switch.** `iormesh run` follows in every target mode.
     `-follow-local=false` turns it off for the whole session, and
@@ -157,7 +158,12 @@ Part of [Following local peers](../following.md), in
     `iormeshctl deploy` is confined, so until then deployed
     sessions do not follow. The owner answered yes (2026-11-30,
     task yq4): a setting per server only root can change, off by
-    default; its decision and code come after the cq4 merge.
+    default. *Answered by #59 (task yq4, 2026-12-05):* root allows
+    it in the root-owned file `/etc/iormesh/confined-follow-local`;
+    without it, or with a file or path that fails #59's checks,
+    this bullet holds unchanged. With it, a confined session
+    follows as a plain run does, `-follow-local=false` still opts
+    out, and pods stay off.
 
   **Amended (design review, 2026-11-29, before the default is
   turned on).** The orchestrator accepted these points; where they
