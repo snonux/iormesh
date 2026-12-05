@@ -84,8 +84,11 @@ servers:
   `-follow-local=false` after HOST; `list` shows it, and every
   deploy and `ensure` passes it on
   ([trace-scope.md](../trace-scope.md#following-local-peers)).
-  A session you start by hand with `iormesh run -follow-local`
-  does follow them: it loads more slowly and a local user decides,
+  Through the sudoers rule, `sudo iormesh run -follow-local` is
+  refused, as every confined session refuses it. Only a session
+  root starts directly, from a root shell, follows them
+  ([trace-scope.md](../trace-scope.md#following-local-peers)): it
+  loads more slowly and a local user decides,
   by connecting, which processes it traces
   ([what it costs](../trace-scope.md#what-following-costs),
   [what a local user can cause](../security/following.md)).
