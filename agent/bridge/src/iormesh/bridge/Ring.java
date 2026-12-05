@@ -39,6 +39,9 @@ import java.util.Set;
  *   16   capacity u64 (data bytes, a power of two)
  *   24   writer pid u64        32  CLOCK_MONOTONIC ns at create
  *   40   reader epoch u64 — each reader adds one when it opens the ring
+ *   48   load word u64: bit 0 set when the agent was loaded at the JVM's
+ *        start (premain), so the ring holds every record since; the
+ *        other bits are reserved, zero (task 0s4, decision #62)
  *   64   head — bytes reserved by writers (CAS), its own cache line
  *   128  tail — bytes consumed by the reader, written by the reader only
  *   192  dropped records per type, u64[16] (index = record type)
@@ -122,6 +125,15 @@ public final class Ring {
     static final int DATA = 4096;
     /** The reader epoch: written by readers only, polled by the watermark thread. */
     static final int EPOCH = 40;
+    /**
+     * The load word (task 0s4, decision #62): {@link #LOADED_AT_START}
+     * for an agent loaded at the JVM's start. In what was zero padding,
+     * written with the header before the magic, so VERSION stays: an
+     * older tracer never reads it, and an older agent's zero reads as a
+     * live attach, the stricter case.
+     */
+    static final int LOADED = 48;
+    static final long LOADED_AT_START = 1;
     static final int HEAD = 64;
     static final int TAIL = 128;
     static final int DROPPED = 192;
@@ -250,7 +262,17 @@ public final class Ring {
      * spool path.
      */
     static Ring create(Path dir, long capacity) throws IOException {
-        return create(dir, capacity, Ring::writeHeader);
+        return create(dir, capacity, false);
+    }
+
+    /**
+     * {@link #create(Path, long)}, saying whether the agent was loaded at
+     * the JVM's start (premain): the tracer then knows the ring holds
+     * every HTTP request of the JVM, also on the connections opened
+     * before its session (decision #62).
+     */
+    static Ring create(Path dir, long capacity, boolean atStart) throws IOException {
+        return create(dir, capacity, (b, c, pid) -> writeHeader(b, c, pid, atStart));
     }
 
     /** Fills a fresh mapping's header; a seam so tests can make it fail. */
@@ -311,12 +333,13 @@ public final class Ring {
     }
 
     /** The header words, magic last: a reader that sees it sees them all. */
-    private static void writeHeader(ByteBuffer b, long capacity, long pid) {
+    private static void writeHeader(ByteBuffer b, long capacity, long pid, boolean atStart) {
         b.putInt(8, VERSION);
         b.putInt(12, DATA);
         b.putLong(16, capacity);
         b.putLong(24, pid);
         b.putLong(32, System.nanoTime());
+        b.putLong(LOADED, atStart ? LOADED_AT_START : 0);
         LONGS.setRelease(b, 0, MAGIC);
     }
 

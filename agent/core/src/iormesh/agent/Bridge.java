@@ -148,11 +148,14 @@ final class Bridge {
                 .invoke(null, hookIds, walkStack, count);
     }
 
-    /** Creates the ring in the spool directory; returns its path. */
-    String openRing(String dir, long capacity) throws Exception {
+    /**
+     * Creates the ring in the spool directory; returns its path. atStart:
+     * the agent was loaded at the JVM's start (premain, task 0s4).
+     */
+    String openRing(String dir, long capacity, boolean atStart) throws Exception {
         try {
-            return (String) hooks.getMethod("openRing", String.class, long.class)
-                    .invoke(null, dir, capacity);
+            return (String) hooks.getMethod("openRing", String.class, long.class, boolean.class)
+                    .invoke(null, dir, capacity, atStart);
         } catch (java.lang.reflect.InvocationTargetException e) {
             // "disabled: <the cause>" says what to fix; the wrapper does
             // not. Any cause, an Error too (task cj4): prepare releases

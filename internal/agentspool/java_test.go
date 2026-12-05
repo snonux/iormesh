@@ -244,6 +244,9 @@ func TestJavaAgentWorkload(t *testing.T) {
 	if r.Header().PID != uint64(pid) {
 		t.Errorf("header pid %d, want %d", r.Header().PID, pid)
 	}
+	if !r.Header().AtStart {
+		t.Error("a -javaagent load left the header's at-start flag clear (task 0s4)")
+	}
 	a := newAgentCheck(t)
 	if _, err := r.Drain(a.record); err != nil {
 		t.Fatal(err)

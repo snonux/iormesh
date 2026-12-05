@@ -147,6 +147,19 @@ func TestLossesMarkPastTheCounters(t *testing.T) {
 	}
 }
 
+// TestHeaderAtStart (task 0s4): the load word's bit 0 says the agent was
+// loaded at the JVM's start; an older agent's zero says not, and the
+// reserved bits say nothing.
+func TestHeaderAtStart(t *testing.T) {
+	for word, want := range map[uint64]bool{0: false, 1: true, 2: false, 3: true} {
+		path, w := newTestRing(t, testCap)
+		atomic.StoreUint64(w.ptr(offLoaded), word)
+		if got := openRing(t, path).Header().AtStart; got != want {
+			t.Errorf("load word %d: AtStart %v, want %v", word, got, want)
+		}
+	}
+}
+
 // TestReadByOthers (task 0s4): a reader learns whether someone else
 // consumed records before its Take — a tail past 0 at the first, one
 // moved since its Give at a later Take — and not when only it read.

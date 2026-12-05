@@ -105,6 +105,9 @@ type joinTest struct {
 	// pod, when set, makes the stream an in-pod tracer's (task sh4):
 	// unmarked's events carry it on the pod's host id.
 	pod *schema.Pod
+	// atStart marks the rings ring makes as of agents loaded at their
+	// JVM's start (Header.AtStart, task 0s4).
+	atStart bool
 }
 
 func newJoinTest(t *testing.T) *joinTest {
@@ -144,7 +147,7 @@ const markLead = 10
 // the main thread, and stack 10 with its two classes.
 func (jt *joinTest) ring(recs ...agentspool.Record) *fakeRing {
 	r := &fakeRing{hdr: agentspool.Header{Version: agentspool.Version, PID: jvmPID,
-		CreatedMono: jt.mono(jt.now)}}
+		CreatedMono: jt.mono(jt.now), AtStart: jt.atStart}}
 	r.queue = append([]agentspool.Record{
 		agentspool.Hook{ID: 1, Kind: "write", Class: "java/io/FileOutputStream", Method: "write",
 			Native: "writeBytes", Syscalls: []string{"write"}},

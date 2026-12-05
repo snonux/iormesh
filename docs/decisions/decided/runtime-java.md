@@ -135,7 +135,10 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   record still takes its request ordinal and still stops
   numbering as before (a retried or unordered request, a
   sendAsync marker): both ends of a connection must count the
-  same requests. Brackets and the dictionary are left alone. The
+  same requests — on a connection open before the session, and
+  only where the ring holds the JVM's whole history (#62); a
+  sendAsync marker stops the numbering JVM-wide in any case.
+  Brackets and the dictionary are left alone. The
   skipped records are no loss: the summary line counts them
   (`, before the session N`), and the schema does not change.
   Names from THREAD records the agent wrote meanwhile stay in the
@@ -257,18 +260,45 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   #58: past where it left it), no earlier than that take. Every
   request on such a connection completed after it began, so its
   record is in the ring. A connection already open when the
-  session began has no known start and gets no ordinal on
-  either end, also between two JVMs that had the agent from
-  their start and no earlier reader: the tracer cannot tell
-  that case from a late load. No ordinal is a lost pair, the
-  hops still pair by time; a wrong ordinal is a wrong pair. The
-  ring's creation is converted with the clock offset of the
-  poll that found it, which a suspend only makes later
-  (stricter). A live attach's ring exists before its HTTP hooks
-  are in (`retransformHttp`), so a connection begun and used
-  within that window can still be numbered short: a documented
-  edge the ring does not record. Tracer only; the ring format
-  and the agent stay. Rejected: an agent-side ordinal (an agent loaded
-  late cannot know the earlier requests either) and a start
-  guessed from the ring's creation against the process's start
-  (a live attach can come right after the start).
+  session began has no known start. The owner chose (2026-12-05)
+  to keep its `req_seq` where the ring holds the JVM's whole
+  history: the agent writes a load word into the ring header
+  (offset 48, in what was zero padding, before the magic; bit 0:
+  loaded by premain, at the JVM's start, before any application
+  code ran), so the ring format version stays and an older agent
+  reads as a live attach. A ring with the bit set whose tail no
+  other reader had moved holds every request of the JVM, so its
+  end numbers such a connection from the JVM's start: its
+  requests from before the session (#27, amended by task yr4)
+  take their ordinals first. They complete before the session's
+  snapshot names the connection, so the tracer tallies them by
+  the ends they name and, at the session's first request on the
+  connection, starts its count from the tally of the
+  connection's ends; a tally naming fewer ends that may be the
+  connection's makes the count unsure, and one with a retried or
+  out-of-order request stops it — no ordinal either way. On a
+  connection the session saw begin, old requests on its ends
+  were an earlier connection's and count nothing. Every other
+  ring (a live attach, an older agent, one another reader read)
+  keeps the rule above: no ordinal on a connection open before
+  the session. No ordinal is a lost pair, the hops still pair by
+  time; a wrong ordinal is a wrong pair. Two edges remain,
+  documented: a tally names a 4-tuple, not a connection, so an
+  earlier connection on the same ends counts too — alike on both
+  ends when the same two processes held it, but a server counts
+  one that another client process held on a port since reused,
+  and its client does not; and a live attach's ring exists
+  before its HTTP hooks are in (`retransformHttp`), so a
+  connection begun and used within that window can still be
+  numbered short. The ring's creation is converted with the
+  clock offset of the poll that found it, which a suspend only
+  makes later (stricter). The traced user owns the ring and can
+  set the bit, as they can write any record: it changes only
+  their own JVM's ordinals. Rejected: an agent-side ordinal (an
+  agent loaded late cannot know the earlier requests either), a
+  start guessed from the ring's creation against the process's
+  start (a live attach can come right after the start), and no
+  ordinal on every connection open before the session (the
+  tracer-only first take of this decision; it lost the pairing
+  of `-javaagent` services with pooled or keep-alive
+  connections).

@@ -31,7 +31,7 @@ final class AgentArgsTest {
     public static final class FaultingHooks {
         private FaultingHooks() {}
 
-        public static String openRing(String dir, long capacity) {
+        public static String openRing(String dir, long capacity, boolean atStart) {
             throw new InternalError("full spool");
         }
     }
@@ -44,7 +44,7 @@ final class AgentArgsTest {
     static void openRingCause() {
         Throwable got = null;
         try {
-            Bridge.of(FaultingHooks.class).openRing("/nonexistent", 1);
+            Bridge.of(FaultingHooks.class).openRing("/nonexistent", 1, false);
         } catch (Throwable t) {
             got = t;
         }
@@ -89,7 +89,8 @@ final class AgentArgsTest {
         Hooks.claim();
         HookTable table = HookTable.load("jdk21");
         try {
-            Agent.prepare(AgentArgs.parse("spool=" + dir), table, Bridge.of(Hooks.class));
+            Agent.prepare(AgentArgs.parse("spool=" + dir), table, Bridge.of(Hooks.class),
+                    true);
             throw new AssertionError("prepare succeeded without a spool directory");
         } catch (java.io.IOException expected) {
             check(Hooks.claim(), "claim released after the failed install");

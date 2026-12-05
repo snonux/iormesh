@@ -55,7 +55,14 @@ const (
 	// (the first reader finds everything still in the ring).
 	// Agents before 5j4 never read it and stay silent: a second session
 	// on such a JVM gets no hook table, as before.
-	offEpoch        = 40
+	offEpoch = 40
+	// offLoaded is the agent's load word (task 0s4, decisions.md #62):
+	// bit 0 (loadedAtStart) says the agent was loaded at the JVM's start
+	// (premain), so the ring has held every HTTP record since. The agent
+	// writes it with the header, before the magic; an older agent left it
+	// zero, so, like the epoch, it did not bump Version. The other bits
+	// are reserved and ignored.
+	offLoaded       = 48
 	offHead         = 64
 	offTail         = 128
 	offDropped      = 192 // u64 per record type, droppedSlots of them
@@ -110,6 +117,10 @@ const (
 	typeDNS
 	typeClass
 )
+
+// loadedAtStart is offLoaded's bit for an agent loaded at the JVM's
+// start.
+const loadedAtStart = 1
 
 // threadVirtual is THREAD's flag for a virtual thread (JDK 21+); every
 // other flag bit is reserved and must be zero.

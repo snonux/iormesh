@@ -112,30 +112,30 @@ func TestJavaJoinSessionStartBoundary(t *testing.T) {
 	}
 }
 
-// TestJavaJoinSessionStartKeepsNumbering: an old request gets no event but
-// still takes its ordinal, and an old record that stops its connection's
-// count still stops it. Each end of a connection has its own start, so
-// starting one end's count at that start would pair the wrong requests.
+// TestJavaJoinSessionStartKeepsNumbering: an old request gets no event,
+// and on a connection the session saw begin it takes no ordinal — it
+// was an earlier connection's on the same ends, even one that stops a
+// count — so the session's request on it is 1 (task 0s4). An old
+// request on a connection open before the session does take its
+// ordinal: TestJavaJoinHTTPOpenConnectionFromStart.
 func TestJavaJoinSessionStartKeepsNumbering(t *testing.T) {
-	for name, c := range map[string]struct {
-		edit func(*agentspool.HTTP)
-		want []uint32
-	}{
-		"plain":     {func(*agentspool.HTTP) {}, []uint32{2}},
-		"unordered": {func(r *agentspool.HTTP) { r.Unordered = true }, []uint32{0}},
-		"exchanges": {func(r *agentspool.HTTP) { r.Exchanges = 2 }, []uint32{0}},
+	for name, edit := range map[string]func(*agentspool.HTTP){
+		"plain":     func(*agentspool.HTTP) {},
+		"unordered": func(r *agentspool.HTTP) { r.Unordered = true },
+		"exchanges": func(r *agentspool.HTTP) { r.Exchanges = 2 },
 	} {
 		t.Run(name, func(t *testing.T) {
 			got := netHTTPSeqs(t, func(jt *joinTest, at uint64) []agentspool.Record {
 				jt.from(at)
+				jt.atStart = true // the ring holds the old request
 				old := jt.request(at-oldBy, "/old", "127.0.0.1:40000", "127.0.0.1:8080")
-				c.edit(&old)
+				edit(&old)
 				return []agentspool.Record{old,
 					jt.request(at+1000, "/new", "127.0.0.1:40000", "127.0.0.1:8080"),
 					jt.watermark(at + 20_000_000)}
 			})
-			if !reflect.DeepEqual(got, c.want) {
-				t.Errorf("req_seq %v, want %v", got, c.want)
+			if !reflect.DeepEqual(got, []uint32{1}) {
+				t.Errorf("req_seq %v, want [1]", got)
 			}
 		})
 	}

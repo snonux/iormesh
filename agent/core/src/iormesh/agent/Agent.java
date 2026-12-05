@@ -33,16 +33,21 @@ public final class Agent {
     private Agent() {}
 
     public static void premain(String args, Instrumentation inst) {
-        start(args, inst);
+        start(args, inst, true);
     }
 
     public static void agentmain(String args, Instrumentation inst) {
-        start(args, inst);
+        start(args, inst, false);
     }
 
-    private static void start(String args, Instrumentation inst) {
+    /**
+     * atStart: loaded by premain, before the application's main ran, so
+     * the ring sees every request of the JVM (the ring header's load
+     * word, task 0s4, decision #62); agentmain is a live attach.
+     */
+    private static void start(String args, Instrumentation inst, boolean atStart) {
         try {
-            install(AgentArgs.parse(args), inst);
+            install(AgentArgs.parse(args), inst, atStart);
         } catch (Throwable t) {
             System.err.println("iormesh-agent: disabled: " + t);
         }
@@ -53,7 +58,8 @@ public final class Agent {
      * and ASM loaded, before the first JDK class is rewritten, so that no
      * agent class loading happens inside a bracket of the target's I/O.
      */
-    static void install(AgentArgs args, Instrumentation inst) throws Exception {
+    static void install(AgentArgs args, Instrumentation inst, boolean atStart)
+            throws Exception {
         int feature = Runtime.version().feature();
         String variant = args.table() != null ? args.table() : HookTable.variantFor(feature);
         if (variant == null) {
@@ -88,7 +94,7 @@ public final class Agent {
             }
             return;
         }
-        BoundaryTransformer transformer = prepare(args, table, bridge);
+        BoundaryTransformer transformer = prepare(args, table, bridge, atStart);
         HttpTransformer http = prepareHttp(inst, bridge);
         // Ids of the rows reported as matching no method, so the exit
         // hook names only those whose class loaded after install.
@@ -166,17 +172,18 @@ public final class Agent {
 
     /**
      * Everything before the first rewrite: configure the bridge, map the
-     * ring, warm up, start the watermarks. A failure here has rewritten
+     * ring (its header saying whether the agent was loaded at the JVM's
+     * start, atStart), warm up, start the watermarks. A failure here has rewritten
      * nothing, so the claim is released (and the ring discarded) — a
      * later live attach may then try again instead of finding an agent
      * "already installed" with nothing active.
      */
-    static BoundaryTransformer prepare(AgentArgs args, HookTable table, Bridge bridge)
-            throws Exception {
+    static BoundaryTransformer prepare(AgentArgs args, HookTable table, Bridge bridge,
+                                       boolean atStart) throws Exception {
         try {
             bridge.configure(table.maxId() + 1, args.walkStack(), args.debug() != null);
             if (args.spool() != null) {
-                bridge.openRing(args.spool(), args.ringSize());
+                bridge.openRing(args.spool(), args.ringSize(), atStart);
                 describeHooks(table, bridge);
             }
             bridge.warmUp();

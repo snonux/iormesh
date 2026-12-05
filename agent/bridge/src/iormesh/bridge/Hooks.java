@@ -202,13 +202,21 @@ public final class Hooks {
         stacks = stack ? WALK : NO_WALK;
     }
 
+    /** {@link #openRing(String, long, boolean)} for a live attach. */
+    public static String openRing(String dir, long capacity) throws java.io.IOException {
+        return openRing(dir, capacity, false);
+    }
+
     /**
      * Creates and maps the ring in the tracer's spool directory and
      * returns its path; install time, before warmUp, so the warm-up
-     * exercises the ring's paths too.
+     * exercises the ring's paths too. atStart says the agent was loaded
+     * at the JVM's start (premain), which the ring's header records
+     * (Ring.LOADED, task 0s4).
      */
-    public static String openRing(String dir, long capacity) throws java.io.IOException {
-        Ring r = Ring.create(java.nio.file.Path.of(dir), capacity);
+    public static String openRing(String dir, long capacity, boolean atStart)
+            throws java.io.IOException {
+        Ring r = Ring.create(java.nio.file.Path.of(dir), capacity, atStart);
         hookRows = java.util.List.of();   // a new ring gets its own table
         dormant = false;                  // and starts awake (task ej4)
         ring = r;

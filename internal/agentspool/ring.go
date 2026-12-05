@@ -18,6 +18,12 @@ type Header struct {
 	PID uint64
 	// CreatedMono is CLOCK_MONOTONIC ns when the agent created the ring.
 	CreatedMono uint64
+	// AtStart: the agent was loaded at the JVM's start (-javaagent,
+	// premain), before any of the application's code ran, so the ring
+	// has held every HTTP record of the JVM since (task 0s4,
+	// decisions.md #62). An older agent, and a live attach, leave it
+	// false.
+	AtStart bool
 }
 
 // Ring is the reader side of one agent ring. Once taken (Take) it is the
@@ -365,6 +371,7 @@ func (r *Ring) checkHeader() error {
 		Capacity:    le.Uint64(r.mem[offCapacity:]),
 		PID:         le.Uint64(r.mem[offPID:]),
 		CreatedMono: le.Uint64(r.mem[offCreated:]),
+		AtStart:     le.Uint64(r.mem[offLoaded:])&loadedAtStart != 0,
 	}
 	if r.hdr.Version != Version {
 		return fmt.Errorf("version %d, want %d: %w", r.hdr.Version, Version, ErrVersion)

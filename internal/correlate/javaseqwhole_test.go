@@ -125,6 +125,138 @@ func (c wholeCase) run(t *testing.T) (cli, srv []uint32) {
 	return endSeqs(t, jt.sink.events)
 }
 
+// startCase is one history of connection c1, open before the session,
+// between a client (jvmPID) and a server (peerPID) whose agents may have
+// been loaded at their JVM's start (owner's decision on task 0s4).
+type startCase struct {
+	cliStart, srvStart bool // the ring's AtStart
+	srvRead            bool // an earlier session read the server's ring
+	// oldEnds edits the ends of the client's old records (nil: as the
+	// request's).
+	oldEnds func(r *agentspool.HTTP)
+	// oldEdit edits the server's second old record.
+	oldEdit          func(r *agentspool.HTTP)
+	wantCli, wantSrv []uint32
+}
+
+func startCases() map[string]startCase {
+	partial := func(r *agentspool.HTTP) { r.Local = ""; r.Remote = "" }
+	return map[string]startCase{
+		// Both rings hold c1 since their JVM's start: each end counts its
+		// two old requests, which take their ordinals without events.
+		"both at start": {cliStart: true, srvStart: true,
+			wantCli: []uint32{3, 4}, wantSrv: []uint32{3, 4}},
+		"server attached late": {cliStart: true,
+			wantCli: []uint32{3, 4}, wantSrv: []uint32{0, 0}},
+		"server read before": {cliStart: true, srvStart: true, srvRead: true,
+			wantCli: []uint32{3, 4}, wantSrv: []uint32{0, 0}},
+		// An old record that names no end may have been c1's: the count
+		// is not sure, so the end numbers none of c1's.
+		"old record without ends": {cliStart: true, srvStart: true, oldEnds: partial,
+			wantCli: []uint32{0, 0}, wantSrv: []uint32{3, 4}},
+		// An old record of another connection does not count on c1.
+		"old record elsewhere": {cliStart: true, srvStart: true,
+			oldEnds: func(r *agentspool.HTTP) { r.Local = "127.0.0.1:40009" },
+			wantCli: []uint32{1, 2}, wantSrv: []uint32{3, 4}},
+		// An old request retried by its library stops c1's count.
+		"old retry": {cliStart: true, srvStart: true,
+			oldEdit: func(r *agentspool.HTTP) { r.Unordered = true },
+			wantCli: []uint32{3, 4}, wantSrv: []uint32{0, 0}},
+	}
+}
+
+// TestJavaJoinHTTPOpenConnectionFromStart: a connection open before the
+// session keeps req_seq on an end whose agent was loaded at its JVM's
+// start and whose ring no other reader consumed — its old requests,
+// read before the snapshot that names the connection, take their
+// ordinals — and on no other end.
+func TestJavaJoinHTTPOpenConnectionFromStart(t *testing.T) {
+	for name, c := range startCases() {
+		t.Run(name, func(t *testing.T) {
+			cli, srv := c.run(t)
+			if !reflect.DeepEqual(cli, c.wantCli) || !reflect.DeepEqual(srv, c.wantSrv) {
+				t.Errorf("req_seq client %v, server %v; want %v, %v", cli, srv, c.wantCli,
+					c.wantSrv)
+			}
+		})
+	}
+}
+
+func (c startCase) run(t *testing.T) (cli, srv []uint32) {
+	t.Helper()
+	jt := newJoinTest(t)
+	at := jt.now + 10_000_000
+	var cliRecs, srvRecs []agentspool.Record
+	for i, p := range []string{"/a", "/b", "/c", "/d"} {
+		done := at - 2_000_000 + uint64(i)*1_000_000 // /a, /b before the session
+		if i >= 2 {
+			done = at + 10_000_000 + uint64(i)*1_000_000
+		}
+		s := jt.request(done-100, p, srvEnd, cliEnd)
+		s.Server = true
+		k := jt.request(done, p, cliEnd, srvEnd)
+		if i < 2 && c.oldEnds != nil {
+			c.oldEnds(&k)
+		}
+		if i == 1 && c.oldEdit != nil {
+			c.oldEdit(&s)
+		}
+		srvRecs, cliRecs = append(srvRecs, s), append(cliRecs, k)
+	}
+	cr := jt.ring(append(cliRecs, jt.watermark(at+40_000_000))...)
+	sr := jt.ring(append(srvRecs, jt.watermark(at+40_000_000))...)
+	cr.hdr.AtStart, sr.hdr.AtStart = c.cliStart, c.srvStart
+	sr.hdr.PID, sr.others = peerPID, c.srvRead
+	jt.j.TracedFrom(jvmPID, jvmStart, jt.mono(at))
+	jt.j.TracedFrom(peerPID, jvmStart, jt.mono(at))
+	jt.now = at
+	// The session's first syscalls come before the seeding's snapshots:
+	// the old records go out (Grace after them) before c1 is known.
+	jt.unmarked(jvmPID, mainTID, "write", at+1000)
+	jt.unmarked(peerPID, mainTID, "write", at+1000)
+	jt.sockOf(jvmPID, at+5_000_000, "c1", cliEnd, srvEnd, schema.SockSnapshotInitialClient)
+	jt.sockOf(peerPID, at+5_000_000, "c1", srvEnd, cliEnd, schema.SockSnapshotInitialServer)
+	jt.event(999, 1000, "write", at+60_000_000)
+	jt.close()
+	return endSeqs(t, jt.sink.events)
+}
+
+// TestJavaJoinHTTPOpenLoopbackFromStart: a same-JVM loopback connection
+// open before the session has both ends in one process and one conn_id;
+// each end starts from its own side's old requests only.
+func TestJavaJoinHTTPOpenLoopbackFromStart(t *testing.T) {
+	jt := newJoinTest(t)
+	jt.atStart = true
+	at := jt.now + 10_000_000
+	var recs []agentspool.Record
+	for i, done := range []uint64{at - 2_000_000, at - 1_000_000, at + 20_000_000} {
+		p := fmt.Sprint("/", i)
+		s := jt.request(done-100, p, srvEnd, cliEnd)
+		s.Server = true
+		recs = append(recs, s)
+		if i != 1 { // the client's old request before /1 is elsewhere
+			recs = append(recs, jt.request(done, p, cliEnd, srvEnd))
+		}
+	}
+	jt.ring(append(recs, jt.watermark(at+40_000_000))...)
+	jt.from(at)
+	jt.now = at
+	jt.unmarked(jvmPID, mainTID, "write", at+1000)
+	jt.sockOf(jvmPID, at+5_000_000, "c1", cliEnd, srvEnd, schema.SockSnapshotInitialClient)
+	jt.sockOf(jvmPID, at+5_000_000, "c1", srvEnd, cliEnd, schema.SockSnapshotInitialServer)
+	jt.event(999, 1000, "write", at+60_000_000)
+	jt.close()
+	var got []uint32
+	for _, e := range jt.sink.events {
+		if e.Event == schema.KindHTTP {
+			got = append(got, e.HTTP.ReqSeq)
+		}
+	}
+	if !reflect.DeepEqual(got, []uint32{3, 2}) {
+		t.Errorf("req_seq server, client = %v, want 3 2", got)
+	}
+}
+
 // TestJavaRetakeAfterOthersRead: a ring handed over (decision #58) and
 // read by the other session meanwhile lacks that stretch of the
 // connections already open when it is taken back, so only those begun
@@ -207,4 +339,54 @@ func (jt *joinTest) sockOf(pid uint32, at uint64, conn, local, remote, snapshot 
 	if err := jt.j.Event(&ev); err != nil {
 		jt.t.Fatal(err)
 	}
+}
+
+// TestConnIndexBorn: the index notes a connection's start only from the
+// first event it keys the connection by, and only when that event is a
+// start: a connect, an accept, or a handshake or ESTABLISHED transition
+// the session saw; not a later transition seen first (the connection
+// was open before), not an initial snapshot, not a state-less record.
+func TestConnIndexBorn(t *testing.T) {
+	str := func(s string) *string { return &s }
+	tcp := func(state, snapshot *string) schema.Event {
+		return endsEvent(schema.KindTCPState, state, snapshot)
+	}
+	for name, c := range map[string]struct {
+		evs  []schema.Event
+		born bool
+	}{
+		"connect":          {[]schema.Event{endsEvent(schema.KindConnect, nil, nil)}, true},
+		"accept":           {[]schema.Event{endsEvent(schema.KindAccept, nil, nil)}, true},
+		"syn_sent":         {[]schema.Event{tcp(str("SYN_SENT"), nil)}, true},
+		"new_syn_recv":     {[]schema.Event{tcp(str("NEW_SYN_RECV"), nil)}, true},
+		"close_wait first": {[]schema.Event{tcp(str("CLOSE_WAIT"), nil)}, false},
+		"fin_wait1 first":  {[]schema.Event{tcp(str("FIN_WAIT1"), nil)}, false},
+		"no state":         {[]schema.Event{tcp(nil, nil)}, false},
+		"initial snapshot": {[]schema.Event{
+			tcp(str("ESTABLISHED"), str(schema.SockSnapshotInitialServer))}, false},
+		"established after a later state": {[]schema.Event{
+			tcp(str("FIN_WAIT1"), nil), tcp(str("ESTABLISHED"), nil)}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := newConnIndex()
+			for i := range c.evs {
+				x.observe(&c.evs[i])
+			}
+			if got := x.isBorn(jvmPID, "c1"); got != c.born {
+				t.Errorf("born %v, want %v", got, c.born)
+			}
+		})
+	}
+}
+
+// endsEvent is an event of kind on c1 naming both of the client's ends,
+// with a TCP state and snapshot mark when given.
+func endsEvent(kind string, state, snapshot *string) schema.Event {
+	la, ra := "127.0.0.1", "127.0.0.1"
+	lp, rp := uint16(40000), uint16(8080)
+	ev := schema.Event{BootNS: 1000, PID: jvmPID, Event: kind, ConnID: "c1"}
+	ev.Args.LocalAddr, ev.Args.LocalPort = &la, &lp
+	ev.Args.RemoteAddr, ev.Args.RemotePort = &ra, &rp
+	ev.Args.SockState, ev.Args.SockSnapshot = state, snapshot
+	return ev
 }

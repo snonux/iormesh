@@ -31,6 +31,7 @@ public final class RingTest {
     public static List<AgentTests.Case> cases() {
         return List.of(
                 new AgentTests.Case("ring/header", RingTest::header),
+                new AgentTests.Case("ring/loaded at start", RingTest::loadedAtStart),
                 new AgentTests.Case("ring/bad size", RingTest::badSize),
                 new AgentTests.Case("ring/no spool dir", RingTest::noDir),
                 new AgentTests.Case("ring/full drops and counts", RingTest::fullDrops),
@@ -79,9 +80,27 @@ public final class RingTest {
         equal(Ring.DATA, b.getInt(12), "header size");
         equal(Ring.MIN_CAPACITY, b.getLong(16), "capacity");
         equal(ProcessHandle.current().pid(), b.getLong(24), "pid");
+        equal(0L, b.getLong(Ring.LOADED), "load word of a live attach");
         equal((long) Ring.DATA + Ring.MIN_CAPACITY, Files.size(r.path()), "file size");
         equal("rw-------", java.nio.file.attribute.PosixFilePermissions.toString(
                 Files.getPosixFilePermissions(r.path())), "mode 0600");
+        delete(dir);
+    }
+
+    /**
+     * A ring of an agent loaded at the JVM's start says so in the load
+     * word (task 0s4), and nothing in the words around it: the epoch
+     * before, the head after.
+     */
+    static void loadedAtStart() throws Exception {
+        Path dir = Files.createTempDirectory("iormesh-ring-test");
+        Ring r = Ring.create(dir, Ring.MIN_CAPACITY, true);
+        ByteBuffer b = map(r.path());
+        equal(Ring.LOADED_AT_START, b.getLong(Ring.LOADED), "load word");
+        equal(0L, b.getLong(Ring.EPOCH), "epoch");
+        equal(0L, b.getLong(56), "padding after the load word");
+        equal(0L, b.getLong(Ring.HEAD), "head");
+        equal(Ring.MAGIC, b.getLong(0), "magic");
         delete(dir);
     }
 
