@@ -25,6 +25,7 @@ func (r *lookupRing) Losses() agentspool.Losses               { return agentspoo
 func (r *lookupRing) Close() error                            { return nil }
 func (r *lookupRing) Remove() error                           { return nil }
 func (r *lookupRing) Give() error                             { return nil }
+func (r *lookupRing) ReadByOthers() bool                      { return false }
 
 var _ correlate.AgentRing = (*lookupRing)(nil)
 

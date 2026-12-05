@@ -169,6 +169,16 @@ decisions.md #60): its `agent lost` and the drops that stop
 session read the ring do count: the next session reads what the
 agent kept, and those records still take their ordinals.
 
+Those ordinals pair the two ends only if both rings hold every
+request of the connection, so a JVM's end numbers only a connection
+the session saw begin, after the agent created its ring and, when
+another reader had read the ring before this session took it,
+after that take (task 0s4, decisions.md #62). A connection open
+before the session, or before a late `iormesh attach`, gets no
+`req_seq` on that end: its hops pair by time. One edge remains: a
+connection begun while a live attach was still installing its HTTP
+hooks can still be numbered short.
+
 ### Another session's ring
 
 The agent keeps the spool of its first load (task rq4, decision

@@ -315,6 +315,11 @@ then the features and changes of the latest round.
   call's exit as an unpaired exit, a sign of loss: the stop line
   counts it apart, as `calls begun before tracing N`
   ([decisions.md](docs/decisions.md) #63).
+- `req_seq` no longer pairs the wrong requests of a connection when
+  an earlier session read one end's ring or a later one loaded its
+  agent: an end numbers only a connection the session saw begin
+  after its ring was whole; one open before the session has no
+  `req_seq` ([decisions.md](docs/decisions.md) #62).
 - Start-time and late attach never send one JVM a second SIGQUIT
   ([java-attach.md](docs/java-attach.md)).
 - The agent jar rebuilds to the same bytes from the same commit

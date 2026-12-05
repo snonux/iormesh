@@ -126,9 +126,12 @@ type JavaJoin struct {
 // is the ring file's inode (the zero ID: unknown), by which the join
 // keeps one ring found twice once (addRing). Give hands a taken ring over
 // to another session (Release, decision #58); Take takes it again.
+// ReadByOthers says another reader consumed records before the latest
+// Take (whole, task 0s4).
 type AgentRing interface {
 	Take() error
 	Give() error
+	ReadByOthers() bool
 	ID() agentspool.RingID
 	Header() agentspool.Header
 	DrainTo(v agentspool.Visitor) (int, error)
@@ -497,12 +500,23 @@ func (j *JavaJoin) accept(v *jvm) bool {
 		j.warn(fmt.Errorf("java ring, pid %d: not read: %w", v.pid, errors.Join(err, v.ring.Close())))
 		return true
 	}
+	j.taken(v)
 	if old := j.jvms[v.pid]; old != nil {
 		j.closeRing(old, old.start != v.start)
 	}
 	j.jvms[v.pid] = v
 	j.stats.Rings++
 	return true
+}
+
+// taken notes a successful Take of v's ring: when another reader had
+// consumed records before it, the ring holds whole only the connections
+// that began from now on (JavaJoin.whole), as the requests of the
+// others may be among what that reader took.
+func (j *JavaJoin) taken(v *jvm) {
+	if v.ring.ReadByOthers() {
+		v.wholeFrom = max(v.wholeFrom, j.cfg.Clock())
+	}
 }
 
 // release emits held events from the head while each is decidable, with

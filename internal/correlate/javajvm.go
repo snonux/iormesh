@@ -49,6 +49,10 @@ type jvm struct {
 	// released: the ring was handed over to another session (Release,
 	// decision #58); it is read no more until Retake.
 	released bool
+	// wholeFrom is the boot time from which the ring holds every HTTP
+	// record of the process (JavaJoin.whole, task 0s4): its creation,
+	// later the Take that found records read by another reader.
+	wholeFrom uint64
 	// from is when the session began to trace the process, CLOCK_
 	// MONOTONIC, 0 for a process it saw born (JavaJoin.TracedFrom): an
 	// HTTP or DNS record that completed earlier gets no event.
@@ -137,7 +141,7 @@ func (v *jvm) incarnation() uint64 {
 
 func newJVM(r AgentRing, pid uint32, start, createdMono, created uint64) *jvm {
 	return &jvm{ring: r, pid: pid, start: start, created: created, createdMono: createdMono,
-		hooks: map[int32]hookInfo{}, threads: map[uint64]agentspool.Thread{},
+		wholeFrom: created, hooks: map[int32]hookInfo{}, threads: map[uint64]agentspool.Thread{},
 		names: map[int32]string{}, renames: map[uint64][]rename{}, virtual: map[uint64]uint64{},
 		frames: map[uint64]agentspool.Stack{}, stacks: map[uint64][]uint64{},
 		classes: map[uint64]agentspool.Class{}, classIDs: map[uint64]uint64{},

@@ -73,6 +73,7 @@ func (j *JavaJoin) Retake(pid uint32, start uint64) (ok bool, err error) {
 		j.warn(fmt.Errorf("java ring, pid %d: not read again: %w", pid, err))
 		return false, nil
 	}
+	j.taken(v)
 	v.released = false
 	return true, nil
 }

@@ -33,7 +33,7 @@ then open only the part you need.
     budget](decisions/decided/workload-overhead.md) — #5, #25.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
-    #60, #61.
+    #60, #61, #62.
   - [Repository layout, BPF C, release and
     Go](decisions/decided/layout-release.md) — #30–#33, #38, #40,
     #50.
@@ -174,5 +174,7 @@ next free number is #64.
   read empty](decisions/decided/runtime-java.md) — decided
 - **#61** [A JDK's own plumbing stays unattributed; `FileInputStream`'s
   `length` is hooked](decisions/decided/runtime-java.md) — decided
+- **#62** [An end numbers only a connection its ring holds
+  whole](decisions/decided/runtime-java.md) — decided
 - **#63** [A call begun before tracing is no unpaired
   exit](decisions/decided/tracing-docs-agents.md) — decided

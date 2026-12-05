@@ -139,10 +139,18 @@ The tracer numbers a connection's requests per process and end
 (client or server — a same-process loopback call has both on one
 `conn_id`) in completion order (`req_seq`), so the client's and the
 server's event of one HTTP/1 request pair by (`conn_id`,
-`req_seq`); a request that completed before the session still takes
-its ordinal, so both ends count alike. It leaves `req_seq` out
+`req_seq`) when both rings hold the connection's every request; a
+request that completed before the session still takes its ordinal,
+so both ends count alike. It leaves `req_seq` out
 
 - over HTTP/2 (multiplexed, decision #22), and without a `conn_id`;
+- on a connection the JVM's ring may not hold whole (decisions.md
+  #62): one already open when the session began (an initial
+  snapshot), one that began before the agent created its ring (a
+  later live attach), and, when another reader had read the ring
+  before this session took it, one that began before that take —
+  an end that counted from a later request would pair the other
+  end's earlier ones;
 - for every request of a JVM that may have lost an HTTP record —
   dropped by the ring, abandoned, undecodable, or a hook call that
   failed or was skipped (the agent counts those as dropped), since a

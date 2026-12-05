@@ -146,3 +146,51 @@ func TestLossesMarkPastTheCounters(t *testing.T) {
 		t.Errorf("losses %+v, want both http drops", l)
 	}
 }
+
+// TestReadByOthers (task 0s4): a reader learns whether someone else
+// consumed records before its Take — a tail past 0 at the first, one
+// moved since its Give at a later Take — and not when only it read.
+func TestReadByOthers(t *testing.T) {
+	path, w := newTestRing(t, testCap)
+	first := openRing(t, path)
+	if first.ReadByOthers() {
+		t.Error("the first reader of an unread ring says others read it")
+	}
+	w.bracket(Bracket{Hook: 1})
+	drainAll(t, first)
+	retake := func() {
+		t.Helper()
+		if err := first.Give(); err != nil {
+			t.Fatal(err)
+		}
+		if err := first.Take(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	retake()
+	if first.ReadByOthers() {
+		t.Error("taken back with nobody reading between, it says others read it")
+	}
+	if err := first.Give(); err != nil {
+		t.Fatal(err)
+	}
+	second := openRing(t, path)
+	if !second.ReadByOthers() {
+		t.Error("a second reader of a read ring says nobody read it")
+	}
+	w.bracket(Bracket{Hook: 2})
+	drainAll(t, second)
+	if err := second.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Take(); err != nil {
+		t.Fatal(err)
+	}
+	if !first.ReadByOthers() {
+		t.Error("taken back after another read it, it says nobody did")
+	}
+	retake()
+	if first.ReadByOthers() {
+		t.Error("taken back again with nobody between, it still says others read it")
+	}
+}

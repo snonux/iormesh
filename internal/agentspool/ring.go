@@ -49,6 +49,9 @@ type Ring struct {
 	// (FindMapped), not found in a spool of this session's: Remove leaves
 	// it to its own spool's scan.
 	mapped bool
+	// others says another reader consumed records of the ring before
+	// the latest Take (ReadByOthers).
+	others bool
 }
 
 // Open is OpenOwned without an owner check, and Take.
@@ -136,6 +139,13 @@ func (r *Ring) Take() error {
 	if err := lockRing(r.file, r.path); err != nil {
 		return err
 	}
+	// Where this reader left the tail: nowhere before its first Take
+	// (based is set by that Take's takeBase), so any tail past 0 then
+	// was moved by someone else.
+	left := r.tail
+	if !r.based {
+		left = 0
+	}
 	err := r.recheck()
 	if err == nil {
 		err = guarded(r.announce)
@@ -147,8 +157,17 @@ func (r *Ring) Take() error {
 		return errors.Join(fmt.Errorf("%s: %w", r.path, err),
 			syscall.Flock(int(r.file.Fd()), syscall.LOCK_UN))
 	}
-	r.taken = true
+	r.taken, r.others = true, r.tail != left
 	return nil
+}
+
+// ReadByOthers reports whether another reader consumed records of the
+// ring before this one's latest Take (task 0s4, decisions.md #62): at
+// the first Take the header's tail was past 0, at a Take after a Give
+// past where this reader left it. Those records are gone, so this
+// reader's view of the JVM's earlier requests is not whole.
+func (r *Ring) ReadByOthers() bool {
+	return r.others
 }
 
 // Give hands the ring over (decision #58): it gives the lock up, so

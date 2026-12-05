@@ -237,3 +237,38 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   unchanged: the row adds one probed native (38 instead of 37) on a
   call whose `fstat` event the tracer already emits, so it emits no
   more events; the agent walks one more stack per sized read.
+- **#62 An end numbers only a connection its ring holds whole**
+  (task 0s4, 2026-12-05) — `req_seq` counts a connection's
+  requests per process and end from the first record the
+  session reads, so the two ends pair only if both rings hold
+  the connection's every request. They need not: an earlier
+  session may have read one JVM's ring (it is consume-once), or
+  a later one loaded the agent into a JVM whose connection had
+  already carried requests; that end counts from a later
+  request, and its ordinals pair with the other end's earlier
+  requests. A test with the server's ring read before, or its
+  agent loaded after the connection's first requests, paired
+  `/a` with `/c`. Now an end numbers a connection only if the
+  session saw the connection start in that process (a connect,
+  an accept, or a handshake or ESTABLISHED transition; not an
+  initial snapshot, #35) no earlier than the ring's creation
+  and, when the session took a ring whose tail another reader
+  had moved (at its first take: past 0; at a take after a give,
+  #58: past where it left it), no earlier than that take. Every
+  request on such a connection completed after it began, so its
+  record is in the ring. A connection already open when the
+  session began has no known start and gets no ordinal on
+  either end, also between two JVMs that had the agent from
+  their start and no earlier reader: the tracer cannot tell
+  that case from a late load. No ordinal is a lost pair, the
+  hops still pair by time; a wrong ordinal is a wrong pair. The
+  ring's creation is converted with the clock offset of the
+  poll that found it, which a suspend only makes later
+  (stricter). A live attach's ring exists before its HTTP hooks
+  are in (`retransformHttp`), so a connection begun and used
+  within that window can still be numbered short: a documented
+  edge the ring does not record. Tracer only; the ring format
+  and the agent stay. Rejected: an agent-side ordinal (an agent loaded
+  late cannot know the earlier requests either) and a start
+  guessed from the ring's creation against the process's start
+  (a live attach can come right after the start).

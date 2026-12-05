@@ -42,7 +42,10 @@ import (
 // docs/schema.md). It is left out — the hops then pair by time only —
 // for HTTP/2, which multiplexes, for a request without a connection,
 // for every request of a JVM that may have lost an HTTP record (a lost
-// request would shift the count silently), from the first request
+// request would shift the count silently), on a connection the ring may
+// not hold whole (one already open when the session began, or begun
+// before the agent's ring or before this session took a ring another
+// reader had read: whole), from the first request
 // that took several exchanges on a connection on (a client library's
 // own redirect or authentication retry: the server saw each exchange
 // as a request), and from the first unordered record on (a sendAsync
@@ -115,7 +118,12 @@ type connIndex struct {
 	byLocal  map[connEnd]connSet
 	byRemote map[connEnd]connSet
 	seq      map[connSeq]uint32
-	closed   []closedConn
+	// born is when the session saw each connection begin in a process
+	// (whole, task 0s4): the first event it indexed, if that was the
+	// connection's start; one already open when the session began has
+	// none.
+	born   map[connKey]uint64
+	closed []closedConn
 	// keys is every pair a connection was indexed under — its tuple may
 	// change within one life (a wildcard local address at SYN_SENT, the
 	// real one from ESTABLISHED on) — so purge forgets them all.
@@ -127,7 +135,7 @@ type connIndex struct {
 
 func newConnIndex() *connIndex {
 	return &connIndex{byPair: map[connPair]connSet{}, byLocal: map[connEnd]connSet{},
-		byRemote: map[connEnd]connSet{}, seq: map[connSeq]uint32{},
+		byRemote: map[connEnd]connSet{}, seq: map[connSeq]uint32{}, born: map[connKey]uint64{},
 		keys: map[connKey][]connPair{}, io: map[threadKey][]threadIO{}}
 }
 
@@ -158,10 +166,33 @@ func (x *connIndex) observe(ev *schema.Event) {
 		remote = eventEnd(*a.RemoteAddr, *a.RemotePort)
 	}
 	k := connKey{ev.PID, ev.ConnID}
+	_, known := x.keys[k]
 	x.add(k, connPair{ev.PID, local, remote})
+	if !known && connStart(ev) {
+		x.born[k] = ev.BootNS
+	}
 	if ev.Event == schema.KindTCPState && a.SockState != nil && *a.SockState == "CLOSE" {
 		x.closed = append(x.closed, closedConn{key: k, at: ev.BootNS})
 	}
+}
+
+// connStart reports whether an event the index keys a connection by is
+// that connection's start: a connect or an accept, or a transition into
+// one of the handshake's states or ESTABLISHED that the session saw —
+// not an initial snapshot (decision #35), whose socket was open before
+// the session began. No request on the connection completed before it.
+func connStart(ev *schema.Event) bool {
+	if ev.Event != schema.KindTCPState {
+		return true
+	}
+	if ev.Args.SockSnapshot != nil || ev.Args.SockState == nil {
+		return false
+	}
+	switch *ev.Args.SockState {
+	case "SYN_SENT", "SYN_RECV", "NEW_SYN_RECV", "ESTABLISHED":
+		return true
+	}
+	return false
 }
 
 // tcpEndsEvent reports whether an event of this kind with a conn_id and
@@ -228,8 +259,8 @@ func only(set connSet) string {
 }
 
 // purge forgets the sockets closed more than retain before now under
-// every pair they were indexed by, and their request counters, and the
-// threads idle for retain (pruneIO). Like the
+// every pair they were indexed by, and their request counters and
+// starts, and the threads idle for retain (pruneIO). Like the
 // counters, the unit is the conn_id in one process: a same-JVM loopback
 // connection's two ends are forgotten with the first close (a later
 // event of the other end indexes it again until its own close).
@@ -243,6 +274,7 @@ func (x *connIndex) purge(now, retain uint64) {
 			removeFrom(x.byRemote, connEnd{p.pid, p.remote}, k.conn)
 		}
 		delete(x.keys, k)
+		delete(x.born, k)
 		delete(x.seq, connSeq{k.pid, k.conn, false})
 		delete(x.seq, connSeq{k.pid, k.conn, true})
 	}
@@ -446,13 +478,14 @@ func bodySize(n int64) *uint64 {
 
 // reqSeq numbers a request on its connection, as its end (client or
 // server) saw it; 0 (absent) when it cannot be numbered soundly: no
-// connection, HTTP/2, a JVM that lost an HTTP record (dropped, abandoned
+// connection, HTTP/2, a ring that may lack the connection's earlier
+// requests (whole), a JVM that lost an HTTP record (dropped, abandoned
 // or undecodable — any of them, the reader cannot tell the type of the
 // last two), or a connection on which a request took several exchanges
 // (that request and every later one: the ends' counts no longer agree).
 func (j *JavaJoin) reqSeq(v *jvm, conn string, r agentspool.HTTP) uint32 {
-	if conn == "" || strings.HasPrefix(r.Version, "HTTP/2") || httpLost(v.ring.Losses()) ||
-		!netHTTPNumbered(v, r) {
+	if conn == "" || strings.HasPrefix(r.Version, "HTTP/2") || !j.whole(v, conn) ||
+		httpLost(v.ring.Losses()) || !netHTTPNumbered(v, r) {
 		return 0
 	}
 	k := connSeq{v.pid, conn, r.Server}
@@ -465,6 +498,20 @@ func (j *JavaJoin) reqSeq(v *jvm, conn string, r agentspool.HTTP) uint32 {
 	}
 	j.conns.seq[k]++
 	return j.conns.seq[k]
+}
+
+// whole reports whether v's ring holds every request connection conn
+// carried in v's process (task 0s4, decisions.md #62): the session saw
+// the connection start, and at or after v.wholeFrom — once the agent
+// had its ring, and once this session had taken a ring that another
+// reader had read. An end counts from its ring's first record, so one
+// whose ring began later than the connection's would number its
+// requests below the other end's and pair the wrong ones. A connection
+// already open when the session began has no known start: neither end
+// is numbered.
+func (j *JavaJoin) whole(v *jvm, conn string) bool {
+	born, ok := j.conns.born[connKey{v.pid, conn}]
+	return ok && born >= v.wholeFrom
 }
 
 // netHTTPNumbered reports whether a request may be numbered as far as
