@@ -371,10 +371,25 @@ resync any new reader of a ring needs comes on top
 A target is never handed over. A build over two sessions that both
 traced a process counts its connections, bytes and requests once.
 
-Deployed sessions never follow. On a server, `iormesh start`, and
-`run` through the sudoers rule, refuse `-follow-local` and accept
-`-follow-local=false` ([security/sudoers.md](security/sudoers.md)).
-In a pod, `iormeshctl` refuses the same flags for an entry. The
+Deployed sessions follow only where the server's root allows it
+(decision #59). On a server, `iormesh start`, and `run` through
+the sudoers rule, do not follow, refuse `-follow-local` and
+accept `-follow-local=false`, unless root wrote `on` into the
+root-owned file `/etc/iormesh/confined-follow-local`. Then they
+follow as a plain run does, and `-follow-local=false` (also as a
+registry entry's flag) still opts a project out. The start line
+says which, and why: `following local peers (root allows it under
+start or sudo: /etc/iormesh/confined-follow-local; …)` or `not
+following local peers: under start or sudo only if root allows it
+in /etc/iormesh/confined-follow-local (the file is missing)`. A
+file that a user could have written or replaced, or one reached
+through a symlink, counts as off; the checks are in
+[security/sudoers.md](security/sudoers.md). `iormeshctl` still
+refuses every following flag but `-follow-local=false`, as it
+cannot know a server's setting.
+In a pod, `iormeshctl` refuses the same flags for an entry, and
+the setting changes nothing: a pod's tracer is never a confined
+session. The
 containers it starts, `deploy/sidecar-patch.yaml` and
 `deploy/debug-profile.json` also set `IORMESH_FOLLOW_LOCAL=false`,
 which keeps following off although it is on by default. It is a

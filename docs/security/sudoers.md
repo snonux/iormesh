@@ -275,19 +275,52 @@ Part of [Security & scope](../security.md).
     `start` too takes only the installed jar; a jar of root's
     choice goes through `run` directly.
   - following local peers (`-follow-local`, its limits and its
-    default, decision #45) is off: turning it on is refused, and
+    default, decision #45) is off unless the server's root allows
+    it (decision #59). Off, turning it on is refused, and
     `-follow-local=false` is accepted, since it only restricts.
     The rule above lets its user name any target anyway, but a
     site may have narrowed it, say to one `-pattern`, and
     following would reach past that; the binary cannot tell which
-    rule let it run. `start` says that following is off and why.
-    So a confined session never opens the following sessions'
-    lock file, `/run/iormesh/follow.lock`, and the claims' test
-    variables (`IORMESH_TEST_FOLLOW_LOCK`, `IORMESH_TEST_NO_CLAIMS`,
-    decision #55) change nothing in it. Bootstrap installs
+    rule let it run. Root allows it by writing `on` into
+    `/etc/iormesh/confined-follow-local`:
+
+    ```
+    sudo install -d -m 0755 -o root -g root /etc/iormesh
+    echo on | sudo tee /etc/iormesh/confined-follow-local >/dev/null
+    ```
+
+    Then a confined session follows as a plain run does (on by
+    default on a host, off in a container), and
+    `-follow-local=false`, as a registry entry's flag too, still
+    opts a project out. With `-agent` that lets a deployed
+    session load the agent into any user's JVMs that talk to its
+    targets, also past a narrowed rule: that is what root allows.
+    The file counts only if it says `on` and it, `/etc/iormesh`,
+    `/etc` and `/` are root's, no symlink, and writable by their
+    owner alone; a missing, unreadable, empty or longer file, one
+    not root:root or group- or other-writable, a symlink anywhere
+    in the path, or a directory a user owns or may write is off.
+    It is opened without following a link and must be the file
+    checked. No flag or environment variable of a production
+    session names another file; `iormesh uninstall` leaves it,
+    and no subcommand the rule allows writes under `/etc/iormesh`.
+    `start`'s line says whether following is on and why, naming
+    the check that failed; the unit's run reads the file again,
+    and its line in the journal says what it found. A confined
+    session that follows opens the following sessions' lock file,
+    `/run/iormesh/follow.lock`, like any other; one that does not
+    never opens it. Bootstrap installs
     `/etc/tmpfiles.d/iormesh.conf`, marked like the rule, so the
     lock file exists, root's and 0600, from boot on; no user can
-    open, lock, plant or replace it.
+    open, lock, plant or replace it. The claims' test variables
+    (`IORMESH_TEST_FOLLOW_LOCK`, `IORMESH_TEST_NO_CLAIMS`, decision
+    #55) and the setting's (`IORMESH_TEST_CONFINED_FOLLOW`, which
+    names another setting file, checked the same way, and is
+    announced by a `TEST ONLY` line) are refused by a run through
+    the rule, and `start` refuses the setting's and forwards none
+    of them to its unit. Setting `IORMESH_CONFINED_UNIT=1` by hand
+    on a run of one's own gains nothing: it is a run as oneself,
+    and the setting file still has to be root's.
   - the test-only clock skew `IORMESH_TEST_CLOCK_SKEW`
     ([testing.md](../testing.md)) is refused, by `start` always —
     so a sudoer cannot have a root session record falsified

@@ -78,8 +78,10 @@ Part of [Security & scope](../security.md).
   each local peer the session follows (`session.takePeer`,
   decision #45; on by default on a host, `-follow-local=false`
   turns it off), so the agent can reach JVMs of other users and
-  services that only talk to a target; a confined session never
-  follows, and one in a container only with `-follow-local`. A
+  services that only talk to a target; a confined session follows
+  only where the server's root allows it (decision #59,
+  [sudoers.md](sudoers.md)), and one in a container only with
+  `-follow-local`. A
   child forked without an exec gets nothing. Each attempt is the
   start-time attach unchanged (`lateAttacher.attempt`, like
   `loadOne`): the same loader and the same `agentStages.target`,

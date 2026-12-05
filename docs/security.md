@@ -10,13 +10,14 @@ then open only the part you need.
 - [Access and trust boundaries](security/access.md) — read-only tracing, SSH,
   the registry, hostile servers and trace text, host keys, expansion.
 - [Signed tracer binary and the sudoers rule](security/sudoers.md) — bootstrap,
-  signing, upgrade, deploy/status/ensure, what the one rule grants and refuses.
+  signing, upgrade, deploy/status/ensure, what the one rule grants and refuses,
+  and the root-only file that lets confined sessions follow local peers.
 - [The Java agent](security/java-agent.md) — the untrusted spool, live and late
   attach.
 - [Trace data](security/trace-data.md) — bounded sessions, metadata only,
   redaction, the trace directory, sensitive traces, prune.
 - [Following local peers](security/following.md) — what a local user
-  can make a following session (`iormesh run`'s default on a host)
-  do, and the limit on each.
+  can make a following session (`iormesh run`'s default on a host,
+  and a deployed one where root allows it) do, and the limit on each.
 - [Kubernetes](security/kubernetes.md) — the tracer pod's privileges, SELinux,
   scoping, staging, kubectl, the image, collection.

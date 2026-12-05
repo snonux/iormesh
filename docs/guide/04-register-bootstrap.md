@@ -79,12 +79,30 @@ servers:
 - **`-duration`** bounds every session (4h by default, 7 days at
   most). [Chapter 9](09-tracing-for-days.md) keeps sessions
   going past it.
-- **Local peers are not followed** by a deployed session. To keep
-  a project that way whatever a later release does, add
+- **Local peers are not followed** by a deployed session, unless
+  the server's root allows it. Root does that once per server, on
+  the server itself, not through iormeshctl:
+
+  ```
+  sudo install -d -m 0755 -o root -g root /etc/iormesh
+  echo on | sudo tee /etc/iormesh/confined-follow-local >/dev/null
+  ```
+
+  From the next deploy on, its sessions follow as a plain run
+  does, and `iormesh start` says `following local peers (root
+  allows it under start or sudo:
+  /etc/iormesh/confined-follow-local; -follow-local=false turns it
+  off)`. That lets a deployed session trace any user's processes
+  that talk to its targets and, with `-agent`, load the agent into
+  their JVMs. `sudo rm /etc/iormesh/confined-follow-local` turns it
+  off again. The file must be root's alone, as must the directories
+  above it; anything else counts as off, and the start line says
+  why ([sudoers](../security/sudoers.md)). To keep a project from
+  following whatever root allows or a later release does, add
   `-follow-local=false` after HOST; `list` shows it, and every
   deploy and `ensure` passes it on
   ([trace-scope.md](../trace-scope.md#following-local-peers)).
-  Through the sudoers rule, `sudo iormesh run -follow-local` is
+  Without root's file, `sudo iormesh run -follow-local` is
   refused, as every confined session refuses it, and so is the
   installed binary run from a `sudo -i` shell, which still carries
   sudo's environment. A run with no sudo behind it, from root's

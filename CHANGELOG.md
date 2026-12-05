@@ -118,10 +118,21 @@ then the features and changes of the latest round.
   and restarts keep. Off by default, and on only with
   `-follow-local`, inside a pod or any other container
   (`KUBERNETES_SERVICE_HOST`, the variable `container`,
-  `/.dockerenv`, `/run/.containerenv`); confined sessions never
-  follow. The start line says whether the run follows, and if
-  not, why
+  `/.dockerenv`, `/run/.containerenv`); confined sessions
+  follow only where root allows it (next entry). The start line
+  says whether the run follows, and if not, why
   ([trace-scope.md](docs/trace-scope.md#following-local-peers)).
+- Deployed (confined) sessions follow local peers where the
+  server's root wrote `on` into the root-owned file
+  `/etc/iormesh/confined-follow-local` (task yq4, decisions.md
+  #59); off by default. A missing file, another content, a file
+  or directory a user could write or own, or a symlink in the
+  path counts as off, and `start` names why.
+  `-follow-local=false` still opts a project out; pods stay off.
+  The test-only `IORMESH_TEST_CONFINED_FOLLOW` names another
+  setting file for the root tests; a run through the sudoers rule
+  and `start` refuse it
+  ([security/sudoers.md](docs/security/sudoers.md)).
 - A session that follows names the first 256 followed processes on
   stderr, then says that it names no more, and its summary ends with
   `local peers followed N` (task uq4). The cost of following and
