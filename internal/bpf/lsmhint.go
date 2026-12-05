@@ -12,7 +12,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // A BPF load the kernel refuses with EPERM makes libbpf print "Couldn't

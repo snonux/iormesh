@@ -25,7 +25,7 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // SigSuffix is appended to a binary's path for its detached signature,

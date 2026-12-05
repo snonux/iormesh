@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // fakeActivation installs activatedHolders, managerListener and

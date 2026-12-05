@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"io"
 
-	"iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/bpf"
 )
 
 // openTracer loads the BPF side (bpf.Open). A variable so a test can run

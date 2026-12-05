@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/javaattach"
+	"git.buetow.org/iormesh/internal/javaattach"
 )
 
 // A `run -agent` session also loads the agent into JVMs that appear

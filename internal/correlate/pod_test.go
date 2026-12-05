@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Containers of the test pod: the app's and the sidecar's (task sh4).

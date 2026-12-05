@@ -11,7 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // Result is one trial run.

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/redact"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/redact"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // incarnations counts the graph's incarnation edges from app.

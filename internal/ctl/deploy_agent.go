@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/release"
 )
 
 // The agent jar's half of deploy (task kf4, docs/decisions.md #28): a

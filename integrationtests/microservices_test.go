@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // startMicroservices starts the microservices topology (task jb4) as four

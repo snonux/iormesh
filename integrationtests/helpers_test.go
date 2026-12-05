@@ -24,10 +24,10 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 const (

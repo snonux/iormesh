@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // fakeKubectl stands in for kubectl on PATH (as internal/k8s's tests do):

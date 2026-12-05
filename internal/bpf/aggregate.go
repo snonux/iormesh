@@ -7,7 +7,7 @@ import (
 	"slices"
 	"unsafe"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // The read/write aggregation's map (internal/c/rwagg.c, maps.h; M2 step 11,

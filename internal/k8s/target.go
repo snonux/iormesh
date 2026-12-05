@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // Errors a Target or a kubectl call is refused with, for errors.Is.

@@ -7,9 +7,9 @@ import (
 	"net/netip"
 	"slices"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/pathtmpl"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/pathtmpl"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // traffic is what Observe reads from the events beyond the merge: per

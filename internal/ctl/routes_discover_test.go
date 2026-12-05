@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/routemap"
 )
 
 // discoverKubectl answers `get <resource>` from $FAKE_DIR/<resource>.json

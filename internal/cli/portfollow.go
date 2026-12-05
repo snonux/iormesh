@@ -6,8 +6,8 @@ import (
 	"os"
 	"time"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // A -listen-port session follows its port across restarts of the program

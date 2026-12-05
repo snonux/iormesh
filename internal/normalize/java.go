@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // jdkPackages are the class-name prefixes of the JDK's own code: the

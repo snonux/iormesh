@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // Watchdog sizes: the floor sits watchdogMargin below what is free when

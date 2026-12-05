@@ -12,9 +12,9 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/k8s"
-	"iormesh/internal/project"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // readyCommand is `iormesh ready -project NAME [-state | -remove --

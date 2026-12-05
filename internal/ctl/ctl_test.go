@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // testEnv points the default registry at a temp file; the operator's

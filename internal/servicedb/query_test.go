@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestEndpoints checks one listing in full: counts, TLS hints, clients,

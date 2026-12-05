@@ -8,7 +8,7 @@ import (
 	"strings"
 	"text/tabwriter"
 
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // The text views of conversations: `show conversations` lists them,

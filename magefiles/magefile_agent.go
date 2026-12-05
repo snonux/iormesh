@@ -20,8 +20,8 @@ import (
 	"github.com/magefile/mage/sh"
 	"github.com/magefile/mage/target"
 
-	"iormesh/internal/dist"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/dist"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 const (
@@ -45,7 +45,7 @@ const (
 	// Where ASM's classes move in the agent jar, so the agent never
 	// clashes with an ASM the traced application ships.
 	asmFrom = "org/objectweb/asm/"
-	asmTo   = "iormesh/agent/shaded/asm/"
+	asmTo   = "git.buetow.org/iormesh/agent/shaded/asm/"
 	// The bridge jar's name inside the agent jar (agent/core Bridge.NESTED).
 	bridgeNested = "iormesh-bridge.jar"
 )

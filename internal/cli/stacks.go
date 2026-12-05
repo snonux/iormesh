@@ -6,9 +6,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/stacks"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/stacks"
 )
 
 // procRoot is where the symbolizer reads /proc/<pid>/maps and the mapped

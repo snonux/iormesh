@@ -17,7 +17,7 @@ import (
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/gatecmd"
+	"git.buetow.org/iormesh/internal/gatecmd"
 )
 
 const (

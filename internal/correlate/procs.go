@@ -6,8 +6,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // procState is one traced process incarnation.

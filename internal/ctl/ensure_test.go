@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // statusJSON is one host's `status -json` answer holding reports.

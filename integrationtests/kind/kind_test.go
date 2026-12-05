@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/k8s"
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // config is the cluster the tests run against, from the environment

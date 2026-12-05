@@ -13,10 +13,10 @@ import (
 	"strings"
 	"syscall"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/project"
-	"iormesh/internal/segment"
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // `iormeshctl collect [-project P]... [HOST...]` (docs/milestones.md M4

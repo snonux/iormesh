@@ -12,9 +12,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/tui"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/tui"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // The checkout's sequence as declared (workload/scenarios/microservices

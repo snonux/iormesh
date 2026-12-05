@@ -13,9 +13,9 @@ import (
 
 	parquetgo "github.com/parquet-go/parquet-go"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // TestDiskLimitEndsTraceCleanly is the watchdog path (docs/milestones.md

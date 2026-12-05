@@ -11,7 +11,7 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/release"
 )
 
 // TestVerify signs a fake dist/ with throwaway keys (generated per run,

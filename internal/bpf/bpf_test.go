@@ -15,8 +15,8 @@ import (
 
 	bpf "github.com/aquasecurity/libbpfgo"
 
-	"iormesh/internal/tracepoints"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/tracepoints"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 func TestDecodeTypedRecord(t *testing.T) {

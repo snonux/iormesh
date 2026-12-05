@@ -11,7 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // deployDir is the repo's deploy/, where `mage k8sManifests` writes.

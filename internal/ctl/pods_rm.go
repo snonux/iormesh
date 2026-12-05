@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"slices"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // rmPodOptions are rm's flags as they apply to a pod entry.

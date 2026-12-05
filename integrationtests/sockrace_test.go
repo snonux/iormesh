@@ -17,7 +17,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // sockKey is one socket instance: an fd number and its generation in

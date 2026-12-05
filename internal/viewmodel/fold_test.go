@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The checkout under a real host's noise (task vg4): on Rocky 9.9 the

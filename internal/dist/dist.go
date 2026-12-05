@@ -31,8 +31,8 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/release"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // SumsFile lists every archive's SHA-256 in sha256sum's format, so

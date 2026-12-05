@@ -3,7 +3,7 @@ package viewmodel
 import (
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The review's guards against guessed nesting (task mb4): a span nests

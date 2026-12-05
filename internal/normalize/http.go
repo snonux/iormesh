@@ -3,7 +3,7 @@ package normalize
 import (
 	"slices"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // httpMatch compares an http declaration (nil: nothing declared) with the

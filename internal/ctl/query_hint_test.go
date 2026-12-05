@@ -10,7 +10,7 @@ import (
 	"testing"
 	"unicode"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestQueryFileBaseHintPasteIsInert (task pp4): the -file glob the hint

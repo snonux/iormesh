@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // Container maps (docs/milestones.md M7 "Pod fields on events", task jk4):

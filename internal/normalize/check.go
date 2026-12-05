@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Violation kinds.

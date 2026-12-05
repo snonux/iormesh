@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"slices"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Half is one end of a TCP connection as one host's trace recorded it:

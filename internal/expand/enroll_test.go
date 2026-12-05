@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // TestPlanTransport: the controller's own traffic never proposes — a

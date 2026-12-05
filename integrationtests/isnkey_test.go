@@ -16,8 +16,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // endKey names one socket of a trace: its owner's fd instance.

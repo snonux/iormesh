@@ -7,7 +7,7 @@ package main
 import (
 	"os"
 
-	"iormesh/internal/ctl"
+	"git.buetow.org/iormesh/internal/ctl"
 )
 
 func main() {

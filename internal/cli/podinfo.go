@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // maxCgroupFile bounds one /proc/<pid>/cgroup read. The kernel writes a

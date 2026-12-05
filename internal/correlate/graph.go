@@ -4,7 +4,7 @@ import (
 	"maps"
 	"slices"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // graphBuilder accumulates the per-host graph as events are emitted.

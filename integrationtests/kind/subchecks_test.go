@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/routemap"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // checkClusterIP: the client's connection to the server's ClusterIP

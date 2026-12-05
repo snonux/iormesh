@@ -10,11 +10,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/report"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // The per-run summary rollup (docs/milestones.md M5, internal/report): build

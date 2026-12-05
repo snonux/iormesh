@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	"iormesh/internal/k8sname"
-	"iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/project"
 )
 
 // The downward-API variables the tracer container carries (manifest.go

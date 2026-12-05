@@ -7,8 +7,8 @@ import (
 	"regexp"
 	"strings"
 
-	"iormesh/internal/k8sname"
-	"iormesh/internal/pathtmpl"
+	"git.buetow.org/iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/pathtmpl"
 )
 
 // ErrInvalid marks a map entry that fails validation, for errors.Is.

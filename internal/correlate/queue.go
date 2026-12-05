@@ -1,6 +1,6 @@
 package correlate
 
-import "iormesh/internal/schema"
+import "git.buetow.org/iormesh/internal/schema"
 
 // queued is an event waiting to be emitted. A socket event waits until its
 // socket's conn id is known, and every event behind it waits too, so the

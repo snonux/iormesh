@@ -1,7 +1,7 @@
 package normalize
 
 import (
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // prune keeps the part of the graph the bracketed events account for. The

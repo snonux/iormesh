@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // Pods as targets (docs/milestones.md M7, decision #18, task af4). The

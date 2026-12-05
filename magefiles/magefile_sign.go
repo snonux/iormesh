@@ -23,8 +23,8 @@ import (
 	"aead.dev/minisign"
 	"golang.org/x/term"
 
-	"iormesh/internal/release"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 const (

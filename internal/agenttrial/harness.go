@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // The trial's inputs in Options.Dir (decision #37: "the fixed task

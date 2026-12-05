@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestDefaultSyscallsHaveGeneratedHandlers guards the default set against a

@@ -14,17 +14,17 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8sname"
-	"iormesh/internal/project"
-	"iormesh/internal/render"
-	"iormesh/internal/report"
-	"iormesh/internal/routemap"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
-	"iormesh/internal/servicedb"
-	"iormesh/internal/site"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/render"
+	"git.buetow.org/iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/site"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // `iormeshctl build [-project P]...` (docs/milestones.md M4 "Build", "Three

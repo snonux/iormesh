@@ -6,10 +6,10 @@ import (
 	"slices"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/report"
-	"iormesh/internal/routemap"
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // Input is what one build hands the model: its own reading (Tally,

@@ -3,7 +3,7 @@ package viewmodel
 import (
 	"strconv"
 
-	"iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/report"
 )
 
 // Processes (V2, docs/visualization.md screen 4 "Process"): per host,

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // connIDs lists the database's conn rows' ids, sorted.

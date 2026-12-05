@@ -4,8 +4,8 @@ import (
 	"cmp"
 	"slices"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The Recorder gathers what conversations are built from, in two reads

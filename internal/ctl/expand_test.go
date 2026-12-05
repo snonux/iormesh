@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/expand"
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/expand"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // saveRegistry writes the fixture's registry: app1 and app2 enrolled,

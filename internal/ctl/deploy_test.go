@@ -14,8 +14,8 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/release"
 )
 
 // fakeTransport records every call as one argv-like []string,

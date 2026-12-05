@@ -21,7 +21,7 @@ import (
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/containerbuild"
+	"git.buetow.org/iormesh/internal/containerbuild"
 )
 
 // tracerArches are the tracer's release arches; crossCC is the C cross

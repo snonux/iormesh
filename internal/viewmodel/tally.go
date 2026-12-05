@@ -6,7 +6,7 @@ import (
 	"slices"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // SessionKey names one tracer run in the store: its project and host

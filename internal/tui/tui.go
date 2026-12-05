@@ -26,7 +26,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // screen is one of the explorer's screens, in tab order.

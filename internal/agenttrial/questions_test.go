@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // glmTLSHops is the tls-hops answer of the bp4 trial's glm guided run

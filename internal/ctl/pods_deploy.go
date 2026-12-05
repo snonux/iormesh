@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // splitTargets separates pod entry references from host names.

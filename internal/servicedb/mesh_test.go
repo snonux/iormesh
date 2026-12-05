@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // wall0 is the synthetic traces' first wall-clock instant.

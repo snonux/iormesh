@@ -7,8 +7,8 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"iormesh/internal/routemap"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The plain-text renderer (docs/visualization.md "Plain text"): what

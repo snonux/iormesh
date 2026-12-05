@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // TestCommand: -version prints the version, -h is exit 2, no agent is a

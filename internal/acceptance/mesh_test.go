@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // loopbackModel is the refresh's model as the build labels it since task

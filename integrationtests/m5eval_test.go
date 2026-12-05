@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/claims"
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/claims"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // The eval criterion (docs/milestones.md M5 "LLM introspection eval") needs a

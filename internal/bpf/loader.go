@@ -15,7 +15,7 @@ import (
 	bpf "github.com/aquasecurity/libbpfgo"
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal"
+	"git.buetow.org/iormesh/internal"
 )
 
 // Config is what a tracing session asks of the kernel side.

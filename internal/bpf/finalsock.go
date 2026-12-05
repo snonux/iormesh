@@ -9,7 +9,7 @@ import (
 
 	bpf "github.com/aquasecurity/libbpfgo"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // The end-of-session counter snapshot (internal/c/sock.c,

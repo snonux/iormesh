@@ -5,7 +5,7 @@ import (
 	"io"
 	"strings"
 
-	"iormesh/internal/report"
+	"git.buetow.org/iormesh/internal/report"
 )
 
 // WriteProcesses prints the processes view (`show processes`): one block

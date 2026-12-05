@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The pingPong of TestClockBoundRecoversSkew bounds θ to exactly

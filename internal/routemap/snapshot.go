@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // The discovery snapshot: what `iormeshctl routes discover` read from

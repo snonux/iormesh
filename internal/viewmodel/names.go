@@ -4,9 +4,9 @@ import (
 	"cmp"
 	"strconv"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // namer names a conversation's lifelines the way the service database

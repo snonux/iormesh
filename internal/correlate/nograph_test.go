@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // feedDistinct opens and closes n distinct files and runs one loopback

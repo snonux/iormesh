@@ -21,9 +21,9 @@ package correlate
 import (
 	"net/netip"
 
-	"iormesh/internal/redact"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/redact"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Host identifies where and for which project the trace runs.

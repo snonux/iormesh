@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // readyOf is the remote ready/ of project.

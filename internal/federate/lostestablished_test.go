@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // A client half whose SYN_SENT -> ESTABLISHED record a skipped

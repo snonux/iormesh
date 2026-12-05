@@ -6,7 +6,7 @@ package main
 import (
 	"os"
 
-	"iormesh/internal/cli"
+	"git.buetow.org/iormesh/internal/cli"
 )
 
 func main() {

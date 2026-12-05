@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestGoldensPass checks synthetic traces shaped like real runs against

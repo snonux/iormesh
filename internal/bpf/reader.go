@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // maxBatch bounds one Records batch: large enough that a burst crosses

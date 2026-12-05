@@ -20,7 +20,7 @@ import (
 
 	"aead.dev/minisign"
 
-	"iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/release"
 )
 
 const testVersion = "0.3.0"

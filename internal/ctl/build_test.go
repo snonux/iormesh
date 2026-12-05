@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
-	"iormesh/internal/servicedb"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // siteRun matches a site folder's name in build's output: it carries a

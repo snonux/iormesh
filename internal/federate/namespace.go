@@ -3,8 +3,8 @@ package federate
 import (
 	"fmt"
 
-	"iormesh/internal/k8sname"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Kubernetes namespaces of the store's sessions (docs/milestones.md M7 "Pod

@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/agentspool"
 )
 
 // Staging the agent inside a JVM's root (decision #14, M7 step 3, task

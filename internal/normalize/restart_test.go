@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // restartTrace builds a raw restart trace: two incarnations of one app

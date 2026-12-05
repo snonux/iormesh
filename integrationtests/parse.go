@@ -11,8 +11,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The files `iormesh run -out DIR` writes (internal/cli EventsFile and

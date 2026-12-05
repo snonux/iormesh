@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/gatecmd"
+	"git.buetow.org/iormesh/internal/gatecmd"
 )
 
 // TestIntegrationTestsAreTheTestsOfThePackage: `mage integrationTest` runs

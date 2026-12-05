@@ -31,8 +31,8 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // maxDiffLines bounds what a failing comparison reports; the first

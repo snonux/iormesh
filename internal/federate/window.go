@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // Time windows over the store (task yh4): `iormeshctl build -from/-to`

@@ -3,8 +3,8 @@ package correlate
 import (
 	"testing"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // sockIO sends a socket I/O event (kind, on conn) of tid completing 100

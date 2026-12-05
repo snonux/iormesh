@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // The modes of the skill (decision #37, "The skill", rule 2).

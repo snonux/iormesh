@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // trialDir is a copy of eval/agent-trial's inputs in a temp dir, so the

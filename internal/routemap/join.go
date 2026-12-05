@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // Bases: what an Edge stands on.

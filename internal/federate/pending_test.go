@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // openSegment stands in for a collected Segment of a session that

@@ -8,7 +8,7 @@ import (
 
 	parquetgo "github.com/parquet-go/parquet-go"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestReadsSegmentWithoutPodColumns: a segment written before task sh4

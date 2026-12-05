@@ -10,7 +10,7 @@ import (
 	"context"
 	"os"
 
-	"iormesh/internal/agenttrial"
+	"git.buetow.org/iormesh/internal/agenttrial"
 )
 
 func main() {

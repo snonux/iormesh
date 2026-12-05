@@ -10,11 +10,13 @@ import "slices"
 // RaceExcluded are the packages the race gate leaves out, by import path.
 // Each costs far more under -race than it could find:
 //
-//   - iormesh/internal/generate took 2099 s under -race (2026-11-22). Its
-//     tests compile and run many small C harness programs and its Go code
-//     starts no goroutine, so the detector has nothing to watch there.
-//   - iormesh/internal/ctl took 947 s under -race. Its code has no go
-//     statement of its own, and no test calls t.Parallel. Goroutines
+//   - git.buetow.org/iormesh/internal/generate took 2099 s under -race
+//     (2026-11-22). Its tests compile and run many small C harness
+//     programs and its Go code starts no goroutine, so the detector has
+//     nothing to watch there.
+//   - git.buetow.org/iormesh/internal/ctl took 947 s under -race. Its
+//     code has no go statement of its own, and no test calls t.Parallel.
+//     Goroutines
 //     come only from the standard library: signal.NotifyContext and
 //     context.AfterFunc in interruptContext (ctl.go), and os/exec
 //     copying a command's output (check.go, open.go), all of it
@@ -32,7 +34,7 @@ import "slices"
 // first commit; one that turns out slow is added here with its measured
 // cost, and docs/testing.md updated.
 func RaceExcluded() []string {
-	return []string{"iormesh/internal/ctl", "iormesh/internal/generate"}
+	return []string{"git.buetow.org/iormesh/internal/ctl", "git.buetow.org/iormesh/internal/generate"}
 }
 
 // RacePackagesEnv, when set to a space-separated package list, replaces the

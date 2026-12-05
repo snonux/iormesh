@@ -4,7 +4,7 @@ import (
 	"errors"
 	"slices"
 
-	"iormesh/internal/javaattach"
+	"git.buetow.org/iormesh/internal/javaattach"
 )
 
 // agentStage is the agent jar and a spool staged inside the root of a JVM

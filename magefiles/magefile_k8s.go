@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // k8sManifestDir holds the generated Kubernetes manifests (docs/milestones.md

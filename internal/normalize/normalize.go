@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Ranges kept verbatim. Renumbered values start right after them, so a

@@ -1,6 +1,6 @@
 package correlate
 
-import "iormesh/internal/schema"
+import "git.buetow.org/iormesh/internal/schema"
 
 // The pod object of an in-pod tracer's events (docs/milestones.md M7 "Pod
 // fields on events", task sh4). The pod is the tracer's own, from the downward

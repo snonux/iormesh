@@ -36,7 +36,7 @@ import (
 	"fmt"
 	"io"
 
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // Exit codes. A failed golden check is its own code so a script can tell

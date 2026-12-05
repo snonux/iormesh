@@ -39,8 +39,8 @@ import (
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/gatecmd"
-	"iormesh/internal/kindrun"
+	"git.buetow.org/iormesh/internal/gatecmd"
+	"git.buetow.org/iormesh/internal/kindrun"
 )
 
 // k8sAcceptanceDir is where the acceptance runs keep their state at the

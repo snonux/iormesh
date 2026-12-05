@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"iormesh/internal/release"
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // The agent jar's half of `iormesh upgrade` (task kf4, docs/decisions.md

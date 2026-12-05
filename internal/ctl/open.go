@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"iormesh/internal/site"
+	"git.buetow.org/iormesh/internal/site"
 )
 
 // `iormeshctl open [-project P]... [-namespace NS] [-windowed]`

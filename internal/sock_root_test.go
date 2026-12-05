@@ -9,7 +9,7 @@ import (
 	"time"
 	"unsafe"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 
 	bpf "github.com/aquasecurity/libbpfgo"
 )

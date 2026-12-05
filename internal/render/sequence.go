@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // Sequence layout: one lifeline per thread of a service, in the

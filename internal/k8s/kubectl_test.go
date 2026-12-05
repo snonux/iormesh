@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // TestRunArgv: the context and namespace are explicit on every call, in

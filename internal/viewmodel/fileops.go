@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strconv"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // oCreat is O_CREAT: an open that may create its file says "create".

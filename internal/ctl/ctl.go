@@ -56,12 +56,12 @@ import (
 	"syscall"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/servicedb"
-	"iormesh/internal/termsafe"
-	"iormesh/internal/tui"
-	"iormesh/internal/version"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/tui"
+	"git.buetow.org/iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // Exit codes, as the tracer's (internal/cli) uses them.

@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"slices"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The second way to a request's connection (task 7j4): by the socket I/O

@@ -4,7 +4,7 @@ import (
 	"net/netip"
 	"path"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // Defaults for a registry whose expand: section leaves them out.

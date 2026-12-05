@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"testing"
 
-	"iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/agentspool"
 )
 
 // The staging cases (decision #14, task cf4): the JVM's root is its

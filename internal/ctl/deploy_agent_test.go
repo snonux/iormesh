@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/release"
 )
 
 // agentFlags are a project's flags that use the installed Java agent.

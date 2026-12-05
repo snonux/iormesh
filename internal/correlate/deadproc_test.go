@@ -3,8 +3,8 @@ package correlate
 import (
 	"testing"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // groupDead hands the correlator the exit record of pid's last thread.

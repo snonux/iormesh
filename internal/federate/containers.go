@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // Container map (docs/milestones.md M7 "Pod fields on events", task jk4): an

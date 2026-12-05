@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // applyFixture is the shop mesh's store (buildFixture) plus what deploy

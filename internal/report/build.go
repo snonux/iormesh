@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strconv"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // Input is what Build needs besides the collector: the merge's conn-id

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/*.golden from the current output")

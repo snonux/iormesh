@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sort"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 const (

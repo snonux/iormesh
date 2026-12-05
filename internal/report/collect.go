@@ -4,8 +4,8 @@ import (
 	"net/netip"
 	"strconv"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // maxTracked caps the entries the collector keeps while reading —

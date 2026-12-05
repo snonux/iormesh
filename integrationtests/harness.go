@@ -43,7 +43,7 @@ import (
 	"syscall"
 	"time"
 
-	"iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/normalize"
 )
 
 const (

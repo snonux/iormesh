@@ -3,8 +3,8 @@ package correlate
 import (
 	"testing"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // testSpan is the otel scenario's first client span as the ring carries it.

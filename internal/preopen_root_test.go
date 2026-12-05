@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Connections open before the session (decision #35, task cm4), from the

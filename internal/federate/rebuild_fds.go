@@ -4,7 +4,7 @@ import (
 	"maps"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The rebuild's fd tables (correlate's fdtable.go and paths.go, reduced

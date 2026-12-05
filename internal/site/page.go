@@ -10,7 +10,7 @@ import (
 	"html"
 	"strings"
 
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // The page is one self-contained HTML file: the stylesheet, the script

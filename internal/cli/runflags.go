@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/k8s"
-	"iormesh/internal/project"
-	"iormesh/internal/segment"
-	"iormesh/internal/target"
-	"iormesh/internal/tracepoints"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/tracepoints"
 )
 
 // runConfig is a validated `iormesh run` command line.

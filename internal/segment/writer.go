@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Rotation defaults (decision #16): a segment is published after a

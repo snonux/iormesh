@@ -1,8 +1,8 @@
 package correlate
 
 import (
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // M4 (docs/milestones.md "Clock reconciliation from the traffic itself", task

@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // emitter writes one conversation's steps, depth first: a request, the

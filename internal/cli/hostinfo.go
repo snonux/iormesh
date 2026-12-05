@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/k8s"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // fqdnTimeout bounds the canonical-name lookup: a host with a broken

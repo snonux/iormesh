@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // deployedFileName is deploy's record of what it last started, next to the

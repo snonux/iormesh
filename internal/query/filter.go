@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // clockLayout is a time of day, seconds with an optional fraction

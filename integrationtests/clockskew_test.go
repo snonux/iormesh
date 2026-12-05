@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The injected clock skew of docs/milestones.md's M4 acceptance (task ye4):

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/gatecmd"
+	"git.buetow.org/iormesh/internal/gatecmd"
 )
 
 // rootBPFTestFiles hold the tests `mage bpfRootTest` runs as root: the

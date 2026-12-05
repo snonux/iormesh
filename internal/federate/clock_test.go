@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Synthetic traffic runs on one true timeline; each host stamps it with

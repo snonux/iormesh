@@ -3,9 +3,9 @@ package correlate
 import (
 	"testing"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // The golden tests feed the correlator record streams shaped like the real

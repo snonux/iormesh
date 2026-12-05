@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/query"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/query"
 )
 
 // build's time window (task yh4): `iormeshctl build -from T -to T` or

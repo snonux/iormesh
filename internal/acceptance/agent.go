@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"iormesh/internal/release"
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/release"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // The Java agent in the run (task kf4). M4-8 and M4-9 check the TLS

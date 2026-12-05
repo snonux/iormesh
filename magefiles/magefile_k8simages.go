@@ -14,7 +14,7 @@ import (
 
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/kindrun"
+	"git.buetow.org/iormesh/internal/kindrun"
 )
 
 // diskGuard runs kindrun.DiskGuard and prints its notice.

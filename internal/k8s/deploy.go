@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // Outcome is what Deploy did in a pod.

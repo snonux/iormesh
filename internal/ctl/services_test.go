@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // servicesEnv points the default service database at a temp file holding

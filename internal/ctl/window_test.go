@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // The fixture's segments are named by the writer's clock (writeStoreSegments):

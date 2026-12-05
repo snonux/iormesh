@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"net/netip"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // Kernel TCP states (include/net/tcp_states.h) the correlator acts on.

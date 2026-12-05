@@ -3,7 +3,7 @@ package report
 import (
 	"strconv"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // conn folds an event with a conn_id into its connection end: the role

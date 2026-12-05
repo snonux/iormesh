@@ -3,7 +3,7 @@ package federate
 import (
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestHalvesFromEvents covers how the collector reads a host's records:

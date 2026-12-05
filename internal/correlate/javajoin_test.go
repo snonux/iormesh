@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // The join tests run on a fixed clock offset: mono = boot − testOffset.

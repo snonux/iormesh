@@ -7,9 +7,9 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // execBoth feeds an exec the way the tracer reports one: the

@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
-	"iormesh/internal/target"
-	"iormesh/internal/tracepoints"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/tracepoints"
 )
 
 // fakeProcs makes processAlive answer from a fixed set for the test, and

@@ -9,7 +9,7 @@ import (
 
 	bpf "github.com/aquasecurity/libbpfgo"
 
-	"iormesh/internal/tracepoints"
+	"git.buetow.org/iormesh/internal/tracepoints"
 )
 
 // Probe is one BPF program and the tracepoint it runs on: attached there

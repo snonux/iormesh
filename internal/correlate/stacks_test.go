@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // fakeStacks hands out kernel id + 100 as the trace id, refuses negative

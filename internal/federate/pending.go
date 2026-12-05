@@ -4,8 +4,8 @@ import (
 	"math"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // Pending halves (task cn4, decision #43). A running session publishes

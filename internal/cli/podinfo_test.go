@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/k8s"
 )
 
 // TestCgroupContainer: the run's container reader (task sh4) reads

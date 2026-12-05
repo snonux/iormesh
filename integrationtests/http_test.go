@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/meshcheck"
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/meshcheck"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // otelJarDefault is `mage workloadOtelBuild`'s output, which `mage

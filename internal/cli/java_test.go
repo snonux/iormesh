@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/agentspool"
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestOpenJavaWithoutSpool: no -spool removes stale tables and leaves a

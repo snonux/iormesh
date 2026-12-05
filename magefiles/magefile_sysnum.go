@@ -11,7 +11,7 @@ import (
 
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/generate"
+	"git.buetow.org/iormesh/internal/generate"
 )
 
 // sysnumArches are the arches the tracer builds for (docs/build.md); each

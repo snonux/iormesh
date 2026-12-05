@@ -4,8 +4,8 @@ import (
 	"net/netip"
 	"testing"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // tcp builds a tcp_state record for an IPv4 socket.

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // rmPrelude is rm's calls before the first project: reachability and the

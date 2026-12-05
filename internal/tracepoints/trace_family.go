@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/csvlist"
+	"git.buetow.org/iormesh/internal/csvlist"
 )
 
 // TraceFamily is one of iormesh's event families (docs/decisions.md

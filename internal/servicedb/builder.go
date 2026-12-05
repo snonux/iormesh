@@ -5,8 +5,8 @@ import (
 	"net/netip"
 	"slices"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // builder turns the merge's verdicts plus the traffic into observations.

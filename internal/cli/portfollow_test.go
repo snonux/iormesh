@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/bpf"
-	"iormesh/internal/correlate"
-	"iormesh/internal/schema"
-	"iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // fakePort is the /proc a listening-port session sees in a test: which

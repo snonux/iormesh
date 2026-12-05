@@ -3,7 +3,7 @@ package integrationtests
 import (
 	"testing"
 
-	"iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/normalize"
 )
 
 // libsJarDefault is `mage workloadLibsBuild`'s output, which `mage

@@ -1,6 +1,6 @@
 package correlate
 
-import "iormesh/internal/types"
+import "git.buetow.org/iormesh/internal/types"
 
 // StackIDs turns the kernel's stack ids into the trace's (M2 step 9,
 // -native-stacks): internal/stacks.Table, which also writes the stack

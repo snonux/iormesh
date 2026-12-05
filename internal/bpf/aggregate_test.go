@@ -4,7 +4,7 @@ import (
 	"encoding/binary"
 	"testing"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // rwSlotBytes encodes one struct iormesh_rw_slot (maps.h) by hand, field by

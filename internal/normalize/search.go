@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // threadPlan is one declared thread and its events, in declared order.

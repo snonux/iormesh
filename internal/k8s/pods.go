@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/k8sname"
+	"git.buetow.org/iormesh/internal/k8sname"
 )
 
 // Pod lookup for the registry's pods: entries (decision #18, task af4): an

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/ctl"
+	"git.buetow.org/iormesh/internal/ctl"
 )
 
 // The iormesh agent skill (decision #37, docs/milestones/m8.md, task om4)

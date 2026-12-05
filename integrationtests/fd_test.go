@@ -10,8 +10,8 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestFdLifecycle: the child JVM, which emits no markers, is kept through

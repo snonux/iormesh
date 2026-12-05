@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // readAll streams an events file through ReadEvents, copying each

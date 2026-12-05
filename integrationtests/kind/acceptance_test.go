@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/normalize"
 )
 
 // The ingress scenario's names (testdata/workloads.yaml).

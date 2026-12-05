@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // StateFile is a project's session state, <trace-dir>/<project>/state.json

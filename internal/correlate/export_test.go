@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // update rewrites the export goldens: go test ./internal/correlate -update

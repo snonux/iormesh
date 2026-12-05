@@ -18,7 +18,7 @@ import (
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/dist"
+	"git.buetow.org/iormesh/internal/dist"
 )
 
 // agentTestDir holds the compiled tests and the smoke target.

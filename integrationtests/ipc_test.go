@@ -12,8 +12,8 @@ import (
 	"slices"
 	"testing"
 
-	"iormesh/internal/normalize"
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/normalize"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // TestPipeIPC: pipe2 (pipe with an older libc, pipeKindOfThisLibc) names

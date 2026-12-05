@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"iormesh/internal/eval"
+	"git.buetow.org/iormesh/internal/eval"
 )
 
 // standIn is the scripted stand-in agent, as M5's tests stand in for the

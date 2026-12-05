@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // defaultTraceDir is where a server session's parquet segments go when

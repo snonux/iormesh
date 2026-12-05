@@ -15,7 +15,7 @@ import (
 	"github.com/magefile/mage/mg"
 	"github.com/magefile/mage/sh"
 
-	"iormesh/internal/agenttrial"
+	"git.buetow.org/iormesh/internal/agenttrial"
 )
 
 // AgentTrial runs cmd/iormeshtrial once with IORMESH_TRIAL_AGENT (claude

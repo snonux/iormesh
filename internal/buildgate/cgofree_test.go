@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/version"
+	"git.buetow.org/iormesh/internal/version"
 )
 
 // controllerPkg is iormeshctl, which docs/milestones.md M4 requires cgo-free:

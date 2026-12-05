@@ -16,7 +16,7 @@ package bpf
 import (
 	"encoding/binary"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // decoder turns one ring-buffer record into its typed internal/types value,

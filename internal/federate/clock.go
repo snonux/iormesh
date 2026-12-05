@@ -5,7 +5,7 @@ import (
 	"slices"
 	"sort"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // wrap4G is 2^32: TCP sequence numbers, and so stream offsets, repeat

@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Open flags as the JDK issues them. oCloexec is the kind of extra bit

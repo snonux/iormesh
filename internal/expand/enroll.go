@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"slices"
 
-	"iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/federate"
 )
 
 // ErrNotPlanned is a candidate Enroll refuses: one Plan could not have

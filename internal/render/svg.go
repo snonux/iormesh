@@ -22,7 +22,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"iormesh/internal/termsafe"
+	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // maxLabel caps a label's runes: a long path would run into the next

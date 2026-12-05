@@ -16,8 +16,8 @@ import (
 	"syscall"
 	"time"
 
-	"iormesh/internal/federate"
-	"iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // Every collected segment came from a server, and a compromised server

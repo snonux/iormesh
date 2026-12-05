@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"iormesh/internal/containerbuild"
+	"git.buetow.org/iormesh/internal/containerbuild"
 )
 
 // builderClang is the clang each tracer builder installs, as its

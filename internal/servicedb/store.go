@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"math"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // ErrInvalid marks a snapshot that cannot be a merge's output: Import

@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"iormesh/internal/types"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // exitChildEnv makes the test binary the child of TestProcessExitGroupDead

@@ -12,7 +12,7 @@ import (
 // tests alone. internal/corereloc relocates the BPF object against a
 // foreign kernel BTF and silences libbpf's output while it does (task of4);
 // in the tracer that would hide a real load's verifier log.
-var testOnlyPkgs = []string{"iormesh/internal/corereloc"}
+var testOnlyPkgs = []string{"git.buetow.org/iormesh/internal/corereloc"}
 
 // TestTestOnlyPackagesOnlyInTests (task bg4) lists every package's
 // non-test imports - go list's .Imports leaves out _test.go files - and

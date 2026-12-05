@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"iormesh/internal/schema"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // Paths under iormeshctl's HOME (the defaults it derives from HOME; the

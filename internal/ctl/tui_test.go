@@ -9,8 +9,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"iormesh/internal/tui"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/tui"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // TestTUIRefusesWithoutTerminal: without a terminal tui exits 1 with a

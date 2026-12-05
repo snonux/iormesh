@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	ibpf "iormesh/internal/bpf"
-	"iormesh/internal/types"
+	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/types"
 )
 
 // TestSharedCPUNotSkipped is the regression test of task 8e4: a traced and

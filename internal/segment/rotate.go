@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // errClosed is returned by every call after Close.

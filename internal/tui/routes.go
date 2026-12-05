@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"iormesh/internal/routemap"
-	"iormesh/internal/viewmodel"
+	"git.buetow.org/iormesh/internal/routemap"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // The routed edges on the edges screen (task bf4, docs/milestones.md M7
