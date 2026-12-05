@@ -385,6 +385,12 @@ It settles what [#46](process-order.md) left open, uses
         correlator kept). The clock ticks decide only when the
         table cannot place the stamp, and the record then reaches
         the correlator only as the live process's.
+      - The state a switch replaces waits, one per pid, for its
+        process's stamped records. Its own stamped exit marks it
+        dead, as the live process's does, and it is reaped a fuse
+        window later unless it owns a socket (#25's bound; *task
+        tt4*: its exit, also one handled before the switch, left
+        it, fd tables and all, until the pid's next switch).
       - A refused process leaves the session's live set (the live
         process of its pid with the refused one's `/proc` start), so
         a stranger counted as a target does not keep a PID or port

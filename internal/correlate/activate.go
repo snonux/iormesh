@@ -168,7 +168,10 @@ func (c *Correlator) switchTo(r *types.ActivationEvent, cl claim, settled bool) 
 }
 
 // retire takes pid's state out of the table, keeping it for the stamped
-// records still to come if its exact start is known.
+// records still to come if its exact start is known. It stays there until
+// the reaper drops it, a fuse window after its stamped exit (endEarlier;
+// already dead when retired: after the exit that marked it), or a later
+// retire of the pid replaces it.
 func (c *Correlator) retire(pid uint32) {
 	if old := c.procs[pid]; old != nil {
 		if old.exact != 0 {
@@ -348,12 +351,13 @@ func (c *Correlator) stateOf(pid uint32, stamp uint64) *procState {
 	return c.proc(pid)
 }
 
-// exitState is the state the group-dead exit record of pid, stamped with
-// stamp, ends, or nil. Unstamped, it is the current one: the session let
-// it through only as such. Stamped, it is the state with that exact start,
-// or the current one if its start is unknown and its /proc start is the
-// stamp's (or unknown too); an earlier state with the stamp is ended
-// already or ends without a mark (it is out of the table).
+// exitState is the current state the group-dead exit record of pid,
+// stamped with stamp, ends, or nil. Unstamped, it is the current one: the
+// session let it through only as such. Stamped, it is the current state
+// with that exact start, or the current one if its start is unknown and
+// its /proc start is the stamp's (or unknown too). A stamp of the pid's
+// earlier state is that state's exit, not the current one's: endEarlier
+// ends it.
 func (c *Correlator) exitState(pid uint32, stamp uint64) *procState {
 	p := c.procs[pid]
 	if stamp == 0 || p == nil {
@@ -375,6 +379,18 @@ func (c *Correlator) exitState(pid uint32, stamp uint64) *procState {
 		return p
 	}
 	return nil
+}
+
+// endEarlier marks pid's earlier state dead at its own stamped group-dead
+// exit record (task tt4). Its fuse window starts there, as a current
+// state's does (reap.go): its late stamped records (stateOf) still find
+// it inside the window and while it owns a socket, and the reaper then
+// drops it from the earlier map. Without this it stayed, fd tables and
+// all, until a later retire of the pid replaced it (decision #25).
+func (c *Correlator) endEarlier(pid uint32, stamp uint64) {
+	if e := c.earlier[pid]; stamp != 0 && e != nil && e.exact == stamp {
+		c.markDead(e)
+	}
 }
 
 // StampOf answers the session's question about the exit record of pid

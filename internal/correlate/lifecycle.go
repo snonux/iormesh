@@ -105,7 +105,9 @@ func (c *Correlator) childIdentity(r *types.TaskNewtaskEvent) Identity {
 //
 // The record's leader start says whose exit it is (decision #51,
 // activate.go's exitState); a held fork record of the pid is settled by
-// it first.
+// it first. A stamp of the pid's earlier state, retired by the next
+// process's activation, ends that state the same way (endEarlier), so it
+// is reaped too (task tt4).
 func (c *Correlator) exitTask(r *types.ProcessExitEvent) {
 	c.advance(r.Time)
 	delete(c.enters, r.Tid)
@@ -120,6 +122,7 @@ func (c *Correlator) exitTask(r *types.ProcessExitEvent) {
 	if p := c.exitState(r.Pid, r.LeaderStart); p != nil {
 		c.markDead(p)
 	}
+	c.endEarlier(r.Pid, r.LeaderStart)
 }
 
 // Incarnation records that the session's pattern matched pid, a process

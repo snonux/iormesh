@@ -30,7 +30,10 @@ package correlate
 // table, a few hundred bytes — for the session: bounded by such losses,
 // which drop events already count. A later process under the same pid
 // replaces the state as before (newTask, Seed, Incarnation); the reaper
-// then finds another state under the pid and leaves it alone.
+// then finds another state under the pid and leaves it alone. A state
+// an activation record retired (decision #51) waits in the earlier map
+// for its stamped records; its stamped exit marks it dead there, and the
+// reaper drops it from that map the same way (task tt4).
 
 // dying is a dead process waiting out its fuse window, which began at
 // (boot ns): at its exit or its last socket's close.
@@ -123,17 +126,25 @@ func (c *Correlator) reap() {
 }
 
 // reapOne drops a dead process's fd table and, when nothing may still
-// name it, its state.
+// name it, its state: from the table if it is the pid's current state,
+// from the earlier map if an activation record retired it there
+// (activate.go's retire, endEarlier; task tt4). A state that is neither
+// was replaced already and only waits for the GC.
 func (c *Correlator) reapOne(p *procState) {
 	if !p.fdsDropped {
 		p.fdsDropped = true
 		p.resetFds()
 	}
-	if p.socks != 0 || c.procs[p.pid] != p {
+	if p.socks != 0 {
 		return
 	}
-	delete(c.procs, p.pid)
-	if c.lastProc == p {
-		c.lastPID, c.lastProc = 0, nil
+	switch {
+	case c.procs[p.pid] == p:
+		delete(c.procs, p.pid)
+		if c.lastProc == p {
+			c.lastPID, c.lastProc = 0, nil
+		}
+	case c.earlier[p.pid] == p:
+		delete(c.earlier, p.pid)
 	}
 }

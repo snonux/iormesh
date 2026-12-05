@@ -171,3 +171,95 @@ func TestPIDReusedBeforeReap(t *testing.T) {
 		t.Fatalf("pid 60's state %+v after the window, want the live successor (inc 100025)", p)
 	}
 }
+
+// stampedExit hands the correlator the group-dead exit record of f's
+// process that started exactly at start (decision #51's stamp).
+func (f feeder) stampedExit(start uint64) {
+	f.handle(&types.ProcessExitEvent{EventType: types.PROCESS_EXIT_EVENT, Time: f.tick(),
+		Pid: f.pid, Tid: f.pid, GroupDead: 1, LeaderStart: start})
+}
+
+// switchedChild forks pid from f's process, activates it at its exact
+// start, gives it an open fd and switches the pid to a next process
+// (decision #51), which makes a record. It returns the first process's
+// exact start: its state is the pid's earlier one now.
+func switchedChild(f feeder, pid uint32) uint64 {
+	f.fork(pid)
+	child := feeder{f.t, f.c, pid, pid, f.now}
+	start := *f.now - 5
+	child.activation(start)
+	child.open("/d/x", 0, 4)
+	child.activation(*f.now + 100)
+	child.read(0, 1)
+	return start
+}
+
+// TestEarlierStateReapedAfterStampedExit (task tt4): a pid's earlier
+// state, retired by the next process's activation, ends at its own
+// stamped exit record arriving after that activation (the out-of-order
+// case of decision #51) and goes once the fuse window has passed, fd
+// table and all, as a current state does (decision #25's bound). Until
+// its exit and inside the window, its stamped records still find it.
+func TestEarlierStateReapedAfterStampedExit(t *testing.T) {
+	c, _ := newTest(t)
+	now := uint64(0)
+	f := feeder{t, c, 10, 10, &now}
+	start := switchedChild(f, 20)
+	e := c.earlier[20]
+	if e == nil || c.stateOf(20, start) != e {
+		t.Fatal("the switched pid's first state is not the one its stamped records name")
+	}
+	feeder{t, c, 20, 20, &now}.stampedExit(start)
+	if !e.dead || c.stateOf(20, start) != e {
+		t.Fatalf("earlier state dead %v after its stamped exit, want dead and still found inside the window", e.dead)
+	}
+	if c.procs[20] == nil || c.procs[20].dead {
+		t.Fatal("the earlier process's exit ended the pid's live process")
+	}
+	pastFuseWindow(f)
+	if c.earlier[20] != nil {
+		t.Fatal("the earlier state outlived its stamped exit and the fuse window")
+	}
+	if len(e.fds) != 0 {
+		t.Fatalf("the earlier state keeps %d fds after the window", len(e.fds))
+	}
+}
+
+// TestDeadStateRetiredIsReaped (task tt4): a process whose stamped exit
+// came before its pid's next activation is dead when that activation
+// retires it to the earlier states; the reaper still drops it there.
+func TestDeadStateRetiredIsReaped(t *testing.T) {
+	c, _ := newTest(t)
+	now := uint64(0)
+	f := feeder{t, c, 10, 10, &now}
+	f.fork(20)
+	child := feeder{t, c, 20, 20, &now}
+	start := now - 5
+	child.activation(start)
+	child.open("/d/x", 0, 4)
+	child.stampedExit(start)
+	child.activation(now + 100)
+	child.read(0, 1)
+	pastFuseWindow(f)
+	if c.earlier[20] != nil {
+		t.Fatal("the dead state retired by the next activation outlived the fuse window")
+	}
+}
+
+// TestEarlierStatesBounded (task tt4, decision #25): a fork-heavy
+// workload under many pids, each switched to a next process before the
+// first one's exit is handled, leaves no earlier state once the fuse
+// window has passed.
+func TestEarlierStatesBounded(t *testing.T) {
+	c, _ := newTest(t)
+	now := uint64(0)
+	f := feeder{t, c, 10, 10, &now}
+	for pid := uint32(2000); pid < 2200; pid++ {
+		start := switchedChild(f, pid)
+		feeder{t, c, pid, pid, &now}.stampedExit(start)
+	}
+	pastFuseWindow(f)
+	if n := len(c.earlier); n != 0 {
+		t.Fatalf("correlator keeps %d earlier states after their exits and the fuse window, want 0", n)
+	}
+}

@@ -106,7 +106,8 @@ type Correlator struct {
 	// Decision #51's switch (activate.go), per pid: the adoptions not yet
 	// activated, the fork records held back, the identity an activation
 	// record left for the pid's next state, and the state it replaced,
-	// for that process's stamped records still to come.
+	// for that process's stamped records still to come (until the reaper
+	// drops it after its stamped exit, reap.go).
 	claims  map[uint32]claim
 	held    map[uint32]*heldFork
 	next    map[uint32]nextProc
