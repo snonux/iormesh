@@ -15,6 +15,9 @@ type fakeHolder struct {
 	released []uint32
 	retaken  []uint32
 	busy     bool // Retake finds the ring still read by the other session
+	// releaseErr is Release's error after it handed the ring over: its
+	// last read's table error, say.
+	releaseErr error
 }
 
 func (h *fakeHolder) Rings() []correlate.RingProc { return slices.Clone(h.rings) }
@@ -30,7 +33,7 @@ func (h *fakeHolder) set(pid uint32, released bool) {
 func (h *fakeHolder) Release(pid uint32, _ uint64) (bool, error) {
 	h.released = append(h.released, pid)
 	h.set(pid, true)
-	return true, nil
+	return true, h.releaseErr
 }
 
 func (h *fakeHolder) Retake(pid uint32, _ uint64) (bool, error) {
@@ -113,4 +116,19 @@ func TestHandoverFailedLookKeeps(t *testing.T) {
 		t.Fatalf("released %v, want 20 once the look works", h.released)
 	}
 	ft.wantLog(1, "handed over on request again")
+}
+
+// TestHandoverReleaseErrorEnds (task wq4): an error of a Release that
+// handed the ring over (its last read's table error, which poll treats as
+// fatal) ends the trace as poll's would; the session does not claim it
+// kept its rings.
+func TestHandoverReleaseErrorEnds(t *testing.T) {
+	ft, fc, h := handoverTest(t)
+	fc.targeted[20] = true
+	h.releaseErr = errors.New("java table broken")
+	if err := ft.s.retryPeers(); err == nil || err.Error() != "java table broken" {
+		t.Fatalf("retryPeers = %v, want the release's error", err)
+	}
+	ft.wantLog(1, "java ring of pid 20 handed over")
+	ft.wantLog(0, "kept for now")
 }

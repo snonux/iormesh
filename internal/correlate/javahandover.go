@@ -38,7 +38,9 @@ func (j *JavaJoin) Rings() []RingProc {
 
 // Release hands the ring of process pid, started at start, over: it is
 // read once more and given up. ok says it was the join's to give; a ring
-// of another incarnation, or one handed over already, is left alone.
+// of another incarnation, or one handed over already, is left alone. With
+// ok, the ring is handed over even when err is set: err is that last
+// read's error, fatal as Poll's is (a table error), or the give-up's.
 func (j *JavaJoin) Release(pid uint32, start uint64) (ok bool, err error) {
 	v := j.jvms[pid]
 	if v == nil || v.start != start || v.released {

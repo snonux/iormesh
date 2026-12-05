@@ -645,13 +645,13 @@ func (s *session) tracerProcess(pid uint32) bool {
 // drainStopped), also with no peer to take on: copies of a dead session's
 // maps must not outlive the tick (decision #55), and a followed JVM's
 // ring goes to a session that targets it, or comes back (decision #58).
-// Neither takes the lock.
-func (s *session) claimsTick() {
+// Neither takes the lock. Its error is fatal (handOver).
+func (s *session) claimsTick() error {
 	if s.local == nil || s.local.claims == nil {
-		return
+		return nil
 	}
 	s.local.claims.Prune()
-	s.handOver()
+	return s.handOver()
 }
 
 // retryPeers is followPeers' periodic part: it tries the waiting peers
@@ -661,7 +661,9 @@ func (s *session) retryPeers() error {
 		return nil
 	}
 	l := s.local
-	s.claimsTick()
+	if err := s.claimsTick(); err != nil {
+		return err
+	}
 	if err := s.checkPast(); err != nil {
 		return err
 	}

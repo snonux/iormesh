@@ -619,7 +619,9 @@ func drainQuiet(ctx context.Context, s *session) (string, error) {
 			if err := s.poll(); err != nil {
 				return endReason(err)
 			}
-			s.claimsTick()
+			if err := s.claimsTick(); err != nil {
+				return schema.EndError, err
+			}
 			waited := s.waitsForQuiet()
 			if cut, err := s.drainStep(); cut || err != nil {
 				return drainEnd(err)
@@ -662,7 +664,9 @@ func drainStopped(s *session) error {
 	for {
 		select {
 		case <-tick.C:
-			s.claimsTick()
+			if err := s.claimsTick(); err != nil {
+				return err
+			}
 		case batch, ok := <-s.tr.Records():
 			if !ok {
 				return nil

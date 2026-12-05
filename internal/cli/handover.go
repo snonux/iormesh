@@ -37,17 +37,19 @@ var handRings = func(s *session) ringHolder {
 	return s.java.join
 }
 
-// handOver runs on every tick of a following session (retryPeers): each
+// handOver runs on every tick of a following session (claimsTick): each
 // ring of a followed process another session targets is handed over, and
-// each handed over that nobody targets any more is taken back.
-func (s *session) handOver() {
+// each handed over that nobody targets any more is taken back. A failed
+// look keeps the rings (handFailed); the error it returns is fatal, a
+// Release's (handOne), and ends the trace as poll's would.
+func (s *session) handOver() error {
 	l := s.local
 	if l == nil || l.claims == nil {
-		return
+		return nil
 	}
 	j := handRings(s)
 	if j == nil {
-		return
+		return nil
 	}
 	var due []correlate.RingProc
 	for _, r := range j.Rings() {
@@ -56,46 +58,54 @@ func (s *session) handOver() {
 		}
 	}
 	if len(due) == 0 {
-		return
+		return nil
 	}
 	if err := l.claims.Round(); err != nil {
 		s.handFailed(err)
-		return
+		return nil
 	}
 	for _, r := range due {
-		if err := s.handOne(j, r); err != nil {
+		fatal, err := s.handOne(j, r)
+		if fatal != nil {
+			return fatal
+		}
+		if err != nil {
 			s.handFailed(err)
-			return
+			return nil
 		}
 	}
 	s.handWorks()
+	return nil
 }
 
 // handOne hands one ring over, or takes it back. A process that has
-// exited is left to the join's retirement.
-func (s *session) handOne(j ringHolder, r correlate.RingProc) error {
+// exited is left to the join's retirement. err is a failed look or
+// retake, which keeps the rings; fatal is a Release's error: the ring's
+// last read failed as poll's would (a table error), or its lock was not
+// given up, and the ring is no longer read either way.
+func (s *session) handOne(j ringHolder, r correlate.RingProc) (fatal, err error) {
 	asked, err := s.local.claims.Targeted(r.PID, r.Start)
 	switch {
 	case errors.Is(err, claims.ErrGone):
-		return nil
+		return nil, nil
 	case err != nil:
-		return err
+		return nil, err
 	case asked && !r.Released:
 		ok, err := j.Release(r.PID, r.Start)
 		if ok {
 			_, _ = fmt.Fprintf(s.log, "iormesh: java ring of pid %d handed over to the session that "+
 				"traces it as a target (decision #58)\n", r.PID)
 		}
-		return err
+		return err, nil
 	case !asked && r.Released:
 		ok, err := j.Retake(r.PID, r.Start)
 		if ok {
 			_, _ = fmt.Fprintf(s.log, "iormesh: java ring of pid %d read again: no other session "+
 				"targets it\n", r.PID)
 		}
-		return err
+		return nil, err
 	}
-	return nil
+	return nil, nil
 }
 
 // followedOnly says whether this session traces p only as followed: its
