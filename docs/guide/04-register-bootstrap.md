@@ -85,8 +85,12 @@ servers:
   deploy and `ensure` passes it on
   ([trace-scope.md](../trace-scope.md#following-local-peers)).
   Through the sudoers rule, `sudo iormesh run -follow-local` is
-  refused, as every confined session refuses it. Only a session
-  root starts directly, from a root shell, follows them
+  refused, as every confined session refuses it, and so is the
+  installed binary run from a `sudo -i` shell, which still carries
+  sudo's environment. Only a run with no sudo behind it, from
+  root's own login or `su -`, follows them (a build binary run
+  with your own full sudo is not confined either:
+  [sudoers](../security/sudoers.md))
   ([trace-scope.md](../trace-scope.md#following-local-peers)): it
   loads more slowly and a local user decides,
   by connecting, which processes it traces

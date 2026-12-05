@@ -16,8 +16,8 @@ import (
 
 // followLocalDefault is -follow-local's default. Decision #45 wants it on;
 // the claims between sessions (#55) are built, and #45's Status names what
-// still keeps it off (the root-only setting for confined sessions, the
-// hand-written-container limit, task xq4). Until then following is only
+// still keeps it off (the hand-written-container limit, task xq4; confined
+// sessions wait for yq4's root-only setting). Until then following is only
 // on when asked for.
 const followLocalDefault = false
 

@@ -21,9 +21,10 @@ Part of [Following local peers](../following.md), in
   **Status.** Decided before the code. Following does not ship on
   by default yet; this entry describes the goal, not a release. The
   claims between sessions (#55) are built and gated. What still
-  keeps it off: the root-only setting for confined sessions (the
-  open question below), the hand-written-container limit (below),
+  keeps the default off: the hand-written-container limit (below),
   to be accepted or closed, and task xq4, which turns it on.
+  Confined sessions stay off until the root-only setting of the
+  open question below (task yq4) exists.
 
   - **The switch.** `iormesh run` follows in every target mode.
     `-follow-local=false` turns it off for the whole session, and
