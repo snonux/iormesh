@@ -14,12 +14,13 @@ import (
 	"git.buetow.org/iormesh/internal/types"
 )
 
-// followLocalDefault is -follow-local's default. Decision #45 wants it on;
-// the claims between sessions (#55) are built, and #45's Status names what
-// still keeps it off (the hand-written-container limit, task xq4; confined
-// sessions wait for yq4's root-only setting). Until then following is only
-// on when asked for.
-const followLocalDefault = false
+// followLocalDefault is -follow-local's default: on (decision #45, task
+// xq4), since the claims between sessions (#55) are built and the
+// hand-written-container limit is closed. optionalBool.defaultFromEnv
+// turns it off in a pod or any other container, and confinement.apply in
+// a confined session (until yq4's root-only setting); -follow-local=false
+// turns it off for any run.
+const followLocalDefault = true
 
 const (
 	// maxPeerRetries is how often a peer that has an entry in the

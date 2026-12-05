@@ -104,6 +104,7 @@ func IntegrationTests() []string {
 		"TestListenPortFollowsRestart",
 		"TestSocketRaces",
 		"TestFollowLocalOff",
+		"TestFollowLocalDefault",
 		"TestFollowLocalOutbound",
 		"TestFollowLocalInbound",
 		"TestFollowLocalPool",
