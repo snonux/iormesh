@@ -20,15 +20,26 @@ import (
 // lives at address 1.
 const fullOwnerKey = uint64(1)
 
-// shrinkOwnerMap turns sock_owner_map into a plain hash of one entry,
-// before the load, if on (Config.TestFullOwnerMap).
-func (t *Tracer) shrinkOwnerMap(on bool) error {
+// ownerMapIf returns sock_owner_map when the test asks for a full one
+// (Config.TestFullOwnerMap), and nil otherwise, so both steps below skip
+// it alike on a real session.
+func (t *Tracer) ownerMapIf(on bool) (*bpf.BPFMap, error) {
 	if !on {
-		return nil
+		return nil, nil
 	}
 	m, err := t.module.GetMap(sockOwnerMapName)
 	if err != nil {
-		return fmt.Errorf("get %s: %w", sockOwnerMapName, err)
+		return nil, fmt.Errorf("get %s: %w", sockOwnerMapName, err)
+	}
+	return m, nil
+}
+
+// shrinkOwnerMap turns sock_owner_map into a plain hash of one entry,
+// before the load, if on (Config.TestFullOwnerMap).
+func (t *Tracer) shrinkOwnerMap(on bool) error {
+	m, err := t.ownerMapIf(on)
+	if m == nil {
+		return err
 	}
 	if err := m.SetType(bpf.MapTypeHash); err != nil {
 		return fmt.Errorf("retype %s: %w", sockOwnerMapName, err)
@@ -41,12 +52,9 @@ func (t *Tracer) shrinkOwnerMap(on bool) error {
 
 // fillOwnerMap takes the shrunken map's one entry, after the load, if on.
 func (t *Tracer) fillOwnerMap(on bool) error {
-	if !on {
-		return nil
-	}
-	m, err := t.module.GetMap(sockOwnerMapName)
-	if err != nil {
-		return fmt.Errorf("get %s: %w", sockOwnerMapName, err)
+	m, err := t.ownerMapIf(on)
+	if m == nil {
+		return err
 	}
 	key := fullOwnerKey
 	value := make([]byte, m.ValueSize())
