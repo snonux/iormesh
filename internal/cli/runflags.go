@@ -292,7 +292,9 @@ var podEnv = os.Getenv
 
 // containerFile reports whether a file that marks a container exists
 // (containerSign). A variable like podEnv, so flag tests do not depend on
-// the machine they run on.
+// the machine they run on. Any Lstat error counts as no marker, so a
+// marker the run may not see (EACCES) leaves the host default; as root,
+// which a tracer runs as, that does not happen for / and /run.
 var containerFile = func(path string) bool {
 	_, err := os.Lstat(path)
 	return err == nil

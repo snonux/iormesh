@@ -7,6 +7,7 @@ package integrationtests
 // default can never reach a process of the machine.
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -34,53 +35,71 @@ func defaultFollowRig(t *testing.T, args []string, env ...string) *followRig {
 // off. Inside a container it follows nothing and names the sign it saw,
 // and only -follow-local makes it follow there.
 func TestFollowLocalDefault(t *testing.T) {
-	t.Run("host", func(t *testing.T) {
-		f := defaultFollowRig(t, nil)
-		a, b, c := f.local(), f.local(), f.local()
-		b.do("listen 127.0.0.1:" + followPort)
-		a.do("listen 127.0.0.1:7002")
-		f.trace(a)
-		out := a.do("open 127.0.0.1:" + followPort)
-		in := c.do("open 127.0.0.1:7002")
-		f.followed(b, c)
-		a.do("echo")
-		c.do("echo")
-		a.exit()
-		run := f.end(a, b, c)
-		assertFused(t, run, out, true, a, b)
-		assertFused(t, run, in, true, a, c)
-		if !strings.Contains(run.Logged, "following local peers (-follow-local=false turns it off)") {
-			t.Errorf("the start line does not say it follows, and how to turn it off:\n%s", run.Logged)
-		}
-	})
+	t.Run("host", followsOnHost)
 	for name, sign := range containerSigns {
-		t.Run(name, func(t *testing.T) {
-			f := defaultFollowRig(t, nil, sign+"=x")
-			a, b := f.local(), f.local()
-			b.do("listen 127.0.0.1:" + followPort)
-			f.trace(a)
-			addr := a.do("open 127.0.0.1:" + followPort)
-			f.notFollowed(b)
-			a.do("echo")
-			a.exit()
-			run := f.end(a)
-			assertFused(t, run, addr, false, a, b)
-			want := "not following local peers: inside a container (" + sign + " is set)"
-			if !strings.Contains(run.Logged, want) {
-				t.Errorf("the start line does not say %q:\n%s", want, run.Logged)
-			}
-		})
-		t.Run(name+" with -follow-local", func(t *testing.T) {
-			f := defaultFollowRig(t, []string{"-follow-local"}, sign+"=x")
-			a, b := f.local(), f.local()
-			b.do("listen 127.0.0.1:" + followPort)
-			f.trace(a)
-			addr := a.do("open 127.0.0.1:" + followPort)
-			f.followed(b)
-			a.do("echo")
-			a.exit()
-			run := f.end(a, b)
-			assertFused(t, run, addr, true, a, b)
-		})
+		t.Run(name, func(t *testing.T) { notFollowedInContainer(t, sign) })
+		t.Run(name+" with -follow-local", func(t *testing.T) { followedInContainer(t, sign) })
 	}
+}
+
+// followsOnHost is TestFollowLocalDefault's host case. A gate run inside a
+// toolbox or distrobox has a marker file the tracer sees, so it would not
+// follow there: that machine is no host, and the case is skipped (the gate
+// then fails on the skip, naming why).
+func followsOnHost(t *testing.T) {
+	for _, m := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Lstat(m); err == nil {
+			t.Skipf("this machine has %s: it is a container, not a host", m)
+		}
+	}
+	f := defaultFollowRig(t, nil)
+	a, b, c := f.local(), f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	a.do("listen 127.0.0.1:7002")
+	f.trace(a)
+	out := a.do("open 127.0.0.1:" + followPort)
+	in := c.do("open 127.0.0.1:7002")
+	f.followed(b, c)
+	a.do("echo")
+	c.do("echo")
+	a.exit()
+	run := f.end(a, b, c)
+	assertFused(t, run, out, true, a, b)
+	assertFused(t, run, in, true, a, c)
+	if !strings.Contains(run.Logged, "following local peers (-follow-local=false turns it off)") {
+		t.Errorf("the start line does not say it follows, and how to turn it off:\n%s", run.Logged)
+	}
+}
+
+// notFollowedInContainer: with sign set the run follows nothing and its
+// start line names the sign.
+func notFollowedInContainer(t *testing.T, sign string) {
+	f := defaultFollowRig(t, nil, sign+"=x")
+	a, b := f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	f.trace(a)
+	addr := a.do("open 127.0.0.1:" + followPort)
+	f.notFollowed(b)
+	a.do("echo")
+	a.exit()
+	run := f.end(a)
+	assertFused(t, run, addr, false, a, b)
+	want := "not following local peers: inside a container (" + sign + " is set)"
+	if !strings.Contains(run.Logged, want) {
+		t.Errorf("the start line does not say %q:\n%s", want, run.Logged)
+	}
+}
+
+// followedInContainer: with sign set, an explicit -follow-local follows.
+func followedInContainer(t *testing.T, sign string) {
+	f := defaultFollowRig(t, []string{"-follow-local"}, sign+"=x")
+	a, b := f.local(), f.local()
+	b.do("listen 127.0.0.1:" + followPort)
+	f.trace(a)
+	addr := a.do("open 127.0.0.1:" + followPort)
+	f.followed(b)
+	a.do("echo")
+	a.exit()
+	run := f.end(a, b)
+	assertFused(t, run, addr, true, a, b)
 }
