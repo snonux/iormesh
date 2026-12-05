@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
 	"os/signal"
@@ -11,8 +12,10 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"git.buetow.org/iormesh/internal/claims"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // testFollowLock points a root test's sessions at a lock file of its own
@@ -179,6 +182,44 @@ func TestPruneEveryTick(t *testing.T) {
 	}
 	if fc.prunes != 3 || fc.locks != 0 {
 		t.Errorf("pruned %d times and locked %d times in 3 idle ticks; want 3 and 0", fc.prunes, fc.locks)
+	}
+}
+
+// TestDrainQuietPrunes: the drain after the targets exited prunes, and
+// looks at the hand-over, on its ticks as the loop does (decision #55,
+// #58): it may last followedDrainMax, and copies of a dead session's maps
+// held that long keep every other session from following.
+func TestDrainQuietPrunes(t *testing.T) {
+	shortDrain(t, 2*quietFor, quietFor)
+	ft, fc := newClaimsTest(t)
+	ft.up(20)
+	ft.reveal(10, 20)
+	ft.live[10] = false
+	ft.tr.sendMarks = true
+	before := fc.prunes
+	if reason, err := drainQuiet(context.Background(), ft.s); reason != schema.EndTargetsExited || err != nil {
+		t.Fatalf("drain ended as %q, %v; want %q", reason, err, schema.EndTargetsExited)
+	}
+	if fc.prunes == before {
+		t.Errorf("the drain pruned %d times; want one a tick", fc.prunes-before)
+	}
+}
+
+// TestDrainStoppedPrunes: the drain after a stop prunes on its ticks too.
+// Batches every 100 ms keep its quiet away for about a second.
+func TestDrainStoppedPrunes(t *testing.T) {
+	ft, fc := newClaimsTest(t)
+	go func() {
+		for range 10 {
+			ft.tr.records <- []any{}
+			time.Sleep(100 * time.Millisecond)
+		}
+	}()
+	if err := drainStopped(ft.s); err != nil {
+		t.Fatal(err)
+	}
+	if fc.prunes < 2 {
+		t.Errorf("the stop drain pruned %d times in about a second; want one a tick", fc.prunes)
 	}
 }
 

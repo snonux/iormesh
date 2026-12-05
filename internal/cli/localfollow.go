@@ -637,6 +637,20 @@ func (s *session) tracerProcess(pid uint32) bool {
 	return pid == uint32(os.Getpid()) || s.isTracer(pid, "")
 }
 
+// claimsTick is the claims' work of every tick of a following session,
+// in the loop (retryPeers) and in both final drains (drainQuiet,
+// drainStopped), also with no peer to take on: copies of a dead session's
+// maps must not outlive the tick (decision #55), and a followed JVM's
+// ring goes to a session that targets it, or comes back (decision #58).
+// Neither takes the lock.
+func (s *session) claimsTick() {
+	if s.local == nil || s.local.claims == nil {
+		return
+	}
+	s.local.claims.Prune()
+	s.handOver()
+}
+
 // retryPeers is followPeers' periodic part: it tries the waiting peers
 // again and forgets the processes that exited a while ago.
 func (s *session) retryPeers() error {
@@ -644,14 +658,7 @@ func (s *session) retryPeers() error {
 		return nil
 	}
 	l := s.local
-	if l.claims != nil {
-		// Every tick, also with no peer to take on: copies of a dead
-		// session's maps must not outlive this tick (decision #55).
-		l.claims.Prune()
-		// And every tick a followed JVM's ring goes to a session that
-		// targets it, or comes back (decision #58).
-		s.handOver()
-	}
+	s.claimsTick()
 	if err := s.checkPast(); err != nil {
 		return err
 	}

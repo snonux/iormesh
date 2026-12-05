@@ -295,7 +295,10 @@ Decision #55. Every root test here uses a lock file of its own
   holds back the round; a busy lock and a parent's claim wait;
   nothing is written while the lock is held; a target's child takes
   no lock; the stop signals ignored. Mutations, each caught: no
-  check, lines written under the lock.
+  check, lines written under the lock. Task wq4: both final drains
+  prune and look at the hand-over on their ticks
+  (`TestDrainQuietPrunes`, `TestDrainStoppedPrunes`; red before, the
+  drains pruned 0 times).
 - **Root, `internal/claims_root_test.go`** (`mage bpfRootTest`), on
   tracers that are children of the test, tracing sleeps of their own:
   `TestClaimsSeen`, `TestClaimsKill9` (10 runs; the spike ran 20),

@@ -85,8 +85,9 @@ and its amendment "Claims".
     on, runs none; its copies then kept the dead session's maps and
     ids alive, and every other session found them unaccounted and
     followed nothing. Now a following session prunes on every tick
-    of its loop (200 ms, `retryPeers`), without the lock, as it
-    closes only its own copies: a tracer whose start in `/proc` is
+    of its loop and of its final drain (200 ms, `claimsTick`; task
+    wq4 added the drains), without the lock, as it closes only its
+    own copies: a tracer whose start in `/proc` is
     gone or another is dropped and its copies closed. So a dead
     session's maps last until each other session's next tick, and in
     that window they are unaccounted: other sessions follow nothing.

@@ -590,7 +590,9 @@ func (s *session) finished() (bool, error) {
 // follows local peers, quiet counts only after the parts that wait for
 // marks, and only its targets' sockets break it (followdrain.go). Its first
 // part may still take a peer on, whose seeding runs beside it, as in
-// traceLoop, until the drain switch waits for it (stopFollowed).
+// traceLoop, until the drain switch waits for it (stopFollowed). Each tick
+// also does the claims' work (claimsTick): the drain may last
+// followedDrainMax and more.
 func drainQuiet(ctx context.Context, s *session) (string, error) {
 	s.draining = true
 	tick := time.NewTicker(liveCheckEvery)
@@ -616,6 +618,7 @@ func drainQuiet(ctx context.Context, s *session) (string, error) {
 			if err := s.poll(); err != nil {
 				return endReason(err)
 			}
+			s.claimsTick()
 			waited := s.waitsForQuiet()
 			if cut, err := s.drainStep(); cut || err != nil {
 				return drainEnd(err)
@@ -642,7 +645,8 @@ func drainQuiet(ctx context.Context, s *session) (string, error) {
 // (draining), and in a session that follows it first stops the followed
 // processes with the kernel's drain switch, as every drain does (decision
 // #53), so busy followed processes no longer keep the quiet away. It asks
-// for no mark.
+// for no mark. Its ticks do only the claims' work (claimsTick), as the
+// drain may outlast one.
 func drainStopped(s *session) error {
 	s.draining = true
 	if err := s.stopFollowed(); err != nil {
@@ -652,8 +656,12 @@ func drainStopped(s *session) error {
 	defer quiet.Stop()
 	bound := time.NewTimer(stopDrainMax)
 	defer bound.Stop()
+	tick := time.NewTicker(liveCheckEvery)
+	defer tick.Stop()
 	for {
 		select {
+		case <-tick.C:
+			s.claimsTick()
 		case batch, ok := <-s.tr.Records():
 			if !ok {
 				return nil
