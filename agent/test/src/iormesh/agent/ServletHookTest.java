@@ -157,7 +157,7 @@ final class ServletHookTest {
     static void recorded() throws Exception {
         List<Got> got = new ArrayList<>();
         Path dir = Files.createTempDirectory("iormesh-servlet-test");
-        Hooks.openRing(dir.toString(), 1 << 16);
+        Hooks.openRing(dir.toString(), 1 << 16, false);
         try {
             Class<?> c = rewritten(got);
             check(!serve(c, (q, s) -> { }, new Req(), new Resp()), "served");
@@ -176,7 +176,7 @@ final class ServletHookTest {
     static void special() throws Exception {
         List<Got> got = new ArrayList<>();
         Path dir = Files.createTempDirectory("iormesh-servlet-test");
-        Hooks.openRing(dir.toString(), 1 << 16);
+        Hooks.openRing(dir.toString(), 1 << 16, false);
         try {
             Class<?> c = rewritten(got);
             Req forward = new Req();
@@ -213,7 +213,7 @@ final class ServletHookTest {
     static void nested() throws Exception {
         List<Got> got = new ArrayList<>();
         Path dir = Files.createTempDirectory("iormesh-servlet-test");
-        Hooks.openRing(dir.toString(), 1 << 16);
+        Hooks.openRing(dir.toString(), 1 << 16, false);
         try {
             Class<?> c = rewritten(got);
             Object inner = c.getConstructor(HttpServlet.Body.class).newInstance(
@@ -238,7 +238,7 @@ final class ServletHookTest {
     static void javax() throws Exception {
         List<Got> got = new ArrayList<>();
         Path dir = Files.createTempDirectory("iormesh-servlet-test");
-        Hooks.openRing(dir.toString(), 1 << 16);
+        Hooks.openRing(dir.toString(), 1 << 16, false);
         try {
             Class<?> c = rewritten(got, javax.servlet.http.HttpServlet.class);
             Object inner = c.getConstructor(javax.servlet.http.HttpServlet.Body.class)
@@ -270,7 +270,7 @@ final class ServletHookTest {
     static void forwarded() throws Exception {
         List<Got> got = new ArrayList<>();
         Path dir = Files.createTempDirectory("iormesh-servlet-test");
-        Hooks.openRing(dir.toString(), 1 << 16);
+        Hooks.openRing(dir.toString(), 1 << 16, false);
         try {
             Class<?> c = rewritten(got);
             for (String h : List.of("X-Forwarded-For", "forwarded")) {

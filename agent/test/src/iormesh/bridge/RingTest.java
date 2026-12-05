@@ -468,7 +468,7 @@ public final class RingTest {
     static void resync() throws Exception {
         Path dir = Files.createTempDirectory("iormesh-ring-test");
         Hooks.configure(5, true, false);
-        Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY);   // a fresh table too
+        Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY, false);   // a fresh table too
         Ring r = Hooks.ring;
         Hooks.describeHook(3, "write", "java/io/FileOutputStream", "write", "writeBytes", "write");
         ByteBuffer b = map(r.path());
@@ -752,7 +752,7 @@ public final class RingTest {
     static void release() throws Exception {
         Path dir = Files.createTempDirectory("iormesh-ring-test");
         Hooks.claim();
-        String path = Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY);
+        String path = Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY, false);
         Hooks.release();
         check(!Files.exists(Path.of(path)), "ring file deleted");
         check(Hooks.ring == null, "no ring");
@@ -857,7 +857,7 @@ public final class RingTest {
      */
     static void partialResend() throws Exception {
         Path dir = Files.createTempDirectory("iormesh-ring-test");
-        Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY);
+        Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY, false);
         Ring r = Hooks.ring;
         try {
             Hooks.describeHook(3, "write", "java/io/FileOutputStream", "write", "writeBytes",
@@ -889,7 +889,7 @@ public final class RingTest {
      */
     static void oldReaderThenNew() throws Exception {
         Path dir = Files.createTempDirectory("iormesh-ring-test");
-        Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY);
+        Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY, false);
         Ring r = Hooks.ring;
         try {
             Watermarks.Resync s = new Watermarks.Resync();
@@ -1010,7 +1010,7 @@ public final class RingTest {
     private static java.util.concurrent.atomic.AtomicInteger dormancyRing() throws IOException {
         Path dir = Files.createTempDirectory("iormesh-ring-test");
         Hooks.configure(5, true, false);
-        Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY);
+        Hooks.openRing(dir.toString(), Ring.MIN_CAPACITY, false);
         java.util.concurrent.atomic.AtomicInteger walks =
                 new java.util.concurrent.atomic.AtomicInteger();
         Hooks.stacks = () -> {

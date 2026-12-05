@@ -202,11 +202,6 @@ public final class Hooks {
         stacks = stack ? WALK : NO_WALK;
     }
 
-    /** {@link #openRing(String, long, boolean)} for a live attach. */
-    public static String openRing(String dir, long capacity) throws java.io.IOException {
-        return openRing(dir, capacity, false);
-    }
-
     /**
      * Creates and maps the ring in the tracer's spool directory and
      * returns its path; install time, before warmUp, so the warm-up

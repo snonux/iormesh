@@ -317,11 +317,10 @@ then the features and changes of the latest round.
   ([decisions.md](docs/decisions.md) #63).
 - `req_seq` no longer pairs the wrong requests of a connection when
   an earlier session read one end's ring or a later one loaded its
-  agent: an end numbers only a connection its ring holds whole. The
-  agent marks a `-javaagent` load in the ring header, so a
-  connection open before the session keeps its `req_seq` where the
-  ring holds the JVM's whole history, and loses it after a live
-  attach or an earlier session's read
+  agent: an end numbers only a connection the session saw begin
+  after its ring was whole; one open before the session has no
+  `req_seq`. The agent marks a `-javaagent` load in the ring
+  header, which the tracer does not use yet
   ([decisions.md](docs/decisions.md) #62).
 - Start-time and late attach never send one JVM a second SIGQUIT
   ([java-attach.md](docs/java-attach.md)).

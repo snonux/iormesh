@@ -127,56 +127,30 @@ func (c wholeCase) run(t *testing.T) (cli, srv []uint32) {
 
 // startCase is one history of connection c1, open before the session,
 // between a client (jvmPID) and a server (peerPID) whose agents may have
-// been loaded at their JVM's start (owner's decision on task 0s4).
+// been loaded at their JVM's start.
 type startCase struct {
 	cliStart, srvStart bool // the ring's AtStart
 	srvRead            bool // an earlier session read the server's ring
-	// oldEnds edits the ends of the client's old records (nil: as the
-	// request's).
-	oldEnds func(r *agentspool.HTTP)
-	// oldEdit edits the server's second old record.
-	oldEdit          func(r *agentspool.HTTP)
-	wantCli, wantSrv []uint32
-}
-
-func startCases() map[string]startCase {
-	partial := func(r *agentspool.HTTP) { r.Local = ""; r.Remote = "" }
-	return map[string]startCase{
-		// Both rings hold c1 since their JVM's start: each end counts its
-		// two old requests, which take their ordinals without events.
-		"both at start": {cliStart: true, srvStart: true,
-			wantCli: []uint32{3, 4}, wantSrv: []uint32{3, 4}},
-		"server attached late": {cliStart: true,
-			wantCli: []uint32{3, 4}, wantSrv: []uint32{0, 0}},
-		"server read before": {cliStart: true, srvStart: true, srvRead: true,
-			wantCli: []uint32{3, 4}, wantSrv: []uint32{0, 0}},
-		// An old record that names no end may have been c1's: the count
-		// is not sure, so the end numbers none of c1's.
-		"old record without ends": {cliStart: true, srvStart: true, oldEnds: partial,
-			wantCli: []uint32{0, 0}, wantSrv: []uint32{3, 4}},
-		// An old record of another connection does not count on c1.
-		"old record elsewhere": {cliStart: true, srvStart: true,
-			oldEnds: func(r *agentspool.HTTP) { r.Local = "127.0.0.1:40009" },
-			wantCli: []uint32{1, 2}, wantSrv: []uint32{3, 4}},
-		// An old request retried by its library stops c1's count.
-		"old retry": {cliStart: true, srvStart: true,
-			oldEdit: func(r *agentspool.HTTP) { r.Unordered = true },
-			wantCli: []uint32{3, 4}, wantSrv: []uint32{0, 0}},
-	}
 }
 
 // TestJavaJoinHTTPOpenConnectionFromStart: a connection open before the
-// session keeps req_seq on an end whose agent was loaded at its JVM's
-// start and whose ring no other reader consumed — its old requests,
-// read before the snapshot that names the connection, take their
-// ordinals — and on no other end.
+// session gets no req_seq on either end, even when both agents were
+// loaded at their JVM's start and no other reader read their rings
+// (owner's choice on task 0s4, decisions.md #62): its requests from
+// before the session could be matched to it only by its ends, which an
+// earlier connection on a reused port shares. Numbering such a
+// connection waits for a per-connection id in HTTP records (task 9u4).
 func TestJavaJoinHTTPOpenConnectionFromStart(t *testing.T) {
-	for name, c := range startCases() {
+	for name, c := range map[string]startCase{
+		"both at start":        {cliStart: true, srvStart: true},
+		"server attached late": {cliStart: true},
+		"server read before":   {cliStart: true, srvStart: true, srvRead: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			cli, srv := c.run(t)
-			if !reflect.DeepEqual(cli, c.wantCli) || !reflect.DeepEqual(srv, c.wantSrv) {
-				t.Errorf("req_seq client %v, server %v; want %v, %v", cli, srv, c.wantCli,
-					c.wantSrv)
+			if want := []uint32{0, 0}; !reflect.DeepEqual(cli, want) ||
+				!reflect.DeepEqual(srv, want) {
+				t.Errorf("req_seq client %v, server %v; want none", cli, srv)
 			}
 		})
 	}
@@ -194,14 +168,8 @@ func (c startCase) run(t *testing.T) (cli, srv []uint32) {
 		}
 		s := jt.request(done-100, p, srvEnd, cliEnd)
 		s.Server = true
-		k := jt.request(done, p, cliEnd, srvEnd)
-		if i < 2 && c.oldEnds != nil {
-			c.oldEnds(&k)
-		}
-		if i == 1 && c.oldEdit != nil {
-			c.oldEdit(&s)
-		}
-		srvRecs, cliRecs = append(srvRecs, s), append(cliRecs, k)
+		srvRecs = append(srvRecs, s)
+		cliRecs = append(cliRecs, jt.request(done, p, cliEnd, srvEnd))
 	}
 	cr := jt.ring(append(cliRecs, jt.watermark(at+40_000_000))...)
 	sr := jt.ring(append(srvRecs, jt.watermark(at+40_000_000))...)
@@ -222,21 +190,18 @@ func (c startCase) run(t *testing.T) (cli, srv []uint32) {
 }
 
 // TestJavaJoinHTTPOpenLoopbackFromStart: a same-JVM loopback connection
-// open before the session has both ends in one process and one conn_id;
-// each end starts from its own side's old requests only.
+// open before the session, in a JVM whose agent was loaded at its
+// start, gets no req_seq on either end either.
 func TestJavaJoinHTTPOpenLoopbackFromStart(t *testing.T) {
 	jt := newJoinTest(t)
 	jt.atStart = true
 	at := jt.now + 10_000_000
 	var recs []agentspool.Record
-	for i, done := range []uint64{at - 2_000_000, at - 1_000_000, at + 20_000_000} {
+	for i, done := range []uint64{at - 2_000_000, at + 20_000_000} {
 		p := fmt.Sprint("/", i)
 		s := jt.request(done-100, p, srvEnd, cliEnd)
 		s.Server = true
-		recs = append(recs, s)
-		if i != 1 { // the client's old request before /1 is elsewhere
-			recs = append(recs, jt.request(done, p, cliEnd, srvEnd))
-		}
+		recs = append(recs, s, jt.request(done, p, cliEnd, srvEnd))
 	}
 	jt.ring(append(recs, jt.watermark(at+40_000_000))...)
 	jt.from(at)
@@ -252,8 +217,8 @@ func TestJavaJoinHTTPOpenLoopbackFromStart(t *testing.T) {
 			got = append(got, e.HTTP.ReqSeq)
 		}
 	}
-	if !reflect.DeepEqual(got, []uint32{3, 2}) {
-		t.Errorf("req_seq server, client = %v, want 3 2", got)
+	if !reflect.DeepEqual(got, []uint32{0, 0}) {
+		t.Errorf("req_seq server, client = %v, want none", got)
 	}
 }
 
@@ -357,7 +322,9 @@ func TestConnIndexBorn(t *testing.T) {
 	}{
 		"connect":          {[]schema.Event{endsEvent(schema.KindConnect, nil, nil)}, true},
 		"accept":           {[]schema.Event{endsEvent(schema.KindAccept, nil, nil)}, true},
+		"established":      {[]schema.Event{tcp(str("ESTABLISHED"), nil)}, true},
 		"syn_sent":         {[]schema.Event{tcp(str("SYN_SENT"), nil)}, true},
+		"syn_recv":         {[]schema.Event{tcp(str("SYN_RECV"), nil)}, true},
 		"new_syn_recv":     {[]schema.Event{tcp(str("NEW_SYN_RECV"), nil)}, true},
 		"close_wait first": {[]schema.Event{tcp(str("CLOSE_WAIT"), nil)}, false},
 		"fin_wait1 first":  {[]schema.Event{tcp(str("FIN_WAIT1"), nil)}, false},
@@ -372,7 +339,7 @@ func TestConnIndexBorn(t *testing.T) {
 			for i := range c.evs {
 				x.observe(&c.evs[i])
 			}
-			if got := x.isBorn(jvmPID, "c1"); got != c.born {
+			if _, got := x.born[connKey{jvmPID, "c1"}]; got != c.born {
 				t.Errorf("born %v, want %v", got, c.born)
 			}
 		})

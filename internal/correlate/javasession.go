@@ -20,13 +20,11 @@ import "slices"
 // a JVM can stamp its own records as it likes, and so hide or show only
 // its own requests.
 //
-// A skipped record still counts where the session's own depend on it:
-// on a connection open before the session, where the ring holds the
-// JVM's whole history, an earlier request takes its ordinal (reqSeq,
-// javaold.go, decisions.md #62), as both ends of a connection must count
-// the same requests, and stops the numbering as it would have (a retried
-// or unordered request); a sendAsync marker (no request, never queued)
-// stops it in record.
+// A skipped record still counts where the session's own depend on it: a
+// sendAsync marker (no request, never queued) stops the numbering in
+// record. An earlier request takes no ordinal: a connection open before
+// the session is numbered on neither end, and one the session saw begin
+// carried none of them (decisions.md #62).
 // Brackets and the dictionary records are left alone: they become no
 // event of their own.
 
@@ -109,16 +107,12 @@ func (j *JavaJoin) beforeSession(h pendingHTTP) bool {
 	return exit < h.v.from
 }
 
-// skipOld counts a record from before the session, which gets no event.
-// An HTTP request is tallied by its ends (noteOld), to take its place in
-// the numbering of a connection open before the session (javaold.go);
-// its stack is not resolved, so it puts no row into the method table.
+// skipOld counts a record from before the session, which gets no event
+// and takes no ordinal (decisions.md #62); its stack is not resolved, so
+// it puts no row into the method table.
 // A request that completed before the session ran its I/O before it too,
 // so the session's socket index (the join by the thread's own I/O
 // included) knows no more of it than its ends.
 func (j *JavaJoin) skipOld(h pendingHTTP) {
 	j.stats.BeforeSession++
-	if h.dns == nil {
-		h.v.noteOld(h.rec)
-	}
 }

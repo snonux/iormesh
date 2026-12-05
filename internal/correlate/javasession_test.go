@@ -115,9 +115,10 @@ func TestJavaJoinSessionStartBoundary(t *testing.T) {
 // TestJavaJoinSessionStartKeepsNumbering: an old request gets no event,
 // and on a connection the session saw begin it takes no ordinal — it
 // was an earlier connection's on the same ends, even one that stops a
-// count — so the session's request on it is 1 (task 0s4). An old
-// request on a connection open before the session does take its
-// ordinal: TestJavaJoinHTTPOpenConnectionFromStart.
+// count — so the session's request on it is 1 (task 0s4), also in a
+// ring whose agent was loaded at its JVM's start. A connection open
+// before the session is numbered on neither end:
+// TestJavaJoinHTTPOpenConnectionFromStart.
 func TestJavaJoinSessionStartKeepsNumbering(t *testing.T) {
 	for name, edit := range map[string]func(*agentspool.HTTP){
 		"plain":     func(*agentspool.HTTP) {},

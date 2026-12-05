@@ -136,10 +136,9 @@ A request that began before and completed after it is in the trace
 whole, with its real start, latency and `held`: the only event that
 may begin earlier. The others are left out — no event, no method
 row — and counted in the summary line (`, before the session N`),
-not as loss. On a connection still open when the session began
-they still take their ordinals (`req_seq`), where the ring holds
-the JVM's whole history (below), so both ends count alike, and an
-earlier `sendAsync` still stops the numbering. So the first
+not as loss. They take no ordinal (`req_seq`): a connection still
+open when the session began is numbered on neither end (below),
+and an earlier `sendAsync` still stops the numbering. So the first
 session on a JVM started earlier with
 `-javaagent` no longer shows what it served before, and a host name
 resolved only then has no `dns` event until its next new mapping.
@@ -169,26 +168,21 @@ reader last drained the ring up to its head (task zr4,
 decisions.md #60): its `agent lost` and the drops that stop
 `req_seq` are its own, not an earlier session's. Drops while no
 session read the ring do count: the next session reads what the
-agent kept, and those records can still take their ordinals.
+agent kept.
 
-Those ordinals pair the two ends only if both rings hold every
-request of the connection (task 0s4, decisions.md #62). A JVM's
-end numbers a connection the session saw begin after the agent
-created its ring and, when another reader had read the ring before
-this session took it, after that take. A connection open before
-the session it numbers only when the ring holds the JVM's whole
-history: the agent came with `-javaagent` (it marks that in the
-ring header) and no other reader consumed any of the ring. Its
-requests from before the session then count first, matched to the
-connection by the ends they name; one that names too few to tell
-leaves the connection unnumbered on that end. A live attach, an
-agent older than that mark, or a ring another session read gives
-such a connection no `req_seq` on that end: its hops pair by time.
-Two edges remain: a connection begun while a live attach was still
-installing its HTTP hooks can still be numbered short, and an
-earlier connection on the same ends, before the session, counts
-too: the server's end counts it and its client's does not when
-another client process held it, on a port since reused.
+Ordinals pair the two ends only if both rings hold every request
+of the connection (task 0s4, decisions.md #62). A JVM's end
+numbers a connection the session saw begin after the agent created
+its ring and, when another reader had read the ring before this
+session took it, after that take. A connection open before the
+session gets no `req_seq` on either end: its hops pair by time.
+That holds even for agents loaded with `-javaagent`, which mark
+that in the ring header: matching the requests from before the
+session to the connection by its ends would count an earlier
+connection on a reused port, so numbering open connections waits
+for a per-connection id in the agent's records. One edge remains:
+a connection begun while a live attach was still installing its
+HTTP hooks can still be numbered short.
 
 ### Another session's ring
 

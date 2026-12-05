@@ -15,7 +15,7 @@ public final class SecurityProbe {
 
     public static void main(String[] args) throws Exception {
         Hooks.configure(5, true, false);
-        Hooks.openRing(args[0], 1L << 16);
+        Hooks.openRing(args[0], 1L << 16, false);
         ClassProbe.run(() -> {
             Hooks.enter(3);
             Hooks.exit(3);

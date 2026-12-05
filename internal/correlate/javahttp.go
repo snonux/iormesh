@@ -489,15 +489,6 @@ func (j *JavaJoin) reqSeq(v *jvm, conn string, r agentspool.HTTP) uint32 {
 		return 0
 	}
 	k := connSeq{v.pid, conn, r.Server}
-	if _, counting := j.conns.seq[k]; !counting && !j.conns.isBorn(v.pid, conn) {
-		// Open before the session on a ring whole since the JVM's
-		// start (whole): its old requests come first.
-		base, ok := v.oldBase(j.conns.keys[connKey{v.pid, conn}], r.Server)
-		j.conns.seq[k] = base
-		if !ok {
-			j.conns.seq[k] = seqStopped
-		}
-	}
 	// An unordered record (a sendAsync completion, stamped after the
 	// app's callbacks) used one request of the connection at a place in
 	// its order the stamp cannot tell: no ordinal, and none after it.
@@ -516,22 +507,17 @@ func (j *JavaJoin) reqSeq(v *jvm, conn string, r agentspool.HTTP) uint32 {
 // reader had read. An end counts from its ring's first record, so one
 // whose ring began later than the connection's would number its
 // requests below the other end's and pair the wrong ones. A connection
-// already open when the session began has no known start: an end
-// numbers it only when its ring holds every request since the JVM's
-// start (fromStart, the owner's choice), counting its requests from
-// before the session first (javaold.go).
+// already open when the session began has no known start: neither end
+// numbers it, also when the agent was loaded at the JVM's start
+// (Header.AtStart). Its requests from before the session could be
+// matched to it only by its ends, which an earlier connection on a
+// reused port shares (on the server's side another client's, on the
+// client's a restarted or other server's), so the ends' counts could
+// differ: the owner chose no ordinal until HTTP records carry a
+// per-connection id (task 9u4).
 func (j *JavaJoin) whole(v *jvm, conn string) bool {
 	born, ok := j.conns.born[connKey{v.pid, conn}]
-	if !ok {
-		return v.fromStart
-	}
-	return born >= v.wholeFrom
-}
-
-// isBorn reports whether the session saw pid's connection conn begin.
-func (x *connIndex) isBorn(pid uint32, conn string) bool {
-	_, ok := x.born[connKey{pid, conn}]
-	return ok
+	return ok && born >= v.wholeFrom
 }
 
 // netHTTPNumbered reports whether a request may be numbered as far as

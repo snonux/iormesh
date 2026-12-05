@@ -22,7 +22,9 @@ type Header struct {
 	// premain), before any of the application's code ran, so the ring
 	// has held every HTTP record of the JVM since (task 0s4,
 	// decisions.md #62). An older agent, and a live attach, leave it
-	// false.
+	// false. The tracer does not use it yet: numbering the connections
+	// open before a session waits for a per-connection id in HTTP
+	// records (task 9u4).
 	AtStart bool
 }
 

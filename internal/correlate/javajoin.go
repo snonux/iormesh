@@ -440,7 +440,6 @@ func (j *JavaJoin) addRing(r AgentRing) {
 	pid := uint32(h.PID)
 	comm, start := j.cfg.ProcInfo(pid)
 	v := newJVM(r, pid, start, h.CreatedMono, j.boot(h.CreatedMono))
-	v.fromStart = h.AtStart
 	// The comm from /proc until a joined event brings the traced one: an
 	// http event may come before any of its JVM's syscall events.
 	v.comm = comm
@@ -513,12 +512,10 @@ func (j *JavaJoin) accept(v *jvm) bool {
 // taken notes a successful Take of v's ring: when another reader had
 // consumed records before it, the ring holds whole only the connections
 // that began from now on (JavaJoin.whole), as the requests of the
-// others may be among what that reader took — also when its agent was
-// loaded at the JVM's start.
+// others may be among what that reader took.
 func (j *JavaJoin) taken(v *jvm) {
 	if v.ring.ReadByOthers() {
 		v.wholeFrom = max(v.wholeFrom, j.cfg.Clock())
-		v.fromStart, v.old = false, nil
 	}
 }
 

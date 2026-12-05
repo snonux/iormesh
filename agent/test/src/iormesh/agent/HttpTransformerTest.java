@@ -142,7 +142,7 @@ final class HttpTransformerTest {
         Class<?> c = new BoundaryTransformerTest.OneClassLoader("iormesh.agent.HttpFixture", after)
                 .loadClass("iormesh.agent.HttpFixture");
         Path dir = Files.createTempDirectory("iormesh-http-test");
-        Hooks.openRing(dir.toString(), 1 << 16);
+        Hooks.openRing(dir.toString(), 1 << 16, false);
         try {
             Object f = c.getConstructor(String.class).newInstance("n");
             equal("n:req", c.getMethod("send", String.class).invoke(f, "req"), "send");
@@ -248,7 +248,7 @@ final class HttpTransformerTest {
         Class<?> c = new BoundaryTransformerTest.OneClassLoader("iormesh.agent.HttpFixture", after)
                 .loadClass("iormesh.agent.HttpFixture");
         Path dir = Files.createTempDirectory("iormesh-http-test");
-        Hooks.openRing(dir.toString(), 1 << 16);
+        Hooks.openRing(dir.toString(), 1 << 16, false);
         try {
             Object f = c.getConstructor(String.class).newInstance("n");
             equal("a/b", c.getMethod("pair", String.class, long.class, String.class)

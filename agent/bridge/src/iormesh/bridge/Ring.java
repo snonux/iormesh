@@ -267,9 +267,10 @@ public final class Ring {
 
     /**
      * {@link #create(Path, long)}, saying whether the agent was loaded at
-     * the JVM's start (premain): the tracer then knows the ring holds
-     * every HTTP request of the JVM, also on the connections opened
-     * before its session (decision #62).
+     * the JVM's start (premain), so the ring holds every HTTP request of
+     * the JVM (decision #62). The tracer reads the word but does not act
+     * on it yet: numbering the connections opened before its session
+     * waits for a per-connection id in HTTP records (task 9u4).
      */
     static Ring create(Path dir, long capacity, boolean atStart) throws IOException {
         return create(dir, capacity, (b, c, pid) -> writeHeader(b, c, pid, atStart));

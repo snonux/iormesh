@@ -61,7 +61,8 @@ const (
 	// (premain), so the ring has held every HTTP record since. The agent
 	// writes it with the header, before the magic; an older agent left it
 	// zero, so, like the epoch, it did not bump Version. The other bits
-	// are reserved and ignored.
+	// are reserved and ignored. Read into Header.AtStart, which the
+	// tracer does not act on yet (task 9u4).
 	offLoaded       = 48
 	offHead         = 64
 	offTail         = 128

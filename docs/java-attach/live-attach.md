@@ -134,9 +134,9 @@ the JVM's own socket: the tracer still listens on nothing.
   arms the ones already initialized).
   Likewise a connection open before the attach gets no `req_seq`
   on this JVM's end, as its ring lacks the connection's earlier
-  requests; a `-javaagent` load marks its ring as whole from the
-  JVM's start and keeps it
-  ([sessions.md](sessions.md#only-the-sessions-own-requests),
+  requests (a connection open before the session gets none under
+  `-javaagent` either;
+  [sessions.md](sessions.md#only-the-sessions-own-requests),
   decisions.md #62).
 - **JEP 451's warning.** From JDK 21 on, a JVM that loads an agent
   dynamically prints four lines on its own stderr:
