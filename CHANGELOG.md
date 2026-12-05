@@ -63,13 +63,14 @@ then the features and changes of the latest round.
   per-path counts ([output-contract.md](docs/output-contract.md)).
 - `-listen-port` sessions follow the port to a restarted owner
   within `-listen-grace` ([trace-scope.md](docs/trace-scope.md)).
-- `iormesh run -follow-local`: also trace the local processes the
-  targets talk to over TCP, and over UDP where a connect ties the
-  two sockets (#56; unconnected pairs, multicast and broadcast are
-  left out), in both directions, with
+- Following local peers: `iormesh run` also traces the local
+  processes the targets talk to over TCP, and over UDP where a
+  connect ties the two sockets (#56; unconnected pairs, multicast
+  and broadcast are left out), in both directions, with
   `-follow-local-hops` and `-follow-local-max` as optional
-  limits. Off by default for now, and never in sessions
-  `iormeshctl` deploys, on hosts or in pods, whose containers set
+  limits. On by default, `-follow-local=false` turns it off
+  (below, "Changed"); never in sessions `iormeshctl` deploys, on
+  hosts or in pods, whose containers set
   `IORMESH_FOLLOW_LOCAL=false`
   ([trace-scope.md](docs/trace-scope.md#following-local-peers),
   decisions.md #45). At most 8192 followed processes are traced,
@@ -111,6 +112,16 @@ then the features and changes of the latest round.
 
 ### Changed
 
+- `iormesh run` follows local peers by default (task xq4,
+  decisions.md #45). `-follow-local=false` opts a run out, and
+  after HOST in `iormeshctl add` a project, which deploy, ensure
+  and restarts keep. Off by default, and on only with
+  `-follow-local`, inside a pod or any other container
+  (`KUBERNETES_SERVICE_HOST`, the variable `container`,
+  `/.dockerenv`, `/run/.containerenv`); confined sessions never
+  follow. The start line says whether the run follows, and if
+  not, why
+  ([trace-scope.md](docs/trace-scope.md#following-local-peers)).
 - A session that follows names the first 256 followed processes on
   stderr, then says that it names no more, and its summary ends with
   `local peers followed N` (task uq4). The cost of following and

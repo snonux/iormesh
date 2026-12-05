@@ -2,14 +2,16 @@
 
 Part of [Security & scope](../security.md).
 
-`iormesh run -follow-local` follows the processes of the same
-server that its traced processes talk to, of any program and any
-user ([trace-scope.md](../trace-scope.md#following-local-peers),
+`iormesh run` follows the processes of the same server that its
+traced processes talk to, of any program and any user, by default
+([trace-scope.md](../trace-scope.md#following-local-peers),
 decision #45 in [decisions.md](../decisions.md)). So a user
 without any privilege on the host decides, by connecting, what a
 root session traces. Deployed sessions never follow
-([sudoers.md](sudoers.md)); this page is about a session started
-by hand with the flag. Each effect below has its limit. Numbers
+([sudoers.md](sudoers.md)), and a run in a pod or another
+container does not by default; this page is about a session
+started by hand on a host, which follows unless run with
+`-follow-local=false`. Each effect below has its limit. Numbers
 are from this laptop (Linux 7.3, 2026-12-04, task uq4,
 [the cost of following](../spikes/s3-overhead/following.md)).
 

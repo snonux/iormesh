@@ -18,6 +18,7 @@ requirement, limit and error.
 | `bootstrap` once, with sudo | the workload owner applies a prepare patch once (one rollout) |
 | the session is a systemd unit | the tracer is a debug (ephemeral) container or a sidecar |
 | segments in `/opt/iormesh/traces` | segments in the pod's `emptyDir`, until collect fetches them |
+| a deployed session never follows local peers | a tracer in a pod does not follow them either ([trace-scope.md](../trace-scope.md#following-local-peers)) |
 
 ## The path
 

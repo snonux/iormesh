@@ -32,7 +32,11 @@ ior source and what changed:
   tells it over stdin. The `TestFollowLocal*` tests run such
   nodes only in the mesh rig's private network namespaces, so
   no process of the machine can be followed, while the tracer
-  stays in the machine's own namespace. The rig's links are
+  stays in the machine's own namespace. Every other test traces
+  with `-follow-local=false` (the harness adds it unless a test
+  names `-follow-local`), since following is on by default and
+  their workloads run in the machine's namespaces, where a DNS
+  lookup alone would reach a real process. The rig's links are
   `veth` pairs. The four direction tests (TCP and UDP, outbound
   and inbound) also run on a bond (IPv4 and IPv6), a VLAN and a
   bridge, built in the client namespace

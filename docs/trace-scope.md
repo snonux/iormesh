@@ -129,17 +129,16 @@ has no sender.
 
 ## Following local peers
 
-A session traces its targets and their forked children. With
-`iormesh run -follow-local` it also follows the processes of the
-same server that its traced processes talk to over TCP, or over
-UDP where a connect ties them (below), and theirs in turn (decision
-#45). It is off unless asked for: the decision wants it on by
-default, and the sessions on one host keep out of each other's
-way (#55); what still keeps it off is in
-[#45's Status](decisions/decided/following/local-peers.md).
-`-follow-local=false` turns it off in any case, for the whole
-session; the session's start line says which it is. `iormeshctl
-expand` is another feature: it proposes peers on other hosts.
+A session traces its targets and their forked children. By default
+`iormesh run` also follows the processes of the same server that
+its traced processes talk to over TCP, or over UDP where a connect
+ties them (below), and theirs in turn (decision #45); the sessions
+on one host keep out of each other's way (#55).
+`-follow-local=false` turns it off for the whole session. It is
+off by default where the session is deployed or runs in a
+container (below), and the session's start line says whether it
+follows, and if not, why. `iormeshctl expand` is another feature:
+it proposes peers on other hosts.
 
 - **Both directions.** A live connection leads to the process
   that holds its other end, also when that is a child the server
@@ -378,19 +377,26 @@ Deployed sessions never follow. On a server, `iormesh start`, and
 In a pod, `iormeshctl` refuses the same flags for an entry. The
 containers it starts, `deploy/sidecar-patch.yaml` and
 `deploy/debug-profile.json` also set `IORMESH_FOLLOW_LOCAL=false`,
-which keeps following off even if a later release turns it on by
-default. It is a variable because an image is not tied to a
-version, and one older than the flag would refuse it and not
-start. Any value but a true one (`true`, `1`, …) turns the default
-off, and no value turns following on. A run with any of
-`POD_NAME`, `POD_NAMESPACE` and `POD_UID` set does not follow by
-default either. All containers made from the files in `deploy/`
-have those, so a sidecar from before the new variable stays off
-when only its image is updated. A session you start by hand in
-such a container cannot be told from a deployed one. It follows
-only with the flag `-follow-local`, which overrides all of this.
-A container you wrote yourself without any of these variables
-counts as a host.
+which keeps following off although it is on by default. It is a
+variable because an image is not tied to a version, and one older
+than the flag would refuse it and not start. Any value but a true
+one (`true`, `1`, …) turns the default off, and no value turns
+following on. A run with any of `POD_NAME`, `POD_NAMESPACE` and
+`POD_UID` set does not follow by default either. All containers
+made from the files in `deploy/` have those, so a sidecar from
+before the new variable stays off when only its image is updated.
+
+Nor does a run inside any other container, Kubernetes or plain:
+one with `KUBERNETES_SERVICE_HOST` or the variable `container` set
+(the kubelet, podman, systemd-nspawn and LXC set them), or with
+`/.dockerenv` (Docker) or `/run/.containerenv` (podman). The start
+line names the sign it saw, such as `not following local peers:
+inside a container (/.dockerenv exists) unless -follow-local asks
+for it`. A session you start by hand in a container cannot be told
+from a deployed one, so it follows only with the flag
+`-follow-local`, which overrides all of this. A container with
+none of these signs counts as a host: run there with
+`-follow-local=false` if it should not follow.
 
 ### What following costs
 

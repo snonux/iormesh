@@ -87,12 +87,14 @@ servers:
   Through the sudoers rule, `sudo iormesh run -follow-local` is
   refused, as every confined session refuses it, and so is the
   installed binary run from a `sudo -i` shell, which still carries
-  sudo's environment. Only a run with no sudo behind it, from
-  root's own login or `su -`, follows them (a build binary run
-  with your own full sudo is not confined either:
-  [sudoers](../security/sudoers.md))
-  ([trace-scope.md](../trace-scope.md#following-local-peers)): it
-  loads more slowly and a local user decides,
+  sudo's environment. A run with no sudo behind it, from root's
+  own login or `su -`, follows them by default, and
+  `-follow-local=false` turns that off (a build binary run with
+  your own full sudo is not confined either:
+  [sudoers](../security/sudoers.md)). In a pod or another
+  container only `-follow-local` makes it follow
+  ([trace-scope.md](../trace-scope.md#following-local-peers)).
+  A following session loads more slowly and a local user decides,
   by connecting, which processes it traces
   ([what it costs](../trace-scope.md#what-following-costs),
   [what a local user can cause](../security/following.md)).
