@@ -47,8 +47,8 @@ harmed", on [#55](claims.md)'s claims.
   it *follows* (#48's class). A target of any kind never yields, so
   explicit sessions that overlap keep today's first-come rule (#45).
   A following session looks at each tick of its loop and of its final
-  drain (every 200 ms; the drains since task wq4), after its prune, when it holds such a ring or one handed over; it
-  brings the scanner up to date first (#55's round without the lock:
+  drain (every 200 ms; the drains since task wq4), after its prune,
+  when it holds such a ring or one handed over; it brings the scanner up to date first (#55's round without the lock:
   about 50 µs when nothing is new). On a request it
   drains the ring once more, gives its lock up (the file and its
   mapping stay; nothing is unlinked), and decides the JVM's later
