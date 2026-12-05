@@ -813,28 +813,45 @@ static __always_inline __s32 iormesh_seed_role(struct sock *sk, int state) {
     return TCP_STATE_INITIAL_CLIENT;
 }
 
+// IORMESH_EEXIST is EEXIST, which vmlinux.h does not define: the answer of
+// a BPF_NOEXIST update to a key that is there.
+#define IORMESH_EEXIST 17
+
+// What iormesh_seed_register did with a socket.
+#define IORMESH_SEED_KEPT 0
+#define IORMESH_SEED_NEW 1
+#define IORMESH_SEED_FAILED 2
+
 // iormesh_seed_register registers sk to pid's descriptor fd, with that
-// process's start, as a connect would, and reports whether it did. A
-// socket registered already - by an earlier seeding, or by a connect or
-// accept that ran first - keeps its entry, start included, and is not
-// seeded again: the update is BPF_NOEXIST. The other
+// process's start, as a connect would, and reports what it did. A socket
+// registered already - by an earlier seeding, or by a connect or accept
+// that ran first, also one on another CPU between the lookup and the
+// update, whose BPF_NOEXIST update then answers -EEXIST - keeps its entry,
+// start included, and is not seeded again (IORMESH_SEED_KEPT). The other
 // order is possible too: an accept whose exit runs after the walk seeded
 // its socket emits its accept snapshot all the same, a second snapshot of
 // one socket, which the correlator binds to the same fd and role - harmless.
 // An entry of another inode is an earlier life's whose TCP_CLOSE run was
-// lost (sock_owner_map): it is dropped first.
+// lost (sock_owner_map): it is dropped first. Any other failed update
+// (IORMESH_SEED_FAILED: the LRU found no element to take, -ENOMEM, or the
+// root test's full plain hash, -E2BIG) leaves the socket unregistered and
+// with no snapshot - a lost record (task 3s4).
 static __always_inline int
 iormesh_seed_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino, __u64 start) {
     __u64 key = (__u64)sk;
     struct sock_owner owner = {.pid = pid, .fd = fd, .ino = ino, .start = start,
                                .check = iormesh_owner_check(key, pid, start)};
     struct sock_owner *old = bpf_map_lookup_elem(&sock_owner_map, &key);
+    long err;
 
     if (old && old->ino == ino)
-        return 0;
+        return IORMESH_SEED_KEPT;
     if (old)
         bpf_map_delete_elem(&sock_owner_map, &key);
-    return !bpf_map_update_elem(&sock_owner_map, &key, &owner, BPF_NOEXIST);
+    err = bpf_map_update_elem(&sock_owner_map, &key, &owner, BPF_NOEXIST);
+    if (!err)
+        return IORMESH_SEED_NEW;
+    return err == -IORMESH_EEXIST ? IORMESH_SEED_KEPT : IORMESH_SEED_FAILED;
 }
 
 // iormesh_seed_sock is the second iterator: every TCP socket of a traced
@@ -850,7 +867,10 @@ iormesh_seed_register(struct sock *sk, __u32 pid, __s32 fd, __u64 ino, __u64 sta
 // outside the tracer's PID namespace has pid 0 (pidns.c), so a pod's
 // tracer seeds its pod's processes only. A process taken on is activated
 // first (activate.c, decision #51), so its activation record comes before
-// the snapshot.
+// the snapshot. A socket whose registration failed gives no snapshot, and
+// that lost record is counted like a full ring's (ringbuf_drop_map, the
+// session's "lost records"; task 3s4): its later records are lost too,
+// uncounted, as nothing names its owner.
 SEC("iter/task_file")
 int iormesh_seed_sock(void *ctx) {
     struct iormesh_iter_task_file it;
@@ -858,7 +878,7 @@ int iormesh_seed_sock(void *ctx) {
     struct sock *sk;
     __u64 ino = 0, start;
     __u32 pid;
-    int state;
+    int state, seeded;
 
     if (!iormesh_iter_copy(&it, ctx))
         return 0;
@@ -874,13 +894,17 @@ int iormesh_seed_sock(void *ctx) {
     // pid's own start: both are of the task the walk visits.
     start = iormesh_seed_start((struct task_struct *)it.task);
     ev = iormesh_reserve_tcp_state((__u64)sk, pid, (__s32)it.fd, start);
-    if (!iormesh_seed_register(sk, pid, (__s32)it.fd, ino, start)) {
-        if (ev)
-            bpf_ringbuf_discard(ev, 0);
-        return 0;
-    }
+    seeded = iormesh_seed_register(sk, pid, (__s32)it.fd, ino, start);
+    // A failed reserve counted its drop: the snapshot is the one record
+    // lost, whether the socket registered or not.
     if (!ev)
         return 0;
+    if (seeded != IORMESH_SEED_NEW) {
+        if (seeded == IORMESH_SEED_FAILED)
+            ior_count_ringbuf_drop();
+        bpf_ringbuf_discard(ev, 0);
+        return 0;
+    }
     ev->oldstate = iormesh_seed_role(sk, state);
     ev->newstate = state;
     iormesh_read_sk_tuple(ev, sk);

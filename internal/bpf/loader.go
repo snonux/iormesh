@@ -74,6 +74,11 @@ type Config struct {
 	// one: the session's end-to-end test of decision #57 (the test-only
 	// IORMESH_TEST_LOSE_FORKS, internal/cli). Never set otherwise.
 	TestLoseForks bool
+	// TestFullOwnerMap loads sock_owner_map as a plain hash of one entry,
+	// taken at load by a key no socket has, so every socket registration
+	// fails (ownerfull.go): the root test of a failed seeding's count
+	// (task 3s4). Never set otherwise.
+	TestFullOwnerMap bool
 }
 
 const (
@@ -202,8 +207,10 @@ func (t *Tracer) load(cfg Config) error {
 		return fmt.Errorf("load BPF object: %w", withLoadHint(err, hostHintEnv()))
 	}
 	// Before the first entry: a creator that started before the epoch was
-	// forked before any entry existed (decision #51).
-	if err := errors.Join(t.takeEpoch(), t.readStartsKnown()); err != nil {
+	// forked before any entry existed (decision #51). The full owner map's
+	// filler too, a test's (Config.TestFullOwnerMap).
+	if err := errors.Join(t.takeEpoch(), t.readStartsKnown(),
+		t.fillOwnerMap(cfg.TestFullOwnerMap)); err != nil {
 		return err
 	}
 	t.started = map[uint32]bool{}
@@ -240,7 +247,9 @@ func (t *Tracer) setGlobals(cfg Config) error {
 	if err := t.setJavaMarks(cfg.JavaMarks); err != nil {
 		return err
 	}
-	return setFlag(t.module, "IORMESH_TEST_WIDEN", cfg.TestWiden)
+	// The test's full owner map is shaped here, before the load, too.
+	return errors.Join(setFlag(t.module, "IORMESH_TEST_WIDEN", cfg.TestWiden),
+		t.shrinkOwnerMap(cfg.TestFullOwnerMap))
 }
 
 // setFlag sets the load-time switch name to 1 if on, else 0.

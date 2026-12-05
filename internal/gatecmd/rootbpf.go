@@ -88,6 +88,7 @@ func RootBPFTests() []string {
 		"TestSockStaleOwnerOfLiveSocket",
 		"TestSockFinalSnapshot",
 		"TestSeedPreopenedConnection",
+		"TestSeedFailedRegistrationCounted",
 		"TestSeedPassCost",
 		"TestLoaderDeliversRecords",
 		"TestLoaderTargetsOnlyTheMap",

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	ibpf "git.buetow.org/iormesh/internal/bpf"
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/schema"
 )
@@ -92,7 +93,8 @@ func (c *preopenChild) stop() {
 // reads and writes on both ends carry one conn id; split into two hosts,
 // the ends rebuild one ISN pair and the merge fuses them. Seeding twice
 // adds nothing, and a bystander with a connection of its own, opened the
-// same way but not a target, gets no record.
+// same way but not a target, gets no record. The second seeding, which
+// finds both ends registered, counts no lost record (task 3s4).
 func TestSeedPreopenedConnection(t *testing.T) {
 	requireRoot(t)
 	child := startPreopenChild(t)
@@ -104,6 +106,7 @@ func TestSeedPreopenedConnection(t *testing.T) {
 			t.Fatalf("seed sockets: %v", err)
 		}
 	}
+	requireNoKernelLoss(t, tr)
 	child.exchange(t)
 	bystander.exchange(t)
 	evs := log.all(t)
@@ -125,6 +128,48 @@ func TestSeedPreopenedConnection(t *testing.T) {
 	checkDataConn(t, evs, child.pid(), info.ServerFd, schema.KindWrite, client.ConnID)
 	checkDataConn(t, evs, child.pid(), info.ClientFd, schema.KindRead, client.ConnID)
 	checkSplitFuses(t, evs, child.pid(), info)
+}
+
+// TestSeedFailedRegistrationCounted: a seeding whose owner update fails
+// drops the socket's initial snapshot, and the drop is counted as a lost
+// record (task 3s4). sock_owner_map is loaded full
+// (bpf.Config.TestFullOwnerMap), so both ends of the child's connection
+// fail to register: two lost records, and no initial tcp_state event.
+func TestSeedFailedRegistrationCounted(t *testing.T) {
+	requireRoot(t)
+	child := startPreopenChild(t)
+	cfg := seqTracerConfig(child.pid(), false)
+	cfg.TestFullOwnerMap = true
+	tr := openTracerWith(t, cfg)
+	log := collectRecords(tr)
+	if err := tr.SeedSockets(); err != nil {
+		t.Fatalf("seed sockets: %v", err)
+	}
+	l, err := tr.Losses()
+	if err != nil {
+		t.Fatalf("losses: %v", err)
+	}
+	if l.Kernel != 2 {
+		t.Errorf("lost records (kernel) %d after a seeding that could register neither end, want 2",
+			l.Kernel)
+	}
+	for _, e := range log.all(t) {
+		if e.PID == child.pid() && e.Event == schema.KindTCPState && e.Args.SockSnapshot != nil {
+			t.Errorf("fd %d: initial tcp_state event of an unregistered socket", e.FD)
+		}
+	}
+}
+
+// requireNoKernelLoss fails t if tr's kernel side lost a record.
+func requireNoKernelLoss(t *testing.T, tr *ibpf.Tracer) {
+	t.Helper()
+	l, err := tr.Losses()
+	if err != nil {
+		t.Fatalf("losses: %v", err)
+	}
+	if l.Kernel != 0 {
+		t.Errorf("lost records (kernel) %d, want 0", l.Kernel)
+	}
 }
 
 // checkInitial requires exactly one initial tcp_state event of pid's fd,

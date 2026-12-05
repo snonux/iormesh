@@ -124,6 +124,12 @@ func (c *seqChild) stop() {
 // aggregate false sends every read and write unfolded.
 func openSeqTracer(t *testing.T, pid uint32, aggregate bool) *ibpf.Tracer {
 	t.Helper()
+	return openTracerWith(t, seqTracerConfig(pid, aggregate))
+}
+
+// seqTracerConfig is openSeqTracer's configuration, for a test that
+// changes it before the open.
+func seqTracerConfig(pid uint32, aggregate bool) ibpf.Config {
 	probes := []ibpf.Probe{{Program: "handle_inet_sock_set_state", Category: "sock",
 		Event: "inet_sock_set_state"}}
 	for _, sc := range seqSyscalls {
@@ -136,8 +142,7 @@ func openSeqTracer(t *testing.T, pid uint32, aggregate bool) *ibpf.Tracer {
 	// folded calls when it exits (rwagg.c), else they reach userspace only
 	// at the tracer's Close, after these tests stopped reading.
 	probes = append(probes, ibpf.ControlProbes()...)
-	return openTracerWith(t, ibpf.Config{Pids: []uint32{pid}, Probes: probes,
-		NoAggregation: !aggregate})
+	return ibpf.Config{Pids: []uint32{pid}, Probes: probes, NoAggregation: !aggregate}
 }
 
 // recordLog drains a tracer's records while the traffic runs, so the ring

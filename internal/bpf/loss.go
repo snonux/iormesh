@@ -28,8 +28,11 @@ const perCPUStride = 8
 // into a drop event (docs/output-contract.md: loss is recorded, never silent -
 // and never inflated).
 type Losses struct {
-	// Kernel is the number of records the BPF programs could not reserve in
-	// the ring buffer (userspace backpressure), summed over CPUs.
+	// Kernel is the number of records the BPF programs lost, summed over
+	// CPUs: mostly those they could not reserve in the ring buffer
+	// (userspace backpressure), but also a child whose bound was not taken
+	// (activate.c) and a seeded socket's snapshot whose owner update
+	// failed (sock.c, iormesh_seed_sock; task 3s4).
 	Kernel uint64
 	// Missed is how often the kernel skipped one of the attached programs
 	// - the raw_syscalls dispatchers and the other tracepoint programs -

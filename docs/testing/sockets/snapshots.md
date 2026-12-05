@@ -117,3 +117,19 @@ laptop, about 1540 tasks: 2.3 to 3.6 ms for n = 0, 2.8 to 5.0 ms
 for n = 500, 7.6 to 13.5 ms for n = 2000 (log `bin/mq4-01` of the
 task's worktree). The times depend on the host's whole file table,
 so the test checks none; decision #54 uses them.
+
+A seeding whose owner update fails (task 3s4, 2026-12-05) used to
+drop the socket's initial snapshot without a count, so "lost
+records 0" did not rule it out. `iormesh_seed_sock` now counts it
+like a full ring's drop (`ringbuf_drop_map`); a socket a connect
+or accept registered first, also one that wins the race to the
+update (`-EEXIST`), is still no loss.
+`TestSeedFailedRegistrationCounted` (`internal/preopen_root_test.go`,
+in `mage bpfRootTest`) loads `sock_owner_map` as a plain hash of
+one entry, already taken (`bpf.Config.TestFullOwnerMap`, test
+only: an LRU map evicts rather than fills), seeds a preopen child,
+and requires two lost records and no initial event. It failed
+first (red) on the 7.3 laptop with `lost records (kernel) 0 after
+a seeding that could register neither end, want 2`.
+`TestSeedPreopenedConnection` now also requires no lost record
+after its two seedings, so a kept registration is never counted.
