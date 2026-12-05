@@ -171,11 +171,13 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   after a give (#58) keeps the session's first base, so its
   count goes on and holds the drops of the session that read in
   between. A mark word past its counter (the traced user owns
-  the file) counts from zero. The tracer alone writes and reads
-  the mark, in what was zero padding: the agent never reads it
-  and the format version stays; a tracer without it leaves the
-  last mark (or none), so the next session counts more, never
-  less. Rejected: a base at take from the counters as they are
+  the file) counts from zero; that guards against a stale or
+  broken mark, not against a hostile owner, who can lower the
+  counters themselves, so their loss counts were never proof.
+  The tracer alone writes and reads the mark, in what was zero
+  padding: the agent never reads it and the format version
+  stays; a tracer without it leaves the last mark (or none), so
+  the next session counts more, never less. Rejected: a base at take from the counters as they are
   (it hides the gap's drops, and with them a broken numbering),
   and per-session counters in the agent (a format change, no
   help for the agents already loaded).

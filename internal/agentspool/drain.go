@@ -71,6 +71,9 @@ func (r *Ring) DrainTo(v Visitor) (int, error) {
 	r.batch = r.batch[:0]
 	n := 0
 	err := guarded(func() error {
+		// The counters are read before the drain: a drop counted after
+		// this read may be of a record past the head this drain reaches,
+		// so it must stay for the next session (decision #60).
 		before := r.counters()
 		for {
 			ok, err := r.next()
