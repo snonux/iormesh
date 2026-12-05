@@ -366,6 +366,8 @@ func TestFollowWaitingEnds(t *testing.T) {
 		}
 	}
 	ft.wantWaiting(0)
+	// Named once when it is given up on (task wq4), not silently dropped.
+	ft.wantLog(1, "not following pid 20: still waiting after 5s for its fork record or exec verdict")
 }
 
 func (ft *followTest) wantWaiting(n int) {

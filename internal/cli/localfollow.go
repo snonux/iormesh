@@ -24,7 +24,8 @@ const followLocalDefault = false
 const (
 	// maxPeerRetries is how often a peer that has an entry in the
 	// kernel's maps already is tried again, once per tick (liveCheckEvery): its fork
-	// record, or the verdict on its exec, is on its way.
+	// record, or the verdict on its exec, is on its way. Past it the peer is
+	// named once and given up on (retryPeers).
 	maxPeerRetries = 25
 	// exitedPeerFor is how long an exited process stays in the graph after
 	// its last records were handled (pastProcess), so the result of a
@@ -668,8 +669,15 @@ func (s *session) retryPeers() error {
 	before := maps.Clone(l.waiting)
 	var again []incarnation
 	for p, tries := range before {
-		if _, ok := l.graph.traced(p); ok || tries > maxPeerRetries {
+		if _, ok := l.graph.traced(p); ok {
 			delete(l.waiting, p)
+			continue
+		}
+		if tries > maxPeerRetries {
+			// Given up on: named once, within the cap (name).
+			delete(l.waiting, p)
+			l.name(s, fmt.Sprint("waited ", p), "not following pid %d: still waiting after %v for its "+
+				"fork record or exec verdict", p.pid, maxPeerRetries*liveCheckEvery)
 			continue
 		}
 		again = append(again, p)
