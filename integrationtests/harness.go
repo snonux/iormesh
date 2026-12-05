@@ -405,15 +405,16 @@ func (h *Harness) startTracer(ws []*Workload, out string) (*process, error) {
 // judge. The following tests keep every process in the mesh rig's
 // namespaces and say -follow-local, or its opt-out, themselves.
 func (h *Harness) followArgs() []string {
-	for _, a := range h.TracerArgs {
-		if a == "-follow-local" || strings.HasPrefix(a, "-follow-local=") {
-			return h.TracerArgs
-		}
-	}
-	if h.FollowDefault {
+	if h.FollowDefault || slices.ContainsFunc(h.TracerArgs, namesFollowLocal) {
 		return h.TracerArgs
 	}
 	return append([]string{"-follow-local=false"}, h.TracerArgs...)
+}
+
+// namesFollowLocal reports whether a, a tracer argument, is -follow-local
+// with or without its value.
+func namesFollowLocal(a string) bool {
+	return a == "-follow-local" || strings.HasPrefix(a, "-follow-local=")
 }
 
 // Attach live-loads AttachAgent into w's JVM with `iormesh attach`,
