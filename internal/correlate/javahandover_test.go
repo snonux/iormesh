@@ -1,6 +1,7 @@
 package correlate
 
 import (
+	"slices"
 	"testing"
 
 	"git.buetow.org/iormesh/internal/agentspool"
@@ -99,6 +100,26 @@ func TestJavaRetake(t *testing.T) {
 	}
 	if got := jt.j.Rings(); len(got) != 1 || got[0].Released {
 		t.Errorf("rings %+v, want the one, read", got)
+	}
+	jt.close()
+}
+
+// TestJavaReleaseFreesNetHTTP (task wq4): a java.net.http record that
+// Release's last read filed past the ring's last watermark does not wait
+// for a watermark of a ring no longer read (UpstreamHold+Timeout, holding
+// every later event behind it): it goes out once the stream passed it, as
+// the JVM's syscall events are decided at once (pending).
+func TestJavaReleaseFreesNetHTTP(t *testing.T) {
+	jt, r, at := handedTest(t)
+	jt.sock(at+1000, "c1", "127.0.0.1", 40000, "127.0.0.1", 8080, "ESTABLISHED")
+	r.queue = append(r.queue, jt.netHTTP(at+30_000_000, "/x"))
+	if ok, err := jt.j.Release(jvmPID, jvmStart); !ok || err != nil {
+		t.Fatalf("release: %v, %v", ok, err)
+	}
+	jt.event(999, 1000, "write", at+60_000_000)
+	jt.pollAt(jt.now + 1)
+	if got := kinds(jt.sink.events); !slices.Contains(got, schema.KindHTTP) {
+		t.Errorf("events %v: the http record waits for a watermark that will not come", got)
 	}
 	jt.close()
 }

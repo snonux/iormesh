@@ -318,8 +318,10 @@ func (j *JavaJoin) httpReady() bool {
 	}
 	// A java.net.http client request also waits for its JVM's watermark
 	// to pass its stamp: then every sendAsync marker stamped before it
-	// has been read (netHTTPNumbered).
-	if h.dns == nil && h.rec.NetHTTP && !h.rec.Server && h.v.watermark < h.rec.ExitMono {
+	// has been read (netHTTPNumbered). A ring handed over (Release) is read
+	// no more, so no later watermark will come: it waits for none, as
+	// pending does not for the JVM's syscall events.
+	if h.dns == nil && h.rec.NetHTTP && !h.rec.Server && !h.v.released && h.v.watermark < h.rec.ExitMono {
 		return false
 	}
 	return j.maxEnd >= h.boot+j.cfg.Grace
