@@ -51,7 +51,7 @@ then open only the part you need.
   - [Targets the session did not
     see](decisions/decided/lost-records.md) — #57.
   - [Skipped programs named in a session](decisions/decided/lost-records.md)
-    — #64.
+    — #64, #67.
 - [Open — built on the default](decisions/open.md) — open questions raised for
   M2, M3 and M4, each with the default built.
   - [Open — raised for M2 (built on the
@@ -186,3 +186,5 @@ next free number is #67.
   build](decisions/decided/following/udp.md) — decided
 - **#66** [The held queue is
   bounded](decisions/decided/workload-overhead.md) — decided
+- **#67** [Sessions share the kernel's recursion guard, and it
+  stays](decisions/decided/lost-records.md) — decided

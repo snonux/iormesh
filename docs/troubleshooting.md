@@ -293,6 +293,15 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   close may have been skipped, not left open. A dispatcher
   (`handle_raw_sys_enter`, `handle_raw_sys_exit`) counts every
   syscall on its CPU, so its skips say little about the target.
+  Two sessions on one host show the same figure for the same
+  skip: the guard is one per CPU for the whole host, and both
+  sessions' programs on that tracepoint count it (one loss counted
+  twice). It comes in short bursts, with or without a second
+  session, and cannot be configured away. To judge a run, rerun it;
+  see [several sessions and the recursion
+  guard](trace-scope.md#several-sessions-and-the-recursion-guard)
+  and decision #67. A kernel that does not count these skips (upstream
+  v5.14 does not for classic tracepoints) shows 0 beside real skips.
 - **attach gap**: what a pattern-matched process did between its
   exec and the tracer attaching to it. Expected once per match.
 - **unpaired exits**: syscall exits whose enter record is missing

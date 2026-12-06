@@ -369,3 +369,85 @@ session never learned of.
     trace has up to one drop per skipped program per 200 ms poll instead
     of one; the dispatchers and the exec and exit programs skip together
     on a busy host, so a few more drop events.
+
+- **#67 Sessions share the kernel's recursion guard, and it stays** —
+  task qt4, 2026-12-06. Decided with the measurement; nothing in the
+  code changes.
+
+  **What it settles.** Several sessions at once (a supported setup,
+  #55) do not each get a guard of their own: the guard that skips
+  their classic tracepoint programs is one counter per CPU for the
+  whole host. Read on Linux v5.14's sources (el9's base) and Linux
+  7.3:
+  - `trace_call_bpf` (`kernel/trace/bpf_trace.c`), which runs the
+    programs of a classic tracepoint, does `__this_cpu_inc_return(
+    bpf_prog_active) != 1` and, when another BPF program already holds
+    the counter on that CPU, returns without running any program of the
+    event ("same or different"). `bpf_disable_instrumentation()`, taken
+    by `bpf()` map syscalls (`kernel/bpf/syscall.c`), raises the same
+    counter. Of iormesh's programs the dispatchers
+    (`raw_syscalls/sys_enter` and `sys_exit`) and
+    `handle_inet_sock_set_state` take this path; the `raw_tp` ones do
+    not ("raw tracepoints run despite `bpf_prog_active`").
+  - So a run of one session's program is skipped when any other BPF
+    program of the host, another session's, a kprobe of another tool or
+    the session's own, runs on that CPU, or when its task is inside a
+    `bpf()` map syscall: its own poll, another session's, `bpftool`.
+    On v5.14 `migrate_disable()` is `preempt_disable()` on a kernel
+    without PREEMPT_RT, so that holder cannot be preempted and the
+    guard is held for the length of the call or of the program; on 7.3
+    it can be, and a task preempted inside the syscall holds the guard
+    for a time slice (the mechanism `TestSkippedProgramNamed` forces,
+    #64).
+  - The per-program guard (`prog->active`, `recursion_misses` of
+    trampoline programs, `kernel/bpf/trampoline.c`) is a different
+    counter, one per loaded program: it is not shared between sessions,
+    whose programs are separate loads.
+  - Counting differs. Upstream v5.14 counts a skip of `trace_call_bpf`
+    nowhere (the `misses` of `trampoline.c` serve trampolines only); 7.3
+    calls `bpf_prog_inc_misses_counters` on every program of the event.
+    Two sessions on the same tracepoint share its program array, so one
+    skip is counted by both: two sessions report the same figure, as
+    seen. #64 records the counting as backported in el9's kernel; on a
+    kernel that does not count it, `skipped runs` stays 0 beside
+    real skips.
+
+  **Measured** (the laptop, Linux 7.3, 8 CPUs, bounded 8 s runs, four
+  workers writing a file and opening and closing loopback TCP
+  connections, no other load; task qt4's figures in
+  [trace-scope.md](../../trace-scope.md#several-sessions-and-the-recursion-guard)):
+  skips come in bursts, not at a rate, and a lone session has them.
+  One session: 4 of 6 runs skipped (56 to 129 runs of
+  `handle_inet_sock_set_state`), 2 skipped nothing. Two sessions on the
+  same workers: 4 of 6 runs (6 to 196, the same figure in both). One
+  session beside a second that traces an idle process: alone, 2 of 8
+  runs skipped (69, 72); with it, 4 of 8 (6, 16, 24, 32), the idle
+  session reporting the same figure as the busy one because it shares
+  the tracepoint. So the second session did not raise the odds
+  measurably; what it adds is the same count in its own summary. Only
+  the TCP state program skipped in the last series; the dispatchers
+  never did.
+
+  **Rejected: a way to give each session its own guard.**
+  - *Attach the programs as `raw_tp` or tracing programs (`fentry`,
+    `tp_btf`).* They skip no run for another program's sake, but also do
+    not stop a run from nesting inside another, on the same CPU, of the
+    same program. The programs keep per-CPU state that they update
+    without atomics (`syscall_aggregate_map`, the per-CPU drop and stat
+    maps, `syscall_enter_state`'s scratch) and that the guard keeps
+    from interleaving; an interrupt's nested run could corrupt it, and
+    per-program guards exist only from later kernels (el9's 5.14 has
+    none on raw tracepoints at all). A redesign with a recursion count
+    of its own in every program, tested on 5.14, is not a safe change
+    for losses that are already counted, and the loss it would remove is
+    one the target records tolerate: a skipped inet_sock_set_state run
+    is a missing state record, named by #64.
+  - *Keep a session off another's CPUs, or serialise their polls.*
+    The guard is held by every BPF program of the host, not only by
+    iormesh's, so this cannot remove the cause, only some of it.
+  - *Retry in the reader.* A skipped run leaves no record to retry.
+
+  **What is done.** The summary and the docs say it: `skipped runs`
+  from two sessions is one event counted twice, not two losses; the
+  two-project tests keep their retry on a loss (`untilNoLoss`).
+
