@@ -227,6 +227,14 @@ static __u64 iormesh_seed_start(struct task_struct *task) {
     return 50;
 }
 
+// sim_start is the exec'ing process's start, which iormesh_put_pending reads
+// (task ut4): 0, unknown, except in the scenario that has it.
+static __u64 sim_start;
+
+static __u64 iormesh_current_start(void) {
+    return sim_start;
+}
+
 static void sim_word(__u64 state, __u64 time);
 
 %s
@@ -291,6 +299,13 @@ static long sim_run(const char *name) {
     sim_follow = strstr(name, "followed") != NULL;
     if (!strcmp(name, "put_pending")) {
         sim_word(IORMESH_STATE_NONE, iormesh_take_bound());
+        return iormesh_put_pending(CHILD, iormesh_take_bound());
+    }
+    if (!strcmp(name, "put_pending_stale")) {
+        // An earlier process's UNANN word (bound 40) under a process that
+        // started at 50, the word an adoption that raced the exit hook left.
+        sim_start = 50;
+        sim_word(IORMESH_STATE_UNANN, 40);
         return iormesh_put_pending(CHILD, iormesh_take_bound());
     }
     if (!strcmp(name, "unput_pending")) {
@@ -396,6 +411,7 @@ static long sim_event(const char *name) {
 var wordReuseScenarios = []forkClassScenario{
 	{"put_pending", "put_pending 0", "0 P- 0 0 0"},
 	{"put_pending, reused", "put_pending 1", "1 U- 0 0 0 ="},
+	{"put_pending, stale word", "put_pending_stale 0", "0 P- 0 0 0"},
 	{"unput_pending", "unput_pending 0", "0 N- 0 0 0"},
 	{"unput_pending, reused", "unput_pending 1", "0 U- 0 0 0 ="},
 	{"rearm", "rearm 0", "1 U- 0 0 0"},

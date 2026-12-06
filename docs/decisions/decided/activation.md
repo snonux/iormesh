@@ -229,8 +229,13 @@ It settles what [#46](process-order.md) left open, uses
   - **Pending entries.** The exec watch inserts `PENDING(t)` only
     if the pid has no entry, or replaces a `PENDING` or `NONE`
     one by compare-and-exchange; it never replaces `UNANN` or
-    `TRACED`. So an explicit target's entry is never overwritten or
-    dismissed with an exec's. A match acts only on `PENDING(t)`
+    `TRACED`, except an `UNANN` word whose bound is older than the
+    exec'ing process's start: that is an earlier process's, left
+    when an adoption raced the exit hook (the exit cleared the hint
+    bit after the adoption inserted the word, so no exit finds it),
+    and it would hide this exec for good (task ut4). So an explicit
+    target's entry is never overwritten or dismissed with an exec's.
+    A match acts only on `PENDING(t)`
     with exactly the matched exec's time `t`, which it makes
     `UNANN(t)`; words are unique, so the equality is exact. A
     later `PENDING(x)` is left to its own record's verdict.

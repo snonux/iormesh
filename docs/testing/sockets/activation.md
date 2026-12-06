@@ -135,6 +135,12 @@ checks is not the host's before it forces a pid with clone3's
   as the exec record had no room either, removed it: the process was
   never traced. `TestPendingOnFollowed` now matches with a real bound
   as the exec's time, and the followed entry stays (`UF`, then `TF`).
+- **`TestAdoptStaleExec`** (task ut4): the end state of an adoption
+  that raced the exit hook, built by hand as the race cannot be
+  timed: an `UNANN` word of a gone process and no hint bit. A new
+  process at the pid that execs must be reported and its entry
+  `PENDING` (`P-`); the exec watch used to take the word for live
+  and hide the exec. el9 (5.14) is not checked yet.
 - **`TestAdoptSweep`** (flaw C): three words that never activated. The
   one whose pid has no process and the one whose process started after
   the bound (forked after the boot clock passed the next `/proc` tick)

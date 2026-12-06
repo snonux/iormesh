@@ -38,7 +38,9 @@ type ProcStart func(pid uint32) (start uint64, exists bool)
 // activation pass, which refuses a stranger exactly. The withdrawal is an
 // exchange of exactly the word read, never a delete, which could take a
 // newer entry of the pid; a NONE word goes with the group-dead exit of the
-// pid's next process. It returns how many it withdrew; the kernel counts
+// next process of the pid that sets its hint bit again (a fork hook, an
+// exec watch, an adoption): an adoption that raced the exit hook leaves a
+// word without its bit, which that exit cannot find. It returns how many it withdrew; the kernel counts
 // them, too (Withdrawn). On a host up for less than age no bound is old
 // enough, so it withdraws nothing.
 func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {

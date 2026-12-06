@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/unix"
 
@@ -50,6 +51,7 @@ var adoptChecks = map[string]func(first *classWorker) error{
 	"sweep":        checkSweep,
 	"link":         checkLink,
 	"promote":      checkPromote,
+	"stale-exec":   checkStaleExec,
 }
 
 // runAdoptCheck runs the check name in a private PID namespace.
@@ -422,6 +424,59 @@ func checkVerdict(first *classWorker) error {
 			"want false, P-, true, T-", stale, waiting, own, traced)
 	}
 	return nil
+}
+
+// TestAdoptStaleExec (task ut4): an adoption raced the exit hook of its
+// process: the exit dropped the entries, the adoption (hint bit still set)
+// inserted UNANN(bound), and the exit then cleared the bit. That interleaving
+// cannot be timed, so its end state is built: the word of a process that
+// is gone, with no hint bit. A new process at the pid that execs, as a
+// pattern session's candidate does, must have its exec judged: the watch
+// reports it and its entry is PENDING. Before the fix the word counted as
+// live, so the exec was neither reported nor judged.
+func TestAdoptStaleExec(t *testing.T) { runAdoptCheck(t, "stale-exec") }
+
+func checkStaleExec(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{ExecWatch: true})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	if err := staleWord(tr, first, adoptPid, types.ClassTarget); err != nil {
+		return err
+	}
+	if err := clearHintBit(tr, adoptPid); err != nil {
+		return err
+	}
+	if _, err := execAt(tr, first, adoptPid); err != nil {
+		return fmt.Errorf("the exec of a new process at pid %d, whose entry is an earlier process's "+
+			"stale UNANN word, was not reported: %w", adoptPid, err)
+	}
+	entries, err1 := rawEntries(tr, adoptPid)
+	_, err2 := first.do("kill %d", adoptPid)
+	if err := errors.Join(err1, err2); err != nil {
+		return err
+	}
+	if entries != "P-" {
+		return fmt.Errorf("entries %s after the exec, want P-", entries)
+	}
+	return nil
+}
+
+// clearHintBit clears pid's bit of the kernel's hint bitmap, as the exit
+// hook does after the adoption that raced it (TestAdoptStaleExec).
+func clearHintBit(tr *ibpf.Tracer, pid uint32) error {
+	m, err := tracerMap(tr, "target_hint_kern")
+	if err != nil {
+		return err
+	}
+	idx := pid >> 6
+	v, err := hintWord(tr, "target_hint_kern", idx)
+	if err != nil {
+		return err
+	}
+	v &^= 1 << (pid & 63)
+	return m.Update(unsafe.Pointer(&idx), unsafe.Pointer(&v))
 }
 
 // TestAdoptSweep (flaw C of decision #51): three words that never

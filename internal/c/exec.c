@@ -255,8 +255,20 @@ iormesh_emit_argv(void *ctx, __u32 fname_off, __u32 pid, __u32 tid, __u32 type, 
 // exec must not overwrite or dismiss it. A replaced PENDING word is an
 // earlier exec's of the same process (jspawnhelper's): its gap counts on,
 // as those are this process's lost records too.
+//
+// An UNANN word is stale, and replaced like a NONE one, if the exec'ing
+// process started after its bound: the word is an earlier process's of this
+// pid, a stranger's to this one (activate.c refuses it the same way). Such a
+// word is left when an adoption races the exit hook (task ut4): the exit
+// dropped the entries, the adoption saw the hint bit still set and inserted
+// UNANN(bound), and the exit then cleared the bit, so iormesh_forget_target
+// never finds the entry again. Left live, it would hide this exec from
+// every pattern session until the sweep withdrew it. Only the exec'ing
+// process's own start is compared, and a start that is not known (0)
+// leaves the word live, as before.
 static __always_inline int iormesh_put_pending(__u32 pid, __u64 now) {
     struct iormesh_target v = {.word = IORMESH_WORD(IORMESH_STATE_PENDING, now)};
+    __u64 start = iormesh_current_start();
 
     for (int i = 0; i < IORMESH_PUT_TRIES; i++) {
         struct iormesh_target *t = bpf_map_lookup_elem(&target_map, &pid);
@@ -272,7 +284,7 @@ static __always_inline int iormesh_put_pending(__u32 pid, __u64 now) {
             continue;
         }
         w = *(volatile __u64 *)&t->word;
-        if (iormesh_word_live(w))
+        if (iormesh_word_live(w) && !(IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && start > IORMESH_WORD_TIME(w)))
             return IORMESH_PENDING_LIVE;
         if (__sync_val_compare_and_swap(&t->word, w, v.word) == w)
             return IORMESH_PENDING_PUT;
