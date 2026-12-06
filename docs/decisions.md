@@ -42,7 +42,7 @@ then open only the part you need.
     #41, #42, #63.
   - [Redaction](decisions/decided/redaction.md) — #44.
   - [Following local peers](decisions/decided/following.md) — #45,
-    #48, #52, #53, #54, #55, #56, #58, #59; an index of its own.
+    #48, #52, #53, #54, #55, #56, #58, #59, #65; an index of its own.
   - [Which process a queued record belongs
     to](decisions/decided/process-order.md) — #46, #47.
   - [Rows of a peer lookup](decisions/decided/peer-lookup.md) — #49.
@@ -182,3 +182,5 @@ next free number is #64.
   exit](decisions/decided/tracing-docs-agents.md) — decided
 - **#64** [A session names the programs the kernel
   skipped](decisions/decided/lost-records.md) — decided
+- **#65** [A UDP flow's two ends in two sessions are one flow in the
+  build](decisions/decided/following/udp.md) — decided

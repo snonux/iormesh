@@ -153,12 +153,12 @@ harmed", on [#55](claims.md)'s claims.
   to look keeps the ring: the explicit session waits. A JVM in another
   PID namespace, or with two rings mapped, is not looked up. A ring of
   a SIGKILLed JVM in a spool no session scans again stays until
-  reboot. *The orchestrator's answer:* UDP flows whose ends are in two
-  sessions stay two rows until #56's flows have a key across sessions;
-  a follow-up task adds the fold then. The rank can go the other way
-  in #55's start race; counts stay single. An entry of a tracer of
-  another build is taken without a start check, so a stale entry under
-  a reused pid could start a hand-over of the new JVM's ring.
+  reboot. UDP flows whose ends are in two sessions are joined by
+  [#65](udp.md) (they were two rows until then). The rank can go the
+  other way in #55's start race; counts stay single. An entry of a
+  tracer of another build is taken without a start check, so a stale
+  entry under a reused pid could start a hand-over of the new JVM's
+  ring.
 
   **Constructions compared.**
   - *A: the other session's `target_map` is the request* (chosen): no

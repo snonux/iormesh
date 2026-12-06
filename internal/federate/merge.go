@@ -114,6 +114,7 @@ func Merge(ctx context.Context, sources []Source, opt Options) (Result, error) {
 	r.Clocks = col.clocks(r.Conns, clockWindow, drift)
 	requalify(traces, r.Renames)
 	renameAliases(r.Fusion, r.Renames)
+	joinUDP(col.udpJoins(uint64(window)), r.Renames, fused)
 	r.Graph = union(traces, r.Renames, fused)
 	if err := r.Graph.Validate(); err != nil {
 		return Result{}, fmt.Errorf("federate: merged graph: %w", err)

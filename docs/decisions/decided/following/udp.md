@@ -267,3 +267,45 @@ out and the docs say why."
   eth0's address, a VIP, a global IPv6 address and ::1, the mirror
   between eth0's and a secondary address, and the cases that stay
   out. A client of a secondary address that binds none is not tested.
+
+- **#65 A UDP flow's two ends in two sessions are one flow in the
+  build** — task ws4, 2026-12-06. [#58](handover.md) left them two
+  rows "until #56's flows have a key across sessions". There is none:
+  UDP has no handshake, so no ISN pair as TCP's join key
+  ([#26](../storage-transport.md)). The build joins on what the
+  correlator itself joins on inside one session (`correlate/ipc.go`:
+  "the two sides of a loopback flow mirror each other"), seen across
+  sessions: on one host (one network namespace, as the TCP fold of
+  sessions assumes), conn ids whose datagram events (`sendto`,
+  `recvfrom`, `sendmsg`, `recvmsg`, `sendmmsg`, `recvmmsg`) name the
+  same unordered pair of (address, port), a wildcard local address
+  towards a loopback peer counted as the peer's address, are one flow
+  when all of these hold:
+  - each conn id was reported by a session of its own, and no session
+    reported two of the cluster's ids: one session's second id for the
+    pair is a flow after a close that reused the tuple, or one that
+    session left unfused, and is never joined to the other end;
+  - their activity (first to last datagram, wall clock) lies within
+    the merge's window of each other's, so a tuple reused long after is
+    another flow;
+  - no conn id has TCP state records (TCP has its own join) or names
+    two flows.
+  The smallest conn id stays and the others are its aliases, renamed
+  like the TCP fold's; the connected edges of the joined flow are
+  `fused`. A cluster that fails a rule joins nothing: not unique, not
+  guessed. Nothing else changes: no BPF or tracer change, the
+  correlator's records are as before, and the join reads only traces.
+  **Limits.** Two sessions' flows are joined by their addresses alone,
+  so two processes that reuse one address pair within the window, in
+  two sessions each, would join wrongly; an unconnected flow
+  (#56 "out") has the same two traced ends and is joined the same way,
+  since it is two traced sockets that name each other, not a followed
+  peer. A flow with a wildcard local address towards a non-loopback
+  peer carries no local address in its events and is not joined.
+  Dedup of events and bytes ([#58](handover.md)) is unchanged: a UDP
+  datagram is seen by one end's session only.
+  **Tests** (task ws4): unit tests of the clusters in
+  `internal/federate/udpjoin_test.go`, each rule red first; the end to
+  end test `TestBuildUDPTwoSessions`, the udp-loopback workload's
+  server and client in the rig's private namespace, one session each:
+  one socket in the build, which was two before.

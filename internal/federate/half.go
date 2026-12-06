@@ -87,6 +87,9 @@ type halfAcc struct {
 	// name the half, usually one: never a candidate to hold its far end
 	// (pending.go).
 	sessions []string
+	// udp is what the datagram events said of the flow (udpjoin.go); nil
+	// when none did.
+	udp *udpAcc
 }
 
 // LocalConn names a conn_id on one host: conn ids are host-local, so the
@@ -179,6 +182,12 @@ func (c *collector) add(ev *schema.Event) {
 		a.procs[schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc)] = true
 	}
 	a.timing.add(ev)
+	if udpDatagram(ev.Event) {
+		if a.udp == nil {
+			a.udp = &udpAcc{}
+		}
+		a.udp.add(ev, c.sess)
+	}
 	switch ev.Event {
 	case schema.KindConnect:
 		a.client = true

@@ -294,6 +294,9 @@ then the features and changes of the latest round.
 
 ### Fixed
 
+- A UDP flow whose two ends two sessions traced is one flow in the
+  build, one socket node with a fused edge, not two
+  ([decisions.md](docs/decisions.md) #65).
 - Two sessions on one spool that trace the same JVM no longer read
   its ring at the same time, each losing the records the other
   took: the second waits until the first has ended. A session that

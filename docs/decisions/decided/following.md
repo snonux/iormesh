@@ -42,12 +42,13 @@ Each part is its own file; open only the one you need.
   tracer, decided under a root-only lock; PID and mount namespaces,
   a failed scan, unprivileged users, the spike's measurements, the
   races, the constructions compared and the v5.14 APIs.
-- [UDP peers](following/udp.md) — #56: a UDP peer is followed where a
+- [UDP peers](following/udp.md) — #56, #65: a UDP peer is followed where a
   connect ties it (a mirror, a traced socket connected to a service, a
   client connected to a traced socket); the kernel's lookup order,
   several sockets with the same holders, NAT, who the peer is, the
   triggers, what stays out and why, the races, the constructions
-  compared and the v5.14 sources read.
+  compared and the v5.14 sources read; #65: the build joins a UDP
+  flow's two ends that two sessions traced, by the address pair.
 - [A JVM's ring between sessions](following/handover.md) — #58: a
   following session hands a followed JVM's ring over to a session
   that targets it, on that session's `target_map` entry; a ring
