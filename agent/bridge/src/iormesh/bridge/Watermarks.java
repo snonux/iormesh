@@ -45,7 +45,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * never goes dormant.
  */
 final class Watermarks {
-    /** The thread's name: the tracer recognises its syscalls as the agent's. */
+    /**
+     * The thread's name, written in its THREAD record: a reader of the
+     * trace's thread table can tell its syscalls from the target's by it.
+     * The tracer itself does not tag or hide them (decision #27).
+     */
     static final String THREAD_NAME = "iormesh-agent-watermark";
     /**
      * The threads writing a record under the watermark promise right now
