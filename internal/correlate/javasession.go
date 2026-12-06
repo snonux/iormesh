@@ -63,21 +63,49 @@ func (j *JavaJoin) TracedFrom(pid uint32, start, mono uint64) {
 }
 
 // fromOf is when the session began to trace pid's incarnation start, 0
-// when it saw it born.
+// when it saw it born. An incarnation that exited lately is still found
+// (goneFrom).
 func (j *JavaJoin) fromOf(pid uint32, start uint64) uint64 {
 	for _, s := range j.from[pid] {
 		if s.start == start {
 			return s.mono
 		}
 	}
+	for _, g := range j.gone {
+		if g.pid == pid && g.start == start {
+			return g.mono
+		}
+	}
 	return 0
 }
+
+// goneStart is the trace start of an incarnation that exited at at.
+type goneStart struct {
+	pid      uint32
+	start    uint64
+	mono, at uint64
+}
+
+// goneKeep is how long, on the boot clock, an exited incarnation's trace
+// start stays findable: far beyond the scan that can still adopt the ring
+// of an unreaped zombie (task is4), short enough that the list stays as
+// long as the exits of those seconds.
+const goneKeep = 10_000_000_000
 
 // forgetFrom drops the moments of pid's incarnations that started by at,
 // when the thread group died at at (Exited): a ring found before holds
 // its own copy, and a later incarnation starts after at. A ring found
-// afterwards, of an unreaped zombie, gets none (Exited's known gap).
+// afterwards, of an unreaped zombie (a crashed JVM adopted within a scan
+// of creating its ring), would get none and show its older records, so
+// the dropped moments move to a short list, j.gone, that fromOf also asks
+// and that exits older than goneKeep leave (task is4).
 func (j *JavaJoin) forgetFrom(pid uint32, at uint64) {
+	for _, s := range j.from[pid] {
+		if s.start <= at {
+			j.gone = append(j.gone, goneStart{pid, s.start, s.mono, at})
+		}
+	}
+	j.gone = slices.DeleteFunc(j.gone, func(g goneStart) bool { return g.at+goneKeep < at })
 	starts := slices.DeleteFunc(j.from[pid], func(s traceStart) bool { return s.start <= at })
 	if len(starts) == 0 {
 		delete(j.from, pid)

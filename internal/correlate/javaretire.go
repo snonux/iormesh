@@ -37,10 +37,11 @@ import (
 // session calls it for every group-dead exit it handles, before the
 // record reaches the correlator. The moment the session began to trace
 // the process is forgotten too (forgetFrom): a ring found before keeps its
-// own copy. One found later gets none, so its older records would show —
-// the spool scan refuses the ring of a process gone, but not of an
-// unreaped zombie, which still has its /proc entry (task yr4: a JVM killed
-// within a scan of its ring's creation and adopted meanwhile; a known gap).
+// own copy. One found later — the spool scan refuses the ring of a process
+// gone, but not of an unreaped zombie, which still has its /proc entry
+// (task yr4: a JVM killed within a scan of its ring's creation and adopted
+// meanwhile) — takes the moment from forgetFrom's short list of exited
+// incarnations (task is4), so its older records do not show.
 func (j *JavaJoin) Exited(pid uint32, at uint64) {
 	mark := func(v *jvm) {
 		if v == nil || v.exited != 0 || v.start > at {

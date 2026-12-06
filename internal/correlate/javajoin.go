@@ -68,6 +68,9 @@ type JavaJoin struct {
 	// (TracedFrom, javasession.go, task yr4), kept until the process exits
 	// (Exited); a ring copies it when it is found (addRing).
 	from map[uint32][]traceStart
+	// gone holds the starts of incarnations that exited lately, for a
+	// ring of an unreaped zombie found after the exit (forgetFrom).
+	gone []goneStart
 	// exiting counts the rings (accepted or waiting) whose process
 	// exited and that retire has not closed yet (javaretire.go); it may
 	// count one a later ring replaced, which retire's next pass drops.

@@ -149,7 +149,7 @@ this rule is off by its offset there. A JVM stamps its own records:
 it can hide or show only its own requests
 ([security.md](../security.md)).
 
-Three edges remain. A JVM that execs and matches a `-pattern`
+Two edges remain. A JVM that execs and matches a `-pattern`
 between the session's exec watch and its start scan is adopted by
 the scan first, at the scan's moment, and its exec record lowers
 that to the exec only when handled; records read in between are
@@ -157,10 +157,11 @@ judged by the later moment, so requests between the exec and the
 scan can be left out (its syscalls then are in the attach gap
 anyway). When the tracer cannot read the clock offset to convert
 an exec's time, it takes the moment it adopts the JVM instead: later,
-so it may leave out more, never show older. And a JVM that was
-SIGKILLed or crashed within about 50 ms (one spool scan) of creating
-its ring, and is adopted while still an unreaped zombie, gets no
-moment at all, so its older records can still appear.
+so it may leave out more, never show older. (A JVM that was
+SIGKILLed or crashed within about 50 ms of creating its ring, and is
+adopted while still an unreaped zombie, takes the moment from the
+join's list of recently exited incarnations, kept ten seconds, task
+is4.)
 
 The agent's drop counters in the ring header run as long as the
 ring, so a session counts only what the agent dropped since a

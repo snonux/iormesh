@@ -246,6 +246,27 @@ func TestJavaJoinExitKeepsLaterStart(t *testing.T) {
 	}
 }
 
+// TestJavaJoinZombieRingTakesStart: a ring found after its process's exit
+// was handled — a crashed JVM adopted while still an unreaped zombie,
+// less than a scan after it created its ring (task is4) — still takes the
+// start the session reported before the exit, so the ring's older records
+// do not show.
+func TestJavaJoinZombieRingTakesStart(t *testing.T) {
+	jt := newJoinTest(t)
+	at := jt.now + 1000
+	jt.from(at)
+	jt.j.Exited(jvmPID, at+2000)
+	jt.ring(jt.request(at-oldBy, "/gap", "", ""), jt.request(at+1000, "/new", "", ""),
+		jt.watermark(at+20_000_000))
+	jt.attach(jvmPID, jvmStart)
+	jt.event(jvmPID, mainTID, "write", at+500)
+	jt.event(999, 1000, "write", at+10_000_000)
+	jt.close()
+	if got := jt.httpPaths(); !reflect.DeepEqual(got, []string{"/new"}) {
+		t.Errorf("http events %v, want only /new", got)
+	}
+}
+
 // TestJavaJoinFirstSessionKeepsAll: what a first session shows today. A
 // JVM whose agent wrote nothing before the start, and a followed process
 // that has no start because the session saw its birth, both keep every
