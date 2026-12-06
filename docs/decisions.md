@@ -47,7 +47,7 @@ then open only the part you need.
     to](decisions/decided/process-order.md) — #46, #47.
   - [Rows of a peer lookup](decisions/decided/peer-lookup.md) — #49.
   - [Taking on a running process
-    exactly](decisions/decided/activation.md) — #51.
+    exactly](decisions/decided/activation.md) — #51, #68.
   - [Targets the session did not
     see](decisions/decided/lost-records.md) — #57.
   - [Skipped programs named in a session](decisions/decided/lost-records.md)
@@ -67,7 +67,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #67.
+next free number is #69.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -188,3 +188,5 @@ next free number is #67.
   bounded](decisions/decided/workload-overhead.md) — decided
 - **#67** [Sessions share the kernel's recursion guard, and it
   stays](decisions/decided/lost-records.md) — decided
+- **#68** [A tracer in a time namespace reads the boot clock as the
+  kernel does](decisions/decided/activation.md) — decided

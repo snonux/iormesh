@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"git.buetow.org/iormesh/internal/boottime"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/target"
 )
@@ -165,7 +166,7 @@ func (c *mapsCache) state(img image) imageState {
 	switch {
 	case err != nil:
 		return imageGone
-	case st.StartNS != img.inc, st.ArgStart == 0:
+	case boottime.Raw(st.StartNS) != img.inc, st.ArgStart == 0:
 		return imageGone
 	case st.ArgStart != img.tag:
 		return imageReplaced

@@ -19,8 +19,7 @@ import (
 	"time"
 	"unsafe"
 
-	"golang.org/x/sys/unix"
-
+	"git.buetow.org/iormesh/internal/boottime"
 	ibpf "git.buetow.org/iormesh/internal/bpf"
 	tspec "git.buetow.org/iormesh/internal/target"
 	"git.buetow.org/iormesh/internal/types"
@@ -56,14 +55,17 @@ var adoptChecks = map[string]func(first *classWorker) error{
 }
 
 // runAdoptCheck runs the check name in a private PID namespace.
-func runAdoptCheck(t *testing.T, name string) {
+func runAdoptCheck(t *testing.T, name string) { runAdoptCheckIn(t, name, nil) }
+
+// runAdoptCheckIn is runAdoptCheck with more unshare flags (runInNS).
+func runAdoptCheckIn(t *testing.T, name string, flags []string) {
 	requireRoot(t)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	env := []string{classRoleEnv + "=" + classInit, nsTracerEnv + "=" + classAdopt, adoptCheckEnv + "=" + name}
-	out, err := runInPidNS(t, adoptNSLimit, env, self, "-test.run=^$")
+	out, err := runInNS(t, adoptNSLimit, flags, env, self, "-test.run=^$")
 	if err != nil || !bytes.Contains(out, []byte("ok: "+name)) {
 		t.Fatalf("namespace tracer: %v\n%s", err, out)
 	}
@@ -527,6 +529,18 @@ func clearHintBit(tr *ibpf.Tracer, pid uint32) error {
 // younger than the sweep's age are left alone.
 func TestAdoptSweep(t *testing.T) { runAdoptCheck(t, "sweep") }
 
+// TestAdoptSweepTimeNS (task xt4): the sweep of TestAdoptSweep in a time
+// namespace whose boot clock is an hour ahead of the init namespace's. The
+// start times /proc shows and clock_gettime are shifted by that offset, the
+// words' bounds the kernel wrote are not; the live process that waits for
+// its activation must not look like a stranger and lose its word.
+func TestAdoptSweepTimeNS(t *testing.T) {
+	if _, err := os.Stat("/proc/self/timens_offsets"); err != nil {
+		t.Skip("no time namespaces: ", err)
+	}
+	runAdoptCheckIn(t, "sweep", []string{"--time", "--boottime=3600"})
+}
+
 func checkSweep(first *classWorker) error {
 	tr, err := openAdoptTracer(ibpf.Config{})
 	if err != nil {
@@ -740,11 +754,11 @@ func nextTick(tr *ibpf.Tracer) error {
 	const tick = uint64(10 * time.Millisecond)
 	next := (bound/tick + 1) * tick
 	for deadline := time.Now().Add(time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		var now unix.Timespec
-		if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &now); err != nil {
+		now, err := boottime.Now() // raw, as the bound is (task xt4)
+		if err != nil {
 			return err
 		}
-		if uint64(now.Nano()) > next {
+		if now > next {
 			return nil
 		}
 	}

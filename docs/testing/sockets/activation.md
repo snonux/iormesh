@@ -157,6 +157,10 @@ checks is not the host's before it forces a pid with clone3's
   count; a sweep that does not ask `/proc` withdraws the waiting one
   too. `TestSessionSweeps` (`internal/cli`): one sweep per
   `bpf.SweepAge` (10 s), from the loop's poll.
+- **`TestAdoptSweepTimeNS`** (#68, task xt4): the same sweep in
+  `unshare -T --boottime=3600`. Without the conversion of
+  `internal/boottime` all three words are withdrawn (`N- -N N- N-`,
+  3 young), the live waiting process's too. El9 (5.14) unchecked.
 - **The session** (`internal/cli`): the fake tracer's `TakeOn` keeps
   the real order (identity, bound, pidfd check, word). A failed take-on
   removes nothing (`TestFailedAdoptionKeepsFollowedChild`,

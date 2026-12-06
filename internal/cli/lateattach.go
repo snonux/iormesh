@@ -9,8 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/sys/unix"
-
+	"git.buetow.org/iormesh/internal/boottime"
 	"git.buetow.org/iormesh/internal/javaattach"
 )
 
@@ -43,11 +42,11 @@ const (
 // with (bpf_ktime_get_boot_ns), 0 when it cannot be read. A variable
 // like processAlive.
 var bootNow = func() uint64 {
-	var ts unix.Timespec
-	if unix.ClockGettime(unix.CLOCK_BOOTTIME, &ts) != nil {
+	n, err := boottime.Now()
+	if err != nil {
 		return 0
 	}
-	return uint64(ts.Nano())
+	return n
 }
 
 // lateAttacher runs the late attaches of one `run -agent` session. The

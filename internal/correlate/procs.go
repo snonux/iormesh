@@ -4,8 +4,7 @@ import (
 	"net/netip"
 	"time"
 
-	"golang.org/x/sys/unix"
-
+	"git.buetow.org/iormesh/internal/boottime"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/target"
 )
@@ -282,9 +281,9 @@ func ReadProcInfo(pid uint32) (string, uint64) {
 // to wall time. Measured once per session: the offset drifts only when the
 // wall clock is stepped, and a stepped clock must not reorder events.
 func BootToWallOffset() (int64, error) {
-	var ts unix.Timespec
-	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &ts); err != nil {
+	n, err := boottime.Now()
+	if err != nil {
 		return 0, err
 	}
-	return time.Now().UnixNano() - ts.Nano(), nil
+	return time.Now().UnixNano() - int64(n), nil
 }

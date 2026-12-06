@@ -557,3 +557,39 @@ It settles what [#46](process-order.md) left open, uses
   sessions too; start targets as `TRACED(0)` on kernels with the
   fields — a target that died during the load would leave a
   trusted entry for its pid.
+
+- **#68 A tracer in a time namespace reads the boot clock as the kernel
+  does** — task xt4, 2026-12-06. Part of #51's sweep, and of every
+  place where a `/proc` start time meets a stamp the kernel wrote.
+
+  **The problem.** The programs stamp words, bounds and events with
+  `bpf_ktime_get_boot_ns`, the boot clock of the init time namespace.
+  `clock_gettime(CLOCK_BOOTTIME)` and field 22 of `/proc/<pid>/stat`
+  are the reader's: the kernel adds the boottime offset of the reader's
+  time namespace to both (`unshare -T --boottime=N`, Linux 5.6 and
+  later, so el9's 5.14 has them). In such a namespace a live process
+  looked like a stranger to the sweep (its start was after the bound),
+  and its UNANN word was withdrawn: the process was never traced and
+  its records were lost, silently. Measured on the laptop (7.3.4) with
+  `TestAdoptSweepTimeNS`, offset 3600 s: all three words withdrawn,
+  entries `N- -N N- N-`, want `N- -N U- T-`.
+
+  **What is decided.** `internal/boottime` reads the offset once from
+  `/proc/self/timens_offsets` (0 where the file is absent) and converts
+  to the raw clock: `ProcFS.Stat` returns `StartNS` raw, `boottime.Now`
+  is what the sweep's limit, `correlate.BootNow`, the late attacher's
+  clock and `correlate.BootToWallOffset` read. Outside a time namespace
+  the offset is 0 and nothing changes. A namespace's offsets are fixed
+  once a process is in it, so the one read holds.
+
+  **Rejected: document it as a limit.** The conversion is one small
+  package, and a silent loss of a live process's records is the
+  fail-closed outcome the sweep exists to avoid for the exited ones.
+
+  **Not covered.** The monotonic offset of a time namespace is not
+  converted: `correlate.MonoOffset` and `MonoNow` relate the agent's
+  `System.nanoTime` to the boot clock, so a JVM or a tracer in a time
+  namespace with a monotonic offset that differs from the other's would
+  join agent records at a wrong time. Nothing in iormesh's targets
+  (k8s included) uses time namespaces; this is a limit, not tested.
+  Untested on el9 (5.14).

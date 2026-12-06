@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"git.buetow.org/iormesh/internal/boottime"
 )
 
 // clockTicks is USER_HZ, the unit of /proc/<pid>/stat's starttime: 100
@@ -90,7 +92,14 @@ func (p ProcFS) Stat(pid uint32) (Stat, error) {
 	if err != nil {
 		return Stat{}, err
 	}
-	return ParseStat(b)
+	st, err := ParseStat(b)
+	if err != nil || st.StartNS == 0 {
+		return st, err
+	}
+	// ParseStat's start is on the reader's boot clock; the kernel's words
+	// and events are on the init namespace's (task xt4).
+	st.StartNS = boottime.Raw(st.StartNS)
+	return st, nil
 }
 
 // Cmdline returns pid's argv. A kernel thread's is empty.

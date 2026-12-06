@@ -58,10 +58,19 @@ const nsEndLimit = 5 * time.Second
 // (zap_pid_ns_processes), so its pidfd says when they are gone.
 func runInPidNS(t *testing.T, limit time.Duration, env []string, argv ...string) ([]byte, error) {
 	t.Helper()
+	return runInNS(t, limit, nil, env, argv...)
+}
+
+// runInNS is runInPidNS with more unshare flags for namespaces that
+// the command is in besides the PID one (--time --boottime=N, task xt4).
+// One unshare call makes them all, so the one child it forks is pid 1 of
+// the PID namespace and in the time namespace.
+func runInNS(t *testing.T, limit time.Duration, flags, env []string, argv ...string) ([]byte, error) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "unshare",
-		append([]string{"--pid", "--fork", "--kill-child", "--mount-proc"}, argv...)...)
+		append(append(flags, "--pid", "--fork", "--kill-child", "--mount-proc"), argv...)...)
 	var out bytes.Buffer
 	cmd.Env, cmd.Stdout, cmd.Stderr = append(os.Environ(), env...), &out, &out
 	cmd.WaitDelay = nsEndLimit

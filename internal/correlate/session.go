@@ -6,8 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"golang.org/x/sys/unix"
-
+	"git.buetow.org/iormesh/internal/boottime"
 	"git.buetow.org/iormesh/internal/schema"
 )
 
@@ -27,15 +26,16 @@ var (
 	ErrSessionNotFirst = errors.New("correlate: session header must be the first event")
 )
 
-// BootNow reads CLOCK_BOOTTIME, the default Config.Clock. A failing read
+// BootNow reads CLOCK_BOOTTIME on the kernel's raw clock (boottime.Now,
+// the clock of the BPF stamps and /proc start times), the default Config.Clock. A failing read
 // (impossible on Linux ≥ 2.6.39) yields 0 rather than an error: a host
 // event with a zero timestamp is still ordered by its seq.
 func BootNow() uint64 {
-	var ts unix.Timespec
-	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &ts); err != nil {
+	n, err := boottime.Now()
+	if err != nil {
 		return 0
 	}
-	return uint64(ts.Nano())
+	return n
 }
 
 // Session queues the session header. Call it before the first Handle, so

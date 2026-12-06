@@ -7,8 +7,8 @@ import (
 	"unsafe"
 
 	bpf "github.com/aquasecurity/libbpfgo"
-	"golang.org/x/sys/unix"
 
+	"git.buetow.org/iormesh/internal/boottime"
 	"git.buetow.org/iormesh/internal/types"
 )
 
@@ -55,13 +55,15 @@ func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 	return t.withdraw(stranded(liveWords(m, f), limit, proc))
 }
 
-// bootLimit is sweepLimit at the boot clock's current reading.
+// bootLimit is sweepLimit at the boot clock's current reading, on the
+// kernel's raw clock (boottime.Now): the bounds in the words are raw, and
+// in a time namespace with a boottime offset clock_gettime is not.
 func bootLimit(age time.Duration) (uint64, bool, error) {
-	var now unix.Timespec
-	if err := unix.ClockGettime(unix.CLOCK_BOOTTIME, &now); err != nil {
+	now, err := boottime.Now()
+	if err != nil {
 		return 0, false, fmt.Errorf("read the boot clock: %w", err)
 	}
-	limit, ok := sweepLimit(uint64(now.Nano()), age)
+	limit, ok := sweepLimit(now, age)
 	return limit, ok, nil
 }
 
