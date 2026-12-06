@@ -21,7 +21,9 @@
 #   syscalls  the syscall kinds allowed under that native; anything else
 #             inside the bracket is JVM work (S1)
 # A row added later takes the next id and goes last, so ids stay
-# stable: FileInputStream.length, readAllBytes's fstat (decision #61).
+# stable: FileInputStream.length, readAllBytes's fstat (#61); the size
+# queries RandomAccessFile.length (21, 25: native in 17) and the
+# dispatchers' size (#69).
 1	open	java/io/FileInputStream	open	(Ljava/lang/String;)V	open0	openat,fstat
 2	read	java/io/FileInputStream	read	()I	read0	read
 3	read	java/io/FileInputStream	read	([B)I	readBytes	read
@@ -66,3 +68,5 @@
 42	stat	sun/nio/fs/UnixNativeDispatcher	stat	(Lsun/nio/fs/UnixPath;Lsun/nio/fs/UnixFileAttributes;)V	stat0	stat,newfstatat,statx
 43	stat	sun/nio/fs/UnixNativeDispatcher	stat2	(Lsun/nio/fs/UnixPath;Lsun/nio/fs/UnixFileAttributes;)I	stat0	stat,newfstatat,statx
 44	stat	java/io/FileInputStream	length	()J	length0	fstat
+45	stat	java/io/RandomAccessFile	length	()J	length0	fstat
+46	stat	sun/nio/ch/UnixFileDispatcherImpl	size	(Ljava/io/FileDescriptor;)J	size0	fstat

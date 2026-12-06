@@ -76,7 +76,10 @@ How an event gets `attribution: java` — never by guessing:
   attach, three per class the agent retransforms
   (`VM_RedefineClasses`), are JVM work of the kind above. The
   second `fstat` of `FileInputStream.readAllBytes`, its `length()`,
-  is hooked.
+  is hooked, and so are `RandomAccessFile.length()` (not on 17,
+  where it is native) and `FileChannel.size()` (decision #69).
+  `FileInputStream.available()`'s `fstat` stays `none`: a polled
+  readiness check, not a size query.
 - `none` also for: a syscall no bracket contains (JVM startup
   before the agent, JIT/GC threads, JNI, JVM-internal I/O), two
   brackets that overlap without nesting, a folded read/write

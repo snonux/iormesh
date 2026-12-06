@@ -41,6 +41,18 @@ final class HookTableTest {
         equal("jdk25", HookTable.variantFor(27), "27");
     }
 
+    /** Asserts one #69 size-query row: kind stat, the given native, fstat only. */
+    private static void sizeRow(HookTable t, String v, String cls, String method, String nat) {
+        String desc = method.equals("size") ? "(Ljava/io/FileDescriptor;)J" : "()J";
+        HookTable.Hook h = t.lookup(cls, method, desc);
+        check(h != null, v + " lists " + cls + "." + method + desc);
+        if (h != null) {
+            equal("stat", h.kind(), v + " " + cls + "." + method + " kind");
+            equal(nat, h.nativeRef(), v + " " + cls + "." + method + " native");
+            equal(List.of("fstat"), h.syscalls(), v + " " + cls + "." + method + " syscalls");
+        }
+    }
+
     static void bundled() throws Exception {
         for (String v : List.of("jdk17", "jdk21", "jdk25")) {
             HookTable t = HookTable.load(v);
@@ -61,6 +73,17 @@ final class HookTableTest {
             }
             check(t.lookup("java/io/FileInputStream", "position", "()J") == null,
                     v + " leaves FileInputStream.position()J out (lseek is not traced)");
+            // Decision #69: the other fstat-only size queries are hooked,
+            // available()'s readiness check is not. 17's RandomAccessFile
+            // .length() is itself native, so it has no body to bracket.
+            if (!v.equals("jdk17")) {
+                sizeRow(t, v, "java/io/RandomAccessFile", "length", "length0");
+            }
+            String disp = v.equals("jdk17") ? "sun/nio/ch/FileDispatcherImpl"
+                    : "sun/nio/ch/UnixFileDispatcherImpl";
+            sizeRow(t, v, disp, "size", "size0");
+            check(t.lookup("java/io/FileInputStream", "available", "()I") == null,
+                    v + " leaves FileInputStream.available()I out (polled, not a size)");
         }
         // The variants differ where S1 found the JDKs differ (#29).
         check(HookTable.load("jdk21").hasClass("sun/nio/ch/UnixDispatcher"), "21 UnixDispatcher");

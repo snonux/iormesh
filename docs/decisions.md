@@ -33,7 +33,7 @@ then open only the part you need.
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
-    #60, #61, #62.
+    #60, #61, #62, #69.
   - [Repository layout, BPF C, release and
     Go](decisions/decided/layout-release.md) — #30–#33, #38, #40,
     #50.
@@ -67,7 +67,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #69.
+next free number is #70.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -190,3 +190,5 @@ next free number is #69.
   stays](decisions/decided/lost-records.md) — decided
 - **#68** [A tracer in a time namespace reads the boot clock as the
   kernel does](decisions/decided/activation.md) — decided
+- **#69** [Size queries are hooked; `available()` is
+  not](decisions/decided/runtime-java.md) — decided

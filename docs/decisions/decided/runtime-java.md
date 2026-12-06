@@ -298,3 +298,36 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   server on the same address and port (a restarted server JVM,
   another server since), which the server's ring does not hold.
   Either way the ordinals pair the wrong requests.
+- **#69 Size queries are hooked; `available()` is not** — decided
+  2026-12-06 (task 6u4, found in jr4). #61 hooked
+  `FileInputStream.length` because the application's own file I/O
+  made an `fstat` no row bracketed. Three more natives call
+  `fstat(2)` for Java code the same way, checked with `javap` on
+  17.0.9, 21.0.6 and 25.0.5:
+  - `RandomAccessFile.length()` — `length0`, which only does
+    `fstat`. Hooked (kind `stat`, native `length0`, `fstat`) in
+    the 21 and 25 tables. In 17 `length()` is itself `native`:
+    the transformer skips native methods (nothing to bracket
+    inside), so 17 stays `none` for it, a documented limit.
+  - `FileChannel.size()` — `FileChannelImpl.size` calls the
+    dispatcher's `size(FileDescriptor)`, whose native `size0`
+    does only `fstat`. Hooked at the dispatcher, where the table
+    already brackets reads, writes and seeks of channels
+    (`UnixFileDispatcherImpl` in 21 and 25, `FileDispatcherImpl` in
+    17): kind `stat`, native `size0`, `fstat`.
+  Both are one call to one size query by the application's own
+  code, so #61's reasons apply: the `fstat` is attributable to a
+  stack and the cost is one stack walk per call, on a call that
+  sizes a file and so precedes much larger I/O. The tracer already
+  emits their `fstat` events; the rows add two probed natives and
+  no events (#25 unchanged).
+  `FileInputStream.available()` stays unhooked: `available0` runs
+  `fstat` only to choose between `ioctl(FIONREAD)` (pipes, ttys,
+  sockets) and two `lseek`s (files), neither traced, so the
+  `fstat` is a readiness check, not a size query; and `available()`
+  is polled in loops (`while (in.available() > 0)`, a wrapper
+  such as `BufferedInputStream` asking on each call), mostly on
+  stdin and pipes, so bracketing would add a stack walk to every
+  poll for an event of no file's metadata. Its `fstat`s stay
+  `none`, listed with #61's gaps in
+  [schema/java.md](../../schema/java.md).
