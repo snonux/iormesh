@@ -301,10 +301,11 @@ static long sim_run(const char *name) {
         sim_word(IORMESH_STATE_NONE, iormesh_take_bound());
         return iormesh_put_pending(CHILD, iormesh_take_bound());
     }
-    if (!strcmp(name, "put_pending_stale")) {
-        // An earlier process's UNANN word (bound 40) under a process that
-        // started at 50, the word an adoption that raced the exit hook left.
-        sim_start = 50;
+    if (!strncmp(name, "put_pending_", 12)) {
+        // An UNANN word with the bound 40 under an exec'ing process that
+        // started after it (stale: an earlier process's word, task ut4), at
+        // it (bound) or before it (own): only the first is replaced.
+        sim_start = !strcmp(name, "put_pending_stale") ? 50 : !strcmp(name, "put_pending_bound") ? 40 : 30;
         sim_word(IORMESH_STATE_UNANN, 40);
         return iormesh_put_pending(CHILD, iormesh_take_bound());
     }
@@ -416,6 +417,10 @@ var wordReuseScenarios = []forkClassScenario{
 	{"put_pending", "put_pending 0", "0 P- 0 0 0"},
 	{"put_pending, reused", "put_pending 1", "1 U- 0 0 0 ="},
 	{"put_pending, stale word", "put_pending_stale 0", "0 P- 0 0 0"},
+	// The word of a process that started at its bound, or before it, is
+	// that process's own and stays live (review of task ut4).
+	{"put_pending, start at the bound", "put_pending_bound 0", "1 U- 0 0 0"},
+	{"put_pending, start before the bound", "put_pending_own 0", "1 U- 0 0 0"},
 	{"unput_pending", "unput_pending 0", "0 N- 0 0 0"},
 	{"unput_pending, reused", "unput_pending 1", "0 U- 0 0 0 ="},
 	{"rearm", "rearm 0", "1 U- 0 0 0"},
@@ -488,6 +493,12 @@ var wordReuseMutations = map[string]struct{ from, to, catch string }{
 		"!wp || __sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_NONE, IORMESH_WORD_TIME(w))) != w",
 		"!wp || " + blindWrite("wp", "IORMESH_WORD(IORMESH_STATE_NONE, IORMESH_WORD_TIME(w))", "0"),
 		"withdraw target, reused"},
+	// Review of task ut4: a process that started at its word's bound
+	// passes it, as in the activation; >= would replace its own word.
+	"the exec watch takes a word at its start for stale": {
+		"IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && start > IORMESH_WORD_TIME(w);",
+		"IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && start >= IORMESH_WORD_TIME(w);",
+		"put_pending, start at the bound"},
 	"a dying recipient's record is lost without a count": {
 		"    if (!class && !iormesh_task_live(task) && iormesh_entry_live(pid))\n        ior_count_ringbuf_drop();\n",
 		"", "recipient dying"},
@@ -513,7 +524,7 @@ var wordReuseFunctions = map[string][]string{
 	"activate.c": {"iormesh_take_bound", "iormesh_start_known", "iormesh_widen", "iormesh_reserve_act",
 		"iormesh_refuse", "iormesh_act_link", "iormesh_act_word", "iormesh_act_once", "iormesh_activate", "iormesh_gate_task",
 		"iormesh_gate_event_task"},
-	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_put_target", "iormesh_put_followed",
+	"exec.c": {"iormesh_word_stale", "iormesh_put_pending", "iormesh_unput_pending", "iormesh_put_target", "iormesh_put_followed",
 		"iormesh_rearm_word"},
 	"userop.c": {"iormesh_adopt_word", "iormesh_adopt_insert", "iormesh_adopt_target", "iormesh_target_busy",
 		"iormesh_adopt_followed", "iormesh_verdict", "iormesh_dismiss", "iormesh_withdraw"},

@@ -23,6 +23,14 @@ import (
 // targethint.c helpers and exec.c's iormesh_forget_target and
 // iormesh_drop_entries are compiled with the host C compiler against
 // simulated maps, and each scenario also runs against mutated sources.
+//
+// It also races that exit with userspace's adoption of the same pid
+// (userop.c, iormesh_adopt), step by step in every order (task qu4): the
+// exit dropped the entries and then cleared the bit, and an adoption that
+// inserted between the two left an entry without its bit, which no exit
+// looks for, so its element was never free again. No kernel test can place
+// an insert at a chosen step of the hook; TestAdoptExitRace (package
+// internal, root) races the two for real.
 
 // targetHintHarnessTemplate simulates the hint array, target_map and
 // follow_map (small sets of tgids; decision #48). ior_exit_group_dead
@@ -46,13 +54,25 @@ import (
 //	          P's hint and all maps are then those of the first one
 //	drop P    userspace deleting P's target_map entry alone (a dismissed
 //	          exec)
+//	racef P   one group-dead exit of P against one adoption of P as a
+//	          followed process (userop.c, iormesh_adopt), in every order
+//	          of their steps (task qu4): each look at the hint, each
+//	          atomic write, each delete and the insert is a step, and
+//	          each schedule starts from the state the command found.
+//	          An order is wrong if it leaves P an entry without its hint
+//	          bit, which no exit would ever remove
+//	racet P   the same with an adoption as a target
 //	hint P    iormesh_target_hint(P): 1 may be a target, 0 surely not
 //	entries   how many entries target_map and follow_map have
 //
-// add, follow, set2, exit, exitlive, exit2 and drop print "ok", or exit2 the number
-// of the map call whose order gave another result; hint prints 1 or 0.
+// add, follow, set2, exit, exitlive, exit2, drop, racef and racet print
+// "ok", or exit2 the number of the map call whose order gave another
+// result, and a race "schedule N" for the first wrong order (bit i of N
+// says which side takes step i: 0 the exit, 1 the adoption) or "steps" if
+// the schedules were too short to cover every order; hint prints 1 or 0.
 const targetHintHarnessTemplate = `#include <stdio.h>
 #include <string.h>
+#include <ucontext.h>
 
 typedef unsigned int __u32;
 typedef unsigned long long __u64;
@@ -79,6 +99,18 @@ static int sim_at, sim_calls;
 static __u32 sim_pid;
 static void sim_other(void);
 
+// The race of an exit with an adoption (task qu4): each side runs in a
+// context of its own, and sim_step, before each of its steps, gives the
+// CPU back to sim_race, which picks the side of the next step.
+static ucontext_t sim_back, sim_side[2];
+static char sim_stack[2][1 << 16];
+static int sim_racing, sim_cur, sim_done[2];
+
+static void sim_step(void) {
+    if (sim_racing)
+        swapcontext(&sim_side[sim_cur], &sim_back);
+}
+
 static __u32 *sim_set(void *map) {
     if (map == &target_map)
         return sim.targets;
@@ -95,6 +127,7 @@ static __u32 *sim_find(__u32 *set, __u32 pid) {
 static void *bpf_map_lookup_elem(void *map, const void *key) {
     __u32 k = *(const __u32 *)key;
 
+    sim_step();
     if (map == &target_hint_kern)
         return k < IORMESH_HINT_KERN_WORDS ? &sim_kern[k] : NULL;
     sim_other();
@@ -104,6 +137,7 @@ static void *bpf_map_lookup_elem(void *map, const void *key) {
 static long bpf_map_delete_elem(void *map, const void *key) {
     __u32 *entry;
 
+    sim_step();
     sim_other();
     entry = sim_find(sim_set(map), *(const __u32 *)key);
     if (!entry)
@@ -132,6 +166,7 @@ static void sim_apply(__u64 *word, int op, __u64 arg) {
 }
 
 static void sim_atomic(__u64 *word, int op, __u64 arg) {
+    sim_step();
     if (sim_defer && sim_pending < 8) {
         sim_held[sim_pending].word = word;
         sim_held[sim_pending].op = op;
@@ -154,6 +189,33 @@ static void sim_release(void) {
 static int ior_exit_group_dead(void *ctx) {
     (void)ctx;
     return 1;
+}
+
+// The adoption's write of its word, which this harness does not model
+// (wordreuse_harness_test.go does): an insert, one step. The classes and
+// answers are userop.c's and filter.c's; their values do not matter here.
+#define IORMESH_CLASS_TARGET 2
+#define IORMESH_CLASS_FOLLOWED 3
+#define IORMESH_ADOPT_FAILED 0
+#define IORMESH_ADOPT_WRITTEN 1
+#define IORMESH_ADOPT_STOPPED 7
+
+static int iormesh_following(void) {
+    return 1;
+}
+
+static int iormesh_adopt_target(__u32 pid, __u64 bound) {
+    (void)bound;
+    sim_step();
+    sim_insert(&target_map, pid);
+    return IORMESH_ADOPT_WRITTEN;
+}
+
+static int iormesh_adopt_followed(__u32 pid, __u64 bound) {
+    (void)bound;
+    sim_step();
+    sim_insert(&follow_map, pid);
+    return IORMESH_ADOPT_WRITTEN;
 }
 
 %s
@@ -201,6 +263,79 @@ static int sim_orders(__u32 pid) {
     return -1;
 }
 
+// SIM_RACE_STEPS is how many steps a schedule names; the steps after them
+// are the exit's, then the adoption's.
+#define SIM_RACE_STEPS 14
+
+static __u64 sim_race_class;
+
+static void sim_exit_side(void) {
+    iormesh_forget_target(NULL, sim_pid, 0, 0);
+    sim_done[0] = 1;
+}
+
+static void sim_adopt_side(void) {
+    iormesh_adopt(sim_pid, sim_race_class, 0);
+    sim_done[1] = 1;
+}
+
+// sim_race runs one exit of sim_pid and one adoption of it by schedule and
+// returns how many steps both took.
+static int sim_race(unsigned schedule) {
+    void (*sides[2])(void) = {sim_exit_side, sim_adopt_side};
+    int steps = 0;
+
+    for (int i = 0; i < 2; i++) {
+        sim_done[i] = 0;
+        getcontext(&sim_side[i]);
+        sim_side[i].uc_stack.ss_sp = sim_stack[i];
+        sim_side[i].uc_stack.ss_size = sizeof(sim_stack[i]);
+        sim_side[i].uc_link = &sim_back;
+        makecontext(&sim_side[i], sides[i], 0);
+    }
+    sim_racing = 1;
+    for (; !sim_done[0] || !sim_done[1]; steps++) {
+        int side = steps < SIM_RACE_STEPS ? (schedule >> steps) & 1 : 0;
+
+        if (sim_done[side])
+            side = !side;
+        sim_cur = side;
+        swapcontext(&sim_back, &sim_side[side]);
+    }
+    sim_racing = 0;
+    return steps;
+}
+
+// sim_orphan says whether pid has an entry and no hint bit.
+static int sim_orphan(__u32 pid) {
+    return (sim_find(sim.targets, pid) || sim_find(sim.followed, pid)) && !iormesh_target_hint(pid);
+}
+
+// sim_races runs sim_race for every schedule, each from the state it
+// found, and prints the first one that leaves pid an orphan, or "steps" if
+// a race took more steps than a schedule names. It leaves the state of the
+// last schedule: the adoption first, then the exit.
+static void sim_races(__u32 pid, __u64 class) {
+    struct sim_entries before = sim;
+    __u64 word = sim_kern[pid >> 6];
+
+    sim_pid = pid;
+    sim_race_class = class;
+    for (unsigned schedule = 0; schedule < 1U << SIM_RACE_STEPS; schedule++) {
+        sim = before;
+        sim_kern[pid >> 6] = word;
+        if (sim_race(schedule) > SIM_RACE_STEPS) {
+            printf("steps\n");
+            return;
+        }
+        if (sim_orphan(pid)) {
+            printf("schedule %%u\n", schedule);
+            return;
+        }
+    }
+    printf("ok\n");
+}
+
 int main(void) {
     char cmd[16];
     __u32 pid;
@@ -234,6 +369,9 @@ int main(void) {
             for (int i = 0; i < 16; i++)
                 n += (sim.targets[i] != 0) + (sim.followed[i] != 0);
             printf("%%d\n", n);
+            continue;
+        } else if (!strcmp(cmd, "racef") || !strcmp(cmd, "racet")) {
+            sim_races(pid, cmd[4] == 'f' ? IORMESH_CLASS_FOLLOWED : IORMESH_CLASS_TARGET);
             continue;
         } else if (!strcmp(cmd, "drop")) {
             bpf_map_delete_elem(&target_map, &pid);
@@ -282,6 +420,15 @@ var targetHintScenarios = []targetHintScenario{
 		{"follow 100", "ok"}, {"add 100", "ok"}, {"follow 101", "ok"}, {"exit2 100", "ok"},
 		{"hint 101", "1"}, {"hint 100", "0"}, {"entries 0", "1"},
 	}},
+	// Task qu4. A followed process taken on, one in both maps, a bit
+	// without an entry (a dismissed exec) and a pid nothing knows: no
+	// order leaves an entry without its bit, and the neighbour keeps its.
+	{name: "an adoption racing the exit leaves no entry without its bit", steps: []targetHintStep{
+		{"follow 100", "ok"}, {"follow 101", "ok"}, {"racef 100", "ok"}, {"hint 101", "1"},
+		{"add 100", "ok"}, {"follow 100", "ok"}, {"racet 100", "ok"}, {"racef 100", "ok"},
+		{"add 102", "ok"}, {"drop 102", "ok"}, {"racet 102", "ok"}, {"racef 102", "ok"},
+		{"racef 104", "ok"}, {"racet 105", "ok"}, {"hint 101", "1"},
+	}},
 	{name: "an exit recorded as live keeps the entries", steps: []targetHintStep{
 		{"add 100", "ok"}, {"follow 100", "ok"}, {"exitlive 100", "ok"},
 		{"hint 100", "1"}, {"entries 0", "2"}, {"exit 100", "ok"}, {"entries 0", "0"},
@@ -317,6 +464,19 @@ var targetHintMutations = map[string]struct{ file, from, to, catch string }{
 		"    if (!read)\n        group_dead = ior_exit_group_dead(ctx);",
 		"    group_dead = ior_exit_group_dead(ctx);",
 		"an exit recorded as live keeps the entries"},
+	// Task qu4: without either half an order of the race leaves an entry
+	// behind a clear bit. The exit that does not drop again loses the
+	// insert between its drop and its clear; the adoption that does not
+	// set again loses its insert after the exit's last drop, as its first
+	// set found the bit still set.
+	"the exit does not drop again after its clear": {"exec.c",
+		"    iormesh_hint_clear(tgid);\n    iormesh_drop_entries(tgid);\n",
+		"    iormesh_hint_clear(tgid);\n",
+		"an adoption racing the exit leaves no entry without its bit"},
+	"the adoption does not set the bit again": {"userop.c",
+		"    iormesh_hint_set(pid);\n    return r;",
+		"    return r;",
+		"an adoption racing the exit leaves no entry without its bit"},
 	"clear only after a delete": {"exec.c",
 		"    iormesh_drop_entries(tgid);\n    iormesh_hint_clear(tgid);",
 		"    if (!bpf_map_delete_elem(&target_map, &tgid))\n        iormesh_hint_clear(tgid);\n" +
@@ -326,37 +486,44 @@ var targetHintMutations = map[string]struct{ file, from, to, catch string }{
 
 var targetHintDefineRE = regexp.MustCompile(`(?m)^#define IORMESH_HINT_[A-Z_]+ .*$`)
 
-// targetHintHarnessSource cuts the defines and helpers out of targethint.c
-// and the removal of an exited process's entries out of exec.c.
-func targetHintHarnessSource(hintC, execC string) (string, error) {
-	hintCode, execCode := stripCComments(hintC), stripCComments(execC)
+// targetHintFiles are the sources the harness cuts from, in the order of
+// its functions, and targetHintFunctions the functions of each: the
+// helpers of targethint.c, the removal of an exited process's entries of
+// exec.c, and userspace's adoption of userop.c.
+var (
+	targetHintFiles     = []string{"targethint.c", "exec.c", "userop.c"}
+	targetHintFunctions = map[string][]string{
+		"targethint.c": {"iormesh_hint_kern_word", "iormesh_target_hint", "iormesh_hint_set", "iormesh_hint_clear"},
+		"exec.c":       {"iormesh_drop_entries", "iormesh_forget_target"},
+		"userop.c":     {"iormesh_adopt"},
+	}
+)
+
+// targetHintHarnessSource cuts the defines out of targethint.c and the
+// functions out of sources, by file name (targetHintFunctions).
+func targetHintHarnessSource(sources map[string]string) (string, error) {
 	var functions []string
-	for _, name := range []string{"iormesh_hint_kern_word", "iormesh_target_hint",
-		"iormesh_hint_set", "iormesh_hint_clear"} {
-		fn := extractCFunction(hintCode, name)
-		if fn == "" {
-			return "", fmt.Errorf("function %s not found in targethint.c", name)
+	for _, file := range targetHintFiles {
+		code := stripCComments(sources[file])
+		for _, name := range targetHintFunctions[file] {
+			fn := extractCFunction(code, name)
+			if fn == "" {
+				return "", fmt.Errorf("function %s not found in %s", name, file)
+			}
+			functions = append(functions, fn)
 		}
-		functions = append(functions, fn)
 	}
-	for _, name := range []string{"iormesh_drop_entries", "iormesh_forget_target"} {
-		fn := extractCFunction(execCode, name)
-		if fn == "" {
-			return "", fmt.Errorf("function %s not found in exec.c", name)
-		}
-		functions = append(functions, fn)
-	}
-	defines := strings.Join(targetHintDefineRE.FindAllString(hintC, -1), "\n")
+	defines := strings.Join(targetHintDefineRE.FindAllString(sources["targethint.c"], -1), "\n")
 	return fmt.Sprintf(targetHintHarnessTemplate, defines, strings.Join(functions, "\n\n")), nil
 }
 
-func compileTargetHintHarness(t *testing.T, hintC, execC string) string {
+func compileTargetHintHarness(t *testing.T, sources map[string]string) string {
 	t.Helper()
 	cc, err := exec.LookPath("cc")
 	if err != nil {
 		t.Skip("no host C compiler (cc) available")
 	}
-	src, err := targetHintHarnessSource(hintC, execC)
+	src, err := targetHintHarnessSource(sources)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -399,22 +566,22 @@ func runTargetHintScenario(binary string, sc targetHintScenario) []string {
 	return problems
 }
 
-func readTargetHintSources(t *testing.T) (hintC, execC string) {
+// readTargetHintSources reads the harness's sources, by file name.
+func readTargetHintSources(t *testing.T) map[string]string {
 	t.Helper()
-	hintC, err := readCSource("targethint.c")
-	if err != nil {
-		t.Fatal(err)
+	sources := map[string]string{}
+	for _, file := range targetHintFiles {
+		code, err := readCSource(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sources[file] = code
 	}
-	execC, err = readCSource("exec.c")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return hintC, execC
+	return sources
 }
 
 func TestTargetHintScenarios(t *testing.T) {
-	hintC, execC := readTargetHintSources(t)
-	binary := compileTargetHintHarness(t, hintC, execC)
+	binary := compileTargetHintHarness(t, readTargetHintSources(t))
 	for _, sc := range targetHintScenarios {
 		t.Run(sc.name, func(t *testing.T) {
 			for _, problem := range runTargetHintScenario(binary, sc) {
@@ -427,18 +594,24 @@ func TestTargetHintScenarios(t *testing.T) {
 // TestTargetHintScenariosCatchRegressions compiles each mutation and
 // requires its scenario to fail on it.
 func TestTargetHintScenariosCatchRegressions(t *testing.T) {
-	hintC, execC := readTargetHintSources(t)
+	sources := readTargetHintSources(t)
 	for name, m := range targetHintMutations {
 		t.Run(name, func(t *testing.T) {
-			src := map[string]string{"targethint.c": hintC, "exec.c": execC}
+			src := map[string]string{}
+			for file, code := range sources {
+				src[file] = code
+			}
 			if strings.Count(src[m.file], m.from) != 1 {
 				t.Fatalf("mutation anchor must occur exactly once in %s: %q", m.file, m.from)
 			}
 			src[m.file] = strings.Replace(src[m.file], m.from, m.to, 1)
-			binary := compileTargetHintHarness(t, src["targethint.c"], src["exec.c"])
+			binary := compileTargetHintHarness(t, src)
 			for _, sc := range targetHintScenarios {
-				if sc.name == m.catch && len(runTargetHintScenario(binary, sc)) > 0 {
-					return
+				if sc.name == m.catch {
+					if problems := runTargetHintScenario(binary, sc); len(problems) > 0 {
+						t.Log(problems[0])
+						return
+					}
 				}
 			}
 			t.Fatalf("scenario %q did not catch the regression", m.catch)

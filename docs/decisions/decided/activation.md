@@ -186,23 +186,21 @@ It settles what [#46](process-order.md) left open, uses
     the pid's next process's entry, which then went untraced
     without a report (kr4: 200 of 200), or entries of a process
     whose leader had exited while its threads ran on.
-  - **Words that never activate.** A word written after the
-    process's exit hook (`exit.c:816`) and before `exit_notify`
-    (`:845`), which the pidfd shows (`:1795`), passes the second
-    check but is never removed. Only the activation record confirms
-    a take-on. So userspace sweeps both maps every 10 s: an `UNANN`
-    entry whose bound is older than 10 s, whose pid has no
-    activation record since, and whose pid has no process, is
-    withdrawn by compare-and-exchange; one whose pid has a process
-    is left to the activation pass, which refuses a stranger
-    exactly, unless its `/proc` start is after the bound: a start
-    that `/proc` rounds down is after it only if the exact one is,
-    so that process is a stranger, and the word is withdrawn too.
-    Withdrawn entries are counted. A `NONE` entry is never
-    deleted from userspace (a delete by key could take a newer
-    entry); it goes with the group-dead exit of the pid's next
-    process or is replaced by its fork hook. So entries that never
-    activate use at most one element per pid, and only until that
+  - **Words that never activate.** A word written after the process's exit hook
+    (`exit.c:816`) and before `exit_notify` (`:845`), which the pidfd shows
+    (`:1795`), passes the second check but is never removed. Only the
+    activation record confirms a take-on. So userspace sweeps both maps every
+    10 s: an `UNANN` entry whose bound is older than 10 s, whose pid has no
+    activation record since, and whose pid has no process, is withdrawn by
+    compare-and-exchange; one whose pid has a process is left to the activation
+    pass, which refuses a stranger exactly, unless its `/proc` start is after
+    the bound: a start that `/proc` rounds down is after it only if the exact
+    one is, so that process is a stranger, and the word is withdrawn too.
+    Withdrawn entries are counted. A `NONE` entry is never deleted from
+    userspace (a delete by key could take a newer entry); it goes with the
+    group-dead exit of the pid's next process, which finds it as no entry is
+    without its hint bit (below), or is replaced by its fork hook. So entries
+    that never activate use at most one element per pid, and only until that
     pid's next process ends; the count says how many there are.
   - **Start targets** take the adoption's path too — pidfd, bound,
     check, write — before the probes attach, so they activate on
@@ -215,57 +213,62 @@ It settles what [#46](process-order.md) left open, uses
     as before this decision, start targets go in as `TRACED(0)`
     as before, and userspace never takes on a running peer or
     port owner (one stderr line), as gr4 never guesses an owner.
-  - **Target hints (review item M6).** Every write of
-    `target_hint_kern` is an atomic or or and (#50), so a second
-    clear changes nothing and borrows no bit from a neighbour.
-    Userspace sets its bits through the same kind of test run as
-    the bound, and `target_hint_user`, whose bits were never
-    cleared, is gone. A bit is cleared only by the group-dead
-    exit of a process of its pid, after its entries are removed.
-    No other process can have that pid before this one is
-    released, and every later entry sets the bit before it is
-    inserted, so no live process's bit is ever cleared. A bit left
-    set costs one lookup until the pid's next process exits.
-  - **Pending entries.** The exec watch inserts `PENDING(t)` only
-    if the pid has no entry, or replaces a `PENDING` or `NONE`
-    one by compare-and-exchange; it never replaces `UNANN` or
-    `TRACED`, except an `UNANN` word whose bound is older than the
-    exec'ing process's start: that is an earlier process's, left
-    when an adoption raced the exit hook (the exit cleared the hint
-    bit after the adoption inserted the word, so no exit finds it),
-    and it would hide this exec for good (task ut4). So an explicit
-    target's entry is never overwritten or dismissed with an exec's.
-    A match acts only on `PENDING(t)`
-    with exactly the matched exec's time `t`, which it makes
-    `UNANN(t)`; words are unique, so the equality is exact. A
-    later `PENDING(x)` is left to its own record's verdict.
-    Otherwise a stale verdict for P would make Q's `PENDING(x)`
-    `UNANN(t)`, Q would be refused and withdrawn, and Q's own
-    match would find nothing: Q lost without a word. An exec the
-    watch cannot report (a full ring) withdraws only its own word,
-    by an exchange from `PENDING(t)` to `NONE` (*after the review*:
-    a delete by key also removed an adoption's `UNANN` word written
-    in between, which then went untraced without a report). The
-    `NONE` word it leaves holds a `target_map` element, uncounted
-    (the drop counts the lost exec, not the element), until the
-    process's own group-dead exit removes it, or a later exec's watch
-    replaces it (*os4*). So a wrapper
-    that execs the app before its verdict is judged by the app's
-    exec, no longer by its own (#23 amended). A dismissal is the same kind of
-    exchange (`IORMESH_OP_DISMISS`, task wt4): exactly the
-    dismissed exec's `PENDING(t)` becomes `NONE(t)` in the kernel,
-    and any other word stays. The earlier lookup-and-delete with a
-    put-back lost the records made while the entry was out,
-    uncounted, and its last step could delete a newcomer's entry.
-    The `NONE` word stays as after a withdrawal.
-    *posix_spawn and jspawnhelper* (`maps.h`): the JVM's child
-    execs jspawnhelper (`PENDING(t1)`), which execs the app; the
-    watch replaces `PENDING(t1)` with `PENDING(t2)` by exchange.
-    The verdict on t1 finds `PENDING(t2)` and does nothing, match or
-    not; the verdict on t2 is the app's own. If the verdict on t1
-    comes before the second exec and matches, the process is
-    traced, and the app's exec is a traced one (its argv record),
-    as before.
+  - **Target hints (review item M6).** Every write of `target_hint_kern` is an
+    atomic or or and (#50), so a second clear changes nothing and borrows no
+    bit from a neighbour. Userspace sets its bits through the same kind of test
+    run as the bound, and `target_hint_user`, whose bits were never cleared, is
+    gone. A bit is cleared only by the group-dead exit of a process of its pid,
+    after its entries are removed. No other process can have that pid before
+    this one is released, and every later entry sets the bit before it is
+    inserted, so no live process's bit is ever cleared. A bit left set costs
+    one lookup until the pid's next process exits. *No entry without its bit*
+    (task qu4, ut4's review): that exit removes the entries again after its
+    clear, and userspace's writers (the adoption, `AddTarget`) set the bit
+    again after their write. Before, an adoption between the exit's removal and
+    its clear found the bit set, and the clear left its entry behind a clear
+    bit, where no exit looks: the sweep made it `NONE`, and its element stayed
+    out of its map's room (`follow_map`'s is the budget, #48) until a later
+    process of the pid set the bit again, perhaps never. Now an entry written
+    before the exit's last removal goes with it, and one written after it gets
+    its bit after the clear. The second removal takes nothing of another
+    process, as the pid is not given out before this one is released; it costs
+    two failed deletes per exit of a process with a set bit. Shown for every
+    order of the two's steps in the hint harness, and raced in a kernel
+    (`TestAdoptExitRace`, 7.3; el9 not run).
+  - **Pending entries.** The exec watch inserts `PENDING(t)` only if the pid
+    has no entry, or replaces a `PENDING` or `NONE` one by
+    compare-and-exchange; it never replaces `UNANN` or `TRACED`, except an
+    `UNANN` word whose bound is older than the exec'ing process's start: an
+    earlier process's, which would hide this exec (task ut4). That is no
+    refusal: no record, no count. The gate refuses such a word first wherever
+    its hint bit is set, so the watch meets one only behind a clear bit, which
+    nothing leaves since qu4 (target hints, above): a guard. So an explicit
+    target's entry is never overwritten or dismissed with an exec's. A match
+    acts only on `PENDING(t)` with exactly the matched exec's time `t`, which
+    it makes `UNANN(t)`; words are unique, so the equality is exact. A later
+    `PENDING(x)` is left to its own record's verdict. Otherwise a stale verdict
+    for P would make Q's `PENDING(x)` `UNANN(t)`, Q would be refused and
+    withdrawn, and Q's own match would find nothing: Q lost without a word. An
+    exec the watch cannot report (a full ring) withdraws only its own word, by
+    an exchange from `PENDING(t)` to `NONE` (*after the review*: a delete by
+    key also removed an adoption's `UNANN` word written in between, which then
+    went untraced without a report). The `NONE` word it leaves holds a
+    `target_map` element, uncounted (the drop counts the lost exec, not the
+    element), until the process's own group-dead exit removes it, or a later
+    exec's watch replaces it (*os4*). So a wrapper that execs the app before
+    its verdict is judged by the app's exec, no longer by its own (#23
+    amended). A dismissal is the same kind of exchange (`IORMESH_OP_DISMISS`,
+    task wt4): exactly the dismissed exec's `PENDING(t)` becomes `NONE(t)` in
+    the kernel, and any other word stays. The earlier lookup-and-delete with a
+    put-back lost the records made while the entry was out, uncounted, and its
+    last step could delete a newcomer's entry. The `NONE` word stays as after a
+    withdrawal. *posix_spawn and jspawnhelper* (`maps.h`): the JVM's child
+    execs jspawnhelper (`PENDING(t1)`), which execs the app; the watch replaces
+    `PENDING(t1)` with `PENDING(t2)` by exchange. The verdict on t1 finds
+    `PENDING(t2)` and does nothing, match or not; the verdict on t2 is the
+    app's own. If the verdict on t1 comes before the second exec and matches,
+    the process is traced, and the app's exec is a traced one (its argv
+    record), as before.
   - **`none` for a creator older than the session.** The fork
     record says `none` if the creator has no entry, no hint bit,
     and an exact start before the session's *epoch*, a bound taken

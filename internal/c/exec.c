@@ -29,7 +29,8 @@
 // activated its word, and a full follow_map walks the links to a running
 // target (decision #52, task oq4 and its review); after the drain switch a
 // followed creator passes on no class, and the fork hook's window for the
-// switch's root test (decision #53, task nq4).
+// switch's root test (decision #53, task nq4); the exit drops its entries
+// again after it cleared the hint bit (task qu4).
 
 //+build ignore
 
@@ -248,6 +249,14 @@ iormesh_emit_argv(void *ctx, __u32 fname_off, __u32 pid, __u32 tid, __u32 type, 
 #define IORMESH_PENDING_LIVE 1
 #define IORMESH_PENDING_FULL 2
 
+// iormesh_word_stale says whether word w is an UNANN word that the process
+// that started at start cannot pass: its bound is before that start, so it
+// was written for an earlier process of the pid. A start at the bound
+// passes, as in the activation (activate.c, iormesh_act_word).
+static __always_inline int iormesh_word_stale(__u64 w, __u64 start) {
+    return IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && start > IORMESH_WORD_TIME(w);
+}
+
 // iormesh_put_pending gives pid the word PENDING(now) (decision #51): an
 // insert if it has no entry, else a compare-and-exchange of a PENDING or
 // NONE word. It never replaces UNANN or TRACED: that is a process taken on
@@ -257,15 +266,25 @@ iormesh_emit_argv(void *ctx, __u32 fname_off, __u32 pid, __u32 tid, __u32 type, 
 // as those are this process's lost records too.
 //
 // An UNANN word is stale, and replaced like a NONE one, if the exec'ing
-// process started after its bound: the word is an earlier process's of this
-// pid, a stranger's to this one (activate.c refuses it the same way). Such a
-// word is left when an adoption races the exit hook (task ut4): the exit
-// dropped the entries, the adoption saw the hint bit still set and inserted
-// UNANN(bound), and the exit then cleared the bit, so iormesh_forget_target
-// never finds the entry again. Left live, it would hide this exec from
-// every pattern session until the sweep withdrew it. Only the exec'ing
-// process's own start is compared, and a start that is not known (0)
-// leaves the word live, as before.
+// process started after its bound (iormesh_word_stale): the word is an
+// earlier process's of this pid, a stranger's to this one. Left live, it
+// would hide this exec from every pattern session until the sweep withdrew
+// it (task ut4). Only the exec'ing process's own start is compared, and a
+// start that is not known (0) leaves the word live, as before.
+//
+// This is not the activation's refusal (activate.c, iormesh_refuse), which
+// makes the word NONE, counts it (IORMESH_ACT_REFUSED) and reports it
+// (REFUSAL_EVENT): here the word is replaced without a count or a record.
+// The refusal comes first wherever it can: the exec hook's filter() runs
+// the gate before the watch, and the gate refuses a stale UNANN word behind
+// a set hint bit. So the watch meets one only if the bit was clear at the
+// gate (the watch sets it), a word without its bit. An adoption that raced
+// the exit hook left that until task qu4 (iormesh_forget_target); no known
+// order of the hooks leaves it now, and the replacement stays as a guard,
+// since an exec hidden by such a word is lost without any sign. A record
+// here would report the refusal of a word that no claim of userspace can
+// still wait for: its process is gone, and its claim settled as never
+// activated (decision #51).
 static __always_inline int iormesh_put_pending(__u32 pid, __u64 now) {
     struct iormesh_target v = {.word = IORMESH_WORD(IORMESH_STATE_PENDING, now)};
     __u64 start = iormesh_current_start();
@@ -284,7 +303,7 @@ static __always_inline int iormesh_put_pending(__u32 pid, __u64 now) {
             continue;
         }
         w = *(volatile __u64 *)&t->word;
-        if (iormesh_word_live(w) && !(IORMESH_WORD_STATE(w) == IORMESH_STATE_UNANN && start > IORMESH_WORD_TIME(w)))
+        if (iormesh_word_live(w) && !iormesh_word_stale(w, start))
             return IORMESH_PENDING_LIVE;
         if (__sync_val_compare_and_swap(&t->word, w, v.word) == w)
             return IORMESH_PENDING_PUT;
@@ -720,6 +739,24 @@ static __always_inline void iormesh_drop_entries(__u32 tgid) {
 // inserted before the process is released but its own late words, which
 // never activate (decision #51).
 //
+// The entries are dropped once more after the clear (task qu4). Userspace
+// can write an entry for this process while the hook runs: its pidfd says
+// the process lives until exit_notify, which comes later. One inserted
+// between the drop and the clear, behind the bit that was still set, was
+// left without its bit: no exit looks behind a clear bit (the first line
+// below), so the element stayed out of its map's room, follow_map's budget
+// (maps.h), until some later process of the pid set the bit again, which
+// may never happen. Now the second drop takes what came before the clear,
+// and userspace sets the bit again after its insert (userop.c,
+// iormesh_adopt), which covers an insert after the second drop: an element
+// without its bit would need an insert after this hook's last drop, so
+// after its clear, and a clear after the writer's last set, which comes
+// after its insert. So an entry that outlives this hook has its bit, and
+// the group-dead exit of the pid's next process removes it. The second
+// drop takes nothing of another process: the pid is not given out again
+// before this one is released. It costs two failed deletes per group-dead
+// exit of a process whose bit is set, none for any other.
+//
 // read says whether group_dead already holds this thread's verdict: the
 // handler's record took it, and it must be the same one here (task vq4).
 // On the signal->live fallback a second read can differ from the first,
@@ -738,6 +775,7 @@ static __always_inline void iormesh_forget_target(void *ctx, __u32 tgid,
         return;
     iormesh_drop_entries(tgid);
     iormesh_hint_clear(tgid);
+    iormesh_drop_entries(tgid);
 }
 
 SEC("tracepoint/sched/sched_process_exit")

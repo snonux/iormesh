@@ -38,11 +38,15 @@ type ProcStart func(pid uint32) (start uint64, exists bool)
 // activation pass, which refuses a stranger exactly. The withdrawal is an
 // exchange of exactly the word read, never a delete, which could take a
 // newer entry of the pid; a NONE word goes with the group-dead exit of the
-// next process of the pid that sets its hint bit again (a fork hook, an
-// exec watch, an adoption): an adoption that raced the exit hook leaves a
-// word without its bit, which that exit cannot find. It returns how many it withdrew; the kernel counts
-// them, too (Withdrawn). On a host up for less than age no bound is old
-// enough, so it withdraws nothing.
+// pid's next process, or a fork hook or an exec watch replaces it. That
+// exit finds it, whatever the process is, because no entry is without its
+// hint bit: the exit hook drops the entries again after it cleared the
+// bit, and an adoption sets the bit again after its write (exec.c,
+// iormesh_forget_target; task qu4. Before, an adoption that raced the hook
+// left a word behind a clear bit, and the element was lost to its map
+// until a later process of the pid set the bit). It returns how many it
+// withdrew; the kernel counts them, too (Withdrawn). On a host up for less
+// than age no bound is old enough, so it withdraws nothing.
 func (t *Tracer) Sweep(age time.Duration, proc ProcStart) (int, error) {
 	m, f, err := t.entryMaps()
 	if err != nil {

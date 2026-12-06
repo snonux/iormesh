@@ -51,6 +51,7 @@ var adoptChecks = map[string]func(first *classWorker) error{
 	"link":         checkLink,
 	"promote":      checkPromote,
 	"stale-exec":   checkStaleExec,
+	"exit-race":    checkExitRace,
 	"dismiss":      checkDismiss,
 }
 
@@ -429,14 +430,17 @@ func checkVerdict(first *classWorker) error {
 	return nil
 }
 
-// TestAdoptStaleExec (task ut4): an adoption raced the exit hook of its
-// process: the exit dropped the entries, the adoption (hint bit still set)
-// inserted UNANN(bound), and the exit then cleared the bit. That interleaving
-// cannot be timed, so its end state is built: the word of a process that
-// is gone, with no hint bit. A new process at the pid that execs, as a
-// pattern session's candidate does, must have its exec judged: the watch
-// reports it and its entry is PENDING. Before the fix the word counted as
-// live, so the exec was neither reported nor judged.
+// TestAdoptStaleExec (task ut4): the word of a process that is gone, with
+// no hint bit. An adoption that raced its process's exit hook left that
+// (the exit dropped the entries, the adoption, the hint bit still set,
+// inserted UNANN(bound), and the exit then cleared the bit) until task qu4,
+// whose TestAdoptExitRace races the two; no known order leaves it now, so
+// the state is built, and the test keeps the exec watch's guard. A new
+// process at the pid that execs, as a pattern session's candidate does,
+// must have its exec judged: the watch reports it and its entry is PENDING.
+// Before ut4 the word counted as live, so the exec was neither reported nor
+// judged. The watch has set the pid's hint bit, so the process's exit
+// finds the entry: it removes it and clears the bit (review of ut4).
 func TestAdoptStaleExec(t *testing.T) { runAdoptCheck(t, "stale-exec") }
 
 func checkStaleExec(first *classWorker) error {
@@ -456,12 +460,16 @@ func checkStaleExec(first *classWorker) error {
 			"stale UNANN word, was not reported: %w", adoptPid, err)
 	}
 	entries, err1 := rawEntries(tr, adoptPid)
-	_, err2 := first.do("kill %d", adoptPid)
-	if err := errors.Join(err1, err2); err != nil {
+	bit, err2 := hintBit(tr, adoptPid)
+	_, err3 := first.do("kill %d", adoptPid)
+	after, err4 := rawEntries(tr, adoptPid)
+	left, err5 := hintBit(tr, adoptPid)
+	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
 		return err
 	}
-	if entries != "P-" {
-		return fmt.Errorf("entries %s after the exec, want P-", entries)
+	if entries != "P-" || !bit || after != "--" || left {
+		return fmt.Errorf("entries %s with the hint bit %v after the exec, %s with %v after the exit; "+
+			"want P- with true, -- with false", entries, bit, after, left)
 	}
 	return nil
 }
@@ -519,6 +527,94 @@ func clearHintBit(tr *ibpf.Tracer, pid uint32) error {
 	}
 	v &^= 1 << (pid & 63)
 	return m.Update(unsafe.Pointer(&idx), unsafe.Pointer(&v))
+}
+
+// hintBit says whether pid's bit of the kernel's hint bitmap is set.
+func hintBit(tr *ibpf.Tracer, pid uint32) (bool, error) {
+	v, err := hintWord(tr, "target_hint_kern", pid>>6)
+	return v&(1<<(pid&63)) != 0, err
+}
+
+// exitRaceRounds is how many exits TestAdoptExitRace races. Before the fix
+// the laptop (7.3) left an element in every one of ten runs, first at
+// round 1, 1, 1, 2, 4, 9, 11, 17, 24 and 75: about one round in 15, so 400
+// rounds miss a regression about once in 10^12 runs.
+const exitRaceRounds = 400
+
+// TestAdoptExitRace (task qu4): an adoption races the exit hook of its
+// process, for real. The hook dropped the pid's entries and then cleared
+// its hint bit; an adoption between the two found the bit set, inserted
+// its word, and the clear then left an element without its bit. No exit
+// looks behind a clear bit (iormesh_forget_target), so the sweep made the
+// word NONE, and the element stayed out of follow_map's budget until some
+// later process of the pid set the bit again, which may never happen. Each
+// round a followed process exits while adoptions of its pid run in a loop
+// that stops at the first one that inserts (the exit's drop came just
+// before it). Then the sweep runs and the pid's next process, which
+// nothing takes on, lives and exits: the pid must have no element left.
+func TestAdoptExitRace(t *testing.T) { runAdoptCheck(t, "exit-race") }
+
+func checkExitRace(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	for round := 1; round <= exitRaceRounds; round++ {
+		if err := exitRaceRound(tr, first); err != nil {
+			return fmt.Errorf("round %d of %d: %w", round, exitRaceRounds, err)
+		}
+	}
+	return nil
+}
+
+// exitRaceRound is one round of TestAdoptExitRace at adoptPid.
+func exitRaceRound(tr *ibpf.Tracer, first *classWorker) error {
+	if _, err := first.do("hold %d", adoptPid); err != nil {
+		return err
+	}
+	bound, err := adopt(tr, adoptPid, types.ClassFollowed)
+	if err != nil {
+		return err
+	}
+	stop, raced := make(chan struct{}), make(chan error, 1)
+	go func() { raced <- adoptUntilInsert(tr, adoptPid, bound, stop) }()
+	_, err1 := first.do("kill %d", adoptPid)
+	close(stop)
+	err2 := <-raced
+	left, err3 := rawEntries(tr, adoptPid)
+	bit, err4 := hintBit(tr, adoptPid)
+	_, err5 := tr.Sweep(0, procStart)
+	_, err6 := first.do("hold %d", adoptPid)
+	_, err7 := first.do("kill %d", adoptPid)
+	entries, err8 := rawEntries(tr, adoptPid)
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7, err8); err != nil {
+		return err
+	}
+	if entries != "--" {
+		return fmt.Errorf("pid %d keeps an element (entries %s) after the sweep and the exit of its next "+
+			"process; the raced exit left entries %s with the hint bit %v; want --",
+			adoptPid, entries, left, bit)
+	}
+	return nil
+}
+
+// adoptUntilInsert adopts pid as followed with bound again and again, until
+// one adoption inserts the word (the exit hook dropped the entry just
+// before) or stop is closed. It does not go on after the insert: a later
+// adoption would set the hint bit again and hide a bit the exit cleared.
+func adoptUntilInsert(tr *ibpf.Tracer, pid uint32, bound uint64, stop <-chan struct{}) error {
+	for {
+		select {
+		case <-stop:
+			return nil
+		default:
+		}
+		a, err := tr.Adopt(pid, types.ClassFollowed, bound)
+		if err != nil || a == ibpf.AdoptWritten {
+			return err
+		}
+	}
 }
 
 // TestAdoptSweep (flaw C of decision #51): three words that never

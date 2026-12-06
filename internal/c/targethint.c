@@ -13,7 +13,9 @@
 // hash lookup, which stays the authority (state, gap counting). A bit set
 // without an entry - a pid userspace removed, a pending exec it dismissed -
 // costs only that lookup; an entry without a bit would be a target nobody
-// traces, so every insert sets the bit first.
+// traces, and one no exit removes, so every insert sets the bit first, and
+// userspace's, which can meet the process's exit hook, again after it
+// (userop.c, iormesh_adopt, task qu4).
 //
 // One bitmap, written by the kernel's hooks and by userspace alike: the
 // task_newtask handler sets a child's bit before the child exists, the
@@ -28,8 +30,11 @@
 // exit of a process of its pid, after its entries are removed: no other
 // process can have that pid before this one is released, and every later
 // entry sets the bit before it is inserted, so no live process's bit is
-// ever cleared. A bit left set costs one lookup until the pid's next
-// process exits.
+// ever cleared. That exit removes the entries again after the clear, and
+// userspace sets the bit again after its insert, so an entry written while
+// the hook runs is removed or has its bit: none is left behind a clear bit
+// (exec.c, iormesh_forget_target). A bit left set costs one lookup until
+// the pid's next process exits.
 //
 // Keys are target_map's and follow_map's (decision #48): pids in the
 // tracer's PID namespace (pidns.c).
@@ -75,7 +80,8 @@ static __always_inline void iormesh_hint_set(__u32 pid) {
 }
 
 // iormesh_hint_clear clears pid's bit at its process's group-dead exit,
-// after its entries are removed (iormesh_forget_target).
+// after its entries are removed and before they are removed once more
+// (iormesh_forget_target).
 static __always_inline void iormesh_hint_clear(__u32 pid) {
     __u64 bit = 1ULL << (pid & 63);
     __u64 *k = iormesh_hint_kern_word(pid);

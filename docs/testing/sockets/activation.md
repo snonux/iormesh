@@ -140,7 +140,27 @@ checks is not the host's before it forces a pid with clone3's
   timed: an `UNANN` word of a gone process and no hint bit. A new
   process at the pid that execs must be reported and its entry
   `PENDING` (`P-`); the exec watch used to take the word for live
-  and hide the exec. el9 (5.14) is not checked yet.
+  and hide the exec. The watch sets the pid's hint bit, and the new
+  process's exit removes the entry and clears the bit again. Since
+  task qu4 no race leaves that state; the test keeps the watch's
+  guard. el9 (5.14): passed ([el9.md](../el9.md), the 2026-12-06
+  table); the two checks added with qu4 are not run there.
+- **`TestAdoptExitRace`** (task qu4, ut4's review): the race itself.
+  The exit hook dropped a pid's entries and then cleared its hint
+  bit; an adoption between the two left an element without its bit,
+  which no exit looks for: the sweep made it `NONE`, and it stayed
+  out of `follow_map`'s budget. 400 rounds: a followed process exits
+  while adoptions of its pid run in a loop that stops at the first
+  one that inserts; then the sweep runs, and the pid's next process,
+  which nothing takes on, lives and exits. No element may be left
+  (`--`). Before the fix (the hook drops again after its clear, the
+  adoption sets the bit again after its write) the laptop (7.3)
+  failed 10 runs of 10, first at round 1 to 75 (median 6): `-N`
+  left, the raced exit's `-U` behind a clear bit. The orders a
+  kernel cannot be made to take are in the hint harness
+  (`TestTargetHintScenarios`: every order of the two's steps, and
+  each half of the fix removed must fail). el9 (5.14) is not run:
+  no VM for this task.
 - **`TestAdoptDismiss`** (task wt4): a dismissal of an older exec
   leaves a later exec's `PENDING` word (`P-`); the dismissal of the
   exec's own makes it `NONE` (`N-`) in the kernel. It used to take

@@ -163,6 +163,7 @@ func RootBPFTests() []string {
 		"TestAdoptExactVerdict",
 		"TestWatchKeepsTakenOn",
 		"TestAdoptStaleExec",
+		"TestAdoptExitRace",
 		"TestAdoptDismiss",
 		"TestAdoptSweep",
 		"TestAdoptSweepTimeNS",

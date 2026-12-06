@@ -62,7 +62,7 @@ var errNotFollowing = errors.New("bpf: the tracer follows no processes")
 // record is still on its way, or, in a pattern session, its exec awaits its
 // verdict; the caller asks again once those records were handled. So a
 // process is taken on once. No room is ErrFollowedFull. pid's target hint
-// bit is set first (setHint).
+// bit is set first (setHint), and again after the insert, as AddTarget's.
 //
 // Like AddTarget, it writes a bare TRACED(0) word by a map update from
 // userspace, which has no bound (decision #51): only the root tests call
@@ -79,7 +79,8 @@ func (t *Tracer) AddFollowed(pid uint32) (added bool, err error) {
 	if err := t.setHint(pid); err != nil {
 		return false, err
 	}
-	return addFollowed(m, f, pid)
+	added, err = addFollowed(m, f, pid)
+	return added, errors.Join(err, t.setHint(pid))
 }
 
 // followedValue is one follow_map value, struct iormesh_followed (maps.h):

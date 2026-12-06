@@ -46,7 +46,11 @@ func (v targetValue) Time() uint64 { return v.Word & timeMask }
 // children are targets as well, by themselves (exec.c, iormesh_inherit),
 // and the kernel drops it from the maps once it exited
 // (iormesh_forget_target). pid's target hint bit is set first (setHint):
-// filter() looks an entry up only behind a set bit.
+// filter() looks an entry up only behind a set bit. And it is set again
+// after the entry is written, as the kernel's adoption does (userop.c,
+// iormesh_adopt, task qu4): a process passing its exit hook meanwhile has
+// its bit cleared, and an entry written after that would be left without
+// one, which no exit removes.
 //
 // The word is a bare TRACED(0), written by a map update from userspace, not
 // by the kernel's take-on: it has no bound, so whatever process has pid is
@@ -66,7 +70,7 @@ func (t *Tracer) AddTarget(pid uint32) error {
 	if err := updateTarget(m, pid); err != nil {
 		return err
 	}
-	return deleteEntry(f, pid)
+	return errors.Join(t.setHint(pid), deleteEntry(f, pid))
 }
 
 // RemoveTarget stops tracing pid, a target or a followed process. Records

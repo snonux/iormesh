@@ -214,7 +214,9 @@ func (t *Tracer) userOp(op uint64, args ...uint64) (uint32, error) {
 }
 
 // setHint sets pid's target hint bit before its entry is written: filter()
-// looks an entry up only behind a set bit (targethint.c).
+// looks an entry up only behind a set bit (targethint.c). A writer calls it
+// again after the write, so no entry is left without its bit by an exit
+// hook that ran meanwhile (AddTarget).
 func (t *Tracer) setHint(pid uint32) error {
 	if _, err := t.userOp(opHint, uint64(pid)); err != nil {
 		return fmt.Errorf("set target hint of %d: %w", pid, err)

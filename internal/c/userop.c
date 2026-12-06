@@ -17,7 +17,8 @@
 #define IORMESH_OP_ARGS 4
 
 // IORMESH_OP_HINT sets pid's target hint bit (targethint.c), before its
-// entry is written. It returns 1.
+// entry is written by a map update from userspace, and once more after it
+// (internal/bpf, AddTarget; the reason is iormesh_adopt's). It returns 1.
 #define IORMESH_OP_HINT 1
 // IORMESH_OP_BOUND takes a bound (activate.c, iormesh_take_bound) for an
 // adoption and leaves it in clock_map's IORMESH_CLOCK_OUT slot, where
@@ -185,6 +186,30 @@ static __always_inline int iormesh_adopt_followed(__u32 pid, __u64 bound) {
     return IORMESH_ADOPT_FAILED;
 }
 
+// iormesh_adopt is IORMESH_OP_ADOPT. The hint bit is set before the write:
+// an entry filter() could not see would never activate. And it is set again
+// after it (task qu4), as the process can pass its exit hook meanwhile,
+// which drops the entries, clears the bit and drops the entries again
+// (exec.c, iormesh_forget_target). The first set finds the bit still set
+// and writes nothing; an insert after the hook's last drop would then be an
+// element without its bit, which no exit removes. The second set comes
+// after the insert, so after that clear. An insert before the hook's last
+// drop is removed by it. The bit is set again whatever the answer: one
+// without an entry costs a lookup until the pid's next group-dead exit.
+static __always_inline int iormesh_adopt(__u32 pid, __u64 class, __u64 bound) {
+    int r = IORMESH_ADOPT_FAILED;
+
+    iormesh_hint_set(pid);
+    if (class == IORMESH_CLASS_TARGET)
+        r = iormesh_adopt_target(pid, bound);
+    // After the drain switch a followed word would never activate
+    // (decision #53).
+    else if (class == IORMESH_CLASS_FOLLOWED && IORMESH_FOLLOWED)
+        r = iormesh_following() ? iormesh_adopt_followed(pid, bound) : IORMESH_ADOPT_STOPPED;
+    iormesh_hint_set(pid);
+    return r;
+}
+
 // iormesh_verdict is IORMESH_OP_VERDICT.
 static __always_inline int iormesh_verdict(__u32 pid, __u64 t) {
     struct iormesh_target *e = bpf_map_lookup_elem(&target_map, &pid);
@@ -273,16 +298,7 @@ int iormesh_user_op(struct bpf_raw_tracepoint_args *ctx) {
     case IORMESH_OP_WITHDRAW:
         return iormesh_withdraw(pid, class, bound);
     case IORMESH_OP_ADOPT:
-        // The hint first: an entry filter() could not see would never
-        // activate.
-        iormesh_hint_set(pid);
-        if (class == IORMESH_CLASS_TARGET)
-            return iormesh_adopt_target(pid, bound);
-        // After the drain switch a followed word would never activate
-        // (decision #53).
-        if (class == IORMESH_CLASS_FOLLOWED && IORMESH_FOLLOWED)
-            return iormesh_following() ? iormesh_adopt_followed(pid, bound) : IORMESH_ADOPT_STOPPED;
-        return IORMESH_ADOPT_FAILED;
+        return iormesh_adopt(pid, class, bound);
     }
     return 0;
 }
