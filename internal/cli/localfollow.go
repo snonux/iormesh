@@ -78,6 +78,9 @@ type localFollow struct {
 	max   int
 	slots []followSlot
 	named map[string]bool
+	// lost counts the peer lookups lost because every process that could
+	// read the connection exited (target.ErrPeerViewLost, task 2u4).
+	lost int
 	// followed counts the local peers the session took on, each once at
 	// its one peer line (not a port owner's line), and unseeded those of
 	// them whose open sockets may be missing: the lines stop at
@@ -417,9 +420,16 @@ func (s *session) followPeers() error {
 
 // seePeers puts one lookup's peers into the graph and returns the
 // processes that may be adopted because of it. Why a local connection
-// has no peer is named; that the peer is remote or gone is not.
+// has no peer is named; that the peer is remote or gone is not. A lookup
+// lost because every process that could read the connection exited is
+// counted, and the first is named (task 2u4, decision #45).
 func (s *session) seePeers(r target.PeerResult) []incarnation {
 	l, q := s.local, r.Query
+	if errors.Is(r.Err, target.ErrPeerViewLost) {
+		l.lost++
+		l.name(s, "viewlost", "lost the peer of %s of pid %d: every process that could read its connection "+
+			"exited; the summary counts these", connText(q), q.PID)
+	}
 	if errors.Is(r.Err, target.ErrPeerUnproven) || errors.Is(r.Err, target.ErrPeerAmbiguous) ||
 		errors.Is(r.Err, target.ErrManagerOnly) {
 		l.name(s, fmt.Sprint(q.Remote, r.Err), "not following %s of pid %d: %v", connText(q), q.PID, r.Err)
@@ -565,6 +575,9 @@ func (l *localFollow) followedText() string {
 	text := fmt.Sprintf(", local peers followed %d", l.followed)
 	if l.unseeded > 0 {
 		text += fmt.Sprintf(" (%d with connections maybe missing)", l.unseeded)
+	}
+	if l.lost > 0 {
+		text += fmt.Sprintf(", peer lookups lost %d (every process that could read the connection exited)", l.lost)
 	}
 	return text
 }

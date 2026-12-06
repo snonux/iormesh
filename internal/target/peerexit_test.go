@@ -78,7 +78,8 @@ func TestPeerClientExitsDuringRead(t *testing.T) {
 
 // TestPeerClientExitsNoKin: without a traced ancestor in the namespace,
 // the read whose process went proves nothing, and the lookup names
-// nobody: it never reads through a process it was not given.
+// nobody: it never reads through a process it was not given. The loss is
+// named ErrPeerViewLost, so the session can count it (task 2u4).
 func TestPeerClientExitsNoKin(t *testing.T) {
 	f := peerHost(t)
 	listener := sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0}
@@ -88,5 +89,5 @@ func TestPeerClientExitsNoKin(t *testing.T) {
 	f.exitDuringRead(12, listener)
 	q := outbound("127.0.0.1:40000", "127.0.0.1:8080")
 	q.PID, q.StartNS = 12, 120*tickNS
-	wantNoPeer(t, f, q, ErrPeerGone)
+	wantNoPeer(t, f, q, ErrPeerViewLost)
 }

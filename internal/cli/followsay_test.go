@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"git.buetow.org/iormesh/internal/target"
 )
 
 // TestFollowLinesSummarised: stderr names the first maxFollowedNamed
@@ -76,5 +78,26 @@ func TestNoFollowSummaryWithoutFollowing(t *testing.T) {
 	ot.s.local = nil
 	if got := ot.s.activationText(); strings.Contains(got, "local peers") {
 		t.Errorf("summary %q names local peers without following", got)
+	}
+}
+
+// TestFollowSummaryCountsLostLookups: a peer lookup lost because every
+// process that could read the connection exited is named once on stderr
+// and counted in the summary (task 2u4, decision #45); a peer that is
+// merely gone stays silent, and a clean run's summary is unchanged.
+func TestFollowSummaryCountsLostLookups(t *testing.T) {
+	ft := newFollowTest(t, runConfig{})
+	ft.result(target.PeerResult{Query: connTo(40000, 8080, false), Err: target.ErrPeerGone})
+	ft.wantLog(0, "lost the peer")
+	if got := ft.s.activationText(); strings.Contains(got, "peer lookups lost") {
+		t.Errorf("summary %q, want no lost lookups", got)
+	}
+	for _, port := range []uint16{40000, 40001, 40002} {
+		ft.result(target.PeerResult{Query: connTo(port, 8080, false), Err: target.ErrPeerViewLost})
+	}
+	ft.wantLog(1, "lost the peer of ")
+	want := ", peer lookups lost 3 (every process that could read the connection exited)"
+	if got := ft.s.activationText(); !strings.HasSuffix(got, want) {
+		t.Errorf("summary %q, want it to end in %q", got, want)
 	}
 }

@@ -216,8 +216,12 @@ func (r *PeerResolver) goOn() bool {
 // the namespace it is in, through views. A read whose process went
 // meanwhile (errViewGone) is made again through the next process view
 // offers, which no longer is that one: q's own process, then its traced
-// ancestors, at most once each (task st4).
+// ancestors, at most once each (task st4). When every process offered went
+// that way, the answer is ErrPeerViewLost, so the session can count the
+// loss (task 2u4); a query whose process was never readable (no view at
+// all) stays a plain ErrPeerGone: it proves nothing was lost mid-read.
 func (r *PeerResolver) sockets(views map[string]*netView, q PeerQuery) (PeerSockets, error) {
+	lost := false
 	for range 1 + maxKin {
 		v := r.view(views, q)
 		if v == nil {
@@ -227,6 +231,10 @@ func (r *PeerResolver) sockets(views map[string]*netView, q PeerQuery) (PeerSock
 		if !errors.Is(err, errViewGone) {
 			return socks, err
 		}
+		lost = true
+	}
+	if lost {
+		return PeerSockets{}, ErrPeerViewLost
 	}
 	return PeerSockets{}, ErrPeerGone
 }

@@ -30,6 +30,12 @@ var (
 	// exits within milliseconds, curl forked for one HTTP call, often goes
 	// while the lookup of its connection reads its tables (task st4).
 	errViewGone = fmt.Errorf("%w: the process read through has gone", ErrPeerGone)
+	// ErrPeerViewLost: every process the connection's tables could be read
+	// through exited, so its peer was never looked up (task 2u4, decision
+	// #45). It is an ErrPeerGone, but the session counts and names it
+	// instead of staying silent: the connection may well have had a local
+	// peer to follow.
+	ErrPeerViewLost = fmt.Errorf("%w: every process that could read its connection exited", ErrPeerGone)
 )
 
 // maxKin is how many ancestors a PeerQuery names.

@@ -380,6 +380,17 @@ The summary's figures:
   connections it had open may be missing. stderr names the first
   256, then says `further followed processes are not named; the
   summary counts them` (task uq4).
+- **peer lookups lost** (shown only when not zero, after `local
+  peers followed`): connections of a traced process whose local
+  peer was not looked up because the process, and every traced
+  ancestor in its network namespace, exited while the kernel's
+  tables were read, as a `curl` forked for one call does. The
+  peer behind such a connection, and the processes behind it, may
+  be missing from the followed set; stderr names the first as
+  `lost the peer of …`. No trace event or drop carries it
+  (decision #45, task 2u4). Nothing to fix: trace the client's
+  long-lived parent (a traced ancestor in the same namespace
+  saves the lookup).
 
 ## Unresolved edges and missing clock bounds
 

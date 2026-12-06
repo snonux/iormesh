@@ -252,6 +252,23 @@ Part of [Following local peers](../following.md), in
     same number, that one counts as the same. Following then needs
     it to have the connection's exact addresses and ports too, so
     it can follow a wrong process only if all of that meets.
+    *Amended 2026-12-06 (task 2u4):* a lookup lost because every
+    process it could read through exited (the connection's own
+    process, then its traced ancestors in that namespace, each
+    tried once: task st4) is no longer silent. It is
+    `target.ErrPeerViewLost`, which is still `ErrPeerGone` for
+    every caller that asks only that, and the session counts it
+    (a named, counted loss, as #64 and #66 count theirs). The
+    first of them is named on stderr once (`lost the peer of …:
+    every process that could read its connection exited`), and
+    the summary line adds `, peer lookups lost N (every process
+    that could read the connection exited)` after `local peers
+    followed`, only when N is not 0. It is a summary figure, not a
+    drop event or a new field, so older strict readers
+    ([schema.md](../../../schema.md)) see nothing new. What may be
+    missing: the peer of that connection, and so the processes
+    behind it. Other ways a peer is not found (no holder, a socket
+    that kept changing, a kernel socket) stay silent as before.
   - **Owning an address is not enough (phase 1 review).** This
     replaces what the text above says about link-local addresses
     and closed connections. That the namespace owns the remote

@@ -170,7 +170,10 @@ it proposes peers on other hosts.
   connection just found it remote. The kernel names the
   connection's namespace, so a short-lived child that has gone,
   or goes while the lookup reads through it, is looked up through
-  a traced ancestor in that namespace, or not at all. An IPv6
+  a traced ancestor in that namespace, or not at all. If every
+  such process exited before the read finished, the lookup is
+  lost: stderr names the first, and the summary counts them
+  (`peer lookups lost N`, decision #45). An IPv6
   address still under duplicate detection (unless optimistic),
   or one that failed it, does not count. IPv6
   link-local addresses count only if one interface alone has
