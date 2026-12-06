@@ -27,7 +27,11 @@ import (
 // stopDrainMax bounds the drain after a signal or the duration ended the
 // run: the records already in flight are handled (their targets' last
 // syscalls, say), but a busy target cannot hold a stop up.
-const (
+// They are variables only as a test seam: the drain tests shrink the tick
+// and stretch the quiet window and the bound, so a test steps the drains by
+// what it observes (a prune, a release, a closed stream), never by a real
+// sleep that load could outrun. Nothing else assigns them.
+var (
 	liveCheckEvery = 200 * time.Millisecond
 	quietFor       = 300 * time.Millisecond
 	stopDrainMax   = 2 * time.Second

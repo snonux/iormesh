@@ -39,6 +39,9 @@ type fakeClaims struct {
 	asked    []uint32
 	wrote    bool
 	prunes   int
+	// pruned gets a token on every Prune (never blocking), so a test that
+	// runs a drain in a goroutine waits on the ticks it sees.
+	pruned chan struct{}
 	// targeted says which pids another session targets (Targeted), and
 	// targetErr fails every such ask.
 	targeted  map[uint32]bool
@@ -67,7 +70,13 @@ func (f *fakeClaims) Unlock() error {
 }
 
 func (f *fakeClaims) Round() error { return f.roundErr }
-func (f *fakeClaims) Prune()       { f.prunes++ }
+func (f *fakeClaims) Prune() {
+	f.prunes++
+	select {
+	case f.pruned <- struct{}{}:
+	default:
+	}
+}
 
 func (f *fakeClaims) Claimed(pid uint32) (claims.Verdict, error) {
 	f.asked = append(f.asked, pid)
@@ -86,7 +95,7 @@ func (f *fakeClaims) Claimed(pid uint32) (claims.Verdict, error) {
 func newClaimsTest(t *testing.T) (*followTest, *fakeClaims) {
 	t.Helper()
 	ft := newFollowTest(t, runConfig{})
-	fc := &fakeClaims{log: &ft.log, verdicts: map[uint32][]claims.Verdict{}, errs: map[uint32]error{}}
+	fc := &fakeClaims{pruned: make(chan struct{}, 1024), log: &ft.log, verdicts: map[uint32][]claims.Verdict{}, errs: map[uint32]error{}}
 	ft.s.local.claims = fc
 	t.Cleanup(func() {
 		if fc.wrote {
@@ -185,41 +194,134 @@ func TestPruneEveryTick(t *testing.T) {
 	}
 }
 
-// TestDrainQuietPrunes: the drain after the targets exited prunes, and
-// looks at the hand-over, on its ticks as the loop does (decision #55,
-// #58): it may last followedDrainMax, and copies of a dead session's maps
-// held that long keep every other session from following.
-func TestDrainQuietPrunes(t *testing.T) {
-	shortDrain(t, 2*quietFor, quietFor)
-	ft, fc := newClaimsTest(t)
-	ft.up(20)
-	ft.reveal(10, 20)
-	ft.live[10] = false
-	ft.tr.sendMarks = true
-	before := fc.prunes
-	if reason, err := drainQuiet(context.Background(), ft.s); reason != schema.EndTargetsExited || err != nil {
-		t.Fatalf("drain ended as %q, %v; want %q", reason, err, schema.EndTargetsExited)
-	}
-	if fc.prunes == before {
-		t.Errorf("the drain pruned %d times; want one a tick", fc.prunes-before)
+// fastDrain makes the final drains' ticks 1 ms and their quiet window and
+// bound an hour for the test (the seam of run.go's variables): a drain then
+// ends only by what the test does (close the record stream, or an error),
+// never by a timer that load could fire first.
+func fastDrain(t *testing.T) {
+	t.Helper()
+	tick, quiet, bound := liveCheckEvery, quietFor, stopDrainMax
+	liveCheckEvery, quietFor, stopDrainMax = time.Millisecond, time.Hour, time.Hour
+	t.Cleanup(func() { liveCheckEvery, quietFor, stopDrainMax = tick, quiet, bound })
+}
+
+// drainRun runs a drain in a goroutine and returns its result channel.
+func drainRun[T any](f func() T) <-chan T {
+	done := make(chan T, 1)
+	go func() { done <- f() }()
+	return done
+}
+
+// waitTokens takes n tokens from c, failing the test if they do not come
+// (a generous bound, only for a drain that hangs).
+func waitTokens[T any](t *testing.T, c <-chan T, n int, what string) {
+	t.Helper()
+	for range n {
+		select {
+		case <-c:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("no %s from the drain", what)
+		}
 	}
 }
 
-// TestDrainStoppedPrunes: the drain after a stop prunes on its ticks too.
-// Batches every 100 ms keep its quiet away for about a second.
+// TestDrainQuietPrunes: the drain after the targets exited prunes, and
+// looks at the hand-over, on its ticks as the loop does (decision #55,
+// #58): it may last followedDrainMax, and copies of a dead session's maps
+// held that long keep every other session from following. It runs until
+// the test closes the stream, after two prunes and the release were seen.
+func TestDrainQuietPrunes(t *testing.T) {
+	fastDrain(t)
+	shortDrain(t, time.Hour, time.Hour)
+	ft, fc, h := handoverTest(t)
+	fc.targeted[20] = true
+	ft.live[10] = false
+	done := drainRun(func() error {
+		_, err := drainQuiet(context.Background(), ft.s)
+		return err
+	})
+	waitTokens(t, fc.pruned, 2, "prune")
+	waitTokens(t, h.sig, 1, "release")
+	close(ft.tr.records)
+	if err := <-done; err == nil || !strings.Contains(err.Error(), "closed unexpectedly") {
+		t.Fatalf("drain ended with %v; want the closed stream", err)
+	}
+	if fc.prunes < 2 {
+		t.Errorf("the drain pruned %d times; want one a tick", fc.prunes)
+	}
+	if !slices.Equal(h.released, []uint32{20}) {
+		t.Errorf("the drain released %v; want the followed 20 once", h.released)
+	}
+}
+
+// TestDrainQuietReleaseErrorEnds (task yt4): a Release error that comes
+// through claimsTick in the quiet drain ends the run as an error, as in the
+// loop (TestHandoverReleaseErrorEnds); it is not swallowed.
+func TestDrainQuietReleaseErrorEnds(t *testing.T) {
+	fastDrain(t)
+	shortDrain(t, time.Hour, time.Hour)
+	ft, fc, h := handoverTest(t)
+	fc.targeted[20] = true
+	h.releaseErr = errors.New("java table broken")
+	ft.live[10] = false
+	type end struct {
+		reason string
+		err    error
+	}
+	done := drainRun(func() end {
+		reason, err := drainQuiet(context.Background(), ft.s)
+		return end{reason, err}
+	})
+	var reason string
+	var err error
+	select {
+	case e := <-done:
+		reason, err = e.reason, e.err
+	case <-time.After(30 * time.Second):
+		t.Fatal("the drain swallowed the release's error and kept running")
+	}
+	if reason != schema.EndError || err == nil || err.Error() != "java table broken" {
+		t.Fatalf("drain ended as %q, %v; want %q and the release's error", reason, err, schema.EndError)
+	}
+}
+
+// TestDrainStoppedPrunes: the drain after a stop prunes, and hands the
+// ring over, on its ticks too. Its quiet window is an hour here, so it runs
+// until the test closes the stream, after it saw two prunes and a release.
 func TestDrainStoppedPrunes(t *testing.T) {
-	ft, fc := newClaimsTest(t)
-	go func() {
-		for range 10 {
-			ft.tr.records <- []any{}
-			time.Sleep(100 * time.Millisecond)
-		}
-	}()
-	if err := drainStopped(ft.s); err != nil {
+	fastDrain(t)
+	ft, fc, h := handoverTest(t)
+	fc.targeted[20] = true
+	done := drainRun(func() error { return drainStopped(ft.s) })
+	waitTokens(t, fc.pruned, 2, "prune")
+	waitTokens(t, h.sig, 1, "release")
+	close(ft.tr.records)
+	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	if fc.prunes < 2 {
-		t.Errorf("the stop drain pruned %d times in about a second; want one a tick", fc.prunes)
+		t.Errorf("the stop drain pruned %d times; want one a tick", fc.prunes)
+	}
+	if !slices.Equal(h.released, []uint32{20}) {
+		t.Errorf("the stop drain released %v; want the followed 20 once", h.released)
+	}
+}
+
+// TestDrainStoppedReleaseErrorEnds (task yt4): the stop drain returns a
+// Release error of its tick, the run's error, as the loop does.
+func TestDrainStoppedReleaseErrorEnds(t *testing.T) {
+	fastDrain(t)
+	ft, fc, h := handoverTest(t)
+	fc.targeted[20] = true
+	h.releaseErr = errors.New("java table broken")
+	done := drainRun(func() error { return drainStopped(ft.s) })
+	select {
+	case err := <-done:
+		if err == nil || err.Error() != "java table broken" {
+			t.Fatalf("drain ended with %v; want the release's error", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("the drain swallowed the release's error and kept running")
 	}
 }
 

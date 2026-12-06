@@ -18,6 +18,9 @@ type fakeHolder struct {
 	// releaseErr is Release's error after it handed the ring over: its
 	// last read's table error, say.
 	releaseErr error
+	// sig gets a token on every Release (never blocking), for tests that
+	// run a drain in a goroutine and wait for its hand-over.
+	sig chan struct{}
 }
 
 func (h *fakeHolder) Rings() []correlate.RingProc { return slices.Clone(h.rings) }
@@ -33,6 +36,10 @@ func (h *fakeHolder) set(pid uint32, released bool) {
 func (h *fakeHolder) Release(pid uint32, _ uint64) (bool, error) {
 	h.released = append(h.released, pid)
 	h.set(pid, true)
+	select {
+	case h.sig <- struct{}{}:
+	default:
+	}
 	return true, h.releaseErr
 }
 
@@ -53,7 +60,7 @@ func handoverTest(t *testing.T) (*followTest, *fakeClaims, *fakeHolder) {
 	ft.reveal(10, 20)
 	ft.wantAdded(20)
 	fc.targeted = map[uint32]bool{}
-	h := &fakeHolder{rings: []correlate.RingProc{{PID: 10, Start: ft.start(10)}, {PID: 20, Start: ft.start(20)}}}
+	h := &fakeHolder{sig: make(chan struct{}, 16), rings: []correlate.RingProc{{PID: 10, Start: ft.start(10)}, {PID: 20, Start: ft.start(20)}}}
 	old := handRings
 	handRings = func(*session) ringHolder { return h }
 	t.Cleanup(func() { handRings = old })
