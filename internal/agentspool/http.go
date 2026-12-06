@@ -71,14 +71,24 @@ type HTTP struct {
 	// ReqBytes and RespBytes are the request's and the response's body
 	// sizes as the library knew them (declared or counted), -1 unknown.
 	ReqBytes, RespBytes int64
+	// ConnID is the agent's per-JVM id of the connection object the
+	// request ran on (decisions.md #70, ring version 9), 0 when the
+	// library has none that lives as long as the TCP connection, and in
+	// every record of an older ring. Meaningful within one ring only.
+	ConnID uint64
 }
 
 // decodeHTTP checks an HTTP record: a non-negative tid and status, at
 // least the fixed strings, a request-header count that fits, no unknown
 // flag, at least one exchange, OTEL ids either all set or none, a start
-// not after the exit and sizes of -1 or more.
-func decodeHTTP(rec []byte) (Record, error) {
-	if len(rec) < httpHead {
+// not after the exit and sizes of -1 or more. A record of a ring older
+// than version 9 has a shorter fixed part and no connection id.
+func decodeHTTP(rec []byte, version uint32) (Record, error) {
+	head := httpHead
+	if version < 9 {
+		head = httpHeadV8 // no connection id yet
+	}
+	if len(rec) < head {
 		return nil, errMalformed
 	}
 	n, nreq, flags := le.Uint32(rec[40:]), le.Uint32(rec[44:]), le.Uint32(rec[48:])
@@ -89,6 +99,9 @@ func decodeHTTP(rec []byte) (Record, error) {
 		NetHTTP: flags&httpNetHTTP != 0, Held: flags&httpHeld != 0,
 		Exchanges: le.Uint32(rec[52:]), StartMono: le.Uint64(rec[80:]),
 		ReqBytes: int64(le.Uint64(rec[88:])), RespBytes: int64(le.Uint64(rec[96:]))}
+	if version >= 9 {
+		h.ConnID = le.Uint64(rec[104:])
+	}
 	var otelOK bool
 	h.Otel, otelOK = decodeOtel(rec, 56)
 	if h.KTID < 0 || h.Status < 0 || n < httpFixed || nreq > n-httpFixed ||
@@ -96,7 +109,7 @@ func decodeHTTP(rec []byte) (Record, error) {
 		h.StartMono > h.ExitMono || h.ReqBytes < -1 || h.RespBytes < -1 {
 		return nil, errMalformed
 	}
-	s, err := decodeStrings(rec, httpHead, n)
+	s, err := decodeStrings(rec, head, n)
 	if err != nil {
 		return nil, err
 	}

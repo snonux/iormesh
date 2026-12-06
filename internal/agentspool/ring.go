@@ -22,9 +22,8 @@ type Header struct {
 	// premain), before any of the application's code ran, so the ring
 	// has held every HTTP record of the JVM since (task 0s4,
 	// decisions.md #62). An older agent, and a live attach, leave it
-	// false. The tracer does not use it yet: numbering the connections
-	// open before a session waits for a per-connection id in HTTP
-	// records (task 9u4).
+	// false. With the HTTP records' connection id (version 9, decisions.md
+	// #70) the tracer numbers by it the connections open before a session.
 	AtStart bool
 }
 
@@ -375,8 +374,9 @@ func (r *Ring) checkHeader() error {
 		CreatedMono: le.Uint64(r.mem[offCreated:]),
 		AtStart:     le.Uint64(r.mem[offLoaded:])&loadedAtStart != 0,
 	}
-	if r.hdr.Version != Version {
-		return fmt.Errorf("version %d, want %d: %w", r.hdr.Version, Version, ErrVersion)
+	if r.hdr.Version < oldestVersion || r.hdr.Version > Version {
+		return fmt.Errorf("version %d, want %d to %d: %w", r.hdr.Version, oldestVersion,
+			Version, ErrVersion)
 	}
 	c := r.hdr.Capacity
 	if hs := le.Uint32(r.mem[offHeaderSize:]); hs != headerSize ||

@@ -141,12 +141,14 @@ The tracer numbers a connection's requests per process and end
 server's event of one HTTP/1 request pair by (`conn_id`,
 `req_seq`) when both rings hold the connection's every request
 (decisions.md #62); a request that completed before the session
-takes no ordinal. It leaves `req_seq` out
+takes no ordinal, except by a connection id (below). It leaves
+`req_seq` out
 
 - over HTTP/2 (multiplexed, decision #22), and without a `conn_id`;
 - on a connection the JVM's ring may not hold whole (decisions.md
   #62): one already open when the session began (an initial
-  snapshot), whatever the agent; one that began before the agent
+  snapshot), unless its requests carry a connection id and the
+  ring is complete (below); one that began before the agent
   created its ring (a later live attach); and, when another reader
   had read the ring before this session took it, one that began
   before that take — an end that counted from a later request
@@ -205,13 +207,32 @@ and its connection's client end numbers no more requests from it on
 (the server end still does). Not recorded in v1: the other libraries of #22's
 set.
 
+A request that carries the agent's connection id (task 9u4,
+decisions.md #70) is numbered by it, also on a connection open
+before the session. The id is a per-JVM number the agent gives
+the library's connection object that lives as long as the TCP
+connection (a Netty `Channel`, the `Socket` of OkHttp and
+`HttpURLConnection`, the JDK `HttpServer`'s `HttpConnection`);
+Apache HttpClient, servlets and `java.net.http` write none and
+keep the rule above. The tracer counts per (process, id) from the
+ring's first record, and the requests from before the session,
+which get no event, take their ordinal; so a reused client port
+cannot join another process's requests to the connection. It does
+so only when the ring holds every request of its JVM: the agent
+was loaded at the JVM's start (the load word of the header) and no
+other reader took from the ring; otherwise the rule above stays.
+The count stops, as above, at HTTP/2, a lost record, several
+exchanges, an unordered record and a `sendAsync`.
+
 The agent writes each request as an HTTP record of the ring
-(format version 8: exit stamp, stack id, Java thread id, kernel
+(format version 9; the tracer still reads 8, whose records have no
+connection id: exit stamp, stack id, Java thread id, kernel
 tid, status, the string and request-header counts, flags — server
 or client, unordered (a `sendAsync` completion), java.net.http, held
 (`held`, task mb4 review), or
 a `sendAsync` marker that is no request — the exchange count, the
-OTEL span ids, the start stamp and the two body sizes, then
+OTEL span ids, the start stamp, the two body sizes and the
+connection id (0: none), then
 method, scheme, host, path, version, local and remote socket
 address, and the headers), redacted before it is written; a record
 that would pass 16 KiB keeps the request and drops its headers.

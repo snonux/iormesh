@@ -33,6 +33,7 @@ final class Request {
     static final int M_START = 4;
     static final int M_REQ_BYTES = 5;
     static final int M_RESP_BYTES = 6;
+    static final int M_CONN = 7;
     /** Unknown body size. */
     static final long UNKNOWN = -1;
 
@@ -84,6 +85,19 @@ final class Request {
      */
     long reqBytes = UNKNOWN;
     long respBytes = UNKNOWN;
+    /**
+     * The per-JVM id of the TCP connection's object (ConnIds, decision
+     * #70), 0 when the library has none that lives as long as the
+     * connection: the tracer then numbers the request by the strict rule.
+     */
+    long connId;
+    /** The ids of this JVM's connection objects. */
+    private static final ConnIds CONNS = new ConnIds();
+
+    /** Gives the request the id of the connection object it ran on. */
+    void connection(Object connection) {
+        connId = CONNS.of(connection);
+    }
     private final List<String> request = new ArrayList<>();
     private final List<String> response = new ArrayList<>();
 
@@ -116,6 +130,7 @@ final class Request {
         meta[M_START] = unordered ? 0 : Math.max(start, 0);
         meta[M_REQ_BYTES] = reqBytes < 0 ? UNKNOWN : reqBytes;
         meta[M_RESP_BYTES] = respBytes < 0 ? UNKNOWN : respBytes;
+        meta[M_CONN] = Math.max(connId, 0);
         return s.toArray(new String[0]);
     }
 

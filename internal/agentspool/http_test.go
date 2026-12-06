@@ -16,6 +16,12 @@ func httpBody(h HTTP) []byte {
 }
 
 func httpRaw(h HTTP, n, nreq uint32, strs []string) []byte {
+	return httpRawV(h, n, nreq, strs, Version)
+}
+
+// httpRawV is httpRaw as an agent of ring format version ver writes it:
+// from 9 the fixed part ends with the connection id.
+func httpRawV(h HTTP, n, nreq uint32, strs []string, ver uint32) []byte {
 	body := le.AppendUint64(nil, h.ExitMono)
 	body = le.AppendUint64(body, h.StackID)
 	body = le.AppendUint64(body, h.ThreadID)
@@ -45,6 +51,9 @@ func httpRaw(h HTTP, n, nreq uint32, strs []string) []byte {
 	body = le.AppendUint64(body, h.StartMono)
 	body = le.AppendUint64(body, uint64(h.ReqBytes))
 	body = le.AppendUint64(body, uint64(h.RespBytes))
+	if ver >= 9 {
+		body = le.AppendUint64(body, h.ConnID)
+	}
 	for _, s := range strs {
 		body = le.AppendUint32(body, uint32(len(s)))
 		body = append(body, s...)
@@ -61,7 +70,7 @@ func sampleHTTP() HTTP {
 		Version: "HTTP/1.1", Local: "127.0.0.1:40000", Remote: "127.0.0.1:8080",
 		ReqHeaders:  []string{"authorization: ***", "accept: */*"},
 		RespHeaders: []string{"set-cookie: ***"}, Server: true, Held: true, Exchanges: 2,
-		StartMono: 90, ReqBytes: 5, RespBytes: -1,
+		StartMono: 90, ReqBytes: 5, RespBytes: -1, ConnID: 17,
 		Otel: Otel{TraceHi: 0xa3ce929d0e0e4736, TraceLo: 0x4bf92f3577b34d01, Span: 0x5e7e0000000000a1}}
 }
 
@@ -147,5 +156,38 @@ func TestOtelIDs(t *testing.T) {
 		if c.o.Valid() != c.want {
 			t.Errorf("%+v valid = %v", c.o, !c.want)
 		}
+	}
+}
+
+// TestHTTPOlderRingHasNoConnID: a ring of version 8, still written by an
+// agent loaded before the bump, is read as before: its HTTP records have
+// the shorter fixed part and no connection id, and the strings after it
+// decode (task 9u4, decisions.md #70).
+func TestHTTPOlderRingHasNoConnID(t *testing.T) {
+	path, w := newTestRingVersion(t, testCap, 8)
+	want := sampleHTTP()
+	want.ConnID = 0
+	strs := append([]string{want.Method, want.Scheme, want.Host, want.Path, want.Version,
+		want.Local, want.Remote}, want.ReqHeaders...)
+	strs = append(strs, want.RespHeaders...)
+	w.raw(typeHTTP, httpRawV(want, uint32(len(strs)), uint32(len(want.ReqHeaders)), strs, 8))
+	r := openRing(t, path)
+	if got := r.Header().Version; got != 8 {
+		t.Fatalf("header version %d, want 8", got)
+	}
+	got := drainAll(t, r)
+	if len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Errorf("version 8 record: got %+v, want %+v", got, want)
+	}
+}
+
+// TestHTTPConnIDRoundTrip: a version 9 record keeps its connection id.
+func TestHTTPConnIDRoundTrip(t *testing.T) {
+	path, w := newTestRing(t, testCap)
+	want := sampleHTTP()
+	w.raw(typeHTTP, httpBody(want))
+	got := drainAll(t, openRing(t, path))
+	if len(got) != 1 || got[0].(HTTP).ConnID != 17 {
+		t.Errorf("connection id: got %+v, want 17", got)
 	}
 }

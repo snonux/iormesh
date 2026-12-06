@@ -134,12 +134,12 @@ type startCase struct {
 }
 
 // TestJavaJoinHTTPOpenConnectionFromStart: a connection open before the
-// session gets no req_seq on either end, even when both agents were
-// loaded at their JVM's start and no other reader read their rings
-// (owner's choice on task 0s4, decisions.md #62): its requests from
+// session whose records carry no connection id gets no req_seq on
+// either end, even when both agents were loaded at their JVM's start
+// and no other reader read their rings (owner's choice on task 0s4, decisions.md #62): its requests from
 // before the session could be matched to it only by its ends, which an
-// earlier connection on a reused port shares. Numbering such a
-// connection waits for a per-connection id in HTTP records (task 9u4).
+// earlier connection on a reused port shares. Records that carry a
+// connection id (task 9u4) are numbered by it: javaconnid_test.go.
 func TestJavaJoinHTTPOpenConnectionFromStart(t *testing.T) {
 	for name, c := range map[string]startCase{
 		"both at start":        {cliStart: true, srvStart: true},

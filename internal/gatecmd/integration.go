@@ -85,6 +85,7 @@ func IntegrationTests() []string {
 		"TestHTTPNetty",
 		"TestHTTPSecondSession",
 		"TestHTTPFirstSessionLateReader",
+		"TestHTTPOpenConnectionByID",
 		"TestJavaRingOfEndedSession",
 		"TestJavaRingOfKilledSession",
 		"TestJavaRingOneReaderTwoPaths",

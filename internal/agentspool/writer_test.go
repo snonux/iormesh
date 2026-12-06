@@ -23,10 +23,17 @@ type testWriter struct {
 // header complete, and maps it for writing.
 func newTestRing(t testing.TB, capacity uint64) (string, *testWriter) {
 	t.Helper()
+	return newTestRingVersion(t, capacity, Version)
+}
+
+// newTestRingVersion is newTestRing for an agent of ring format version
+// ver (task 9u4: the reader still accepts 8).
+func newTestRingVersion(t testing.TB, capacity uint64, ver uint32) (string, *testWriter) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "4242.ring")
 	hdr := make([]byte, headerSize)
 	le.PutUint64(hdr[0:], magic)
-	le.PutUint32(hdr[offVersion:], Version)
+	le.PutUint32(hdr[offVersion:], ver)
 	le.PutUint32(hdr[offHeaderSize:], headerSize)
 	le.PutUint64(hdr[offCapacity:], capacity)
 	le.PutUint64(hdr[offPID:], 4242)

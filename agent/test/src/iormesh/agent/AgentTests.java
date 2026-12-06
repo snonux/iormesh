@@ -50,6 +50,7 @@ public final class AgentTests {
         cases.addAll(iormesh.agent.http.HttpProbeTest.cases());
         cases.addAll(iormesh.agent.http.CorpusTest.cases());
         cases.addAll(iormesh.agent.http.SlotsTest.cases());
+        cases.addAll(iormesh.agent.http.ConnIdsTest.cases());
         cases.addAll(iormesh.agent.http.NettyPairingTest.cases());
         cases.addAll(StackIdsTest.cases());
         cases.addAll(AgentArgsTest.cases());

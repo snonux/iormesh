@@ -136,6 +136,8 @@ public final class JdkHttpServer implements Library {
         private final Method status;
         private final Method local;
         private final Method remote;
+        /** ExchangeImpl.getConnection: the accepted socket's HttpConnection (decision #70). */
+        private final Method connection;
         private final Method reqHeaders;
         private final Method respHeaders;
         private final Method context;
@@ -149,6 +151,7 @@ public final class JdkHttpServer implements Library {
             status = get(c, "getResponseCode");
             local = get(c, "getLocalAddress");
             remote = get(c, "getRemoteAddress");
+            connection = get(c, "getConnection");
             reqHeaders = get(c, "getRequestHeaders");
             respHeaders = get(c, "getResponseHeaders");
             context = get(c, "getHttpContext");
@@ -177,6 +180,8 @@ public final class JdkHttpServer implements Library {
             r.status = (int) status.invoke(ex);
             r.local = address(local, ex);
             r.remote = address(remote, ex);
+            // One HttpConnection serves one accepted TCP connection, request after request.
+            r.connection(connection.invoke(ex));
             r.requestHeaders((Map<String, List<String>>) reqHeaders.invoke(ex));
             Headers out = (Headers) respHeaders.invoke(ex);
             r.responseHeaders(out);

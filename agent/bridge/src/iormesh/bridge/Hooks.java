@@ -619,7 +619,7 @@ public final class Hooks {
             try {
                 Watermarks.closing(t, wasClosing, System.nanoTime());
                 VarHandle.fullFence();   // as in close: the stamp after the mark
-                long[] meta = {0, 0, Ring.HTTP_ASYNC_MARK, 1, 0, -1, -1};
+                long[] meta = {0, 0, Ring.HTTP_ASYNC_MARK, 1, 0, -1, -1, 0};
                 r.http(System.nanoTime(), StackIds.NONE, t.owner.getId(), 0, NO_STRINGS, meta,
                         0, 0, 0);
             } finally {

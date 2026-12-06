@@ -541,6 +541,7 @@ public final class Netty implements Library {
             r.respBytes = Request.declaredBody(r.method, r.status, p.answer.length());
             r.local = Request.addr((SocketAddress) Handles.call(localAddr, channel));
             r.remote = Request.addr((SocketAddress) Handles.call(remoteAddr, channel));
+            r.connection(channel);   // one Channel is one TCP connection
             return r.toRecord(meta);
         }
 

@@ -96,6 +96,8 @@ public final class JdkUrlConnection implements Library {
     static final class Bound {
         String local = "";
         String remote = "";
+        /** The socket the connection object ran on: the id's object. */
+        Socket socket;
         int parses;
         long reqBytes = Request.UNKNOWN;
     }
@@ -153,6 +155,7 @@ public final class JdkUrlConnection implements Library {
                 if (socket.get(a[1]) instanceof Socket s) {
                     b.local = Request.addr(s.getLocalAddress(), s.getLocalPort());
                     b.remote = Request.addr(s.getInetAddress(), s.getPort());
+                    b.socket = s;
                 }
                 b.reqBytes = body.of(a[2]);
             } catch (IllegalAccessException e) {
@@ -220,6 +223,7 @@ public final class JdkUrlConnection implements Library {
             if (b != null) {
                 r.local = b.local;
                 r.remote = b.remote;
+                r.connection(b.socket);
                 r.exchanges = b.parses;
                 r.reqBytes = b.reqBytes;
             }

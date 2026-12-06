@@ -161,7 +161,7 @@ func (r *Ring) decodeAt(typ uint32, b []byte) {
 	case typeWatermark:
 		e.wm, err = decodeWatermark(b)
 	default:
-		e.rec, err = decode(typ, b)
+		e.rec, err = decode(typ, b, r.hdr.Version)
 	}
 	if errors.Is(err, errMalformed) {
 		r.losses.Malformed++

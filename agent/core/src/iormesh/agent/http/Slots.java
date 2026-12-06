@@ -31,6 +31,8 @@ final class Slots {
         String local = "";
         String remote = "";
         String version;
+        /** The connection object the exchanges ran on (Request.connection). */
+        Object connection;
 
         Slot(Object owner, long start) {
             this.owner = owner;
@@ -123,6 +125,7 @@ final class Slots {
             r.exchanges = s.exchanges;
             r.local = s.local;
             r.remote = s.remote;
+            r.connection(s.connection);
             if (s.version != null) {
                 r.version = s.version;
             }

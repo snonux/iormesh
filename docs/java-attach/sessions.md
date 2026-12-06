@@ -136,9 +136,9 @@ A request that began before and completed after it is in the trace
 whole, with its real start, latency and `held`: the only event that
 may begin earlier. The others are left out — no event, no method
 row — and counted in the summary line (`, before the session N`),
-not as loss. They take no ordinal (`req_seq`): a connection still
-open when the session began is numbered on neither end (below),
-and an earlier `sendAsync` still stops the numbering. So the first
+not as loss. They take no ordinal (`req_seq`) unless their record
+carries a connection id (below); an earlier `sendAsync` still stops
+the numbering. So the first
 session on a JVM started earlier with
 `-javaagent` no longer shows what it served before, and a host name
 resolved only then has no `dns` event until its next new mapping.
@@ -176,12 +176,19 @@ of the connection (task 0s4, decisions.md #62). A JVM's end
 numbers a connection the session saw begin after the agent created
 its ring and, when another reader had read the ring before this
 session took it, after that take. A connection open before the
-session gets no `req_seq` on either end: its hops pair by time.
-That holds even for agents loaded with `-javaagent`, which mark
-that in the ring header: matching the requests from before the
-session to the connection by its ends would count an earlier
-connection on a reused port, so numbering open connections waits
-for a per-connection id in the agent's records. One edge remains:
+session gets no `req_seq` on an end whose records carry no
+connection id: its hops pair by time. A record of ring version 9
+may carry one (task 9u4, decisions.md #70): the agent's per-JVM
+number for the connection object the request ran on. An end whose
+agent was loaded with `-javaagent` (marked in the ring header) and
+whose ring no other reader took from counts each id's requests
+from the ring's first record, those before the session included,
+and numbers the session's own after them; a connection open before
+the session then keeps `req_seq` safely. Counting the requests by
+the ends they name would not: an earlier connection on a reused
+port shares them. A live attach, a ring read before, an agent of
+ring version 8 and the libraries with no such object (Apache,
+servlets, `java.net.http`) keep the rule above. One edge remains:
 a connection begun while a live attach was still installing its
 HTTP hooks can still be numbered short.
 

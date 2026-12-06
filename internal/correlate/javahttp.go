@@ -45,7 +45,9 @@ import (
 // request would shift the count silently), on a connection the ring may
 // not hold whole (one already open when the session began, or begun
 // before the agent's ring or before this session took a ring another
-// reader had read: whole), from the first request
+// reader had read: whole; a request with a connection id in a ring that
+// holds the JVM's every request is counted by that id instead,
+// javaconnid.go), from the first request
 // that took several exchanges on a connection on (a client library's
 // own redirect or authentication retry: the server saw each exchange
 // as a request), and from the first unordered record on (a sendAsync
@@ -118,6 +120,12 @@ type connIndex struct {
 	byLocal  map[connEnd]connSet
 	byRemote map[connEnd]connSet
 	seq      map[connSeq]uint32
+	// idSeq counts a request's connection id's requests (javaconnid.go),
+	// idsOf ties them to the kernel connection they were found on, for
+	// purge, and idFull says the counters hit their bound.
+	idSeq  map[idKey]uint32
+	idsOf  map[connKey][]uint64
+	idFull bool
 	// born is when the session saw each connection begin in a process
 	// (whole, task 0s4): the first event it indexed, if that was the
 	// connection's start; one already open when the session began has
@@ -135,7 +143,8 @@ type connIndex struct {
 
 func newConnIndex() *connIndex {
 	return &connIndex{byPair: map[connPair]connSet{}, byLocal: map[connEnd]connSet{},
-		byRemote: map[connEnd]connSet{}, seq: map[connSeq]uint32{}, born: map[connKey]uint64{},
+		byRemote: map[connEnd]connSet{}, seq: map[connSeq]uint32{}, idSeq: map[idKey]uint32{},
+		idsOf: map[connKey][]uint64{}, born: map[connKey]uint64{},
 		keys: map[connKey][]connPair{}, io: map[threadKey][]threadIO{}}
 }
 
@@ -277,6 +286,10 @@ func (x *connIndex) purge(now, retain uint64) {
 		delete(x.born, k)
 		delete(x.seq, connSeq{k.pid, k.conn, false})
 		delete(x.seq, connSeq{k.pid, k.conn, true})
+		for _, id := range x.idsOf[k] {
+			delete(x.idSeq, idKey{k.pid, id})
+		}
+		delete(x.idsOf, k)
 	}
 	x.closed = slices.Delete(x.closed, 0, n)
 	x.pruneIO(now, retain)
@@ -495,6 +508,9 @@ func bodySize(n int64) *uint64 {
 // last two), or a connection on which a request took several exchanges
 // (that request and every later one: the ends' counts no longer agree).
 func (j *JavaJoin) reqSeq(v *jvm, conn string, r agentspool.HTTP) uint32 {
+	if r.ConnID != 0 && v.complete {
+		return j.idSeq(v, conn, r) // by the connection's id, open before the session or not
+	}
 	if conn == "" || strings.HasPrefix(r.Version, "HTTP/2") || !j.whole(v, conn) ||
 		httpLost(v.ring.Losses()) || !netHTTPNumbered(v, r) {
 		return 0
@@ -519,13 +535,14 @@ func (j *JavaJoin) reqSeq(v *jvm, conn string, r agentspool.HTTP) uint32 {
 // whose ring began later than the connection's would number its
 // requests below the other end's and pair the wrong ones. A connection
 // already open when the session began has no known start: neither end
-// numbers it, also when the agent was loaded at the JVM's start
-// (Header.AtStart). Its requests from before the session could be
+// numbers it by this rule, also when the agent was loaded at the JVM's
+// start (Header.AtStart): its requests from before the session could be
 // matched to it only by its ends, which an earlier connection on a
-// reused port shares (on the server's side another client's, on the
-// client's a restarted or other server's), so the ends' counts could
-// differ: the owner chose no ordinal until HTTP records carry a
-// per-connection id (task 9u4).
+// reused port shares. A request whose record carries the agent's
+// connection id is numbered by it instead (reqSeq, task 9u4, decisions.md
+// #70); this rule is what the others — an agent of ring version 8, a
+// library with no connection object, a ring read before or loaded late —
+// keep.
 func (j *JavaJoin) whole(v *jvm, conn string) bool {
 	born, ok := j.conns.born[connKey{v.pid, conn}]
 	return ok && born >= v.wholeFrom

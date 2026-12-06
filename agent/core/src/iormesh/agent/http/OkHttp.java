@@ -86,10 +86,12 @@ public final class OkHttp implements Library {
                 if (conn != null && Handles.call(api.socket, conn) instanceof Socket sock) {
                     s.local = Request.addr(sock.getLocalSocketAddress());
                     s.remote = Request.addr(sock.getRemoteSocketAddress());
+                    s.connection = sock;   // a connection's socket lives as long as it
                 }
             } catch (Throwable t) {
                 s.local = "";   // the event goes out without its connection
                 s.remote = "";
+                s.connection = null;
             }
             return null;
         }

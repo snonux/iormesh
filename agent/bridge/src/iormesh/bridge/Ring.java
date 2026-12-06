@@ -115,10 +115,12 @@ public final class Ring {
      * HTTP flags HTTP_ASYNC_MARK and HTTP_NET_HTTP. 7 (task fe4): CLASS
      * records, a class id per frame in STACK, and sixteen drop counters
      * (CLASS is the ninth type), which moves dropped bytes and abandoned.
-     * 8 (task mb4 review): the HTTP flag HTTP_HELD. The reader epoch
-     * (EPOCH, task 5j4) kept 8: a word both older peers leave alone.
+     * 8 (task mb4 review): the HTTP flag HTTP_HELD. 9 (task 9u4, decision
+     * #70): HTTP's fixed part gains the connection id. The reader epoch
+     * (EPOCH, task 5j4) kept its version: a word both older peers leave
+     * alone.
      */
-    static final int VERSION = 8;
+    static final int VERSION = 9;
     /** THREAD flag: the Java thread is a virtual thread (JDK 21+). */
     static final int VIRTUAL = 1;
     static final long MAGIC = 0x474e49524d524f49L; // "IORMRING", little endian
@@ -158,17 +160,20 @@ public final class Ring {
     /**
      * HTTP's fixed part: word, mono, stack, thread, ktid, status, n, nreq,
      * flags, exchanges, then the OTEL trace id halves and span id (all
-     * zero: no span), then the request's start stamp (0: unknown) and its
-     * request and response body sizes (-1: unknown). Fixed rather than
+     * zero: no span), then the request's start stamp (0: unknown), its
+     * request and response body sizes (-1: unknown) and its connection's
+     * per-JVM id (0: none, decision #70). Fixed rather than
      * optional as in BRACKET: HTTP records are few, and the strings start
      * at one offset.
      */
-    static final int HTTP_HEAD = 8 + 96;
+    static final int HTTP_HEAD = 8 + 104;
     /**
      * The request's numbers a probe fills (Hooks.http's long[] meta), by
      * index: status, request-header count, flags (HTTP_SERVER), exchange
      * count, start stamp (System.nanoTime(), 0 unknown), request and
-     * response body bytes (-1 unknown). META is the array's length.
+     * response body bytes (-1 unknown), connection id (0 none: the
+     * library has no object that lives as long as the TCP connection).
+     * META is the array's length.
      */
     static final int M_STATUS = 0;
     static final int M_NREQ = 1;
@@ -177,7 +182,8 @@ public final class Ring {
     static final int M_START = 4;
     static final int M_REQ_BYTES = 5;
     static final int M_RESP_BYTES = 6;
-    static final int META = 7;
+    static final int M_CONN = 7;
+    static final int META = 8;
     /**
      * DNS's fixed part (task wd4): word, mono, stack, thread, ktid, n, then
      * the OTEL trace id halves and span id (zero: no span); then n strings,
@@ -268,9 +274,9 @@ public final class Ring {
     /**
      * {@link #create(Path, long)}, saying whether the agent was loaded at
      * the JVM's start (premain), so the ring holds every HTTP request of
-     * the JVM (decision #62). The tracer reads the word but does not act
-     * on it yet: numbering the connections opened before its session
-     * waits for a per-connection id in HTTP records (task 9u4).
+     * the JVM (decision #62). With the connection id in HTTP records
+     * (M_CONN, decision #70) the tracer uses the word to number the
+     * connections opened before its session.
      */
     static Ring create(Path dir, long capacity, boolean atStart) throws IOException {
         return create(dir, capacity, (b, c, pid) -> writeHeader(b, c, pid, atStart));
@@ -588,7 +594,7 @@ public final class Ring {
      * exchanges the request took (more than 1 when the library followed a
      * redirect or answered an authentication challenge on its own: the
      * tracer then stops numbering the connection), the start stamp and the
-     * body sizes; the OTEL span current when the request was recorded
+     * body sizes, and the id of the connection (M_CONN, 0 none); the OTEL span current when the request was recorded
      * (trace id halves, span id; zeros for none), then the strings: the
      * HTTP_FIXED leading ones (method, scheme, host, path, version, local
      * and remote socket address), meta[M_NREQ] request headers and the
@@ -643,6 +649,7 @@ public final class Ring {
         buf.putLong(off + 80, meta[M_START]);
         buf.putLong(off + 88, meta[M_REQ_BYTES]);
         buf.putLong(off + 96, meta[M_RESP_BYTES]);
+        buf.putLong(off + 104, meta[M_CONN]);
     }
 
     /**

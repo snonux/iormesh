@@ -53,6 +53,12 @@ type jvm struct {
 	// record of the process (JavaJoin.whole, task 0s4): its creation,
 	// later the Take that found records read by another reader.
 	wholeFrom uint64
+	// complete: the ring holds every HTTP record of the process since
+	// its start — the agent was loaded at the JVM's start and no other
+	// reader took from the ring — so a connection's requests can be
+	// counted by their connection id from the ring's first record, also
+	// for a connection open before the session (decisions.md #70).
+	complete bool
 	// from is when the session began to trace the process, CLOCK_
 	// MONOTONIC, 0 for a process it saw born (JavaJoin.TracedFrom): an
 	// HTTP or DNS record that completed earlier gets no event.

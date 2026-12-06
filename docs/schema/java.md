@@ -204,3 +204,18 @@ The tables carry `parquet:` tags for the M4 segment writer
 (`methods`, `threads` and `classes` files, milestones.md M3); with
 `-trace-dir` they are written as segment tables (task 8b4,
 [Parquet mapping](files-parquet.md#parquet-mapping)).
+
+## The connection id's cost (task 9u4)
+
+An HTTP record carries the per-JVM id of its connection object
+(decisions.md #70, format version 9). Finding it is one lookup in
+a synchronized weak map (`agent/core/.../http/ConnIds.java`) per
+recorded request, with a first-sight insert. Measured on the
+laptop (OpenJDK 25.0.5, 1000 live connection objects, 3 million
+lookups per thread after warm-up, a tight loop with no other work,
+so the contention is the worst case): 24 ns per lookup on one
+thread, 160 ns on four threads and 260 ns on eight, all asking one
+map at once. A request already pays one stack walk (about 8 µs,
+S1) and the probe's reflection, so the id adds under 3 % even in
+that worst case and about 0.3 % for a single thread; it does no
+syscall. The record grows by one word (8 bytes).

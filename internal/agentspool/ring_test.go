@@ -395,6 +395,8 @@ func TestOpenRejects(t *testing.T) {
 		"no magic yet":       {func(_ string, m []byte) error { le.PutUint64(m, 0); return nil }, ErrNotReady},
 		"bad magic":          {func(_ string, m []byte) error { m[0] ^= 1; return nil }, ErrCorrupt},
 		"version 1":          {func(_ string, m []byte) error { le.PutUint32(m[offVersion:], 1); return nil }, ErrVersion},
+		"version 7":          {func(_ string, m []byte) error { le.PutUint32(m[offVersion:], 7); return nil }, ErrVersion},
+		"version 10":         {func(_ string, m []byte) error { le.PutUint32(m[offVersion:], Version+1); return nil }, ErrVersion},
 		"header size":        {func(_ string, m []byte) error { le.PutUint32(m[offHeaderSize:], 64); return nil }, ErrCorrupt},
 		"capacity not 2^k":   {func(_ string, m []byte) error { le.PutUint64(m[offCapacity:], testCap-8); return nil }, ErrCorrupt},
 		"capacity too big":   {func(_ string, m []byte) error { le.PutUint64(m[offCapacity:], testCap*2); return nil }, ErrTruncated},

@@ -167,7 +167,7 @@ public final class HttpProbeTest {
         equal(0L, Request.declaredBody("GET", 304, "7"), "304 has none");
         equal("2", Request.first(Map.of("content-LENGTH", List.of("2")), "Content-Length"),
                 "header found by any case");
-        long[] meta = {0, 0, 0, 0, 9, 0, 0};
+        long[] meta = {0, 0, 0, 0, 9, 0, 0, 0};
         new Request().toRecord(meta);
         equal(0L, meta[4], "a start not adopted is cleared");
         equal(-1L, meta[5], "sizes unknown by default");
@@ -183,7 +183,7 @@ public final class HttpProbeTest {
     static void async() {
         List<long[]> lates = new java.util.ArrayList<>();
         List<String[]> described = new java.util.ArrayList<>();
-        long[] meta = {0, 0, 0, 0, 0, -1, -1};
+        long[] meta = {0, 0, 0, 0, 0, -1, -1, 0};
         Async a = new Async(() -> new long[] {1, 2, 3, 4, 5, 6}, (c, f) -> {
             lates.add(c);
             described.add(f.apply(meta));
@@ -192,7 +192,7 @@ public final class HttpProbeTest {
         Object self = new Object();
         java.util.concurrent.CompletableFuture<HttpResponse<String>> ok =
                 new java.util.concurrent.CompletableFuture<>();
-        check(probe.apply(new Object[] {ok, self, null, self, 7}, new long[] {0, 0, 0, 0, 42, -1, -1})
+        check(probe.apply(new Object[] {ok, self, null, self, 7}, new long[] {0, 0, 0, 0, 42, -1, -1, 0})
                 == null, "nothing recorded at the return");
         equal(0, lates.size(), "nothing late yet");
         ok.complete(new FakeResponse(null));
@@ -203,10 +203,10 @@ public final class HttpProbeTest {
         equal(10L, meta[2], "unordered (2), java.net.http (8), a client's");
         java.util.concurrent.CompletableFuture<HttpResponse<String>> bad =
                 new java.util.concurrent.CompletableFuture<>();
-        probe.apply(new Object[] {bad, self, null, self, 7}, new long[7]);
+        probe.apply(new Object[] {bad, self, null, self, 7}, new long[8]);
         bad.completeExceptionally(new java.io.IOException("refused"));
         equal(1, lates.size(), "a failed future records nothing");
-        long[] now = {0, 0, 0, 0, 42, -1, -1};
+        long[] now = {0, 0, 0, 0, 42, -1, -1, 0};
         String[] s = probe.apply(new Object[] {java.util.concurrent.CompletableFuture
                 .completedFuture(new FakeResponse(null)), self, null, self, 7}, now);
         check(s != null && now[4] == 0 && now[2] == 10, "done at the return: recorded at once");
@@ -217,7 +217,7 @@ public final class HttpProbeTest {
                     @Override public boolean isDone() { return false; }
                 };
         racy.complete(new FakeResponse(null));
-        long[] inline = new long[7];
+        long[] inline = new long[8];
         check(probe.apply(new Object[] {racy, self, null, self, 7}, inline) != null
                 && inline[2] == 10, "inline completion recorded by the probe");
         equal(1, lates.size(), "and not handed to late");
@@ -232,7 +232,7 @@ public final class HttpProbeTest {
         JdkDns.Resolved probe = new JdkDns.Resolved();
         java.net.InetAddress a = java.net.InetAddress.getByAddress("h", new byte[] {10, 0, 0, 1});
         java.net.InetAddress b = java.net.InetAddress.getByAddress("h", new byte[] {10, 0, 0, 2});
-        long[] meta = new long[7];
+        long[] meta = new long[8];
         equal(List.of("h", "10.0.0.1", "10.0.0.2"), List.of(probe.apply(
                 new Object[] {new java.net.InetAddress[] {a, b}, null, "h"}, meta)), "new mapping");
         equal(null, probe.apply(new Object[] {new java.net.InetAddress[] {b, a}, null, "h"}, meta),
@@ -249,7 +249,7 @@ public final class HttpProbeTest {
     }
 
     static void client() {
-        long[] meta = {0, 0, 0, 0, 42, -1, -1};
+        long[] meta = {0, 0, 0, 0, 42, -1, -1, 0};
         Object self = new Object();
         String[] s = new JdkHttpClient.Sent(new Weak<>()).apply(
                 new Object[] {new FakeResponse(new FakeResponse(null)), self, null, self}, meta);
@@ -260,11 +260,11 @@ public final class HttpProbeTest {
         equal(42L, meta[4], "send's own start kept");
         equal(0L, meta[5], "no request body");
         equal(5L, meta[6], "response Content-Length");
-        long[] other = {0, 0, 0, 0, 42, -1, -1};
+        long[] other = {0, 0, 0, 0, 42, -1, -1, 0};
         new JdkHttpClient.Sent(new Weak<>()).apply(
                 new Object[] {new FakeResponse(null), self, null, new Object()}, other);
         equal(0L, other[4], "another call's stamp is no start");
-        check(new JdkHttpClient.Sent(new Weak<>()).apply(new Object[4], new long[7]) == null,
+        check(new JdkHttpClient.Sent(new Weak<>()).apply(new Object[4], new long[8]) == null,
                 "a send that threw records nothing");
     }
 

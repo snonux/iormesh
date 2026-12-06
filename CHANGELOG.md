@@ -323,8 +323,13 @@ then the features and changes of the latest round.
   agent: an end numbers only a connection the session saw begin
   after its ring was whole; one open before the session has no
   `req_seq`. The agent marks a `-javaagent` load in the ring
-  header, which the tracer does not use yet
-  ([decisions.md](docs/decisions.md) #62).
+  header ([decisions.md](docs/decisions.md) #62).
+- HTTP records carry a per-connection id (ring format version 9,
+  the tracer still reads 8), so a connection open before the
+  session keeps `req_seq` when its JVM's agent was loaded at the
+  JVM's start and no other session read its ring: the requests are
+  counted by the id, not by their ends, which a reused port shares
+  ([decisions.md](docs/decisions.md) #70).
 - Start-time and late attach never send one JVM a second SIGQUIT
   ([java-attach.md](docs/java-attach.md)).
 - The agent jar rebuilds to the same bytes from the same commit

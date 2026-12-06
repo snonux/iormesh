@@ -95,6 +95,7 @@ public final class HttpHooksTest {
             meta[Ring.M_EXCHANGES] = 3;
             meta[Ring.M_START] = 5;
             meta[Ring.M_REQ_BYTES] = 7;
+            meta[Ring.M_CONN] = 42;
             return REQUEST;
         });
         Hooks.ring = r;
@@ -122,6 +123,7 @@ public final class HttpHooksTest {
         equal(5L, b.getLong(o + 80), "start");
         equal(7L, b.getLong(o + 88), "request bytes");
         equal(-1L, b.getLong(o + 96), "response bytes unknown");
+        equal(42L, b.getLong(o + 104), "connection id");
         equal(List.of(REQUEST), strings(b, o + Ring.HTTP_HEAD, 9), "strings");
         check(Hooks.httpCounts()[1] == 1, "counted");
         delete(dir, r);
@@ -159,7 +161,7 @@ public final class HttpHooksTest {
         for (int i = 0; i < 64; i++) {
             s.add("x-h" + i + ": " + "v".repeat(1000));
         }
-        long[] meta = {200, 64, 0, 1, 0, -1, -1};
+        long[] meta = {200, 64, 0, 1, 0, -1, -1, 0};
         check(r.http(1, 2, 3, 4, s.toArray(new String[0]), meta, 0, 0, 0), "written");
         ByteBuffer b = map(r.path());
         int o = records(b).get(0)[1];

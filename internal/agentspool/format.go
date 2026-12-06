@@ -23,7 +23,8 @@ import "errors"
 
 // The ring format, mirrored from Ring.java; Version changes with any of it.
 const (
-	// Version is the only ring format version this reader accepts. 2
+	// Version is the ring format version the agent writes now; the reader
+	// also accepts oldestVersion up to it (task 9u4). 2
 	// (task 2b4) added HOOK records and THREAD's flags word, 3 (task 3b4)
 	// HTTP records, 4 (task 4b4) OTEL ids: a BRACKET of bracketOtelLen
 	// and three more words in HTTP's fixed part, 5 (task wd4) the HTTP
@@ -31,12 +32,19 @@ const (
 	// review round 2) HTTP's async-marker and java.net.http flags; 7
 	// (task fe4) CLASS records, a class id per frame in STACK, and
 	// sixteen drop counters, which moves dropped bytes and abandoned; 8
-	// (task mb4 review) HTTP's held flag. The reader epoch (offEpoch,
+	// (task mb4 review) HTTP's held flag; 9 (task 9u4, decisions.md #70)
+	// the connection id, one more word in HTTP's fixed part. The reader epoch (offEpoch,
 	// task 5j4) did not bump it: it lives in a header word every older
 	// agent left zero and never read, so either side may meet an older
 	// peer and both go on as before (docs/java-attach/sessions.md, "Second
 	// sessions").
-	Version = 8
+	Version = 9
+	// oldestVersion is the oldest format the reader still reads: a
+	// version 8 record differs from 9 only in HTTP's fixed part, which
+	// ends before the connection id and so has none (decodeHTTP). An
+	// agent still loaded in a long-running JVM keeps writing 8, so a
+	// session on it must go on working. Older than 8 stays refused.
+	oldestVersion = 8
 	// magic is "IORMRING" as a little-endian word; the agent stores it
 	// last, so a reader that sees it sees a complete header.
 	magic = 0x474e49524d524f49
@@ -62,7 +70,7 @@ const (
 	// writes it with the header, before the magic; an older agent left it
 	// zero, so, like the epoch, it did not bump Version. The other bits
 	// are reserved and ignored. Read into Header.AtStart, which the
-	// tracer does not act on yet (task 9u4).
+	// tracer combines with the HTTP connection id (decisions.md #70).
 	offLoaded       = 48
 	offHead         = 64
 	offTail         = 128
@@ -169,9 +177,11 @@ const (
 	// and Java thread id (u64 each), ktid, status, the string count, the
 	// request-header count, flags and the exchange count (u32 each), then
 	// the OTEL trace id halves and span id (u64 each, zero: no span), the
-	// start stamp (u64, 0: unknown) and the request and response body
-	// sizes (i64 each, -1: unknown).
-	httpHead = wordLen + 96
+	// start stamp (u64, 0: unknown), the request and response body
+	// sizes (i64 each, -1: unknown) and, from version 9, the connection
+	// id (u64, 0: none). httpHeadV8 is the version 8 part, without it.
+	httpHeadV8 = wordLen + 96
+	httpHead   = httpHeadV8 + 8
 	// dnsHead is a DNS record's fixed part (task wd4): the word, mono,
 	// stack id and Java thread id (u64 each), ktid and the string count
 	// (u32 each), then the OTEL trace id halves and span id.

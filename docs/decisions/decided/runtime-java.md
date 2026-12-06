@@ -267,15 +267,17 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   #58: past where it left it), no earlier than that take. Every
   request on such a connection completed after it began, so its
   record is in the ring. A connection already open when the
-  session began has no known start and gets no ordinal on either
-  end, whatever its agent. The agent does write a load word into
-  the ring header (offset 48, in what was zero padding, before
-  the magic; bit 0: loaded by premain, at the JVM's start, before
-  any application code ran; the format version stays and an
-  older agent reads as a live attach), and the tracer reads it,
-  but does not act on it yet. The owner chose (2026-12-05)
-  "strict now, conn id later": numbering open connections waits
-  for a per-connection id in HTTP records (task 9u4). No ordinal
+  session began has no known start, so without #70's connection id
+  it gets no ordinal on either end, whatever its agent. The agent
+  writes a load word into the ring header (offset 48, in what was
+  zero padding, before the magic; bit 0: loaded by premain, at the
+  JVM's start, before any application code ran; an older agent
+  reads as a live attach). Amended by #70 (task 9u4): a request
+  whose record carries a connection id, in a ring that has the
+  load bit and that no other reader had taken from, is numbered
+  by that id, also when its connection was open before the
+  session; every other request keeps the rule above. The owner
+  chose (2026-12-05) "strict now, conn id later". No ordinal
   is a lost pair, the hops still pair by time; a wrong ordinal
   is a wrong pair. The ring's creation is converted with the
   clock offset of the poll that found it, which a suspend only
@@ -331,3 +333,45 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   poll for an event of no file's metadata. Its `fstat`s stay
   `none`, listed with #61's gaps in
   [schema/java.md](../../schema/java.md).
+- **#70 HTTP records carry a per-connection id; it numbers
+  connections open before the session** — decided 2026-12-06 (task
+  9u4, the follow-up #62 promised). #62 gave a connection already
+  open at the session's start no `req_seq`, because the requests
+  from before the session could be matched to it only by its ends,
+  and a 4-tuple is not a connection: after ephemeral port reuse
+  the server's count includes another client process's earlier
+  requests. A counter per connection object has no such gap, so:
+  - *The id.* The agent gives each connection object a HTTP hook
+    sees a per-JVM id on first sight (a counter from 1, kept in a
+    weak identity map, so a closed connection frees its entry) and
+    writes it into the HTTP record: ring format version 9, one more
+    u64 at the end of the fixed part (`HTTP_HEAD` 104 to 112 bytes;
+    0: no id). The object is the one that lives as long as the TCP
+    connection and no longer: a Netty `Channel`, OkHttp's and
+    `HttpURLConnection`'s `Socket`, the JDK `HttpServer`'s
+    `HttpConnection`. Apache's connection object can reconnect on
+    a new socket and keep its identity, a servlet request names no
+    connection and `java.net.http` hides its channel, so those
+    three write 0 and keep #62's rule. An id is meaningful only
+    inside its ring (pid and incarnation).
+  - *The tracer.* It reads versions 8 and 9 (a version 8 record
+    has no id: 0); an agent of 9 against a tracer of 8 fails with
+    the version error, as every bump has. A request with an id
+    counts per (process, id), not per kernel connection, from the
+    ring's first record, and only when the ring holds every
+    request of the JVM: the load bit is set and no other reader
+    took from it (#62's whole-from test, its `born` part dropped
+    because the id replaces it). Then it counts a request from
+    before the session too (it is skipped, #27, but takes its
+    ordinal) and gives the session's requests the ordinal that
+    follows. The existing stops stay: HTTP/2, a lost HTTP record,
+    several exchanges, an unordered record, `sendAsync`. A request
+    without a kernel connection gets no ordinal as before.
+  - *Why it pairs.* Both ends of one connection count from its
+    first request, since both agents saw it from the JVM's start;
+    a reused port is another connection object, so another id.
+    Rejected, as in #62: counting by the ends.
+  - *Cost.* One weak-map lookup per recorded request, no syscall,
+    measured in task 9u4 (docs/schema/java.md) beside the stack
+    walk the record already costs.
+  The schema does not change: `req_seq` keeps its meaning.
