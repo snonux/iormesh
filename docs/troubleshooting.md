@@ -383,13 +383,16 @@ The summary's figures:
   summary counts them` (task uq4).
 - **peer lookups lost** (shown only when not zero, after `local
   peers followed`): connections of a traced process whose local
-  peer was not looked up because the process, and every traced
-  ancestor in its network namespace, exited while the kernel's
-  tables were read, as a `curl` forked for one call does. The
-  peer behind such a connection, and the processes behind it, may
-  be missing from the followed set; stderr names the first as
-  `lost the peer of …`. No trace event or drop carries it
-  (decision #45, task 2u4). Nothing to fix: trace the client's
+  peer was not looked up, or was found and not confirmed, because
+  the process, and every traced ancestor in its network
+  namespace, exited while the lookup ran: during a read of the
+  kernel's tables or between its two reads, as a `curl` forked
+  for one call does. A process already gone when the lookup began
+  is not counted. The peer behind such a connection, and the
+  processes behind it, may be missing from the followed set;
+  stderr names the first as `lost the peer of …`. No trace event
+  or drop carries it (decision #45, tasks 2u4 and iu4). Nothing
+  to fix: trace the client's
   long-lived parent (a traced ancestor in the same namespace
   saves the lookup).
 

@@ -30,11 +30,19 @@ var (
 	// exits within milliseconds, curl forked for one HTTP call, often goes
 	// while the lookup of its connection reads its tables (task st4).
 	errViewGone = fmt.Errorf("%w: the process read through has gone", ErrPeerGone)
+	// errNoView: no process is there to read the connection's namespace
+	// through. It never leaves the resolver: PeerResolver.read answers a
+	// plain ErrPeerGone if the round had read nothing through a process
+	// yet (the process exited before the lookup began), else
+	// ErrPeerViewLost.
+	errNoView = fmt.Errorf("%w: no process to read through", ErrPeerGone)
 	// ErrPeerViewLost: every process the connection's tables could be read
-	// through exited, so its peer was never looked up (task 2u4, decision
-	// #45). It is an ErrPeerGone, but the session counts and names it
-	// instead of staying silent: the connection may well have had a local
-	// peer to follow.
+	// through exited while the lookup ran, during a read (task 2u4) or
+	// between its reads (task iu4), so its peer was not looked up, or was
+	// found and not confirmed (decision #45). It is an ErrPeerGone, but
+	// the session counts and names it instead of staying silent: the
+	// connection may well have had a local peer to follow. A process that
+	// had exited before the lookup began is not one: plain ErrPeerGone.
 	ErrPeerViewLost = fmt.Errorf("%w: every process that could read its connection exited", ErrPeerGone)
 )
 

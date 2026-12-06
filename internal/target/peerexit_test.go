@@ -1,6 +1,7 @@
 package target
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -90,4 +91,109 @@ func TestPeerClientExitsNoKin(t *testing.T) {
 	q := outbound("127.0.0.1:40000", "127.0.0.1:8080")
 	q.PID, q.StartNS = 12, 120*tickNS
 	wantNoPeer(t, f, q, ErrPeerViewLost)
+}
+
+// exitsAfterScan gives pid 12, a traced client with no traced ancestor, a
+// readable table with the listener on 8080, and takes its stat and ns/net
+// away after the resolver's scan of the fd tables: the client exits
+// between the lookup's first read and the read that confirms it.
+func exitsAfterScan(t *testing.T) (*PeerResolver, PeerQuery) {
+	t.Helper()
+	f, r, _ := resolverHost(t)
+	f.proc(12, 12, 10, 'S', 120, "/usr/bin/curl")
+	f.netns(12, hostNS)
+	f.table(12, "tcp", sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0})
+	dir := filepath.Join(f.root, "12")
+	r.onScan = func() {
+		_ = os.Remove(filepath.Join(dir, "stat"))
+		_ = os.Remove(filepath.Join(dir, "ns", "net"))
+	}
+	q := outbound("127.0.0.1:40000", "127.0.0.1:8080")
+	q.PID, q.StartNS = 12, 120*tickNS
+	return r, q
+}
+
+// TestPeerClientExitsBeforeConfirm: the client's table was read, its
+// peer's socket found and searched for, and the client exits before the
+// second read that must confirm the first (decision #49). That is the
+// likelier moment for a short-lived client, since the scan of all fd
+// tables lies between the two reads. The peer that was found is thrown
+// away, so the lookup is as lost as one whose process went during the
+// first read: ErrPeerViewLost, in the last pass too (task iu4). Fails on
+// the code before it, which answered a plain ErrPeerGone: the confirming
+// read dropped its error, and the pass after it saw no process at all.
+func TestPeerClientExitsBeforeConfirm(t *testing.T) {
+	r, q := exitsAfterScan(t)
+	res := r.Resolve([]PeerQuery{q})[0]
+	if !errors.Is(res.Err, ErrPeerViewLost) || !errors.Is(res.Err, ErrPeerGone) || len(res.Holders) != 0 {
+		t.Fatalf("scans=%d holders=%v err=%v; want ErrPeerViewLost, which is an ErrPeerGone",
+			r.scans, res.Holders, res.Err)
+	}
+}
+
+// TestPeerClientExitsBeforeLastConfirm: the same in the round's last pass,
+// which has no pass after it to read again: the peer's live socket changed
+// under the first pass's scan (as in TestPeerNotLostIsSilent, which alone
+// is no loss), and the client exits under the second one's.
+func TestPeerClientExitsBeforeLastConfirm(t *testing.T) {
+	r, q := exitsAfterScan(t)
+	exit := r.onScan
+	r.onScan = func() {
+		if r.scans == resolveTries {
+			exit()
+			return
+		}
+		dir := filepath.Join(r.p.Root, "12", "net")
+		text := tableText(t, "tcp", sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "112", 0})
+		if err := os.WriteFile(filepath.Join(dir, "tcp"), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res := r.Resolve([]PeerQuery{q})[0]
+	if r.scans != resolveTries || !errors.Is(res.Err, ErrPeerViewLost) || len(res.Holders) != 0 {
+		t.Fatalf("scans=%d holders=%v err=%v; want %d scans and ErrPeerViewLost",
+			r.scans, res.Holders, res.Err, resolveTries)
+	}
+}
+
+// TestPeerNotLostIsSilent is the other side of ErrPeerViewLost: a lookup
+// that never read through a process, or that read through one that lives
+// on, lost nothing to an exit and stays a plain ErrPeerGone, which the
+// session does not count.
+func TestPeerNotLostIsSilent(t *testing.T) {
+	src, dst := "127.0.0.1:40000", "127.0.0.1:8080"
+	listener := sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "111", 0}
+	cases := map[string]func(t *testing.T) (*PeerResolver, PeerQuery){
+		"the client exited before the lookup began": func(t *testing.T) (*PeerResolver, PeerQuery) {
+			_, r, _ := resolverHost(t)
+			q := outbound(src, dst)
+			q.PID, q.StartNS = 12, 120*tickNS
+			return r, q
+		},
+		"nobody holds the peer's socket": func(t *testing.T) (*PeerResolver, PeerQuery) {
+			f, r, _ := resolverHost(t)
+			f.table(10, "tcp", sockRow{"0.0.0.0:8080", "0.0.0.0:0", "0A", "999", 0})
+			return r, outbound(src, dst)
+		},
+		"the peer's socket keeps changing": func(t *testing.T) (*PeerResolver, PeerQuery) {
+			f, r, _ := resolverHost(t)
+			n := 113
+			r.onScan = func() {
+				n++
+				f.socket(20, n, strconv.Itoa(n))
+				f.table(10, "tcp", listener, sockRow{dst, src, "01", strconv.Itoa(n), 0})
+			}
+			f.table(10, "tcp", listener, sockRow{dst, src, "01", "113", 0})
+			return r, outbound(src, dst)
+		},
+	}
+	for name, host := range cases {
+		t.Run(name, func(t *testing.T) {
+			r, q := host(t)
+			res := r.Resolve([]PeerQuery{q})[0]
+			if !errors.Is(res.Err, ErrPeerGone) || errors.Is(res.Err, ErrPeerViewLost) || len(res.Holders) != 0 {
+				t.Fatalf("holders=%v err=%v; want a plain ErrPeerGone", res.Holders, res.Err)
+			}
+		})
+	}
 }

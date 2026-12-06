@@ -252,15 +252,24 @@ Part of [Following local peers](../following.md), in
     same number, that one counts as the same. Following then needs
     it to have the connection's exact addresses and ports too, so
     it can follow a wrong process only if all of that meets.
-    *Amended 2026-12-06 (task 2u4):* a lookup lost because every
-    process it could read through exited (the connection's own
-    process, then its traced ancestors in that namespace, each
-    tried once: task st4) is no longer silent. It is
+    *Amended 2026-12-06 (tasks 2u4, iu4):* a lookup lost because
+    every process it could read through exited while it ran (the
+    connection's own process, then its traced ancestors in that
+    namespace, each tried once: task st4) is no longer silent.
+    Counted is exactly this: a read of the lookup went through
+    such a process, or began to, and then none of them was left,
+    whether the last went during a read (task 2u4) or between the
+    first read and the one that confirms it, with the scan of all
+    fd tables in between (task iu4; the peer the first read found
+    is then thrown away). Not counted, and silent as before: a
+    lookup whose processes had all exited before it began, since
+    nothing that was read is lost. The counted one is
     `target.ErrPeerViewLost`, which is still `ErrPeerGone` for
     every caller that asks only that, and the session counts it
     (a named, counted loss, as #64 and #66 count theirs). The
-    first of them is named on stderr once (`lost the peer of …:
-    every process that could read its connection exited`), and
+    first of them is named on stderr once (`lost the peer of … of
+    pid N: every process that could read its connection exited;
+    the summary counts these`), and
     the summary line adds `, peer lookups lost N (every process
     that could read the connection exited)` after `local peers
     followed`, only when N is not 0. It is a summary figure, not a

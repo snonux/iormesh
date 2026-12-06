@@ -90,6 +90,11 @@ type lookup struct {
 	socks   PeerSockets
 	holders []Holder
 	err     error
+	// through: a read of this round went through a process, so a later
+	// one that finds none to read through lost what was read to an exit.
+	// lost: the latest read was such a one, or one whose every process
+	// went during it (read; task iu4).
+	through, lost bool
 }
 
 // Round answers qs, in their order. A query's holders are sorted by pid.
@@ -110,8 +115,13 @@ func (r *PeerResolver) Round(qs []PeerQuery, step func() bool) []PeerResult {
 	if r.stopped {
 		return nil
 	}
+	// What still changed in the last pass names nobody. One whose last
+	// read found every process gone keeps that reason, so it is counted.
 	for _, l := range left {
 		l.holders, l.err = nil, ErrPeerGone
+		if l.lost {
+			l.err = ErrPeerViewLost
+		}
 	}
 	res := make([]PeerResult, len(qs))
 	for i, l := range looks {
@@ -179,7 +189,7 @@ func (r *PeerResolver) firstRead(looks []*lookup, last bool) (searched, checked,
 			return nil, nil, nil
 		}
 		l.holders = nil
-		l.socks, l.err = r.sockets(views, l.q)
+		l.socks, l.err = r.read(views, l)
 		var ra readAgain
 		switch {
 		case errors.As(l.err, &ra):
@@ -200,10 +210,35 @@ func (r *PeerResolver) firstRead(looks []*lookup, last bool) (searched, checked,
 }
 
 // unchanged reports whether a read through after gives l the sockets the
-// first read gave it.
+// first read gave it. A read that failed says no, and the lookup is read
+// again; why it failed is kept only for a read that found every process
+// gone (read), which the next pass, or Round after the last, answers with.
 func (r *PeerResolver) unchanged(after map[string]*netView, l *lookup) bool {
-	socks, err := r.sockets(after, l.q)
+	socks, err := r.read(after, l)
 	return err == nil && socks.Listener == l.socks.Listener && maps.Equal(socks.Inodes, l.socks.Inodes)
+}
+
+// read is sockets for l, and tells a loss from a process that was never
+// there. The first read of a round that finds no process to read through
+// is a plain ErrPeerGone: the process had exited before the lookup began,
+// and nothing that was read is lost. Once a read of the round went through
+// a process, one that finds none is ErrPeerViewLost, as is one whose every
+// process went during it: the client exited between the first read and
+// the read that confirms it, with the scan of all fd tables in between,
+// and the peer the first read found is thrown away (task iu4; before it
+// that answered a plain ErrPeerGone, silent and uncounted).
+func (r *PeerResolver) read(views map[string]*netView, l *lookup) (PeerSockets, error) {
+	socks, err := r.sockets(views, l.q)
+	switch {
+	case errors.Is(err, errNoView) && l.through:
+		err = ErrPeerViewLost
+	case errors.Is(err, errNoView):
+		err = ErrPeerGone
+	default:
+		l.through = true
+	}
+	l.lost = errors.Is(err, ErrPeerViewLost)
+	return socks, err
 }
 
 // goOn takes the round's next step and reports whether it may go on.
@@ -218,8 +253,9 @@ func (r *PeerResolver) goOn() bool {
 // offers, which no longer is that one: q's own process, then its traced
 // ancestors, at most once each (task st4). When every process offered went
 // that way, the answer is ErrPeerViewLost, so the session can count the
-// loss (task 2u4); a query whose process was never readable (no view at
-// all) stays a plain ErrPeerGone: it proves nothing was lost mid-read.
+// loss (task 2u4). When none is offered at all, it is errNoView, which
+// read turns into a loss or a plain ErrPeerGone by what the round read
+// before.
 func (r *PeerResolver) sockets(views map[string]*netView, q PeerQuery) (PeerSockets, error) {
 	lost := false
 	for range 1 + maxKin {
@@ -236,7 +272,7 @@ func (r *PeerResolver) sockets(views map[string]*netView, q PeerQuery) (PeerSock
 	if lost {
 		return PeerSockets{}, ErrPeerViewLost
 	}
-	return PeerSockets{}, ErrPeerGone
+	return PeerSockets{}, errNoView
 }
 
 // readView is sockets' read through v, with the remote addresses
