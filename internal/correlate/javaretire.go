@@ -115,7 +115,10 @@ func (j *JavaJoin) retirable(v *jvm) bool {
 
 // closeRing counts an accepted ring's losses and closes it, removing its
 // file too when remove says its process is dead. A failure is warned
-// about, not fatal: the trace is complete without the ring.
+// about, not fatal: the trace is complete without the ring. The ring's
+// connection id counters go with it, or with the last of its records
+// still queued (idsDone, task lu4): no later ring of the pid continues
+// them, and a session does not keep those of every JVM it saw.
 func (j *JavaJoin) closeRing(v *jvm, remove bool) {
 	j.stats.Lost = addLosses(j.stats.Lost, v.ring.Losses())
 	if remove {
@@ -124,6 +127,8 @@ func (j *JavaJoin) closeRing(v *jvm, remove bool) {
 	if err := v.ring.Close(); err != nil {
 		j.warn(fmt.Errorf("java ring, pid %d: close: %w", v.pid, err))
 	}
+	v.closed = true
+	j.idsDone(v)
 }
 
 // removeRing unlinks v's ring file, warning when that fails.

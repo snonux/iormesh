@@ -33,11 +33,11 @@ const (
 	// (task fe4) CLASS records, a class id per frame in STACK, and
 	// sixteen drop counters, which moves dropped bytes and abandoned; 8
 	// (task mb4 review) HTTP's held flag; 9 (task 9u4, decisions.md #70)
-	// the connection id, one more word in HTTP's fixed part. The reader epoch (offEpoch,
-	// task 5j4) did not bump it: it lives in a header word every older
-	// agent left zero and never read, so either side may meet an older
-	// peer and both go on as before (docs/java-attach/sessions.md, "Second
-	// sessions").
+	// the connection id, one more word in HTTP's fixed part. The reader
+	// epoch (offEpoch, task 5j4) did not bump it: it lives in a header
+	// word every older agent left zero and never read, so either side
+	// may meet an older peer and both go on as before
+	// (docs/java-attach/sessions.md, "Second sessions").
 	Version = 9
 	// oldestVersion is the oldest format the reader still reads: a
 	// version 8 record differs from 9 only in HTTP's fixed part, which

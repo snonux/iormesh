@@ -330,6 +330,11 @@ then the features and changes of the latest round.
   JVM's start and no other session read its ring: the requests are
   counted by the id, not by their ends, which a reused port shares
   ([decisions.md](docs/decisions.md) #70).
+- A JVM restarted under the pid of one the session already read
+  no longer continues that one's per-connection request counts
+  (its `req_seq` was too high and paired the wrong requests): the
+  counters belong to a ring and end with it
+  ([decisions.md](docs/decisions.md) #70).
 - Start-time and late attach never send one JVM a second SIGQUIT
   ([java-attach.md](docs/java-attach.md)).
 - The agent jar rebuilds to the same bytes from the same commit

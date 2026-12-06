@@ -369,21 +369,30 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   requests. A counter per connection object has no such gap, so:
   - *The id.* The agent gives each connection object a HTTP hook
     sees a per-JVM id on first sight (a counter from 1, kept in a
-    weak identity map, so a closed connection frees its entry) and
-    writes it into the HTTP record: ring format version 9, one more
-    u64 at the end of the fixed part (`HTTP_HEAD` 104 to 112 bytes;
-    0: no id). The object is the one that lives as long as the TCP
-    connection and no longer: a Netty `Channel`, OkHttp's and
-    `HttpURLConnection`'s `Socket`, the JDK `HttpServer`'s
-    `HttpConnection`. Apache's connection object can reconnect on
+    weak map, so a closed connection frees its entry) and writes
+    it into the HTTP record: ring format version 9, one more u64
+    at the end of the fixed part (`HTTP_HEAD` 104 to 112 bytes; 0:
+    no id). The map is a `WeakHashMap`, keyed by the object's own
+    `equals`/`hashCode`, not by identity as this text first said
+    (task lu4); that is the same thing for the classes named next,
+    checked on JDK 25 and Netty 4.1 and 4.2: `Socket`, `SSLSocket` and
+    `HttpConnection` declare neither method, and Netty's
+    `AbstractChannel` has a final `equals` that is `this == o`. A
+    connection class that compared by value could give two live
+    connections one id; none of the hooked ones does. The object
+    is the one that lives as long as the TCP connection and no
+    longer: a Netty `Channel`, OkHttp's and `HttpURLConnection`'s
+    `Socket`, the JDK `HttpServer`'s `HttpConnection`. Apache's
+    connection object can reconnect on
     a new socket and keep its identity, a servlet request names no
     connection and `java.net.http` hides its channel, so those
     three write 0 and keep #62's rule. An id is meaningful only
-    inside its ring (pid and incarnation).
+    inside its ring (pid and incarnation): every agent counts from
+    1.
   - *The tracer.* It reads versions 8 and 9 (a version 8 record
     has no id: 0); an agent of 9 against a tracer of 8 fails with
     the version error, as every bump has. A request with an id
-    counts per (process, id), not per kernel connection, from the
+    counts per (ring, id), not per kernel connection, from the
     ring's first record, and only when the ring holds every
     request of the JVM: the load bit is set and no other reader
     took from it (#62's whole-from test, its `born` part dropped
@@ -392,7 +401,15 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     ordinal) and gives the session's requests the ordinal that
     follows. The existing stops stay: HTTP/2, a lost HTTP record,
     several exchanges, an unordered record, `sendAsync`. A request
-    without a kernel connection gets no ordinal as before.
+    without a kernel connection gets no ordinal as before. A
+    ring's counters end with the ring (task lu4, the review of
+    9u4, which found them kept per pid for the session, so that a
+    restarted JVM under the same pid continued the dead one's
+    counts and its requests paired wrongly): they are dropped when
+    the ring is closed (replaced by a later ring of the pid, or
+    retired after its JVM's exit) and its last queued record has
+    been numbered, which also keeps a long session from holding
+    the counters of every JVM it saw.
   - *Why it pairs.* Both ends of one connection count from its
     first request, since both agents saw it from the JVM's start;
     a reused port is another connection object, so another id.

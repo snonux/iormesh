@@ -59,6 +59,12 @@ type jvm struct {
 	// counted by their connection id from the ring's first record, also
 	// for a connection open before the session (decisions.md #70).
 	complete bool
+	// queued counts the ring's HTTP and DNS records still in the join's
+	// queue (queue, popHTTP), and closed says the ring was closed and
+	// its JVM forgotten (closeRing): once both say nothing of the ring
+	// is left to number, its connection ids' counters go (idsDone).
+	queued int
+	closed bool
 	// from is when the session began to trace the process, CLOCK_
 	// MONOTONIC, 0 for a process it saw born (JavaJoin.TracedFrom): an
 	// HTTP or DNS record that completed earlier gets no event.

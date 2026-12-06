@@ -594,8 +594,9 @@ public final class Ring {
      * exchanges the request took (more than 1 when the library followed a
      * redirect or answered an authentication challenge on its own: the
      * tracer then stops numbering the connection), the start stamp and the
-     * body sizes, and the id of the connection (M_CONN, 0 none); the OTEL span current when the request was recorded
-     * (trace id halves, span id; zeros for none), then the strings: the
+     * body sizes, and the id of the connection (M_CONN, 0 none); the OTEL
+     * span current when the request was recorded (trace id halves, span
+     * id; zeros for none), then the strings: the
      * HTTP_FIXED leading ones (method, scheme, host, path, version, local
      * and remote socket address), meta[M_NREQ] request headers and the
      * response headers, each "name: value", already redacted by the probe

@@ -141,11 +141,11 @@ func TestIDCountersPurgedAndBounded(t *testing.T) {
 	x.closed = append(x.closed, closedConn{key: connKey{jvmPID, "c1"}, at: 10})
 	x.keys[connKey{jvmPID, "c1"}] = nil
 	x.purge(10+1000, 100)
-	if len(x.idSeq) != 0 || len(x.idsOf) != 0 {
-		t.Errorf("counters after the purge: %v, %v; want none", x.idSeq, x.idsOf)
+	if len(x.idSeq) != 0 || x.ids != 0 || len(x.idsOf) != 0 {
+		t.Errorf("counters after the purge: %v (%d), %v; want none", x.idSeq, x.ids, x.idsOf)
 	}
 	for i := uint64(1); i <= maxIDCounters; i++ {
-		x.idSeq[idKey{jvmPID, 1000 + i}] = 1
+		x.setID(idKey{v.ringKey(), 1000 + i}, 1)
 	}
 	if got := jt.j.idSeq(v, "c2", agentspool.HTTP{ConnID: 5, Version: "HTTP/1.1", Exchanges: 1}); got != 0 || !x.idFull {
 		t.Errorf("past the bound: ordinal %d, full %v; want 0, true", got, x.idFull)

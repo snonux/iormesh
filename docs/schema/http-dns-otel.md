@@ -214,10 +214,12 @@ the library's connection object that lives as long as the TCP
 connection (a Netty `Channel`, the `Socket` of OkHttp and
 `HttpURLConnection`, the JDK `HttpServer`'s `HttpConnection`);
 Apache HttpClient, servlets and `java.net.http` write none and
-keep the rule above. The tracer counts per (process, id) from the
-ring's first record, and the requests from before the session,
-which get no event, take their ordinal; so a reused client port
-cannot join another process's requests to the connection. It does
+keep the rule above. The tracer counts per (ring, id) from the
+ring's first record — an id means something only inside its ring,
+so a JVM restarted under the same pid starts its counts anew — and
+the requests from before the session, which get no event, take
+their ordinal; so a reused client port cannot join another
+process's requests to the connection. It does
 so only when the ring holds every request of its JVM: the agent
 was loaded at the JVM's start (the load word of the header) and no
 other reader took from the ring; otherwise the rule above stays.

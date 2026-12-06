@@ -110,7 +110,8 @@ var errMalformed = errors.New("agentspool: malformed record")
 var le = binary.LittleEndian
 
 // decode turns a record (framing word included) of a known type, written
-// by an agent of the ring format version, into a Record; errMalformed if its body breaks the format.
+// by an agent of the ring format version, into a Record; errMalformed if
+// its body breaks the format.
 func decode(typ uint32, rec []byte, version uint32) (Record, error) {
 	switch typ {
 	case typeBracket:

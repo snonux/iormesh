@@ -108,6 +108,18 @@ type joinTest struct {
 	// atStart marks the rings ring makes as of agents loaded at their
 	// JVM's start (Header.AtStart, task 0s4).
 	atStart bool
+	// inc, when set, is the pid_incarnation of the JVM's events
+	// (unmarked, sockOf) instead of jvmStart: a later process under
+	// the pid (task lu4).
+	inc uint64
+}
+
+// pidInc is the incarnation the fixture's events of the JVM carry.
+func (jt *joinTest) pidInc() uint64 {
+	if jt.inc != 0 {
+		return jt.inc
+	}
+	return jvmStart
 }
 
 func newJoinTest(t *testing.T) *joinTest {
@@ -197,7 +209,7 @@ func (jt *joinTest) unmarked(pid, tid uint32, kind string, at uint64) {
 	jt.t.Helper()
 	jt.seq++
 	ev := schema.Event{SchemaVersion: schema.Version, Project: "p", Seq: jt.seq, BootNS: at,
-		HostID: "h", PID: pid, PIDInc: jvmStart, TID: tid, Comm: "java", Event: kind,
+		HostID: "h", PID: pid, PIDInc: jt.pidInc(), TID: tid, Comm: "java", Event: kind,
 		FD: 3, LatencyNS: 100, Attribution: schema.AttributionNone}
 	if jt.pod != nil {
 		ev.HostID, ev.Pod = podHostID, jt.pod

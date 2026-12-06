@@ -136,10 +136,11 @@ type startCase struct {
 // TestJavaJoinHTTPOpenConnectionFromStart: a connection open before the
 // session whose records carry no connection id gets no req_seq on
 // either end, even when both agents were loaded at their JVM's start
-// and no other reader read their rings (owner's choice on task 0s4, decisions.md #62): its requests from
-// before the session could be matched to it only by its ends, which an
-// earlier connection on a reused port shares. Records that carry a
-// connection id (task 9u4) are numbered by it: javaconnid_test.go.
+// and no other reader read their rings (owner's choice on task 0s4,
+// decisions.md #62): its requests from before the session could be
+// matched to it only by its ends, which an earlier connection on a
+// reused port shares. Records that carry a connection id (task 9u4) are
+// numbered by it: javaconnid_test.go.
 func TestJavaJoinHTTPOpenConnectionFromStart(t *testing.T) {
 	for name, c := range map[string]startCase{
 		"both at start":        {cliStart: true, srvStart: true},
@@ -293,7 +294,7 @@ func (jt *joinTest) sockOf(pid uint32, at uint64, conn, local, remote, snapshot 
 	la, ra := l.Addr().String(), r.Addr().String()
 	lp, rp, state := l.Port(), r.Port(), "ESTABLISHED"
 	ev := schema.Event{SchemaVersion: schema.Version, Project: "p", Seq: jt.seq, BootNS: at,
-		WallNS: at + 7, HostID: "h", PID: pid, PIDInc: jvmStart, TID: mainTID, Comm: "java",
+		WallNS: at + 7, HostID: "h", PID: pid, PIDInc: jt.pidInc(), TID: mainTID, Comm: "java",
 		Event: schema.KindTCPState, FD: 5, ConnID: conn, Attribution: schema.AttributionNone}
 	ev.Args.LocalAddr, ev.Args.LocalPort = &la, &lp
 	ev.Args.RemoteAddr, ev.Args.RemotePort = &ra, &rp

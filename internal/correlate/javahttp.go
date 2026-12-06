@@ -120,11 +120,13 @@ type connIndex struct {
 	byLocal  map[connEnd]connSet
 	byRemote map[connEnd]connSet
 	seq      map[connSeq]uint32
-	// idSeq counts a request's connection id's requests (javaconnid.go),
-	// idsOf ties them to the kernel connection they were found on, for
-	// purge, and idFull says the counters hit their bound.
-	idSeq  map[idKey]uint32
-	idsOf  map[connKey][]uint64
+	// idSeq counts a request's connection id's requests, per ring
+	// (javaconnid.go); ids is how many counters there are in all, idsOf
+	// ties them to the kernel connection they were found on, for purge,
+	// and idFull says the counters hit their bound.
+	idSeq  map[ringKey]map[uint64]uint32
+	ids    int
+	idsOf  map[connKey][]idKey
 	idFull bool
 	// born is when the session saw each connection begin in a process
 	// (whole, task 0s4): the first event it indexed, if that was the
@@ -143,8 +145,8 @@ type connIndex struct {
 
 func newConnIndex() *connIndex {
 	return &connIndex{byPair: map[connPair]connSet{}, byLocal: map[connEnd]connSet{},
-		byRemote: map[connEnd]connSet{}, seq: map[connSeq]uint32{}, idSeq: map[idKey]uint32{},
-		idsOf: map[connKey][]uint64{}, born: map[connKey]uint64{},
+		byRemote: map[connEnd]connSet{}, seq: map[connSeq]uint32{},
+		idSeq: map[ringKey]map[uint64]uint32{}, idsOf: map[connKey][]idKey{}, born: map[connKey]uint64{},
 		keys: map[connKey][]connPair{}, io: map[threadKey][]threadIO{}}
 }
 
@@ -287,7 +289,7 @@ func (x *connIndex) purge(now, retain uint64) {
 		delete(x.seq, connSeq{k.pid, k.conn, false})
 		delete(x.seq, connSeq{k.pid, k.conn, true})
 		for _, id := range x.idsOf[k] {
-			delete(x.idSeq, idKey{k.pid, id})
+			x.forgetID(id)
 		}
 		delete(x.idsOf, k)
 	}
@@ -330,8 +332,10 @@ func (j *JavaJoin) addHTTP(v *jvm, r agentspool.HTTP) {
 	j.queue(pendingHTTP{boot: j.boot(r.ExitMono), v: v, rec: r})
 }
 
-// queue inserts a pending agent event by its time.
+// queue inserts a pending agent event by its time, and counts it for its
+// ring (jvm.queued).
 func (j *JavaJoin) queue(p pendingHTTP) {
+	p.v.queued++
 	i := len(j.https)
 	for i > 0 && j.https[i-1].boot > p.boot {
 		i--
@@ -381,6 +385,7 @@ func (j *JavaJoin) popHTTP() pendingHTTP {
 	h := j.https[0]
 	j.https[0] = pendingHTTP{}
 	j.https = j.https[1:]
+	h.v.queued--
 	return h
 }
 
@@ -388,8 +393,17 @@ func (j *JavaJoin) popHTTP() pendingHTTP {
 // it completed before the session traced its process (skipOld). Records
 // are judged here, in completion order, not when read: an earlier request
 // still takes its ordinal before the session's own on its connection.
+// A closed ring's last record takes its ring's counters with it
+// (idsDone), after it was numbered.
 func (j *JavaJoin) emitHTTP() error {
 	h := j.popHTTP()
+	err := j.emitRecord(h)
+	j.idsDone(h.v)
+	return err
+}
+
+// emitRecord sends, or skips, one record taken from the queue.
+func (j *JavaJoin) emitRecord(h pendingHTTP) error {
 	if j.beforeSession(h) {
 		j.skipOld(h)
 		return nil
