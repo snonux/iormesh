@@ -61,10 +61,17 @@ const volatile u64 IORMESH_PIDNS_DEV = 0;
 // unordered stores are harmless.
 __u32 iormesh_pidns_level = IORMESH_PIDNS_LEVEL_UNKNOWN;
 
-// iormesh_upid_ns_inum is the namespace inode of p's number at level.
+// iormesh_upid_ns_inum is the namespace inode of p's number at level. A
+// kernel or BTF without ns.inum or upid.ns (task js4; every kernel since
+// 3.19 has them, but libbpf would poison the read and fail the load of
+// every program that inlines this one) reads 0: no namespace then matches
+// IORMESH_PIDNS_INUM, so a pod tracer's pid numbers are 0, while the
+// programs load.
 static __always_inline __u32 iormesh_upid_ns_inum(struct pid *p, __u32 level) {
     struct pid_namespace *ns = NULL;
 
+    if (!bpf_core_field_exists(ns->ns.inum) || !bpf_core_field_exists(p->numbers[0].ns))
+        return 0;
     if (bpf_core_read(&ns, sizeof(ns), &p->numbers[level].ns) || !ns)
         return 0;
     return BPF_CORE_READ(ns, ns.inum);

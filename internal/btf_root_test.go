@@ -275,17 +275,18 @@ var netnsPrograms = []string{"handle_inet_sock_set_state", "handle_sys_exit_acce
 // not tell; the test also wants it there, or it would not test the
 // fallback. The BTF without the field is the host's with skc_net renamed
 // (btfWithout), since task kq4 regenerated the trimmed el9 BTF, which has
-// the fields, as el9's full BTF does. ns.inum is not renamed: pidns.c
-// reads it unchecked for the PID namespace (as every kernel since 3.19
-// has it), so its poison would be in reach for that read, not this one.
-// Against the host's and el9's BTF there is no poison. That a real el9
+// the fields, as el9's full BTF does. The same for ns.inum, which pidns.c
+// reads for the PID namespace (task js4): without it a pod tracer's pid
+// numbers read as 0, and the programs still load. Against the host's and
+// el9's BTF there is no poison. That a real el9
 // kernel loads the programs is not tested.
 func TestNetnsFallback(t *testing.T) {
 	requireRoot(t)
 	for _, c := range []struct {
 		name, btf string
 		poison    bool
-	}{{"el9", el9BTF(t), false}, {"host", "", false}, {"without skc_net", btfWithout(t, "skc_net"), true}} {
+	}{{"el9", el9BTF(t), false}, {"host", "", false}, {"without skc_net", btfWithout(t, "skc_net"), true},
+		{"without inum", btfWithout(t, "inum"), true}} {
 		res, err := corereloc.Relocate(internal.EmbeddedBPFObject(), "iormesh.bpf.o", c.btf, netnsPrograms)
 		if err != nil {
 			t.Fatalf("relocate against the %s BTF: %v", c.name, err)
