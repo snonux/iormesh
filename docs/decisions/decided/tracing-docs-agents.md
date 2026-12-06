@@ -43,8 +43,13 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   iterators once each (`iter/task_file`, Linux 5.8; el9 has
   it) by reading them to the end; nothing stays attached. The
   first, `iormesh_seed_listen`, notes the (local address,
-  port) of every listening TCP socket of any task the tracer's
-  PID namespace shows. The second, `iormesh_seed_sock`, takes
+  port) of every listening TCP or MPTCP socket of any task the
+  tracer's PID namespace shows (task dq4: an MPTCP listener —
+  Go's default — is a socket of protocol `IPPROTO_MPTCP`, while
+  a plain TCP client it accepts falls back to a TCP socket, so
+  a TCP-only listener test read every such accepted end as a
+  client end and the merge left the connection unfused). The second,
+  `iormesh_seed_sock`, takes
   every TCP socket of a traced target that is in no state of
   CLOSE or LISTEN and not registered yet, registers it as a
   connect would (pid, fd, socket inode; `BPF_NOEXIST`, so a

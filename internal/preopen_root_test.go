@@ -33,8 +33,15 @@ type preopenChild struct {
 // open.
 func startPreopenChild(t *testing.T) *preopenChild {
 	t.Helper()
+	return startPreopenChildMode(t, "1")
+}
+
+// startPreopenChildMode is startPreopenChild with preopenChildEnv set to
+// mode ("1" for a TCP listener, preopenMPTCP for an MPTCP one).
+func startPreopenChildMode(t *testing.T, mode string) *preopenChild {
+	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
-	cmd.Env = append(os.Environ(), preopenChildEnv+"=1")
+	cmd.Env = append(os.Environ(), preopenChildEnv+"="+mode)
 	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -127,6 +134,30 @@ func TestSeedPreopenedConnection(t *testing.T) {
 	checkDataConn(t, evs, child.pid(), info.ServerFd, schema.KindRead, client.ConnID)
 	checkDataConn(t, evs, child.pid(), info.ServerFd, schema.KindWrite, client.ConnID)
 	checkDataConn(t, evs, child.pid(), info.ClientFd, schema.KindRead, client.ConnID)
+	checkSplitFuses(t, evs, child.pid(), info)
+}
+
+// TestSeedPreopenedMPTCPListener: a pre-session connection accepted from
+// an MPTCP listener (Go's default listener; a plain TCP client falls back,
+// so the accepted end is a TCP socket) still seeds its accepted end as
+// initial_server and fuses with the client end (task dq4). The listener's
+// socket is an MPTCP one, which the listener pass must note as well.
+func TestSeedPreopenedMPTCPListener(t *testing.T) {
+	requireRoot(t)
+	child := startPreopenChildMode(t, preopenMPTCP)
+	tr := openSeqTracer(t, child.pid(), false)
+	log := collectRecords(tr)
+	if err := tr.SeedSockets(); err != nil {
+		t.Fatalf("seed sockets: %v", err)
+	}
+	requireNoKernelLoss(t, tr)
+	child.exchange(t)
+	evs := log.all(t)
+	info := child.info
+	checkInitial(t, evs, child.pid(), info.ClientFd, schema.SockSnapshotInitialClient,
+		info.ClientPort, info.ServerPort)
+	checkInitial(t, evs, child.pid(), info.ServerFd, schema.SockSnapshotInitialServer,
+		info.ServerPort, info.ClientPort)
 	checkSplitFuses(t, evs, child.pid(), info)
 }
 

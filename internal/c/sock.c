@@ -199,27 +199,30 @@ static __always_inline struct file *iormesh_file_of_fd(__s32 fd) {
     return file;
 }
 
-// iormesh_sock_is_tcp reports whether sk is an IPv4/IPv6 TCP socket.
-// sk_protocol was a bitfield before Linux 5.6; the probed bitfield read is
-// relocated for either layout.
-static __always_inline int iormesh_sock_is_tcp(struct sock *sk) {
+// iormesh_sock_has_proto reports whether sk is an IPv4/IPv6 socket of
+// protocol proto. sk_protocol was a bitfield before Linux 5.6; the probed
+// bitfield read is relocated for either layout.
+static __always_inline int iormesh_sock_has_proto(struct sock *sk, int proto) {
     __u16 family = BPF_CORE_READ(sk, __sk_common.skc_family);
 
     if (family != IORMESH_AF_INET && family != IORMESH_AF_INET6)
         return 0;
-    return BPF_CORE_READ_BITFIELD_PROBED(sk, sk_protocol) == IPPROTO_TCP;
+    return BPF_CORE_READ_BITFIELD_PROBED(sk, sk_protocol) == proto;
 }
 
-// iormesh_tcp_sock_of_file returns the struct sock behind file when it is a
-// TCP socket, else NULL, and stores the socket file's inode number in *ino
-// (the owner's generation, struct sock_owner). A socket inode alone is not
-// proof: an O_PATH descriptor of a bound AF_UNIX path has one too, with no
-// struct socket behind private_data - hence the NULL and type checks before
-// the sock. Shared by the descriptor walk below and the session-start
-// iterators (iormesh_seed_sock), which are handed the file itself.
-static __always_inline struct sock *iormesh_tcp_sock_of_file(struct file *file, __u64 *ino) {
+// iormesh_sock_is_tcp reports whether sk is an IPv4/IPv6 TCP socket.
+static __always_inline int iormesh_sock_is_tcp(struct sock *sk) {
+    return iormesh_sock_has_proto(sk, IPPROTO_TCP);
+}
+
+// iormesh_stream_sock_of_file returns the struct sock behind file when it
+// is a stream socket of any protocol, else NULL, and stores the socket
+// file's inode number in *ino (the owner's generation, struct sock_owner).
+// A socket inode alone is not proof: an O_PATH descriptor of a bound
+// AF_UNIX path has one too, with no struct socket behind private_data -
+// hence the NULL and type checks before the sock.
+static __always_inline struct sock *iormesh_stream_sock_of_file(struct file *file, __u64 *ino) {
     struct socket *sock;
-    struct sock *sk;
 
     if (!file)
         return 0;
@@ -229,7 +232,16 @@ static __always_inline struct sock *iormesh_tcp_sock_of_file(struct file *file, 
     sock = BPF_CORE_READ(file, private_data);
     if (!sock || BPF_CORE_READ(sock, type) != IORMESH_SOCK_STREAM)
         return 0;
-    sk = BPF_CORE_READ(sock, sk);
+    return BPF_CORE_READ(sock, sk);
+}
+
+// iormesh_tcp_sock_of_file returns the struct sock behind file when it is a
+// TCP socket, else NULL, and stores the socket file's inode number in *ino.
+// Shared by the descriptor walk below and the session-start iterators
+// (iormesh_seed_sock), which are handed the file itself.
+static __always_inline struct sock *iormesh_tcp_sock_of_file(struct file *file, __u64 *ino) {
+    struct sock *sk = iormesh_stream_sock_of_file(file, ino);
+
     if (!sk || !iormesh_sock_is_tcp(sk))
         return 0;
     return sk;
@@ -766,8 +778,12 @@ static __always_inline int iormesh_iter_copy(struct iormesh_iter_task_file *it, 
 }
 
 // iormesh_seed_listen is the first iterator: it notes every listening TCP
-// socket in seed_listen_map, whichever process holds it - a server's
-// listener is often its supervisor's, which need not be a target.
+// or MPTCP socket in seed_listen_map, whichever process holds it - a
+// server's listener is often its supervisor's, which need not be a target.
+// An MPTCP listener (Go's default) is a socket of protocol IPPROTO_MPTCP
+// with its own local address and port, and a plain TCP client that falls
+// back is accepted as a TCP socket - so its accepted end finds the
+// listener here and reads as a server end (task dq4).
 SEC("iter/task_file")
 int iormesh_seed_listen(void *ctx) {
     struct iormesh_iter_task_file it;
@@ -778,8 +794,9 @@ int iormesh_seed_listen(void *ctx) {
 
     if (!iormesh_iter_copy(&it, ctx))
         return 0;
-    sk = iormesh_tcp_sock_of_file((struct file *)it.file, &ino);
-    if (!sk || iormesh_sock_state(sk) != TCP_LISTEN)
+    sk = iormesh_stream_sock_of_file((struct file *)it.file, &ino);
+    if (!sk || !(iormesh_sock_is_tcp(sk) || iormesh_sock_has_proto(sk, IPPROTO_MPTCP)) ||
+        iormesh_sock_state(sk) != TCP_LISTEN)
         return 0;
     iormesh_listen_key_of(&k, sk);
     bpf_map_update_elem(&seed_listen_map, &k, &one, BPF_ANY);

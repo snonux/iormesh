@@ -18,8 +18,17 @@ import (
 // to server and preopenResponse bytes back, prints a done line, and
 // holds the sockets until its stdin closes. TestMain dispatches it.
 
-// preopenChildEnv makes the test binary a preopen child.
+// preopenChildEnv makes the test binary a preopen child. Its value
+// preopenMPTCP makes the child's listener an MPTCP one (task dq4): a
+// plain TCP client falls back to TCP, so the accepted end is a TCP socket
+// whose listener is not.
 const preopenChildEnv = "IORMESH_PREOPEN_CHILD"
+
+// preopenMPTCP is preopenChildEnv's value for an MPTCP listener.
+const preopenMPTCP = "mptcp"
+
+// ipprotoMPTCP is IPPROTO_MPTCP, which x/sys/unix does not name.
+const ipprotoMPTCP = 262
 
 // The exchange after the go line, in bytes each way.
 const (
@@ -48,7 +57,11 @@ func preopenChildMain() int {
 // runPreopenChild opens the connection, reports it, and runs the
 // exchange on the go line.
 func runPreopenChild(in io.Reader, out io.Writer) error {
-	ln, info, err := preopenConnect()
+	proto := 0
+	if os.Getenv(preopenChildEnv) == preopenMPTCP {
+		proto = ipprotoMPTCP
+	}
+	ln, info, err := preopenConnect(proto)
 	if err != nil {
 		return err
 	}
@@ -72,11 +85,12 @@ func runPreopenChild(in io.Reader, out io.Writer) error {
 	return nil
 }
 
-// preopenConnect listens on an ephemeral loopback port, connects to it
-// and accepts, returning the listener and the connection.
-func preopenConnect() (int, preopenInfo, error) {
+// preopenConnect listens (with protocol proto, 0 for TCP) on an ephemeral
+// loopback port, connects to it with a plain TCP socket and accepts,
+// returning the listener and the connection.
+func preopenConnect(proto int) (int, preopenInfo, error) {
 	var info preopenInfo
-	ln, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+	ln, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, proto)
 	if err != nil {
 		return -1, info, err
 	}
