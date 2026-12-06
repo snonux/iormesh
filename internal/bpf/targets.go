@@ -26,11 +26,6 @@ const (
 // word is an entry's word of state and time.
 func word(state, time uint64) uint64 { return state<<62 | time&timeMask }
 
-// errENOTSUPP is the kernel's internal ENOTSUPP (524), which the bpf
-// syscall leaks to userspace for a command a map type lacks; package
-// syscall has no name for it.
-const errENOTSUPP = syscall.Errno(524)
-
 // targetValue mirrors struct iormesh_target (maps.h): 16 bytes, no
 // padding, so its memory is the kernel's value byte for byte.
 type targetValue struct {
@@ -142,89 +137,23 @@ func adoptExec(m targetStore, pid uint32, at uint64, verdict func() (bool, error
 }
 
 // IgnoreExec dismisses the exec reported by an ExecArgvEvent, made at
-// since: its pending entry is removed so the process costs nothing more.
-// An entry that is traced, or pending for a later exec of pid, must stay
-// — the process was adopted already, or a newer exec (jspawnhelper's
-// JVM, sh -c 'exec java …') still awaits its own verdict. A read, a
-// compare and a delete would race that newer exec: the kernel can replace
-// the entry between the read and the delete, which then removes the new
-// one, and the matching app would go untraced without a word. So only an
-// entry the plain read shows as the dismissed exec's is removed, and it
-// is taken out atomically (BPF_MAP_LOOKUP_AND_DELETE_ELEM, hash maps
-// since 5.14) and put back if the kernel replaced it after the read
-// (putBackTarget). A traced or later entry is never taken out: records
-// made while an entry is out are lost uncounted. alive reports whether
-// the process still runs; it is asked only on the put-back path.
-func (t *Tracer) IgnoreExec(pid uint32, since uint64, alive func() bool) error {
-	m, err := t.targetMap()
-	if err != nil {
-		return err
-	}
-	return ignoreExec(m, pid, since, alive)
-}
-
-// ignoreExec is IgnoreExec on m.
-func ignoreExec(m targetStore, pid uint32, since uint64, alive func() bool) error {
-	v, ok, err := lookupTarget(m, pid)
-	if err != nil || !ok || v.State() != statePending || v.Time() != since&timeMask {
-		return err
-	}
-	raw, err := m.GetValueAndDeleteKey(unsafe.Pointer(&pid))
-	switch {
-	case errors.Is(err, syscall.ENOENT):
-		return nil // exited since the read
-	case errors.Is(err, errENOTSUPP) || errors.Is(err, syscall.EINVAL):
-		return deleteTarget(m, pid)
-	case err != nil:
+// since: its pending word becomes NONE, so the process costs nothing more.
+// A word that is traced, or pending for a later exec of pid, stays — the
+// process was adopted already, or a newer exec (jspawnhelper's JVM, sh -c
+// 'exec java …') still awaits its own verdict. The kernel does it, by a
+// compare-and-exchange from exactly PENDING(since) (IORMESH_OP_DISMISS,
+// task wt4), as the verdict does (AdoptExec): the words are unique, so a
+// later exec's cannot match. Before wt4 userspace read the entry, took it
+// out of the map and put it back if a later exec had replaced it, and that
+// lost the records the process made while the entry was out, uncounted,
+// and could delete a newcomer's entry (a process reusing the pid) in the
+// put-back's last step. The entry stays as a NONE word, as after a watch's
+// withdrawal, until the process's exit or a later exec's watch replaces it.
+// It needs no lookup-and-delete (hash maps, 5.14): the operation is a
+// program's test run (5.10), so el9 and older kernels take the same path.
+func (t *Tracer) IgnoreExec(pid uint32, since uint64) error {
+	if _, err := t.userOp(opDismiss, uint64(pid), 0, since&timeMask); err != nil {
 		return fmt.Errorf("dismiss exec of %d: %w", pid, err)
-	}
-	v, _, err = decodeTargetValue(raw)
-	if err != nil || (v.State() == statePending && v.Time() == since&timeMask) {
-		return err
-	}
-	return putBackTarget(m, pid, v, alive)
-}
-
-// deleteTarget is the dismissal on a kernel before 5.14, whose hash maps
-// lack lookup-and-delete (ENOTSUPP or EINVAL): a plain delete after
-// ignoreExec's compare. The race stays there — an exec landing between
-// the read and the delete loses its entry, and that app incarnation goes
-// untraced — but the session goes on: failing would end it at the first
-// exec on the host that does not match.
-func deleteTarget(m targetStore, pid uint32) error {
-	if err := m.DeleteKey(unsafe.Pointer(&pid)); err != nil && !errors.Is(err, syscall.ENOENT) {
-		return fmt.Errorf("dismiss exec of %d: %w", pid, err)
-	}
-	return nil
-}
-
-// putBackTarget re-inserts v, pid's entry that ignoreExec took out but
-// was not the dismissed exec's. Records pid made while the entry was out
-// are not counted in its gap, so the gap stays a lower bound (AdoptExec).
-// The insert is BPF_NOEXIST: an entry there now is a still newer exec's,
-// made by the kernel meanwhile, and it wins. If pid exited while the
-// entry was out, its exit found nothing to remove (iormesh_forget_target)
-// and nothing ever would, so a process reusing the PID could be adopted
-// on the newer exec's verdict: alive is asked after the insert, as
-// adoptRunning does in the CLI, and a dead process's entry is removed
-// again. An exit after the insert removes the entry by itself. A window
-// of microseconds remains: if the PID is reused and the new process
-// execs between the insert and that removal, the kernel overwrites the
-// put-back entry with the newcomer's pending one, and the unconditional
-// delete then removes the newcomer's entry instead.
-func putBackTarget(m targetStore, pid uint32, v targetValue, alive func() bool) error {
-	err := m.UpdateValueFlags(unsafe.Pointer(&pid), unsafe.Pointer(&v), bpf.MapFlagUpdateNoExist)
-	if errors.Is(err, syscall.EEXIST) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("put back target %d: %w", pid, err)
-	}
-	if alive() {
-		return nil
-	}
-	if err := m.DeleteKey(unsafe.Pointer(&pid)); err != nil && !errors.Is(err, syscall.ENOENT) {
-		return fmt.Errorf("remove exited target %d: %w", pid, err)
 	}
 	return nil
 }
@@ -243,7 +172,6 @@ func (t *Tracer) Targeted(pid uint32) (bool, error) {
 // two of userspace's calls.
 type targetStore interface {
 	GetValue(key unsafe.Pointer) ([]byte, error)
-	GetValueAndDeleteKey(key unsafe.Pointer) ([]byte, error)
 	Update(key, value unsafe.Pointer) error
 	UpdateValueFlags(key, value unsafe.Pointer, flags bpf.MapFlag) error
 	DeleteKey(key unsafe.Pointer) error

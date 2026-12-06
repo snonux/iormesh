@@ -442,8 +442,9 @@ verifier was not slower here: the laptop (7.3, busy) took 3.5 and
 **Also checked on el9:** the start stamps (`TestStartStamps`,
 `…PidNS`, `…ExecWatch`, `TestStartFallback`,
 `TestSockOwnerStartPair`); `BPF_MAP_LOOKUP_AND_DELETE_ELEM` on a hash
-map, which `IgnoreExec` uses (a raw probe: it takes the value out;
-an array refuses with ENOTSUPP), and `TestExecWatchAdoptAndIgnore`;
+map, which `IgnoreExec` used before task wt4 (a raw probe: it takes
+the value out; an array refuses with ENOTSUPP), and
+`TestExecWatchAdoptAndIgnore`;
 the clocksource check (`kvm-clock`) and `TestCmpxchgProbe`. Skipped
 runs are counted on el9: its `trace_call_bpf` and `bpf_trace_run2`
 call `bpf_prog_inc_misses_counter` (read from `/proc/kcore`), so the

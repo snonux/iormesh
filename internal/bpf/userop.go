@@ -37,6 +37,9 @@ const (
 	// opDrain is IORMESH_OP_DRAIN: set the drain switch once
 	// (drainswitch.go, StopFollowed; decision #53).
 	opDrain = 8
+	// opDismiss is IORMESH_OP_DISMISS: make exactly one exec's pending
+	// word NONE (targets.go, IgnoreExec).
+	opDismiss = 9
 	// clockMapName and clockOut are clock_map and its IORMESH_CLOCK_OUT
 	// slot, where opBound leaves the bound.
 	clockMapName = "clock_map"

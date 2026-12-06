@@ -251,9 +251,13 @@ It settles what [#46](process-order.md) left open, uses
     process's own group-dead exit removes it, or a later exec's watch
     replaces it (*os4*). So a wrapper
     that execs the app before its verdict is judged by the app's
-    exec, no longer by its own (#23 amended). A dismissal stays as
-    it was (lookup and delete, then put back), and removes only the
-    pending entry of the exec it judged.
+    exec, no longer by its own (#23 amended). A dismissal is the same kind of
+    exchange (`IORMESH_OP_DISMISS`, task wt4): exactly the
+    dismissed exec's `PENDING(t)` becomes `NONE(t)` in the kernel,
+    and any other word stays. The earlier lookup-and-delete with a
+    put-back lost the records made while the entry was out,
+    uncounted, and its last step could delete a newcomer's entry.
+    The `NONE` word stays as after a withdrawal.
     *posix_spawn and jspawnhelper* (`maps.h`): the JVM's child
     execs jspawnhelper (`PENDING(t1)`), which execs the app; the
     watch replaces `PENDING(t1)` with `PENDING(t2)` by exchange.

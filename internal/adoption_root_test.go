@@ -52,6 +52,7 @@ var adoptChecks = map[string]func(first *classWorker) error{
 	"link":         checkLink,
 	"promote":      checkPromote,
 	"stale-exec":   checkStaleExec,
+	"dismiss":      checkDismiss,
 }
 
 // runAdoptCheck runs the check name in a private PID namespace.
@@ -459,6 +460,45 @@ func checkStaleExec(first *classWorker) error {
 	}
 	if entries != "P-" {
 		return fmt.Errorf("entries %s after the exec, want P-", entries)
+	}
+	return nil
+}
+
+// TestAdoptDismiss (task wt4): a dismissal makes exactly the dismissed
+// exec's PENDING word NONE, in the kernel, in one step. Taking the entry out
+// from userspace and putting it back lost the records made meanwhile, and
+// its put-back could remove a newcomer's entry. So the dismissed word is
+// NONE, not an absent entry; a later exec's pending word and a traced word
+// stay as they were.
+func TestAdoptDismiss(t *testing.T) { runAdoptCheck(t, "dismiss") }
+
+func checkDismiss(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{ExecWatch: true})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	p, err := execAt(tr, first, adoptPid)
+	if err != nil {
+		return err
+	}
+	if _, err := first.do("kill %d", adoptPid); err != nil {
+		return err
+	}
+	q, err := execAt(tr, first, adoptPid)
+	if err != nil {
+		return err
+	}
+	err1 := tr.IgnoreExec(adoptPid, p.Time)
+	later, err2 := rawEntries(tr, adoptPid)
+	err3 := tr.IgnoreExec(adoptPid, q.Time)
+	own, err4 := rawEntries(tr, adoptPid)
+	_, err5 := first.do("kill %d", adoptPid)
+	if err := errors.Join(err1, err2, err3, err4, err5); err != nil {
+		return err
+	}
+	if later != "P-" || own != "N-" {
+		return fmt.Errorf("entries %s after a stale dismissal, %s after the exec's own; want P-, N-", later, own)
 	}
 	return nil
 }

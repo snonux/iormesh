@@ -61,6 +61,18 @@
 // switch is set, now or before, or 0 if no bound could be taken (counted).
 // Userspace then waits for a grace period (drain_sync_map, maps.h).
 #define IORMESH_OP_DRAIN 8
+// IORMESH_OP_DISMISS dismisses the exec a pattern session judged not to be
+// its own (task wt4): pid's word must be exactly PENDING(t), t (args[3]) the
+// exec's time, and becomes NONE(t), by a compare-and-exchange, as the exec
+// watch withdraws its own word (iormesh_unput_pending). It returns 1, or 0
+// if the word is any other: a later exec's, which its own verdict judges, a
+// traced or adopted one, or none, as the process has exited. Nothing is
+// taken out of the map and put back, as userspace once did: the records the
+// kernel made while the entry was out were lost, uncounted, and the put-back
+// could delete a newcomer's entry. The gap stays in the NONE entry, which a
+// later exec's PENDING word replaces (iormesh_put_pending) and the
+// process's group-dead exit removes.
+#define IORMESH_OP_DISMISS 9
 
 // IORMESH_OP_ADOPT's answers, by the word it found:
 //   WRITTEN  none, NONE or PENDING: the word is UNANN(bound) now
@@ -183,6 +195,16 @@ static __always_inline int iormesh_verdict(__u32 pid, __u64 t) {
     return __sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_UNANN, t)) == w;
 }
 
+// iormesh_dismiss is IORMESH_OP_DISMISS.
+static __always_inline int iormesh_dismiss(__u32 pid, __u64 t) {
+    struct iormesh_target *e = bpf_map_lookup_elem(&target_map, &pid);
+    __u64 w = IORMESH_WORD(IORMESH_STATE_PENDING, t);
+
+    if (!e)
+        return 0;
+    return __sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_NONE, t)) == w;
+}
+
 // iormesh_withdraw is IORMESH_OP_WITHDRAW.
 static __always_inline int iormesh_withdraw(__u32 pid, __u64 class, __u64 w) {
     __u64 *wp = NULL;
@@ -246,6 +268,8 @@ int iormesh_user_op(struct bpf_raw_tracepoint_args *ctx) {
         return iormesh_start_known();
     case IORMESH_OP_VERDICT:
         return iormesh_verdict(pid, bound);
+    case IORMESH_OP_DISMISS:
+        return iormesh_dismiss(pid, bound);
     case IORMESH_OP_WITHDRAW:
         return iormesh_withdraw(pid, class, bound);
     case IORMESH_OP_ADOPT:

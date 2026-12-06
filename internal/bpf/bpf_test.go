@@ -602,7 +602,7 @@ func TestUserOpMatchesC(t *testing.T) {
 		{userop, "OP_ARGS", userOpArgs}, {userop, "OP_HINT", opHint}, {userop, "OP_BOUND", opBound},
 		{userop, "OP_ADOPT", opAdopt}, {userop, "OP_EPOCH", opEpoch}, {userop, "OP_STARTS", opStarts},
 		{userop, "OP_VERDICT", opVerdict}, {userop, "OP_WITHDRAW", opWithdraw},
-		{userop, "OP_DRAIN", opDrain},
+		{userop, "OP_DRAIN", opDrain}, {userop, "OP_DISMISS", opDismiss},
 		{userop, "ADOPT_FAILED", int(AdoptFailed)}, {userop, "ADOPT_WRITTEN", int(AdoptWritten)},
 		{userop, "ADOPT_KEPT", int(AdoptKept)}, {userop, "ADOPT_REARMED", int(AdoptRearmed)},
 		{userop, "ADOPT_STALE", int(AdoptStale)}, {userop, "ADOPT_FULL", int(AdoptFull)},

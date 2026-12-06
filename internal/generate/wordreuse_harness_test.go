@@ -20,7 +20,7 @@ import (
 // re-arm, iormesh_rearm_word (added in os4's review round 1, which found
 // it missing), the activation's exchange and its refusal (activate.c),
 // and userspace's
-// adoption, verdict and withdrawal (userop.c). The real functions are
+// adoption, verdict, dismissal and withdrawal (userop.c). The real functions are
 // compiled with the host C compiler against simulated maps whose elements
 // are pools, so that one element can pass to another pid. Each writer has
 // a blind-write mutation that a scenario must catch.
@@ -351,6 +351,10 @@ static long sim_run(const char *name) {
         sim_word(IORMESH_STATE_PENDING, b = iormesh_take_bound());
         return iormesh_verdict(CHILD, b);
     }
+    if (!strcmp(name, "dismiss")) {
+        sim_word(IORMESH_STATE_PENDING, b = iormesh_take_bound());
+        return iormesh_dismiss(CHILD, b);
+    }
     if (!strncmp(name, "withdraw", 8)) {
         sim_word(IORMESH_STATE_UNANN, b = iormesh_take_bound());
         return iormesh_withdraw(CHILD, sim_follow ? IORMESH_CLASS_FOLLOWED : IORMESH_CLASS_TARGET,
@@ -434,6 +438,8 @@ var wordReuseScenarios = []forkClassScenario{
 	{"adopt followed, reused", "adopt_followed 1", "2 -U 0 0 0 ="},
 	{"verdict", "verdict 0", "1 U- 0 0 0"},
 	{"verdict, reused", "verdict 1", "0 U- 0 0 0 ="},
+	{"dismiss", "dismiss 0", "1 N- 0 0 0"},
+	{"dismiss, reused", "dismiss 1", "0 U- 0 0 0 ="},
 	{"withdraw target", "withdraw 0", "1 N- 0 0 0"},
 	{"withdraw target, reused", "withdraw 1", "0 U- 0 0 0 ="},
 	{"withdraw followed, reused", "withdraw_followed 1", "0 -U 0 0 0 ="},
@@ -475,6 +481,9 @@ var wordReuseMutations = map[string]struct{ from, to, catch string }{
 	"the verdict writes blindly": {
 		"__sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_UNANN, t)) == w",
 		blindWrite("&e->word", "IORMESH_WORD(IORMESH_STATE_UNANN, t)", "1"), "verdict, reused"},
+	"the dismissal writes blindly": {
+		"__sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_NONE, t)) == w",
+		blindWrite("&e->word", "IORMESH_WORD(IORMESH_STATE_NONE, t)", "1"), "dismiss, reused"},
 	"the withdrawal writes blindly": {
 		"!wp || __sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_NONE, IORMESH_WORD_TIME(w))) != w",
 		"!wp || " + blindWrite("wp", "IORMESH_WORD(IORMESH_STATE_NONE, IORMESH_WORD_TIME(w))", "0"),
@@ -507,7 +516,7 @@ var wordReuseFunctions = map[string][]string{
 	"exec.c": {"iormesh_put_pending", "iormesh_unput_pending", "iormesh_put_target", "iormesh_put_followed",
 		"iormesh_rearm_word"},
 	"userop.c": {"iormesh_adopt_word", "iormesh_adopt_insert", "iormesh_adopt_target", "iormesh_target_busy",
-		"iormesh_adopt_followed", "iormesh_verdict", "iormesh_withdraw"},
+		"iormesh_adopt_followed", "iormesh_verdict", "iormesh_dismiss", "iormesh_withdraw"},
 }
 
 // wordReuseSource cuts the functions out of the sources (by file name),

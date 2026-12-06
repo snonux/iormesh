@@ -141,6 +141,12 @@ checks is not the host's before it forces a pid with clone3's
   process at the pid that execs must be reported and its entry
   `PENDING` (`P-`); the exec watch used to take the word for live
   and hide the exec. el9 (5.14) is not checked yet.
+- **`TestAdoptDismiss`** (task wt4): a dismissal of an older exec
+  leaves a later exec's `PENDING` word (`P-`); the dismissal of the
+  exec's own makes it `NONE` (`N-`) in the kernel. It used to take
+  the entry out and put it back, losing the records made meanwhile
+  and risking a newcomer's entry; the entry was deleted (`--`).
+  el9 (5.14) is not checked yet.
 - **`TestAdoptSweep`** (flaw C): three words that never activated. The
   one whose pid has no process and the one whose process started after
   the bound (forked after the boot clock passed the next `/proc` tick)

@@ -461,10 +461,10 @@ func TestPendingOnFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 	pending()
-	if err := tr.IgnoreExec(w.pid, since, func() bool { return true }); err != nil {
+	if err := tr.IgnoreExec(w.pid, since); err != nil {
 		t.Fatal(err)
 	}
-	want("dismissed", "-F")
+	want("dismissed", "NF")
 	tree("dismissed", types.ClassFollowed)
 	pending()
 	if got, adopted, err := tr.AdoptExec(w.pid, since); got != 0 || !adopted || err != nil {
