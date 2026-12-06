@@ -359,13 +359,24 @@ func (j *JavaJoin) httpReady() bool {
 	return j.maxEnd >= h.boot+j.cfg.Grace
 }
 
+// popHTTP removes and returns the next queued record. It reslices the
+// queue past its front instead of shifting the rest down: a shift made
+// draining a backlog of n records cost n*n copies (task 1s4). The popped
+// slot is cleared so it holds no JVM or record, and the space before the
+// front is given back when queue's insert outgrows the capacity.
+func (j *JavaJoin) popHTTP() pendingHTTP {
+	h := j.https[0]
+	j.https[0] = pendingHTTP{}
+	j.https = j.https[1:]
+	return h
+}
+
 // emitHTTP sends the next queued record as an http (or dns) event, unless
 // it completed before the session traced its process (skipOld). Records
 // are judged here, in completion order, not when read: an earlier request
 // still takes its ordinal before the session's own on its connection.
 func (j *JavaJoin) emitHTTP() error {
-	h := j.https[0]
-	j.https = slices.Delete(j.https, 0, 1)
+	h := j.popHTTP()
 	if j.beforeSession(h) {
 		j.skipOld(h)
 		return nil
