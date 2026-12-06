@@ -47,7 +47,9 @@ then open only the part you need.
     to](decisions/decided/process-order.md) — #46, #47.
   - [Rows of a peer lookup](decisions/decided/peer-lookup.md) — #49.
   - [Taking on a running process
-    exactly](decisions/decided/activation.md) — #51, #68.
+    exactly](decisions/decided/activation.md) — #51.
+  - [A tracer in a time
+    namespace](decisions/decided/time-namespace.md) — #68.
   - [Targets the session did not
     see](decisions/decided/lost-records.md) — #57.
   - [Skipped programs named in a session](decisions/decided/lost-records.md)
@@ -189,7 +191,7 @@ next free number is #71.
 - **#67** [Sessions share the kernel's recursion guard, and it
   stays](decisions/decided/lost-records.md) — decided
 - **#68** [A tracer in a time namespace reads the boot clock as the
-  kernel does](decisions/decided/activation.md) — decided
+  kernel does](decisions/decided/time-namespace.md) — decided
 - **#69** [Size queries and `available()` are
   hooked](decisions/decided/runtime-java.md) — decided
 - **#70** [HTTP records carry a per-connection id; it numbers

@@ -69,6 +69,12 @@ Each part is its own file; open only the one you need.
   a bound, behind an activation record, where the session and the
   correlator switch the pid; no undo after a failed take-on; safe
   target hints and pending entries.
+- [A tracer in a time namespace](decided/time-namespace.md) — #68
+  the tracer converts `/proc` start times and its boot clock to the
+  kernel's raw one by the boottime offset of the namespace its clocks
+  are in, which its `timens_offsets` file shows only if its children's
+  namespace is the same; what is not handled (monotonic offsets,
+  sub-tick offsets, claims across time namespaces).
 - [Targets the session did not see](decided/lost-records.md) — #57 a
   PID or port session's end runs the activation pass, a mark and a
   check of the maps first, so a target's descendant whose fork record

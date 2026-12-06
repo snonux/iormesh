@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"git.buetow.org/iormesh/internal/boottime"
 	"git.buetow.org/iormesh/internal/bpf"
 	"git.buetow.org/iormesh/internal/claims"
 	"git.buetow.org/iormesh/internal/correlate"
@@ -197,6 +198,7 @@ func (s *session) run(ctx context.Context, cfg runConfig, out outputs, pids []ui
 		describe(cfg.spec, pids), len(tr.Skipped()))
 	_, _ = fmt.Fprintf(stderr, "iormesh: %s\n", followText(cfg))
 	announcePidNS(tr.PidNS(), stderr)
+	announceTimeNS(boottime.Note(), stderr)
 	if err := s.startJava(ctx, cfg, stderr); err != nil {
 		return end(schema.EndError, err)
 	}
@@ -244,6 +246,19 @@ func preflight(cfg runConfig) error {
 func announcePidNS(ns uint32, stderr io.Writer) {
 	if ns != 0 {
 		_, _ = fmt.Fprintf(stderr, "iormesh: pids are numbered in PID namespace pid:[%d], not the host's\n", ns)
+	}
+}
+
+// announceTimeNS says once what internal/boottime could not do exactly
+// (note, its Note): the tracer is in a time namespace whose boottime
+// offset it could not learn, so start times from /proc may not match the
+// kernel's, the offset is no multiple of /proc's tick, or the namespace
+// has a monotonic offset, which the Java join does not convert (decision
+// #68, task su4). In the init namespace and in a namespace with a known
+// boottime offset of whole ticks and no monotonic one it prints nothing.
+func announceTimeNS(note string, stderr io.Writer) {
+	if note != "" {
+		_, _ = fmt.Fprintf(stderr, "iormesh: warning: %s\n", note)
 	}
 }
 

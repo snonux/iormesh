@@ -180,7 +180,29 @@ checks is not the host's before it forces a pid with clone3's
 - **`TestAdoptSweepTimeNS`** (#68, task xt4): the same sweep in
   `unshare -T --boottime=3600`. Without the conversion of
   `internal/boottime` all three words are withdrawn (`N- -N N- N-`,
-  3 young), the live waiting process's too. El9 (5.14) unchecked.
+  3 young), the live waiting process's too. Passed on el9 (5.14,
+  [el9 checks](../el9.md)).
+- **`TestTimeNSOwnOffset`** (#68, task su4; no BPF object): the
+  offset `internal/boottime` learns is the one of the namespace the
+  tracer's clocks are in. Three sides, this test binary again: forked
+  into a namespace an hour ahead (`unshare -T --boottime=3600
+  --fork`); in the init namespace after its own `unshare(2)`, its
+  children's namespace an hour ahead (what an exec without a fork
+  leaves before Linux 6.2; offset 0, though its `timens_offsets`
+  shows the hour); and in the first namespace with the children's two
+  hours ahead (the hour, read from another process's file). Each side
+  also checks that its own start from `ProcFS.Stat` is before
+  `boottime.Now`, that `agentspool.FindMapped` gets past its "is it
+  that process" check for that start (`ErrNoMappedRing`, not
+  `ErrGone`) and that `correlate.MonoOffset` is the test's own of the
+  init namespace. Before the fix the laptop (7.3) failed all three:
+  offset 3600 s instead of 0, 7200 s instead of 3600 s, the lookup
+  `not the process traced`, boot − mono an hour more. The fake-tree
+  cases are `TestLearn` (`internal/boottime`),
+  `TestFindMappedTimeNS` (`internal/agentspool`) and
+  `TestMonoOffsetRaw` (`internal/correlate`). El9 (5.14) is not run
+  for these: that its exec leaves the two namespaces apart is read
+  from the upstream source.
 - **The session** (`internal/cli`): the fake tracer's `TakeOn` keeps
   the real order (identity, bound, pidfd check, word). A failed take-on
   removes nothing (`TestFailedAdoptionKeepsFollowedChild`,

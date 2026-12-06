@@ -27,9 +27,10 @@ var (
 )
 
 // BootNow reads CLOCK_BOOTTIME on the kernel's raw clock (boottime.Now,
-// the clock of the BPF stamps and /proc start times), the default Config.Clock. A failing read
-// (impossible on Linux ≥ 2.6.39) yields 0 rather than an error: a host
-// event with a zero timestamp is still ordered by its seq.
+// the clock of the BPF stamps and of the start times ProcFS.Stat
+// returns), the default Config.Clock. A failing read (impossible on
+// Linux ≥ 2.6.39) yields 0 rather than an error: a host event with a
+// zero timestamp is still ordered by its seq.
 func BootNow() uint64 {
 	n, err := boottime.Now()
 	if err != nil {

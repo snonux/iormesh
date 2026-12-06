@@ -7,6 +7,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"git.buetow.org/iormesh/internal/agentspool"
+	"git.buetow.org/iormesh/internal/boottime"
 	"git.buetow.org/iormesh/internal/schema"
 )
 
@@ -235,19 +236,26 @@ func MonoNow() uint64 {
 	return uint64(ts.Nano())
 }
 
-// clockTriple reads monotonic, boot, monotonic time in nanoseconds.
+// clockTriple reads monotonic, boot, monotonic time in nanoseconds. The
+// boot time is the kernel's raw one (boottime.Now), the clock of the BPF
+// stamps the offset is applied to: in a time namespace with a boottime
+// offset the tracer's own CLOCK_BOOTTIME is ahead by it (decision #68,
+// task su4). The monotonic time is the tracer's own, which is the
+// agent's System.nanoTime only while the JVM has the tracer's monotonic
+// offset: one time namespace, or none (#68's limit).
 func clockTriple() (m1, b, m2 int64, err error) {
-	var t1, tb, t2 unix.Timespec
+	var t1, t2 unix.Timespec
 	if err = unix.ClockGettime(unix.CLOCK_MONOTONIC, &t1); err != nil {
 		return 0, 0, 0, err
 	}
-	if err = unix.ClockGettime(unix.CLOCK_BOOTTIME, &tb); err != nil {
+	raw, err := boottime.Now()
+	if err != nil {
 		return 0, 0, 0, err
 	}
 	if err = unix.ClockGettime(unix.CLOCK_MONOTONIC, &t2); err != nil {
 		return 0, 0, 0, err
 	}
-	return t1.Nano(), tb.Nano(), t2.Nano(), nil
+	return t1.Nano(), int64(raw), t2.Nano(), nil
 }
 
 // bestOffset takes n triples from read and returns the offset of the one

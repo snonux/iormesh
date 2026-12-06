@@ -3,6 +3,8 @@ package correlate
 import (
 	"errors"
 	"testing"
+
+	"git.buetow.org/iormesh/internal/boottime"
 )
 
 // TestBestOffsetSkipsPreemptedTriples: a triple preempted between its
@@ -54,5 +56,26 @@ func TestMonoOffsetIsStable(t *testing.T) {
 	}
 	if d := a - b; d > 50_000 || d < -50_000 {
 		t.Fatalf("offsets %d and %d differ by %d ns", a, b, d)
+	}
+}
+
+// TestMonoOffsetRaw (task su4): the offset relates CLOCK_MONOTONIC to the
+// kernel's raw boot clock, the clock of the BPF stamps it is applied to
+// (JavaJoin.mono and boot, the session's execMono). In a time namespace
+// with a boottime offset the reader's CLOCK_BOOTTIME is ahead by it, and
+// the offset must not be.
+func TestMonoOffsetRaw(t *testing.T) {
+	const hour = 3600_000_000_000
+	plain, err := MonoOffset()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer boottime.SetForTest(boottime.Offset() + hour)()
+	shifted, err := MonoOffset()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := plain - shifted - hour; d > 50_000_000 || d < -50_000_000 {
+		t.Fatalf("offset %d in the namespace, %d outside: not an hour less (off by %d ns)", shifted, plain, d)
 	}
 }

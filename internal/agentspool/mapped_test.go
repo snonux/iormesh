@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+
+	"git.buetow.org/iormesh/internal/boottime"
 )
 
 // fakeProc is a /proc tree with one process, 4242, whose mappings the
@@ -199,4 +201,37 @@ func TestFindMapped(t *testing.T) {
 			t.Fatalf("%v, want ErrGone", err)
 		}
 	})
+}
+
+// TestFindMappedTimeNS (task su4): the session's start for a process is
+// on the kernel's raw boot clock (target.ProcFS.Stat), while a tracer in
+// a time namespace with a boottime offset reads field 22 shifted by it.
+// The ring must still be found for the raw start, and not for the
+// shifted one, which names no process the session knows.
+func TestFindMappedTimeNS(t *testing.T) {
+	const hour = 3600_000_000_000
+	defer boottime.SetForTest(hour)()
+	p := newFakeProc(t)
+	p.ticks = (hour + 10_000_000) / 10_000_000 // as /proc shows it there
+	path, _ := newTestRing(t, testCap)
+	p.mapFile(path, "/run/iormesh/spool/other/4242.ring", "rw-s")
+	if r, err := p.find(10_000_000); err != nil || r.Header().PID != 4242 {
+		t.Fatalf("raw start: ring %v, err %v; want pid 4242's", r, err)
+	}
+	if _, err := p.find(hour + 10_000_000); !errors.Is(err, ErrGone) {
+		t.Fatalf("namespaced start: %v, want ErrGone", err)
+	}
+}
+
+// TestBootMinusMonoRaw (task su4): the offset that puts a ring's creation
+// time next to the process's raw start is taken from the raw boot clock,
+// so it is smaller by the namespace's boottime offset than the reader's
+// own clocks say.
+func TestBootMinusMonoRaw(t *testing.T) {
+	const hour = 3600_000_000_000
+	plain := bootMinusMono()
+	defer boottime.SetForTest(boottime.Offset() + hour)()
+	if d := plain - bootMinusMono() - hour; d > 50_000_000 || d < -50_000_000 {
+		t.Fatalf("offset moved by %d ns more than the hour", d)
+	}
 }

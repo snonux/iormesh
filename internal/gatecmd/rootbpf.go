@@ -167,6 +167,7 @@ func RootBPFTests() []string {
 		"TestAdoptDismiss",
 		"TestAdoptSweep",
 		"TestAdoptSweepTimeNS",
+		"TestTimeNSOwnOffset",
 		"TestAdoptLink",
 		"TestPromotedFreesSlot",
 		"TestAdoptPromote",

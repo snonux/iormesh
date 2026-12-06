@@ -13,6 +13,8 @@ import (
 	"syscall"
 
 	"golang.org/x/sys/unix"
+
+	"git.buetow.org/iormesh/internal/boottime"
 )
 
 // A JVM's ring outside the session's spools (decision #58, task rq4). The
@@ -42,12 +44,20 @@ var (
 // monoToBoot is boot − mono now, ns: the header's creation stamp is on
 // CLOCK_MONOTONIC, a process's start on the boot clock. A variable so
 // tests choose it.
-var monoToBoot = func() int64 {
-	var b, m unix.Timespec
-	if unix.ClockGettime(unix.CLOCK_BOOTTIME, &b) != nil || unix.ClockGettime(unix.CLOCK_MONOTONIC, &m) != nil {
+var monoToBoot = bootMinusMono
+
+// bootMinusMono reads the two clocks, 0 if one fails: the boot clock raw
+// (boottime.Now), as the start it is compared with is (FindMapped), and
+// the tracer's own CLOCK_MONOTONIC, which is the JVM's (the header's
+// stamp) only while the two have one monotonic offset: the same time
+// namespace, or none (decision #68's limit).
+func bootMinusMono() int64 {
+	var m unix.Timespec
+	b, err := boottime.Now()
+	if err != nil || unix.ClockGettime(unix.CLOCK_MONOTONIC, &m) != nil {
 		return 0
 	}
-	return b.Nano() - m.Nano()
+	return int64(b) - m.Nano()
 }
 
 // procDirUID is the owner of an open /proc/<pid> directory: the process's
@@ -61,8 +71,11 @@ var procDirUID = func(dfd int) (uint32, error) {
 
 // FindMapped opens the ring process pid maps, under procRoot ("/proc", or
 // a fake tree in tests), and checks it as Dir checks a spool's ring,
-// without taking it (Take). start is the process's start as /proc shows
-// it (field 22 in ns, the pid's incarnation): the process must be that
+// without taking it (Take). start is the process's start as the session
+// knows it: field 22 in ns on the kernel's raw boot clock, as
+// target.ProcFS.Stat returns it (the pid's incarnation; in a time
+// namespace with a boottime offset /proc shows it shifted, and statStart
+// converts it back, task su4): the process must be that
 // one before the mappings are read and after the ring is opened, through
 // one descriptor of its /proc directory, which keeps naming that process
 // even if the pid is reused. Candidates are shared read-write mappings at
@@ -107,7 +120,7 @@ func FindMapped(procRoot string, pid uint32, start uint64) (*Ring, error) {
 type mappedProc struct {
 	pid, nsPID uint32 // the tracer's number for it, and its own
 	uid        uint32 // effective uid: the owner of /proc/<pid>
-	start      uint64 // /proc's start, ns on the boot clock
+	start      uint64 // /proc's start, ns on the raw boot clock
 }
 
 // readMappedProc reads the process behind dfd and checks it is the
@@ -149,8 +162,10 @@ func readAt(dfd int, name string) ([]byte, error) {
 	return b.Bytes(), err
 }
 
-// statStart is field 22 of a stat line, starttime, in ns (USER_HZ 100, as
-// internal/target reads it); fields are counted after the last ')'.
+// statStart is field 22 of a stat line, starttime, in ns (USER_HZ 100)
+// on the kernel's raw boot clock, as target.ProcFS.Stat returns it: the
+// reader's time namespace offset is taken out (boottime.Raw). Fields are
+// counted after the last ')'.
 func statStart(line []byte) (uint64, bool) {
 	i := bytes.LastIndexByte(line, ')')
 	if i < 0 {
@@ -161,7 +176,7 @@ func statStart(line []byte) (uint64, bool) {
 		return 0, false
 	}
 	ticks, err := strconv.ParseUint(f[19], 10, 64)
-	return ticks * 10_000_000, err == nil
+	return boottime.Raw(ticks * 10_000_000), err == nil
 }
 
 // innermostPID is the last number of a status file's NSpid line: the pid
