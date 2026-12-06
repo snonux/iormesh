@@ -276,10 +276,17 @@ var netnsPrograms = []string{"handle_inet_sock_set_state", "handle_sys_exit_acce
 // fallback. The BTF without the field is the host's with skc_net renamed
 // (btfWithout), since task kq4 regenerated the trimmed el9 BTF, which has
 // the fields, as el9's full BTF does. The same for ns.inum, which pidns.c
-// reads for the PID namespace (task js4): without it a pod tracer's pid
-// numbers read as 0, and the programs still load. Against the host's and
-// el9's BTF there is no poison. That a real el9
-// kernel loads the programs is not tested.
+// reads for the PID namespace (task js4): without it the programs still
+// load, and a pod tracer's walk numbers nothing (tasks named by pointer
+// and tasks nested below the namespace read as 0; a current task exactly
+// in the namespace is still numbered by the kernel's helper). In that
+// case the wanted poison can also be sock.c's guarded net->ns.inum read
+// (the same ns_common name), so "poison present" alone does not show the
+// pidns read is in these programs: the proof for pidns is that no poison
+// is reachable, with the red-first run before the guard. The upid.ns half
+// of the guard has no case: "ns" is not a unique name in the BTF. Against
+// the host's and el9's BTF there is no poison. That a real el9 kernel
+// loads the programs is not tested here.
 func TestNetnsFallback(t *testing.T) {
 	requireRoot(t)
 	for _, c := range []struct {

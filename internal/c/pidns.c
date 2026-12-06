@@ -56,17 +56,21 @@ const volatile u64 IORMESH_PIDNS_DEV = 0;
 // task_newtask's child) and for current tasks not exactly in the
 // namespace. Until the level is known a task nested below the namespace
 // reads as outside - for the moment between attach and the tracer's first
-// syscall; tasks exactly in the namespace are numbered from the start. A global, not rodata: written once,
-// then read by every call; every writer stores the same value, so the
-// unordered stores are harmless.
+// syscall; tasks exactly in the namespace are numbered from the start. A
+// global, not rodata: written once, then read by every call; every writer
+// stores the same value, so the unordered stores are harmless.
 __u32 iormesh_pidns_level = IORMESH_PIDNS_LEVEL_UNKNOWN;
 
 // iormesh_upid_ns_inum is the namespace inode of p's number at level. A
 // kernel or BTF without ns.inum or upid.ns (task js4; every kernel since
 // 3.19 has them, but libbpf would poison the read and fail the load of
-// every program that inlines this one) reads 0: no namespace then matches
-// IORMESH_PIDNS_INUM, so a pod tracer's pid numbers are 0, while the
-// programs load.
+// every program that inlines this one) reads 0, and the programs load. No
+// namespace of the walk then matches IORMESH_PIDNS_INUM, so in a pod
+// tracer the walk numbers nothing and the level is never learnt: tasks
+// named by pointer (signal targets, task_newtask's child) and current
+// tasks nested below the namespace read as 0. A current task exactly in
+// the tracer's namespace keeps its numbers: iormesh_ns_current_ids asks
+// bpf_get_ns_current_pid_tgid first, which needs neither field.
 static __always_inline __u32 iormesh_upid_ns_inum(struct pid *p, __u32 level) {
     struct pid_namespace *ns = NULL;
 

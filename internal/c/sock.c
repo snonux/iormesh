@@ -738,19 +738,19 @@ struct iormesh_iter_task_file {
     __u64 file;
 };
 
-// struct iormesh_listen_key is a listening TCP socket's local address
-// (IPv4 in the first 4 bytes, zeroes after; all zero for the wildcard of
-// either family) and port.
+// struct iormesh_listen_key is a listening TCP or MPTCP socket's local
+// address (IPv4 in the first 4 bytes, zeroes after; all zero for the
+// wildcard of either family) and port.
 struct iormesh_listen_key {
     __u8 addr[TCP_ADDR_LEN];
     __u32 port;
 };
 
 // seed_listen_map is the first iterator's output, the second's input: the
-// local address and port of every listening TCP socket. Userspace empties
-// it before each seeding, so a listener closed since the last one leaves
-// nothing behind. A full map loses only listeners - their accepted
-// sockets then read as client ends (iormesh_seed_role).
+// local address and port of every listening TCP or MPTCP socket.
+// Userspace empties it before each seeding, so a listener closed since
+// the last one leaves nothing behind. A full map loses only listeners -
+// their accepted sockets then read as client ends (iormesh_seed_role).
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 16384);

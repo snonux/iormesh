@@ -50,7 +50,11 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   a TCP-only listener test read every such accepted end as a
   client end and the merge left the connection unfused). The second,
   `iormesh_seed_sock`, takes
-  every TCP socket of a traced target that is in no state of
+  every TCP socket (TCP only: a connection that stays MPTCP,
+  from an MPTCP-capable client, has an MPTCP socket behind its
+  descriptor and is not seeded, as before task dq4; only the
+  listener pass knows MPTCP) of a traced target that is in no
+  state of
   CLOSE or LISTEN and not registered yet, registers it as a
   connect would (pid, fd, socket inode; `BPF_NOEXIST`, so a
   socket a connect or accept registered first is not seeded,
