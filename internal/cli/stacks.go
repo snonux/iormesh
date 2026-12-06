@@ -92,14 +92,16 @@ func (s *stackOutput) close() error {
 
 // summary is the stack part of the run's summary line: how many distinct
 // stacks the table holds, how many of them came inline because the stack
-// map refused them (bucket collisions), and how many syscalls got none,
-// split by why (a collision whose inline walk failed too, a faulted walk,
-// other), so a trace with missing stacks says what went wrong.
+// map refused them (bucket collisions), how many were read after their
+// process had exited and so stay bare addresses (exited), and how many
+// syscalls got none, split by why (a collision whose inline walk failed
+// too, a faulted walk, other), so a trace with missing or unsymbolized
+// stacks says what went wrong.
 func (s *stackOutput) summary() string {
 	if s == nil {
 		return ""
 	}
 	st := s.table.Stats()
-	return fmt.Sprintf(", native stacks %d (inline %d; uncaptured %d: collisions %d, faults %d, other %d)",
-		st.Stacks, st.Inline, st.Uncaptured, st.Collisions, st.Faults, st.Other)
+	return fmt.Sprintf(", native stacks %d (inline %d, exited before read %d; uncaptured %d: collisions %d, faults %d, other %d)",
+		st.Stacks, st.Inline, st.Exited, st.Uncaptured, st.Collisions, st.Faults, st.Other)
 }

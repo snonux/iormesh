@@ -51,6 +51,12 @@ type Stats struct {
 	// collisions (struct stack_inline_event, internal/c/stack.c): each
 	// would have been lost before.
 	Inline uint64
+	// Exited counts the stacks (of Stacks) whose process had exited, or
+	// its pid been reused, before the tracer read its mappings: their
+	// frames are bare addresses, since /proc keeps nothing of a process
+	// that is gone. The tracer was slower than the process; a stack of
+	// an image that merely exec'd is not counted.
+	Exited uint64
 }
 
 // key is one kernel stack in one process image. The kernel's id names
@@ -154,7 +160,11 @@ func (t *Table) assign(k key, read func() ([]uint64, error)) (uint32, bool, erro
 	if k.frames != "" {
 		t.stats.Inline++
 	}
+	gone := t.maps.gone
 	maps, files := t.maps.snapshot(k.img, ips)
+	if t.maps.gone > gone {
+		t.stats.Exited++
+	}
 	t.jobs <- job{maps: maps, files: files, ips: ips,
 		stack: schema.Stack{SchemaVersion: schema.Version, StackID: t.next, PID: pid, PIDInc: k.img.inc}}
 	return t.next, true, nil

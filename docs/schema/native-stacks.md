@@ -48,8 +48,8 @@ How it is captured and what it can and cannot say:
   all the same; collisions grow with the square of the distinct
   stacks, a few per couple of hundred. Only a walk that unwinds
   nothing leaves the event without `stack_id`. The run's
-  summary line counts both: `native stacks N (inline I;
-  uncaptured M: collisions C, faults F, other O)`.
+  summary line counts both: `native stacks N (inline I, exited
+  before read X; uncaptured M: collisions C, faults F, other O)`.
 - **Not every event has one**: calls folded into a `read`/`write`
   with `args.count` (M2 step 11) and a held-back call's enter the
   fold sends later carry none, nor do synthetic events (`drop`,
@@ -64,8 +64,14 @@ How it is captured and what it can and cannot say:
   `/proc/<pid>/stat` shows the record's incarnation and image
   tag before and after — so a process that exec'd, exited or
   whose pid was reused before the tracer got to the record
-  keeps bare addresses, never another image's names. The maps
-  are re-read when a later address lies outside every mapping
+  keeps bare addresses, never another image's names; a stack
+  read after its process exited (or its pid was reused) is
+  counted in the summary as `exited before read` (an image that
+  merely exec'd is not: it is the process still running,
+  with another image). A process that lives milliseconds and a
+  tracer starved of CPU make this happen on a busy host, and
+  nothing in the tracer can read a gone process's mappings. The
+  maps are re-read when a later address lies outside every mapping
   (a `dlopen`); an address that stays uncovered is remembered,
   not re-read for. The mapped files are opened right then
   through `/proc/<pid>/map_files/<range>` — the very file the

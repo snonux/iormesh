@@ -261,6 +261,55 @@ func execDuringMapsRead(t *testing.T, mapsPath, statPath, maps, stat string) <-c
 	return execd
 }
 
+// TestExitedProcessIsCounted reproduces integrationtests' TestNativeStacks
+// flake (task it4): the traced peer lives a few milliseconds, and a tracer
+// starved of CPU reads its stacks after the process is gone, a zombie or
+// reaped, or its pid reused. /proc then holds nothing to symbolize with:
+// the frames stay bare addresses and the table counts the stack as exited.
+// A process that merely exec'd is still alive and is not counted, and a
+// live one is symbolized.
+func TestExitedProcessIsCounted(t *testing.T) {
+	line, exe := selfMaps(t)
+	files := map[string]func(string) error{"400000-500000": func(p string) error { return os.Symlink(exe, p) }}
+	// The record names fakeInc and fakeTag; stat shows what is left of
+	// the process when the tracer looks.
+	cases := []struct {
+		name         string
+		statInc, tag uint64 // stat's start time and arg_start
+		reaped       bool   // no /proc/<pid> at all
+		wantBare     bool
+		wantExited   uint64
+	}{
+		{"alive", fakeInc, fakeTag, false, false, 0},
+		{"reaped", fakeInc, fakeTag, true, true, 1},
+		{"zombie: arg_start is 0 once the mm is gone", fakeInc, 0, false, true, 1},
+		{"pid reused", fakeInc + 10_000_000, fakeTag, false, true, 1},
+		{"exec'd", fakeInc, fakeTag + 0x1000, false, true, 0},
+	}
+	for _, c := range cases {
+		root := fakeProc(t, fakePid, c.statInc, c.tag, line, files)
+		if c.reaped {
+			if err := os.RemoveAll(filepath.Join(root, fmt.Sprint(fakePid))); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var written []schema.Stack
+		tab := NewTable(func(uint32) ([]uint64, error) { return []uint64{0x401000}, nil }, root,
+			func(s schema.Stack) error { written = append(written, s); return nil })
+		if _, ok, err := tab.ID(fakePid, fakeInc, 1, fakeTag); !ok || err != nil {
+			t.Fatalf("%s: ID = %v, %v", c.name, ok, err)
+		}
+		if err := tab.Close(); err != nil {
+			t.Fatal(err)
+		}
+		bare := len(written) == 1 && written[0].Frames[0].Module == ""
+		if bare != c.wantBare || tab.Stats().Exited != c.wantExited {
+			t.Errorf("%s: bare %v, exited %d; want bare %v, exited %d",
+				c.name, bare, tab.Stats().Exited, c.wantBare, c.wantExited)
+		}
+	}
+}
+
 // TestUncoveredAddressesReadOnce: an address no mapping covers re-reads
 // the maps once; later stacks with it alone do not, a new one does.
 func TestUncoveredAddressesReadOnce(t *testing.T) {
@@ -355,7 +404,9 @@ func TestTableIDs(t *testing.T) {
 	if err := tab.Close(); err != nil {
 		t.Fatal(err)
 	}
-	want := Stats{Stacks: 5, Uncaptured: 3, Collisions: 1, Faults: 1, Other: 1}
+	// Every stack is bare: there is no /proc/7 under /nonexistent, as for a
+	// process that exited, so each counts as exited.
+	want := Stats{Stacks: 5, Uncaptured: 3, Collisions: 1, Faults: 1, Other: 1, Exited: 5}
 	if st := tab.Stats(); st != want || len(written) != 5 {
 		t.Fatalf("stats %+v, %d written; want %+v, 5 written", st, len(written), want)
 	}
@@ -392,7 +443,8 @@ func TestTableInlineIDs(t *testing.T) {
 	if err := tab.Close(); err != nil {
 		t.Fatal(err)
 	}
-	want := Stats{Stacks: 4, Inline: 3, Uncaptured: 1, Other: 1}
+	// No /proc/7 under /nonexistent: every stack counts as exited, as above.
+	want := Stats{Stacks: 4, Inline: 3, Uncaptured: 1, Other: 1, Exited: 4}
 	if st := tab.Stats(); st != want || len(written) != 4 {
 		t.Fatalf("stats %+v, %d written; want %+v, 4 written", st, len(written), want)
 	}

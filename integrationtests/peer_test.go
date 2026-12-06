@@ -12,7 +12,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -132,6 +134,11 @@ func assertNoStacks(t *testing.T, run tracedRun) {
 	}
 }
 
+// nativeStacksAttempts bounds how often TestNativeStacks runs its scenario
+// again, with a new tracer, when the tracer reported reading a stack of
+// the peer only after the peer had exited (see exitedBeforeRead).
+const nativeStacksAttempts = 3
+
 // TestNativeStacks (M2 step 9): with -native-stacks the non-java-peer run
 // still passes its golden, every stack_id names an entry of
 // stacks.ndjson in the event's own process, and the Go peer — built with
@@ -140,19 +147,59 @@ func assertNoStacks(t *testing.T, run tracedRun) {
 // JVM's stacks are not judged: JIT-compiled frames do not unwind
 // (docs/schema.md, "Native stacks"), which is why Java attribution comes
 // from the agent.
+//
+// The peer lives a few milliseconds and the tracer symbolizes from
+// /proc/<pid>/maps at an image's first stack, so a tracer that falls
+// behind (a loaded host: task it4 saw 9 bare frames in the parallel suite
+// and reproduced it with 6 busy loops) reads the peer after it exited and
+// /proc holds nothing: bare addresses, which the tracer cannot avoid and
+// says in its summary line ("exited before read"). Only then is the
+// attempt INCONCLUSIVE and the scenario run again, up to
+// nativeStacksAttempts attempts in all: this is not a retry until it
+// passes — a peer stack without main.* frames while the tracer reports no
+// exited reads fails at once, and so do all other checks.
 func TestNativeStacks(t *testing.T) {
 	enableParallelIfRequested(t)
-	h := newHarness(t)
-	h.NativeStacks = true
-	run := traceJudged(t, h, startScenario("non-java-peer"))
-	logStackSummary(t, run.Logged)
-	table := readStacks(t, run)
-	assertStackRefs(t, run.Trace.Events, table)
-	for _, kind := range []string{schema.KindAccept4, schema.KindOpenat} {
-		assertPeerStack(t, run.Trace.Events, table, kind)
+	for attempt := 1; attempt <= nativeStacksAttempts; attempt++ {
+		h := newHarness(t)
+		h.NativeStacks = true
+		run := traceJudged(t, h, startScenario("non-java-peer"))
+		logStackSummary(t, run.Logged)
+		table := readStacks(t, run)
+		assertStackRefs(t, run.Trace.Events, table)
+		bare := peerStacksWithoutMain(t, run.Trace.Events, table)
+		if len(bare) != 0 && exitedBeforeRead(t, run.Logged) > 0 {
+			t.Logf("attempt %d of %d INCONCLUSIVE: the tracer read the peer's %s stack after it exited; running again",
+				attempt, nativeStacksAttempts, strings.Join(bare, ", "))
+			if attempt == nativeStacksAttempts {
+				t.Fatalf("INCONCLUSIVE: the tracer read the peer's stacks after it exited in all %d attempts", attempt)
+			}
+			continue
+		}
+		for _, kind := range bare {
+			t.Errorf("the peer's %s stack has no main.* frame of %s", kind, peerBinary)
+		}
+		assertGolden(t, normalized(t, h, run, "non-java-peer"), expectation(t, "non-java-peer"))
+		return
 	}
-	assertGolden(t, normalized(t, h, run, "non-java-peer"), expectation(t, "non-java-peer"))
 }
+
+// exitedBeforeRead is the tracer's count of stacks it symbolized only
+// after their process had exited, from the summary line.
+func exitedBeforeRead(t *testing.T, logged string) int {
+	t.Helper()
+	m := exitedBeforeReadRE.FindStringSubmatch(logged)
+	if m == nil {
+		t.Fatalf("no %q in the tracer's summary: %s", exitedBeforeReadRE, logged)
+	}
+	n, err := strconv.Atoi(m[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+var exitedBeforeReadRE = regexp.MustCompile(`exited before read (\d+)`)
 
 // logStackSummary logs the summary line's native stack counts (how many
 // came inline, how many were uncaptured and why), so a failed stack
@@ -206,11 +253,25 @@ func assertStackRefs(t *testing.T, events []schema.Event, table map[uint32]schem
 	}
 }
 
-// assertPeerStack: the peer's scenario event of kind (for openat its
-// log file's, not the Go runtime's start-up opens) carries a stack whose
-// frames include one of echopeer's own main package functions, resolved in
-// the echopeer binary.
-func assertPeerStack(t *testing.T, events []schema.Event, table map[uint32]schema.Stack, kind string) {
+// peerStacksWithoutMain returns the kinds of the peer's scenario events
+// (accept4, and openat of its log file, not the Go runtime's start-up
+// opens) whose stack has no frame of echopeer's own main package resolved
+// in the echopeer binary. An event without a stack_id, or none of the
+// kind, fails the test.
+func peerStacksWithoutMain(t *testing.T, events []schema.Event, table map[uint32]schema.Stack) []string {
+	t.Helper()
+	var bare []string
+	for _, kind := range []string{schema.KindAccept4, schema.KindOpenat} {
+		if !peerStackHasMain(t, events, table, kind) {
+			bare = append(bare, kind)
+		}
+	}
+	return bare
+}
+
+// peerStackHasMain: the first scenario event of kind of the peer carries a
+// stack with such a frame.
+func peerStackHasMain(t *testing.T, events []schema.Event, table map[uint32]schema.Stack, kind string) bool {
 	t.Helper()
 	pid := peerPID(t, events)
 	for _, e := range events {
@@ -225,10 +286,11 @@ func assertPeerStack(t *testing.T, events []schema.Event, table map[uint32]schem
 		}
 		for _, f := range table[*e.StackID].Frames {
 			if strings.HasPrefix(f.Symbol, "main.") && filepath.Base(f.Module) == peerBinary {
-				return
+				return true
 			}
 		}
-		t.Fatalf("the peer's %s stack has no main.* frame of %s: %+v", kind, peerBinary, table[*e.StackID].Frames)
+		return false
 	}
 	t.Fatalf("no scenario %s of %s in the trace", kind, peerBinary)
+	return false
 }

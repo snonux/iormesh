@@ -53,6 +53,10 @@ type mapsCache struct {
 	procRoot string
 	images   map[image]*snapshot
 	opened   map[string]bool // module keys already handed to the resolver
+	// gone counts the reads refused because the process had exited (or
+	// its pid was reused) before the tracer got to them: an exec'd
+	// image is not counted, its process still runs.
+	gone uint64
 }
 
 // resolver turns addresses into frames against a snapshot and the ELF
@@ -98,12 +102,19 @@ func (c *mapsCache) snapshot(img image, ips []uint64) ([]mapping, map[string]*os
 
 // read reads img's maps and opens their files, if img is the process's
 // current image before and after; ok is false otherwise (exited, exec'd,
-// pid reused, hidden), with nothing opened. The files' module keys count
-// as handed to the resolver only on an accepted read: a refused one closes
-// them unused, so a later image mapping the same file opens it again
-// rather than leaving it unsymbolized for the session.
+// pid reused, hidden), with nothing opened. A refusal because the process
+// is gone is counted (c.gone): that is the tracer being slower than the
+// process, which no code of the tracer can undo, and a run's summary
+// reports it so a test or an operator can tell it from a bug. The files'
+// module keys count as handed to the resolver only on an accepted read: a
+// refused one closes them unused, so a later image mapping the same file
+// opens it again rather than leaving it unsymbolized for the session.
 func (c *mapsCache) read(img image) ([]mapping, map[string]*os.File, bool) {
-	if img.tag == 0 || !c.current(img) {
+	if img.tag == 0 {
+		return nil, nil, false
+	}
+	if st := c.state(img); st != imageCurrent {
+		c.refused(st)
 		return nil, nil, false
 	}
 	data, err := os.ReadFile(c.procPath(img.pid, "maps"))
@@ -112,8 +123,9 @@ func (c *mapsCache) read(img image) ([]mapping, map[string]*os.File, bool) {
 	}
 	maps := parseMaps(data)
 	files := c.openFiles(img.pid, maps)
-	if !c.current(img) {
+	if st := c.state(img); st != imageCurrent {
 		closeAll(files)
+		c.refused(st)
 		return nil, nil, false
 	}
 	for key := range files {
@@ -122,15 +134,43 @@ func (c *mapsCache) read(img image) ([]mapping, map[string]*os.File, bool) {
 	return maps, files, true
 }
 
-// current reports whether pid still runs img: the same incarnation (start
+// refused counts a read refused with state st, if the process is gone.
+func (c *mapsCache) refused(st imageState) {
+	if st == imageGone {
+		c.gone++
+	}
+}
+
+// imageState is what /proc says of an image right now.
+type imageState int
+
+const (
+	// imageCurrent: the process still runs this image.
+	imageCurrent imageState = iota
+	// imageReplaced: the process runs, but another image (it exec'd).
+	imageReplaced
+	// imageGone: the process exited (no stat, or a zombie, whose mm and
+	// so arg_start are gone: stat shows 0) or its pid was reused.
+	imageGone
+)
+
+// state reports whether pid still runs img: the same incarnation (start
 // time) and the same image tag.
-func (c *mapsCache) current(img image) bool {
+func (c *mapsCache) state(img image) imageState {
 	line, err := os.ReadFile(c.procPath(img.pid, "stat"))
 	if err != nil {
-		return false
+		return imageGone
 	}
 	st, err := target.ParseStat(line)
-	return err == nil && st.StartNS == img.inc && st.ArgStart == img.tag
+	switch {
+	case err != nil:
+		return imageGone
+	case st.StartNS != img.inc, st.ArgStart == 0:
+		return imageGone
+	case st.ArgStart != img.tag:
+		return imageReplaced
+	}
+	return imageCurrent
 }
 
 // forget drops pid's snapshots: it exec'd or exited.
