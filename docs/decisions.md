@@ -190,8 +190,8 @@ next free number is #71.
   stays](decisions/decided/lost-records.md) — decided
 - **#68** [A tracer in a time namespace reads the boot clock as the
   kernel does](decisions/decided/activation.md) — decided
-- **#69** [Size queries are hooked; `available()` is
-  not](decisions/decided/runtime-java.md) — decided
+- **#69** [Size queries and `available()` are
+  hooked](decisions/decided/runtime-java.md) — decided
 - **#70** [HTTP records carry a per-connection id; it numbers
   connections open before the
   session](decisions/decided/runtime-java.md) — decided

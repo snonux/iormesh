@@ -77,9 +77,10 @@ How an event gets `attribution: java` — never by guessing:
   (`VM_RedefineClasses`), are JVM work of the kind above. The
   second `fstat` of `FileInputStream.readAllBytes`, its `length()`,
   is hooked, and so are `RandomAccessFile.length()` (not on 17,
-  where it is native) and `FileChannel.size()` (decision #69).
-  `FileInputStream.available()`'s `fstat` stays `none`: a polled
-  readiness check, not a size query.
+  where it is itself native and its `fstat` stays `none`),
+  `FileChannel.size()` and `FileInputStream.available()`, whose
+  `fstat` reads a regular file's size and only tells the kind of a
+  pipe or tty (decision #69).
 - `none` also for: a syscall no bracket contains (JVM startup
   before the agent, JIT/GC threads, JNI, JVM-internal I/O), two
   brackets that overlap without nesting, a folded read/write

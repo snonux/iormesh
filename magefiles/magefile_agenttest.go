@@ -32,10 +32,25 @@ var smokeKinds = []string{"open", "read", "write", "seek", "close", "socket",
 	"bind", "connect", "listen", "accept", "shutdown", "unlink", "rename", "stat", "http", "dns"}
 
 // smokeHooks are single hooks, owner.method+descriptor as the debug dump
-// names them, that AgentSmoke must close a bracket of beyond their kind:
-// FileInputStream.length, readAllBytes's fstat (decision #61), whose
-// kind, stat, Files.readAttributes already covers.
-var smokeHooks = []string{"java/io/FileInputStream.length()J"}
+// names them, that AgentSmoke must close a bracket of beyond their kind,
+// stat, which Files.readAttributes already covers: FileInputStream.length,
+// readAllBytes's fstat (decision #61), and FileInputStream.available
+// (decision #69). Every variant lists them.
+var smokeHooks = []string{
+	"java/io/FileInputStream.length()J",
+	"java/io/FileInputStream.available()I",
+}
+
+// smokeHooksWhereListed are #69's size queries that not every variant
+// lists: RandomAccessFile.length is a native method in 17, and the file
+// dispatcher is FileDispatcherImpl in 17, UnixFileDispatcherImpl from 21.
+// AgentSmoke must close a bracket of each one the JVM's table has; that
+// the right variants list them is HookTableTest's part.
+var smokeHooksWhereListed = []string{
+	"java/io/RandomAccessFile.length()J",
+	"sun/nio/ch/FileDispatcherImpl.size(Ljava/io/FileDescriptor;)J",
+	"sun/nio/ch/UnixFileDispatcherImpl.size(Ljava/io/FileDescriptor;)J",
+}
 
 // AgentTest builds the agent and runs its unit tests and smoke runs with
 // the java on PATH, then again with each JDK in IORMESH_AGENT_JDKS (a
@@ -176,7 +191,7 @@ func smokeAgent(java string) error {
 	if strings.TrimSpace(string(out)) != "ok" {
 		return fmt.Errorf("%s: AgentSmoke printed %q, want ok", java, out)
 	}
-	return checkAgentDebug(java+" AgentSmoke", debug, smokeKinds, smokeHooks)
+	return checkAgentDebug(java+" AgentSmoke", debug, smokeKinds, smokeHooks, smokeHooksWhereListed)
 }
 
 // smokeWorkloadFileBasic runs the file-basic scenario under the agent:
@@ -207,7 +222,7 @@ func smokeWorkloadFileBasic() error {
 			return fmt.Errorf("file-basic under the agent: no %q on stderr: %s", m, stderr.String())
 		}
 	}
-	return checkAgentDebug("file-basic", debug, []string{"open", "write", "read"}, nil)
+	return checkAgentDebug("file-basic", debug, []string{"open", "write", "read"}, nil, nil)
 }
 
 // agentDebugPath returns a fresh path for the agent's debug dump and a
@@ -221,9 +236,10 @@ func agentDebugPath(name string) (string, func(), error) {
 }
 
 // checkAgentDebug reads the agent's debug dump (readAgentDebug) and fails
-// on a kind in kinds that closed no bracket, or on a hook in hooks
-// (owner.method plus descriptor) that closed none or is not in the dump.
-func checkAgentDebug(run, path string, kinds, hooks []string) error {
+// on a kind in kinds that closed no bracket, on a hook in hooks
+// (owner.method plus descriptor) that closed none or is not in the dump,
+// or on a hook in whereListed that is in the dump and closed none.
+func checkAgentDebug(run, path string, kinds, hooks, whereListed []string) error {
 	closed, byHook, err := readAgentDebug(run, path)
 	if err != nil {
 		return err
@@ -236,6 +252,11 @@ func checkAgentDebug(run, path string, kinds, hooks []string) error {
 	for _, h := range hooks {
 		if byHook[h] == 0 {
 			return fmt.Errorf("%s: hook %s closed no bracket (or is not in the table)", run, h)
+		}
+	}
+	for _, h := range whereListed {
+		if n, listed := byHook[h]; listed && n == 0 {
+			return fmt.Errorf("%s: hook %s is in the table but closed no bracket", run, h)
 		}
 	}
 	fmt.Printf("%s: hooks fired %v\n", run, closed)

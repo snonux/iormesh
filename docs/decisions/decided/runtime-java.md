@@ -300,12 +300,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   server on the same address and port (a restarted server JVM,
   another server since), which the server's ring does not hold.
   Either way the ordinals pair the wrong requests.
-- **#69 Size queries are hooked; `available()` is not** — decided
-  2026-12-06 (task 6u4, found in jr4). #61 hooked
-  `FileInputStream.length` because the application's own file I/O
-  made an `fstat` no row bracketed. Three more natives call
-  `fstat(2)` for Java code the same way, checked with `javap` on
-  17.0.9, 21.0.6 and 25.0.5:
+- **#69 Size queries and `available()` are hooked** — decided
+  2026-12-06 (task 6u4, found in jr4; amended the same day by task
+  ju4, 6u4's review). #61 hooked `FileInputStream.length` because
+  the application's own file I/O made an `fstat` no row bracketed.
+  Four more natives call `fstat(2)` for Java code the same way,
+  checked with `javap` on 17.0.9, 21.0.6 and 25.0.5:
   - `RandomAccessFile.length()` — `length0`, which only does
     `fstat`. Hooked (kind `stat`, native `length0`, `fstat`) in
     the 21 and 25 tables. In 17 `length()` is itself `native`:
@@ -317,22 +317,48 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     already brackets reads, writes and seeks of channels
     (`UnixFileDispatcherImpl` in 21 and 25, `FileDispatcherImpl` in
     17): kind `stat`, native `size0`, `fstat`.
-  Both are one call to one size query by the application's own
-  code, so #61's reasons apply: the `fstat` is attributable to a
-  stack and the cost is one stack walk per call, on a call that
-  sizes a file and so precedes much larger I/O. The tracer already
-  emits their `fstat` events; the rows add two probed natives and
-  no events (#25 unchanged).
-  `FileInputStream.available()` stays unhooked: `available0` runs
-  `fstat` only to choose between `ioctl(FIONREAD)` (pipes, ttys,
-  sockets) and two `lseek`s (files), neither traced, so the
-  `fstat` is a readiness check, not a size query; and `available()`
-  is polled in loops (`while (in.available() > 0)`, a wrapper
-  such as `BufferedInputStream` asking on each call), mostly on
-  stdin and pipes, so bracketing would add a stack walk to every
-  poll for an event of no file's metadata. Its `fstat`s stay
-  `none`, listed with #61's gaps in
-  [schema/java.md](../../schema/java.md).
+  - `FileInputStream.available()` — `available0`
+    (`handleAvailable` in `io_util_md.c`, the same branches in
+    17.0.9, 21.0.6 and 25) starts with an `fstat` on every
+    descriptor. On a regular file it takes the size from that
+    `fstat` and the position from one `lseek(fd, 0, SEEK_CUR)`
+    and returns the difference; on a pipe, a tty or a socket the
+    `fstat` only tells the kind and `ioctl(FIONREAD)` gives the
+    answer; a regular file read past its end, and any other kind,
+    get up to three `lseek`s. `strace` under the three JDKs: a
+    5000-byte file after one byte read gives `fstat` (`S_IFREG`,
+    `st_size=5000`), `lseek(SEEK_CUR) = 1` and 4999; a pipe and a
+    pty give `fstat`, `ioctl(FIONREAD)`. The tracer's default set
+    has `fstat` and neither `lseek` nor `ioctl`, so each call was
+    one `newfstat` event without a Java method. `available()` has
+    a body in all three JDKs (in 21 with `Blocker` calls around
+    the native). Hooked in all three tables: kind `stat`, native
+    `available0`, `fstat`, `lseek` and `ioctl`, the native's own
+    calls.
+
+  All are one call by the application's own code — its own or a
+  wrapper's on its behalf (`BufferedInputStream.available`, a
+  reader's `ready()`) — whose `fstat` the tracer already emits, so
+  #61's reasons apply: the `fstat` is attributable to a stack, and
+  the rows add three probed natives (two in 17) and no events (#25
+  unchanged). The price is the agent's usual one per hooked call,
+  a stack walk (#6). `length` and `size` precede much larger I/O.
+  `available()` can be polled in a loop
+  (`while (in.available() > 0)`), and the loop then pays the walk
+  per poll, as a loop of single-byte `read()`s, hooked from the
+  first table on, pays it per byte: on the laptop (JDK 21.0.6,
+  200 000 calls on one file, agent with a ring, no tracer, load
+  15) `available()` took 0.8–0.9 µs unhooked and 6.4–7.9 µs
+  hooked, `read()` 0.6 µs without the agent and 6.1–7.6 µs with
+  it; under a tracer the native's uprobe pair comes on top for
+  both (about 3.5 µs in S1). The first text of this decision left
+  `available()` out, calling its `fstat` "a readiness check, not a
+  size query" before "two `lseek`s"; on a regular file that was
+  wrong (the review of 6u4 found it with `strace`), and what
+  remained, the cost of a polled call, is no other than the cost
+  the table already accepts for `read()`. The agent's `nostack`
+  option drops the walks of every hook alike, and with them the
+  attribution ([schema/java.md](../../schema/java.md)).
 - **#70 HTTP records carry a per-connection id; it numbers
   connections open before the session** — decided 2026-12-06 (task
   9u4, the follow-up #62 promised). #62 gave a connection already

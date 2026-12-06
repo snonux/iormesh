@@ -23,8 +23,9 @@ import java.nio.file.attribute.BasicFileAttributes;
 /**
  * The target of `mage agentTest`'s smoke run under each JDK: does a
  * little of every hook kind of the tables (file streams, readAllBytes's
- * FileInputStream.length among them, RandomAccessFile, Files
- * stat/move/delete, a TCP loopback connection
+ * FileInputStream.length and available among them, RandomAccessFile and
+ * its length, a FileChannel's size, Files stat/move/delete, a TCP
+ * loopback connection
  * with a shutdown) and one request through each HTTP hook's library (the
  * third-party clients Apache HttpClient and OkHttp too: task de4), so
  * the agent's debug dump shows its hooks fired on that JDK. Compiled for
@@ -189,6 +190,18 @@ public final class AgentSmoke {
             raf.write(new byte[16]);
             raf.seek(0);
             raf.readFully(new byte[16]);
+            // The size queries of decision #69, each an fstat(2) the
+            // smoke's check wants bracketed: RandomAccessFile.length (a
+            // native method in 17, so no bracket there), FileChannel.size
+            // through the file dispatcher, and FileInputStream.available.
+            if (raf.length() != 4096 || raf.getChannel().size() != 4096) {
+                throw new IllegalStateException("wrong size");
+            }
+        }
+        try (InputStream in = new FileInputStream(file.toFile())) {
+            if (in.available() != 4096) {
+                throw new IllegalStateException("wrong available");
+            }
         }
     }
 
