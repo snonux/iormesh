@@ -419,7 +419,7 @@ func (a *lateAttacher) try(j *lateJob) (done, starting bool) {
 	case errors.Is(err, javaattach.ErrNotJVM):
 		return a.since(j) >= a.notJVM, false
 	case !errors.Is(err, javaattach.ErrNoQuitHandler):
-		a.report("%s", lateRefusal(j.pid, err))
+		a.report("%s", loadRefusal(j.pid, err))
 		return true, false
 	case a.since(j) >= a.deadline:
 		a.report("no Java attribution for pid %d: its JVM did not accept the agent within %v (%v)",
@@ -427,15 +427,6 @@ func (a *lateAttacher) try(j *lateJob) (done, starting bool) {
 		return true, true
 	}
 	return false, true
-}
-
-// lateRefusal is the line naming a JVM that refused the agent, worded
-// as the start-time attach words it (loadAgents).
-func lateRefusal(pid uint32, err error) string {
-	if stagingFailed(err) {
-		return fmt.Sprintf("no Java attribution for pid %d: %v (start it with -javaagent instead)", pid, err)
-	}
-	return fmt.Sprintf("no Java attribution for pid %d: %v", pid, err)
 }
 
 // attempt stages (if pid needs it) and loads the agent once, as the

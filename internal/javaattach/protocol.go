@@ -33,6 +33,12 @@ const dynamicLoadingOff = "Dynamic agent loading is not enabled"
 var ErrDynamicLoadingDisabled = errors.New("dynamic agent loading is disabled in the target JVM" +
 	" (start it with -XX:+EnableDynamicAgentLoading, or use -javaagent)")
 
+// ErrNoReply: the JVM closed the attach connection without a word. A JVM
+// that exits during the load does exactly this; so may one that dropped
+// the command, which the caller tells apart by whether the process is
+// still there.
+var ErrNoReply = errors.New("attach: the JVM closed the connection without a reply")
+
 // loadRequest is protocol 1's request to load a Java agent: the version,
 // the command and its three arguments, each NUL-terminated. "instrument"
 // is the JDK library that runs agentmain; "false" says the library name
@@ -62,6 +68,9 @@ func readReply(r io.Reader) (string, error) {
 // or a bare N (JDK 8), where 0 is success. Anything else is the JVM's
 // own message saying why the agent was not loaded.
 func parseLoadReply(reply string) error {
+	if reply == "" {
+		return ErrNoReply
+	}
 	status, rest, _ := strings.Cut(reply, "\n")
 	code, err := strconv.Atoi(strings.TrimSpace(status))
 	if err != nil {

@@ -359,15 +359,29 @@ func loadAgents(ctx context.Context, l agentLoader, pids []uint32, agent, spool 
 		switch {
 		case errors.Is(err, javaattach.ErrNotJVM):
 			note = fmt.Sprintf("pid %d is not a JVM, no agent loaded", pid)
-		case stagingFailed(err):
-			note = fmt.Sprintf("no Java attribution for pid %d: %v (start it with -javaagent instead)",
-				pid, err)
 		case err != nil:
-			note = fmt.Sprintf("no Java attribution for pid %d: %v", pid, err)
+			note = loadRefusal(pid, err)
 		}
 		lines = append(lines, note)
 	}
 	return agentLoads{lines: lines, stages: st.all}
+}
+
+// loadRefusal is the line naming a load that failed with err. A JVM that
+// closed the attach socket without a reply and is gone by now exited
+// during the load: some of its events, from before the exit, may well
+// carry Java attribution, so the line says what happened instead of
+// claiming there is none. Any other failure is a refusal that leaves the
+// JVM without the agent.
+func loadRefusal(pid uint32, err error) string {
+	switch {
+	case errors.Is(err, javaattach.ErrNoReply) && !processAlive(pid, 0):
+		return fmt.Sprintf("pid %d: its JVM exited while the agent was loading "+
+			"(its events from before the exit may still carry Java attribution)", pid)
+	case stagingFailed(err):
+		return fmt.Sprintf("no Java attribution for pid %d: %v (start it with -javaagent instead)", pid, err)
+	}
+	return fmt.Sprintf("no Java attribution for pid %d: %v", pid, err)
 }
 
 // loadOne stages (if pid needs it) and loads the agent into one JVM.

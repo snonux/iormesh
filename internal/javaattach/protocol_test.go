@@ -39,7 +39,7 @@ func TestParseLoadReply(t *testing.T) {
 		{"refused", "101\nno such command\n", "refused the load (status 101)", nil},
 		{"jar not found", "0\nagent jar not found or no Agent-Class attribute\n", "agent not loaded", nil},
 		{"no result", "0\n", "no load result", nil},
-		{"empty", "", "unexpected reply", nil},
+		{"empty", "", "without a reply", ErrNoReply},
 		{"garbage", "hello\x01", "unexpected reply", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

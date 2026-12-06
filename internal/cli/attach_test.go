@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -177,6 +178,38 @@ func TestAttachAgentsHandlesRecords(t *testing.T) {
 	}
 	if len(l.got) != 3 {
 		t.Errorf("%d loads, want 3", len(l.got))
+	}
+}
+
+// TestAttachAgentsJVMExitedDuringLoad: a JVM that exits while the agent
+// loads closes the attach socket without a reply. The line says the JVM
+// exited during the load and does not claim there is no Java attribution
+// (events of the JVM before the exit may carry some); a JVM that is still
+// there keeps the plain refusal wording.
+func TestAttachAgentsJVMExitedDuringLoad(t *testing.T) {
+	agent, spool := agentFiles(t)
+	tr := newFakeTracer()
+	noReply := fmt.Errorf("attach pid 10: %w", javaattach.ErrNoReply)
+	useLoader(t, &fakeLoader{errs: map[uint32]error{10: noReply, 20: noReply}})
+	old := processAlive
+	t.Cleanup(func() { processAlive = old })
+	processAlive = func(pid uint32, _ uint64) bool { return pid == 20 }
+	c := testCorrelator(t, t.TempDir())
+	defer func() { _ = c.Close() }()
+	s, _ := pidSession(t, tr, c, 10, 20)
+	var stderr bytes.Buffer
+	if err := s.attachAgents(context.Background(), agent, spool, &stderr); err != nil {
+		t.Fatal(err)
+	}
+	out := stderr.String()
+	if !strings.Contains(out, "pid 10: its JVM exited while the agent was loading") {
+		t.Errorf("no exit line for pid 10:\n%s", out)
+	}
+	if strings.Contains(out, "no Java attribution for pid 10") {
+		t.Errorf("pid 10 claims no attribution:\n%s", out)
+	}
+	if !strings.Contains(out, "no Java attribution for pid 20: attach pid 10: attach: the JVM closed") {
+		t.Errorf("a live JVM lost the plain refusal line:\n%s", out)
 	}
 }
 
