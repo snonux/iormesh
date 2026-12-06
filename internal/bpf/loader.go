@@ -125,10 +125,13 @@ type Tracer struct {
 	// seedMu keeps two seedings (seedsock.go) from emptying and filling
 	// seed_listen_map under each other.
 	seedMu sync.Mutex
-	// iterMu keeps two iterator attaches (runIter) from appending to the
-	// module's link list at once: a seeding runs beside the session's loop
-	// (decision #54), which may run an activation pass meanwhile.
-	iterMu sync.Mutex
+	// iterLinks are the iterator programs' links by program name, attached
+	// on first use and kept (iterLink); iterMu guards them and keeps two
+	// attaches from appending to the module's link list at once: a seeding
+	// runs beside the session's loop (decision #54), which may run an
+	// activation pass meanwhile.
+	iterLinks map[string]*bpf.BPFLink
+	iterMu    sync.Mutex
 	// opMu keeps two TakeBound calls (userop.go) from reading each other's
 	// bound out of clock_map.
 	opMu sync.Mutex

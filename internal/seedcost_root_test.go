@@ -6,11 +6,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	ibpf "git.buetow.org/iormesh/internal/bpf"
 	"git.buetow.org/iormesh/internal/types"
 )
 
@@ -158,4 +160,45 @@ func timeSeed(t *testing.T, seed func() error) time.Duration {
 		t.Fatalf("seed sockets: %v", err)
 	}
 	return time.Since(start)
+}
+
+// moduleLinks reads the length of the libbpfgo module's list of links, the
+// list AttachIter appends to and Destroy never shrinks (task vt4). Both
+// fields are unexported, so the test reads them through reflect and unsafe;
+// a libbpfgo that renames them fails the test loudly, it does not pass it.
+func moduleLinks(t *testing.T, tr *ibpf.Tracer) int {
+	t.Helper()
+	mod := reflect.ValueOf(tr).Elem().FieldByName("module")
+	if !mod.IsValid() || mod.IsNil() {
+		t.Fatal("the tracer has no module field")
+	}
+	links := mod.Elem().FieldByName("links")
+	if !links.IsValid() {
+		t.Fatal("the libbpfgo module has no links field")
+	}
+	return links.Len()
+}
+
+// TestSeedKeepsLinksBounded runs many seedings and activation passes and
+// checks that the module's link list stays where the first seeding left
+// it: a pass reuses its iterator's link instead of attaching a new one.
+func TestSeedKeepsLinksBounded(t *testing.T) {
+	requireRoot(t)
+	tr := openSeqTracer(t, uint32(os.Getpid()), false)
+	defer func() { _ = tr.Close() }()
+	if err := tr.SeedSockets(); err != nil {
+		t.Fatal(err)
+	}
+	before := moduleLinks(t, tr)
+	for range 20 {
+		if err := tr.SeedSockets(); err != nil {
+			t.Fatal(err)
+		}
+		if err := tr.ActivationPassFor(0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if after := moduleLinks(t, tr); after != before {
+		t.Errorf("module links grew from %d to %d over 20 seedings and 20 activation passes", before, after)
+	}
 }

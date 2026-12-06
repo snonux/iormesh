@@ -52,9 +52,9 @@ func (t *Tracer) ActivationPassFor(uint32) error { return t.ActivationPass() }
 // tracepoint ran could close unseen.
 //
 // It empties seed_listen_map, runs the activation pass (ActivationPass),
-// the listener pass, then the socket pass: each iterator is attached, read
+// the listener pass, then the socket pass: each iterator is read
 // to the end once — the programs
-// write nothing to the reader, their work is the visit — and detached.
+// write nothing to the reader, their work is the visit.
 // It empties the map again afterwards, so the addresses and ports of
 // listeners that belong to no target do not stay in the kernel until
 // the next seeding.
@@ -96,27 +96,16 @@ func (t *Tracer) SeedSockets() (err error) {
 	return nil
 }
 
-// runIter attaches the task or task-file iterator name, reads it to the end
-// and detaches it. The session seeds beside its loop (decision #54) while
-// the loop may run an activation pass, so two can run at once: only the
-// attach is under iterMu, as libbpfgo's AttachIter appends its link to the
-// module's list without a lock of its own.
+// runIter reads the task or task-file iterator name to the end. Each call
+// makes its own iterator instance (BPFLink.Reader, bpf_iter_create) from
+// the program's one link (iterLink), so two runs of one program, or of
+// two, may overlap: the session seeds beside its loop (decision #54)
+// while the loop may run an activation pass.
 func (t *Tracer) runIter(name string) (err error) {
-	prog, err := t.module.GetProgram(name)
+	link, err := t.iterLink(name)
 	if err != nil {
-		return fmt.Errorf("get %s: %w", name, err)
+		return err
 	}
-	t.iterMu.Lock()
-	link, err := prog.AttachIter(bpf.IterOpts{})
-	t.iterMu.Unlock()
-	if err != nil {
-		return fmt.Errorf("attach %s: %w", name, err)
-	}
-	defer func() {
-		if derr := link.Destroy(); derr != nil {
-			err = errors.Join(err, fmt.Errorf("detach %s: %w", name, derr))
-		}
-	}()
 	r, err := link.Reader()
 	if err != nil {
 		return fmt.Errorf("open %s: %w", name, err)
@@ -126,6 +115,39 @@ func (t *Tracer) runIter(name string) (err error) {
 		return fmt.Errorf("run %s: %w", name, err)
 	}
 	return nil
+}
+
+// iterLink returns the link of the iterator program name, attached on the
+// first call and kept for the tracer's life. libbpfgo's AttachIter appends
+// every link it makes to the module's list and BPFLink.Destroy never
+// removes it, so an attach and detach per pass left a dead BPFLink in that
+// list for every pass (task vt4): a session that seeds on every target
+// change and runs an activation pass per held fork would grow it without
+// bound. One link per program keeps the list at three. A link is no
+// iteration state, only the attachment: each pass reads its own instance
+// (runIter), which starts at the first task, so nothing carries over
+// between passes. Module.Close detaches the links with the rest. iterMu
+// guards the map and, as AttachIter appends to the module's list without
+// a lock of its own, the attach.
+func (t *Tracer) iterLink(name string) (*bpf.BPFLink, error) {
+	t.iterMu.Lock()
+	defer t.iterMu.Unlock()
+	if link, ok := t.iterLinks[name]; ok {
+		return link, nil
+	}
+	prog, err := t.module.GetProgram(name)
+	if err != nil {
+		return nil, fmt.Errorf("get %s: %w", name, err)
+	}
+	link, err := prog.AttachIter(bpf.IterOpts{})
+	if err != nil {
+		return nil, fmt.Errorf("attach %s: %w", name, err)
+	}
+	if t.iterLinks == nil {
+		t.iterLinks = make(map[string]*bpf.BPFLink)
+	}
+	t.iterLinks[name] = link
+	return link, nil
 }
 
 // drainIter reads r until EOF. An iterator's read returns 0 at the end.

@@ -96,7 +96,7 @@ where the seeding runs and how often").
   | the drain switch | the loop waits for the running seeding and runs the waiting one before it sets the switch; after the switch nothing asks (`takePeers` returns at the drain, a port's owners are looked for only before it). So no pass runs across the barrier, and #53's iterator row does not rest on the iterators' RCU section |
   | the first part's mark (#45) | a pass may run beside it; that mark is about the targets' own records, and the targets have ended and hold no files |
   | ring order | the pass's records take their places where the kernel reserves them, as before; the session never assumed they came right after its call, and #51 puts a process's activation record before its snapshots |
-  | two iterators attach at once (a held fork record's activation pass on the loop, a seeding beside it) | libbpfgo's `AttachIter` appends every link to the module's list without a lock (`prog.go`), so the tracer now attaches its iterators under a lock of its own; `seed_listen_map` stays under the seeding's lock |
+  | two iterators attach at once (a held fork record's activation pass on the loop, a seeding beside it) | libbpfgo's `AttachIter` appends every link to the module's list without a lock (`prog.go`), so the tracer attaches each iterator once, under a lock of its own, and every pass reads a fresh instance of that link (task vt4: an attach per pass left a dead link in the list each time); `seed_listen_map` stays under the seeding's lock |
   | the tracer closes | the session waits for the seeding first (its end, above) |
 
   How long a short connection has to close before it is seeded: a

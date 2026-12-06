@@ -91,6 +91,7 @@ func RootBPFTests() []string {
 		"TestSeedPreopenedMPTCPListener",
 		"TestSeedFailedRegistrationCounted",
 		"TestSeedPassCost",
+		"TestSeedKeepsLinksBounded",
 		"TestLoaderDeliversRecords",
 		"TestLoaderTargetsOnlyTheMap",
 		"TestLoaderCloseEndsRecords",
