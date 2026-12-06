@@ -77,7 +77,9 @@ Each part is its own file; open only the one you need.
   kernel's skipped runs per program and names them in its summary and as
   `args.program` of its `skipped_runs` drops, with what can be missing.
   #67 the recursion guard that skips them is one per CPU for the whole
-  host, shared by every session; no safe way to split it.
+  host, shared by every session and held by kprobe and classic
+  tracepoint programs and `bpf()` map calls; the dispatchers stay
+  behind it, raw tracepoints for the other programs are open.
 - [Rows of a peer lookup](decided/peer-lookup.md) — #49 a socket
   listed twice in a TCP table is one socket, if its rows are equal
   and have an inode; all others with the same ends stay ambiguous.

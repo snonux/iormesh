@@ -455,31 +455,34 @@ on each: [security/following.md](security/following.md).
 Sessions on one host (decision #55) share one thing the claims do not
 cover: the kernel's guard against nested BPF runs. It is one counter
 per CPU for the whole host (`bpf_prog_active`). A classic tracepoint
-program, which is what the syscall dispatchers and
-`handle_inet_sock_set_state` are, is not run while any other BPF
-program, or a task inside a `bpf()` map syscall, holds it on that CPU;
-that holder may be another session, another tool or the session
-itself. The skip is counted only as the program's `recursion_misses`,
-and the skip happens before the target filter. Two consequences, from
-decision #67 (the kernel sources, the measurement and the rejected
-ways to split the guard are there):
+program, which is what the syscall dispatchers,
+`handle_inet_sock_set_state`, the exec and exit programs and host
+mode's `handle_task_newtask` are, is not run while a kprobe or
+another classic tracepoint program, or a task inside a `bpf()` map
+call, holds it on that CPU; that holder may be another session,
+another tool or the session itself. Raw tracepoint, `fentry`, XDP and
+tc programs do not hold it. The skip is counted only as the program's
+`recursion_misses`, and the skip happens before the target filter.
+Two consequences, from decision #67 (what was read in which kernel's
+sources, the figures, and the ways to leave the shared guard, rejected
+or open, are there):
 
 - **One skip, counted by every session on that tracepoint.** Two
   sessions report the same `skipped runs` figure for the same event, so
   it is one loss counted twice, not two. A session that traces nothing
   busy still reports it.
-- **A second session does not measurably raise the odds** on the
-  laptop (Linux 7.3): skips come in bursts of a few to some 200 runs
-  of the TCP state program, in about half the 8 s runs of a lone
-  session and of two sessions alike. The records that may be missing
-  are the ones `skipped program NAME` names (a connection's `CLOSE`
-  or `FIN_WAIT2`); the target's syscall records only when a dispatcher
-  is named.
+- **A lone session skips too.** On the laptop (Linux 7.3) skips came
+  in bursts of a few to some 200 runs of the TCP state program, with
+  and without a second session; the runs are too few to show whether
+  a second session changes how often (the figures are in #67). The
+  records that may be missing are the ones `skipped program NAME`
+  names (a connection's `CLOSE` or `FIN_WAIT2`); the target's syscall
+  records only when a dispatcher is named.
 
-There is no setting to give a session a guard of its own: the programs
-rely on the guard to keep per-CPU state from interleaving (#67). A
-test that needs a run without skips tries again on a skip, like the
-two-project tests do.
+There is no setting to give a session a guard of its own. Whether the
+programs other than the dispatchers can leave the shared guard as raw
+tracepoint programs is open (#67, task nu4). A test that needs a run
+without skips tries again on a skip, like the two-project tests do.
 
 ## Not traced as built
 

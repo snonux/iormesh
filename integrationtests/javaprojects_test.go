@@ -10,10 +10,11 @@ package integrationtests
 // each request is in one trace only.
 //
 // Two tracers at once skip program runs now and then: their programs share
-// each CPU's guard against nested BPF runs (decision #67, which measured
-// that a lone session skips as often), so one's run is skipped when it
-// fires inside the other's (the recursion_misses the summary counts as
-// skipped runs; 2 in each of 2 of the first 4 runs). A case whose
+// each CPU's guard against nested BPF runs (decision #67: a lone session
+// skips too, and its few runs do not show whether a second one changes
+// how often), so one's run is skipped when it fires inside the other's
+// (the recursion_misses the summary counts as skipped runs; 2 in each of
+// 2 of the first 4 runs). A case whose
 // complete attempt lost or skipped a record is therefore tried again on a
 // fresh JVM, like judge does, and skipped as unexercised after
 // lossAttempts. A loss that keeps the follow from happening at all skips

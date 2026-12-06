@@ -44,9 +44,11 @@ import (
 // handlers therefore run behind the raw_syscalls dispatchers
 // (internal/c/dispatch.c), which run with preemption disabled; what can
 // still skip them, and the other classic tracepoint programs, is the
-// host-wide bpf_prog_active guard, held by another BPF program on that
-// CPU or by a task preempted inside a bpf() map syscall. Those are the
-// programs whose misses are read here (Tracer.progs): the tail-called
+// host-wide bpf_prog_active guard, held by a kprobe or another classic
+// tracepoint program on that CPU (raw tracepoint, fentry, XDP and tc
+// programs do not hold it, decision #67) or by a task inside a bpf() map
+// syscall, preempted or interrupted there. Those are the programs whose
+// misses are read here (Tracer.progs): the tail-called
 // handlers are never skipped on their own. A dispatcher is skipped before
 // it reads the syscall number, so its misses count every syscall of every
 // process on that CPU, traced kind or not.

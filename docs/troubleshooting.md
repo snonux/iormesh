@@ -281,9 +281,10 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   (the default), and leave out `-native-stacks` and
   `-trace-families all` unless needed. Spike S3 measured the
   budget ([s3-overhead.md](spikes/s3-overhead.md)).
-- **skipped runs**: program runs the kernel skipped because
-  another BPF program was running on that CPU. Host-wide and
-  only possible loss — the count includes untraced processes.
+- **skipped runs**: program runs the kernel skipped because a
+  kprobe or tracepoint program was running on that CPU, or a `bpf()`
+  map call was under way there. Host-wide and only possible loss —
+  the count includes untraced processes.
   Small hosts with many tracers or other BPF tools see more.
   Each skipped program is named (`; skipped program NAME: N runs,
   …` in the unit's journal, a `skipped` line per program in
@@ -296,8 +297,8 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   Two sessions on one host show the same figure for the same
   skip: the guard is one per CPU for the whole host, and both
   sessions' programs on that tracepoint count it (one loss counted
-  twice). It comes in short bursts, with or without a second
-  session, and cannot be configured away. To judge a run, rerun it;
+  twice). It comes in short bursts, also with one session alone,
+  and cannot be configured away. To judge a run, rerun it;
   see [several sessions and the recursion
   guard](trace-scope.md#several-sessions-and-the-recursion-guard)
   and decision #67. A kernel that does not count these skips (upstream
