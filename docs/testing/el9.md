@@ -492,8 +492,8 @@ and the test passes, so the seeding needed no change. The test now calls
 failed only because the first run's working directory was not
 `<dir>/internal`, where they read `testdata/btf`; run again from there,
 all three pass. `TestJavaMarkNamesTheNative` and `TestJavaMarkOnHeldRead`
-did not run: the guest had no JDK (they fail with "no java on PATH"),
-and no JDK was staged, so they are not checked on el9 by this run.
+failed with "no java on PATH": the guest had no JDK. Task fu4 ran all
+five in one run with Rocky's JDK 25: [all pass](el9/java-marks.md).
 
 ## el9 record layout (task of4)
 

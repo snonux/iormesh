@@ -120,6 +120,10 @@ then open only the part you need.
   - [el9 checks of dq4, ut4, vt4, wt4, xt4
     (2026-12-06)](testing/el9.md#el9-checks-of-dq4-ut4-vt4-wt4-xt4-2026-12-06)
   - [el9 record layout (task of4)](testing/el9.md#el9-record-layout-task-of4)
+  - [Java mark tests on el9 (task fu4,
+    2026-12-06)](testing/el9/java-marks.md) — the two Java mark tests
+    and the three BTF fallback tests in one el9 run with Rocky's JDK
+    25: all five pass.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.
