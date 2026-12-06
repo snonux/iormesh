@@ -41,7 +41,11 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   adopts a process that was already running (a `-listen-port`
   session's restarted owner), userspace runs two BPF task-file
   iterators once each (`iter/task_file`, Linux 5.8; el9 has
-  it) by reading them to the end; nothing stays attached. The
+  it) by reading them to the end. No hook stays behind: each
+  iterator program keeps one link for the session (task vt4;
+  attaching and detaching per run grew libbpfgo's link list
+  without bound), and a link runs nothing until a run opens an
+  iterator instance from it. The
   first, `iormesh_seed_listen`, notes the (local address,
   port) of every listening TCP or MPTCP socket of any task the
   tracer's PID namespace shows (task dq4: an MPTCP listener —

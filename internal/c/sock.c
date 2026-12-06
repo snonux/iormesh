@@ -715,8 +715,11 @@ int iormesh_sock_final(struct bpf_raw_tracepoint_args *ctx) {
 // connection: a pooled or keep-alive client was invisible until it
 // reconnected. Userspace runs the two iterators below once each, in order,
 // right after the probes attached and again whenever it adopts a process
-// that was already running (internal/bpf/seedsock.go): it attaches one,
-// reads it to the end and detaches it. A task-file iterator (Linux 5.8;
+// that was already running (internal/bpf/seedsock.go): each run opens a
+// new iterator instance and reads it to the end. The program's one link
+// is attached at the first run and kept until the tracer closes (task
+// vt4): an iterator link is no hook, it runs nothing until a reader is
+// opened from it. A task-file iterator (Linux 5.8;
 // el9's 5.14 has it) visits every open file of every process the tracer's
 // PID namespace shows, in the kernel, with the struct file in hand - the
 // struct sock address sock_owner_map is keyed by is what neither /proc nor

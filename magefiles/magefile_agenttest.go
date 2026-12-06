@@ -8,6 +8,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -238,28 +239,54 @@ func agentDebugPath(name string) (string, func(), error) {
 // checkAgentDebug reads the agent's debug dump (readAgentDebug) and fails
 // on a kind in kinds that closed no bracket, on a hook in hooks
 // (owner.method plus descriptor) that closed none or is not in the dump,
-// or on a hook in whereListed that is in the dump and closed none.
+// or on a hook in whereListed that is in the dump and closed none. Every
+// such failure is reported, not only the first. The three rules are
+// functions of their own so that each stays simple (task ju4's review:
+// one function with all three loops had a complexity of 9 and, as a mage
+// helper, no unit coverage).
 func checkAgentDebug(run, path string, kinds, hooks, whereListed []string) error {
 	closed, byHook, err := readAgentDebug(run, path)
 	if err != nil {
 		return err
 	}
+	err = errors.Join(kindsClosed(run, closed, kinds),
+		hooksClosed(run, byHook, hooks), listedClosed(run, byHook, whereListed))
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%s: hooks fired %v\n", run, closed)
+	return nil
+}
+
+// kindsClosed fails on the first kind in kinds that closed no bracket.
+func kindsClosed(run string, closed map[string]int64, kinds []string) error {
 	for _, k := range kinds {
 		if closed[k] == 0 {
 			return fmt.Errorf("%s: no %s bracket closed (%v)", run, k, closed)
 		}
 	}
+	return nil
+}
+
+// hooksClosed fails on the first hook in hooks that closed no bracket or
+// is not in the dump at all.
+func hooksClosed(run string, byHook map[string]int64, hooks []string) error {
 	for _, h := range hooks {
 		if byHook[h] == 0 {
 			return fmt.Errorf("%s: hook %s closed no bracket (or is not in the table)", run, h)
 		}
 	}
-	for _, h := range whereListed {
+	return nil
+}
+
+// listedClosed fails on the first hook in hooks that is in the dump and
+// closed no bracket; a hook this JVM's table does not list passes.
+func listedClosed(run string, byHook map[string]int64, hooks []string) error {
+	for _, h := range hooks {
 		if n, listed := byHook[h]; listed && n == 0 {
 			return fmt.Errorf("%s: hook %s is in the table but closed no bracket", run, h)
 		}
 	}
-	fmt.Printf("%s: hooks fired %v\n", run, closed)
 	return nil
 }
 

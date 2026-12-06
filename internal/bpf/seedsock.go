@@ -135,6 +135,22 @@ func (t *Tracer) iterLink(name string) (*bpf.BPFLink, error) {
 	if link, ok := t.iterLinks[name]; ok {
 		return link, nil
 	}
+	link, err := t.attachIter(name)
+	if err != nil {
+		return nil, err
+	}
+	if t.iterLinks == nil {
+		t.iterLinks = make(map[string]*bpf.BPFLink)
+	}
+	t.iterLinks[name] = link
+	return link, nil
+}
+
+// attachIter attaches the iterator program name. Only iterLink calls it,
+// holding iterMu. A function of its own to keep iterLink simple: only root
+// tests reach either, so the unprivileged coverage run counts both as
+// untested (vt4's review).
+func (t *Tracer) attachIter(name string) (*bpf.BPFLink, error) {
 	prog, err := t.module.GetProgram(name)
 	if err != nil {
 		return nil, fmt.Errorf("get %s: %w", name, err)
@@ -143,10 +159,6 @@ func (t *Tracer) iterLink(name string) (*bpf.BPFLink, error) {
 	if err != nil {
 		return nil, fmt.Errorf("attach %s: %w", name, err)
 	}
-	if t.iterLinks == nil {
-		t.iterLinks = make(map[string]*bpf.BPFLink)
-	}
-	t.iterLinks[name] = link
 	return link, nil
 }
 

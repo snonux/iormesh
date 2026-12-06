@@ -304,7 +304,7 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   2026-12-06 (task 6u4, found in jr4; amended the same day by task
   ju4, 6u4's review). #61 hooked `FileInputStream.length` because
   the application's own file I/O made an `fstat` no row bracketed.
-  Four more natives call `fstat(2)` for Java code the same way,
+  Three more natives call `fstat(2)` for Java code the same way,
   checked with `javap` on 17.0.9, 21.0.6 and 25.0.5:
   - `RandomAccessFile.length()` — `length0`, which only does
     `fstat`. Hooked (kind `stat`, native `length0`, `fstat`) in
@@ -324,8 +324,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     `fstat` and the position from one `lseek(fd, 0, SEEK_CUR)`
     and returns the difference; on a pipe, a tty or a socket the
     `fstat` only tells the kind and `ioctl(FIONREAD)` gives the
-    answer; a regular file read past its end, and any other kind,
-    get up to three `lseek`s. `strace` under the three JDKs: a
+    answer; a regular file whose position is beyond its size, and
+    any other kind, get up to three `lseek`s. `strace` under the three JDKs: a
     5000-byte file after one byte read gives `fstat` (`S_IFREG`,
     `st_size=5000`), `lseek(SEEK_CUR) = 1` and 4999; a pipe and a
     pty give `fstat`, `ioctl(FIONREAD)`. The tracer's default set
