@@ -18,7 +18,11 @@ static long long iormesh_prog_misses(int fd) {
 */
 import "C"
 
-import "fmt"
+import (
+	"cmp"
+	"fmt"
+	"slices"
+)
 
 // Program runs the kernel skipped (task vc4). The kernel does not run a
 // tracepoint program while its recursion guard is raised, and the skip is
@@ -42,22 +46,49 @@ import "fmt"
 // still skip them, and the other classic tracepoint programs, is the
 // host-wide bpf_prog_active guard, held by another BPF program on that
 // CPU or by a task preempted inside a bpf() map syscall. Those are the
-// programs whose misses are read here (Tracer.progFDs): the tail-called
+// programs whose misses are read here (Tracer.progs): the tail-called
 // handlers are never skipped on their own. A dispatcher is skipped before
 // it reads the syscall number, so its misses count every syscall of every
 // process on that CPU, traced kind or not.
 
-// readProgMisses sums the recursion misses of the programs behind fds.
-func readProgMisses(fds []int, read func(fd int) (uint64, error)) (uint64, error) {
+// attachedProg is an attached program the kernel runs itself, by name and
+// file descriptor.
+type attachedProg struct {
+	name string
+	fd   int
+}
+
+// noteProg records an attached program for the miss counters. A program
+// attached to several events is one program with one counter: it is
+// noted once, or its misses would be summed once per attachment.
+func (t *Tracer) noteProg(name string, fd int) {
+	for _, p := range t.progs {
+		if p.name == name {
+			return
+		}
+	}
+	t.progs = append(t.progs, attachedProg{name: name, fd: fd})
+}
+
+// readProgSkips reads the recursion misses of progs through read: their
+// sum, and the programs with at least one miss, sorted by name (task hs4).
+// The first unreadable program fails the read: a loss counter that cannot
+// be read must not read as 0.
+func readProgSkips(progs []attachedProg, read func(fd int) (uint64, error)) (uint64, []ProgramSkips, error) {
 	var total uint64
-	for _, fd := range fds {
-		n, err := read(fd)
+	var skips []ProgramSkips
+	for _, p := range progs {
+		n, err := read(p.fd)
 		if err != nil {
-			return total, err
+			return total, skips, err
 		}
 		total += n
+		if n > 0 {
+			skips = append(skips, ProgramSkips{Program: p.name, Runs: n})
+		}
 	}
-	return total, nil
+	slices.SortFunc(skips, func(a, b ProgramSkips) int { return cmp.Compare(a.Program, b.Program) })
+	return total, skips, nil
 }
 
 // ProgramMisses is how often the kernel has skipped one of the tracer's

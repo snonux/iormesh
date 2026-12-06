@@ -108,6 +108,15 @@ type Run struct {
 	Window string `json:"window,omitempty"`
 }
 
+// SkippedProgram is how many runs of one BPF program the kernel skipped
+// over the run's sessions, and what can be missing from the traces
+// because of it (schema.SkipEffect).
+type SkippedProgram struct {
+	Program string `json:"program"`
+	Runs    uint64 `json:"runs"`
+	Effect  string `json:"effect"`
+}
+
 // Health is what the run could not see, or could not see well.
 type Health struct {
 	// Lost counts records lost to the ring buffer or the decoder (drop
@@ -116,6 +125,10 @@ type Health struct {
 	// SkippedRuns counts BPF program runs the kernel skipped: possible
 	// loss, never added to Lost (docs/output-contract.md).
 	SkippedRuns uint64 `json:"skipped_runs"`
+	// SkippedPrograms is SkippedRuns by program, for the drops that name
+	// theirs (task hs4), sorted by program, with what can be missing
+	// because of it. Absent when no drop named a program.
+	SkippedPrograms []SkippedProgram `json:"skipped_programs,omitempty"`
 	// Unattributed counts folded calls no single fd explained.
 	Unattributed uint64 `json:"unattributed"`
 	// AttachGap counts records a pattern-matched process produced before

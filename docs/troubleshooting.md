@@ -284,6 +284,14 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   another BPF program was running on that CPU. Host-wide and
   only possible loss — the count includes untraced processes.
   Small hosts with many tracers or other BPF tools see more.
+  Each skipped program is named (`; skipped program NAME: N runs,
+  …` in the unit's journal, a `skipped` line per program in
+  `iormeshctl show`), with what can be missing: for
+  `handle_inet_sock_set_state`, closes (`CLOSE`) and `FIN_WAIT2`
+  records of connections it traced, so a connection that shows no
+  close may have been skipped, not left open. A dispatcher
+  (`handle_raw_sys_enter`, `handle_raw_sys_exit`) counts every
+  syscall on its CPU, so its skips say little about the target.
 - **attach gap**: what a pattern-matched process did between its
   exec and the tracer attaching to it. Expected once per match.
 - **unpaired exits**: syscall exits whose enter record is missing

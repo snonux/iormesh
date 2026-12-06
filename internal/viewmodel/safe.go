@@ -38,6 +38,12 @@ func safeModel(m Model) Model {
 	for i := range h.Clocks {
 		h.Clocks[i].HostA, h.Clocks[i].HostB = s(h.Clocks[i].HostA), s(h.Clocks[i].HostB)
 	}
+	// A program name comes from a trace, so the effect text derived from
+	// it (an unknown program's names it) is as untrusted.
+	h.SkippedPrograms = slices.Clone(h.SkippedPrograms)
+	for i := range h.SkippedPrograms {
+		h.SkippedPrograms[i].Program, h.SkippedPrograms[i].Effect = s(h.SkippedPrograms[i].Program), s(h.SkippedPrograms[i].Effect)
+	}
 	h.BadSegments = slices.Clone(h.BadSegments)
 	for i := range h.BadSegments {
 		h.BadSegments[i].Name, h.BadSegments[i].Error = s(h.BadSegments[i].Name), s(h.BadSegments[i].Error)

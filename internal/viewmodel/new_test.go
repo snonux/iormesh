@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -285,5 +286,40 @@ func TestEndpointStringScoped(t *testing.T) {
 		if got := endpointString(c.ep); got != c.want {
 			t.Errorf("endpointString(%+v) = %q, want %q", c.ep, got, c.want)
 		}
+	}
+}
+
+// TestTallyNamesSkippedPrograms (task hs4): skipped_runs drops that name
+// their program add up per program across sessions, apart from the host
+// total, which also holds the drops that name none; the summary and the
+// health report say what can be missing.
+func TestTallyNamesSkippedPrograms(t *testing.T) {
+	tl := NewTally()
+	a := SessionKey{Project: "shop", Host: "app1", FQDN: "a.example", ID: "1"}
+	b := SessionKey{Project: "shop", Host: "app2", FQDN: "b.example", ID: "2"}
+	skip := func(program *string, n uint64) *schema.Event {
+		return &schema.Event{HostID: "ha", Event: schema.KindDrop, WallNS: 5,
+			Args: schema.Args{Lost: ptr(n), DropReason: ptr(schema.DropSkippedRuns), Program: program}}
+	}
+	tl.Add(a, "s/a/0", skip(ptr("handle_inet_sock_set_state"), 3))
+	tl.Add(a, "s/a/0", skip(ptr("handle_raw_sys_enter"), 40))
+	tl.Add(a, "s/a/0", skip(nil, 2))
+	tl.Add(b, "s/b/0", skip(ptr("handle_inet_sock_set_state"), 4))
+	m := New(Input{Tally: tl})
+	h := m.Health
+	want := []SkippedProgram{
+		{Program: "handle_inet_sock_set_state", Runs: 7, Effect: schema.SkipEffect("handle_inet_sock_set_state")},
+		{Program: "handle_raw_sys_enter", Runs: 40, Effect: schema.SkipEffect("handle_raw_sys_enter")},
+	}
+	if h.SkippedRuns != 49 || !slices.Equal(h.SkippedPrograms, want) {
+		t.Fatalf("health %d runs, programs %+v; want 49, %+v", h.SkippedRuns, h.SkippedPrograms, want)
+	}
+	var out strings.Builder
+	if err := WriteHealth(&out, m); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "skipped    handle_inet_sock_set_state: 7 runs; state records of TCP "+
+		"connections it traced may be missing: closes (CLOSE) and FIN_WAIT2 among them\n") {
+		t.Fatalf("health report lacks the program's line:\n%s", out.String())
 	}
 }

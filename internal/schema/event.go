@@ -321,6 +321,15 @@ type Args struct {
 	// sums skip a peek (StreamBytes). Always true when set; such a record
 	// carries no tcp_seq. Appended in M4 (task ok4).
 	Peek *bool `json:"peek,omitempty" parquet:"peek,optional"`
+	// Program names the BPF program whose skipped runs a skipped_runs
+	// drop counts (task hs4), e.g. handle_inet_sock_set_state. Only such a
+	// drop carries it, and only when the tracer could say which program
+	// the kernel skipped; a skipped_runs drop without it counts runs of
+	// programs not named. An older strict reader rejects the unknown key
+	// (like every appended field), so a trace of a session that saw skipped
+	// runs needs a reader of this version; a trace without skips has none
+	// and reads as before (docs/schema.md). Appended in task hs4.
+	Program *string `json:"program,omitempty" parquet:"program,optional"`
 }
 
 // Session is the host description of the session header. Its fields are

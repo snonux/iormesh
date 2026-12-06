@@ -43,6 +43,12 @@ type Losses struct {
 	// and only bounds the target records lost from above (task vd4). Hence it is not in Total; it reaches
 	// the trace as its own skipped_runs drop.
 	Missed uint64
+	// Skipped is Missed per program: the programs the kernel skipped at
+	// least once since the tracer was opened, by name, each with its own
+	// cumulative count (task hs4). A program lives as long as the tracer,
+	// so these are the session's own skips. Sorted by program; the counts
+	// add up to Missed.
+	Skipped []ProgramSkips
 	// Refused is how many children of followed processes were not traced,
 	// because follow_map had no room (follow_limit, decision #48). No
 	// record of theirs was ever wanted, so it is not in Total. Their own
@@ -57,6 +63,13 @@ type Losses struct {
 	// Forced is the fork records a test's forced loss dropped
 	// (Config.TestLoseForks); 0 outside that test.
 	Forced uint64
+}
+
+// ProgramSkips is how often the kernel skipped one program since the
+// tracer was opened (its recursion_misses).
+type ProgramSkips struct {
+	Program string
+	Runs    uint64
 }
 
 // Total is every record known lost, kernel- and userspace-side: failed

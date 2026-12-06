@@ -50,6 +50,8 @@ then open only the part you need.
     exactly](decisions/decided/activation.md) — #51.
   - [Targets the session did not
     see](decisions/decided/lost-records.md) — #57.
+  - [Skipped programs named in a session](decisions/decided/lost-records.md)
+    — #64.
 - [Open — built on the default](decisions/open.md) — open questions raised for
   M2, M3 and M4, each with the default built.
   - [Open — raised for M2 (built on the
@@ -178,3 +180,5 @@ next free number is #64.
   whole](decisions/decided/runtime-java.md) — decided
 - **#63** [A call begun before tracing is no unpaired
   exit](decisions/decided/tracing-docs-agents.md) — decided
+- **#64** [A session names the programs the kernel
+  skipped](decisions/decided/lost-records.md) — decided

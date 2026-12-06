@@ -100,9 +100,10 @@ type Tracer struct {
 	// (AttachJavaMarks), guarded by javaMu.
 	javaLinks map[uint32][]*bpf.BPFLink
 	javaMu    sync.Mutex
-	// progFDs are the attached programs, whose recursion misses Losses
-	// counts (progmiss.go). Written while attaching, before any reader.
-	progFDs []int
+	// progs are the attached programs, whose recursion misses Losses
+	// counts in total and per program (progmiss.go). Written while
+	// attaching, before any reader.
+	progs   []attachedProg
 	skipped []Probe
 	ring    *ringReader
 	records chan []any
@@ -349,6 +350,6 @@ func (t *Tracer) Losses() (Losses, error) {
 	if l.Refused, err = t.readRefused(); err != nil {
 		return l, err
 	}
-	l.Missed, err = readProgMisses(t.progFDs, progMisses)
+	l.Missed, l.Skipped, err = readProgSkips(t.progs, progMisses)
 	return l, err
 }

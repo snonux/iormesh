@@ -35,7 +35,11 @@ appended the optional `otel` object (task 4b4, "OpenTelemetry span
 context" below). Decision #52 lets `args.pattern` appear on an
 `exec` too (the match that made a followed process a target): an
 older reader's validation rejects it, so such a trace needs a reader
-of this version; older traces have none and read as before.
+of this version; older traces have none and read as before. Task hs4
+appended the optional `args.program` of a `skipped_runs` drop (decision
+#64): a trace of a session whose kernel skipped program runs has it, so
+an older strict reader rejects that trace; a trace without skips has none
+and reads as before.
 
 ## Parts
 

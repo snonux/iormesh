@@ -767,3 +767,43 @@ func TestStreamSeqValid(t *testing.T) {
 		t.Fatalf("round trip lost tcp_seq: %+v", got.Args)
 	}
 }
+
+// TestSkippedRunsProgram (task hs4): args.program names the program whose
+// runs a skipped_runs drop counts. It is valid on a host-level
+// skipped_runs drop, survives a round trip, and is rejected anywhere
+// else: on another drop reason, on another kind, or empty.
+func TestSkippedRunsProgram(t *testing.T) {
+	e := hostEvent(KindDrop)
+	e.Args.DropReason = ptr(DropSkippedRuns)
+	e.Args.Program = ptr("handle_inet_sock_set_state")
+	if err := e.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	data, err := json.Marshal(e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := DecodeEvent(data)
+	if err != nil || got.Args.Program == nil || *got.Args.Program != "handle_inet_sock_set_state" {
+		t.Fatalf("round trip: %+v, %v", got.Args, err)
+	}
+	cases := map[string]func(*Event){
+		"empty program":          func(e *Event) { e.Args.Program = ptr("") },
+		"program without reason": func(e *Event) { e.Args.DropReason = nil },
+		"program on attach_gap": func(e *Event) {
+			e.PID, e.Args.DropReason = 7, ptr(DropAttachGap)
+		},
+	}
+	for name, breakIt := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := hostEvent(KindDrop)
+			e.Args.DropReason = ptr(DropSkippedRuns)
+			e.Args.Program = ptr("handle_inet_sock_set_state")
+			breakIt(&e)
+			checkRejected(t, e)
+		})
+	}
+	end := hostEvent(KindEnd)
+	end.Args.Program = ptr("handle_inet_sock_set_state")
+	checkRejected(t, end)
+}

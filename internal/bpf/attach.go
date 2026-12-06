@@ -222,6 +222,6 @@ func (t *Tracer) attachTracepoint(p Probe) (link, error) {
 	// Programs the kernel runs itself only - these and the dispatchers, not
 	// the handlers they tail-call: their skips are possible loss
 	// (Losses.Missed).
-	t.progFDs = append(t.progFDs, prog.FileDescriptor())
+	t.noteProg(p.Program, prog.FileDescriptor())
 	return bl, nil
 }

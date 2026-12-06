@@ -258,3 +258,37 @@ IORMESH_PARQUET_CHECK=/tmp/pq mage test
 
 Without it the test skips: neither reader is a build dependency.
 Run it after any change to `internal/segment`'s events encoder.
+
+## Skipped programs (task hs4)
+
+`TestSkippedProgramNamed` (`internal/skipprogram_root_test.go`, root,
+listed in `gatecmd.RootBPFTests`) forces real skipped runs without a
+helper program: two threads share one CPU. One updates a BPF hash
+map in a tight loop; a task inside a `bpf()` map syscall holds the
+recursion guard (`bpf_prog_active`) and can be preempted there. The
+other thread, in a private network namespace (`unshare(CLONE_NEWNET)`,
+its loopback brought up), sleeps 100 microseconds and connects and
+closes a TCP connection; each wake-up preempts the first thread, and
+the `inet_sock_set_state` tracepoint it hits then does not run
+`handle_inet_sock_set_state`. The test reads `Losses.Skipped` and wants
+that program named, its count no larger than `ProgramMisses` reads
+afterwards, and the programs' counts adding up to `Losses.Missed`. On the
+laptop (Linux 7.3, 8 CPUs) a run needs 5 to 6 seconds to see its first
+skip of the program and ends with 4 skips of it among 220 skipped runs
+of six programs (the dispatchers' dominate). It stops after 30 s and
+fails if the kernel never skipped one. The unit tests
+(`TestRecordSkipsPerProgram`, `TestSkippedRunsProgram`,
+`TestTallyNamesSkippedPrograms`, `TestReadProgSkips`) cover the rest
+without a kernel.
+
+Cost (decision #64), measured on the laptop, Linux 7.3, 2026-12-06:
+one `Tracer.Losses()` poll with the default probes attached takes 9.8
+microseconds on average over 2000 polls (the test logs it), almost all
+of it the `BPF_OBJ_GET_INFO_BY_FD` calls one per program, which the
+poll made before. Naming the skipped programs adds
+`BenchmarkReadProgSkips` 0.5 microseconds and 4 allocations (360 bytes)
+per poll for twelve programs, half of them skipped, against a reader
+that costs nothing: at the poll's 200 ms that is 0.0003 percent of one CPU.
+The BPF object is unchanged, so the programs cost the traced
+processes nothing more. The trace gains up to one `skipped_runs` drop per
+skipped program per poll in place of one.

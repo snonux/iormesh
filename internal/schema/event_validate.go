@@ -38,6 +38,9 @@ func (e *Event) Validate() error {
 	if (e.Args.Lost != nil || e.Args.DropReason != nil) && e.Event != KindDrop {
 		return invalidf("args.lost or args.drop_reason on a %s event (drop only)", e.Event)
 	}
+	if e.Args.Program != nil && e.Event != KindDrop {
+		return invalidf("args.program on a %s event (skipped_runs drop only)", e.Event)
+	}
 	if e.Args.EndReason != nil && e.Event != KindEnd {
 		return invalidf("args.end_reason on a %s event (end only)", e.Event)
 	}
@@ -240,6 +243,23 @@ func validateDropReason(r *string, pid uint32) error {
 	return nil
 }
 
+// validateDropProgram keeps args.program (task hs4) to what it means: the
+// program a skipped_runs drop counts the skipped runs of. On another drop
+// it would name a program that has nothing to do with the loss, and empty
+// it names nothing.
+func validateDropProgram(program, reason *string) error {
+	if program == nil {
+		return nil
+	}
+	if reason == nil || *reason != DropSkippedRuns {
+		return invalidf("args.program on a drop that is not %s", DropSkippedRuns)
+	}
+	if *program == "" {
+		return invalidf("empty args.program")
+	}
+	return nil
+}
+
 // validateSyntheticArgs checks the host-level kinds: a drop without its
 // count, an end without a known reason or a header without the boot id
 // would turn "the trace says how complete it is" into a guess.
@@ -250,6 +270,9 @@ func (e *Event) validateSyntheticArgs() error {
 			return invalidf("drop without a positive args.lost")
 		}
 		if err := validateDropReason(e.Args.DropReason, e.PID); err != nil {
+			return err
+		}
+		if err := validateDropProgram(e.Args.Program, e.Args.DropReason); err != nil {
 			return err
 		}
 	case KindEnd:

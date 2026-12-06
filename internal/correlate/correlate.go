@@ -130,7 +130,10 @@ type Correlator struct {
 	unattributed uint64
 	lost         uint64 // cumulative losses already reported by drop events
 	skipped      uint64 // cumulative skipped program runs already reported
-	ended        bool   // End was called: nothing may follow the end event
+	// skippedBy is skipped per program name (task hs4): the part of each
+	// program's cumulative count already reported.
+	skippedBy map[string]uint64
+	ended     bool // End was called: nothing may follow the end event
 	// pods are the pod objects events share (pod.go): hostPod, the pod
 	// alone, for host-level events and processes in no container, and
 	// one per container id seen. nil hostPod: not in a pod.

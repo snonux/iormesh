@@ -131,6 +131,8 @@ then open only the part you need.
   - [Performance baselines](testing/focused-checks.md#performance-baselines)
   - [Independent parquet readers (task
     ee4)](testing/focused-checks.md#independent-parquet-readers-task-ee4)
+  - [Skipped programs (task
+    hs4)](testing/focused-checks.md#skipped-programs-task-hs4)
 - [Kubernetes: capabilities, PID namespaces, transport](testing/k8s-tracer.md)
   — the k8s capability set (ub4), PID namespaces (4f4), the k8s transport
   (wb4).

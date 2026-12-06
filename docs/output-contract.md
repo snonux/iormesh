@@ -176,7 +176,11 @@ field-by-field reference is [schema.md](schema.md).
   trace's own): a host-level `drop` with `drop_reason`
   `skipped_runs` whose `args.lost` is the runs skipped since the
   previous one, and the summary's "skipped runs" figure beside
-  "lost records". Loss stays never silent — a skip that did hit
+  "lost records". Since task hs4 (decision #64) each such drop names
+  its program in `args.program`, and the session's summary and
+  `iormeshctl show` say per program what can be missing: for
+  `handle_inet_sock_set_state`, closes and `FIN_WAIT2` records of
+  connections it traced. Loss stays never silent — a skip that did hit
   a target is inside that count — and never inflated. The
   integration gate stays conservative: a run with skipped runs
   cannot be judged loss-free and is retried like kernel loss

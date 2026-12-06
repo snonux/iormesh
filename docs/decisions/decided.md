@@ -71,7 +71,9 @@ Each part is its own file; open only the one you need.
   PID or port session's end runs the activation pass, a mark and a
   check of the maps first, so a target's descendant whose fork record
   was lost keeps it going; only exact records keep a session open;
-  unknown processes are named and counted.
+  unknown processes are named and counted. #64 a session counts the
+  kernel's skipped runs per program and names them in its summary and as
+  `args.program` of its `skipped_runs` drops, with what can be missing.
 - [Rows of a peer lookup](decided/peer-lookup.md) — #49 a socket
   listed twice in a TCP table is one socket, if its rows are equal
   and have an inode; all others with the same ends stay ambiguous.

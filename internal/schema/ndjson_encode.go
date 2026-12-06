@@ -203,6 +203,7 @@ func appendArgs(dst []byte, a *Args) []byte {
 	o.str("sock_snapshot", a.SockSnapshot)
 	o.optBool("bytes_partial", a.BytesPartial)
 	o.optBool("peek", a.Peek)
+	o.str("program", a.Program)
 	return o.close()
 }
 

@@ -38,6 +38,7 @@ func WriteSummary(w io.Writer, m Model) error {
 	h := m.Health
 	fmt.Fprintf(&b, "health     %d lost, %d skipped runs, %d unattributed, %d attach gap; %s\n",
 		h.Lost, h.SkippedRuns, h.Unattributed, h.AttachGap, clockHeadline(h.Clocks))
+	writeSkipped(&b, h)
 	for _, c := range h.Clocks {
 		fmt.Fprintf(&b, "clock      %s ~ %s: %s\n", c.HostA, c.HostB, clockLine(c))
 	}
@@ -196,6 +197,7 @@ func WriteHealth(w io.Writer, m Model) error {
 	h := m.Health
 	fmt.Fprintf(&b, "loss       %d lost, %d skipped runs, %d unattributed, %d attach gap\n",
 		h.Lost, h.SkippedRuns, h.Unattributed, h.AttachGap)
+	writeSkipped(&b, h)
 	for _, s := range h.Sessions {
 		fmt.Fprintf(&b, "session    %s/%s %s %s: %d segments, %d events%s, end: %s\n", s.Project, s.Host,
 			s.FQDN, s.ID, s.Segments, s.Events, span(s.First, s.Last), dash(s.End))
@@ -206,6 +208,16 @@ func WriteHealth(w io.Writer, m Model) error {
 	writeBad(&b, h)
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// writeSkipped names each program the kernel skipped and what can be
+// missing because of it (task hs4): one line per program, none when the
+// traces name none. The host-wide "skipped runs" figure above it counts
+// the unnamed ones too.
+func writeSkipped(b *strings.Builder, h Health) {
+	for _, p := range h.SkippedPrograms {
+		fmt.Fprintf(b, "skipped    %s: %d runs; %s\n", p.Program, p.Runs, p.Effect)
+	}
 }
 
 // conversationsLine counts the conversations and how their steps are

@@ -480,7 +480,8 @@ func TestRunWritesSessionDropsEnd(t *testing.T) {
 		t.Fatal("traceLoop drained the last records with the aggregation still running")
 	}
 	// Only finish's poll sees this one, skipped program runs included.
-	tr.setLosses(bpf.Losses{Kernel: 3, Short: 1, Missed: 40}, nil)
+	tr.setLosses(bpf.Losses{Kernel: 3, Short: 1, Missed: 40,
+		Skipped: []bpf.ProgramSkips{{Program: "handle_inet_sock_set_state", Runs: 25}, {Program: "handle_raw_sys_enter", Runs: 15}}}, nil)
 	var stderr bytes.Buffer
 	if err := finish(cfg, tr, c, outputs{}, reason, &stderr); err != nil {
 		t.Fatal(err)
@@ -490,7 +491,10 @@ func TestRunWritesSessionDropsEnd(t *testing.T) {
 		t.Fatalf("graph not written: %v", err)
 	}
 	if !strings.Contains(stderr.String(), "stopped (targets_exited); lost records 4 (kernel 3), skipped runs 40, "+
-		"unpaired exits 0, calls begun before tracing 1, unreadable paths 0,") {
+		"unpaired exits 0, calls begun before tracing 1, unreadable paths 0,") ||
+		!strings.Contains(stderr.String(), "; skipped program handle_inet_sock_set_state: 25 runs, "+
+			"state records of TCP connections it traced may be missing: closes (CLOSE) and FIN_WAIT2 among them") ||
+		!strings.Contains(stderr.String(), "; skipped program handle_raw_sys_enter: 15 runs, ") {
 		t.Fatalf("summary %q", stderr.String())
 	}
 }
@@ -500,8 +504,8 @@ func TestRunWritesSessionDropsEnd(t *testing.T) {
 func assertSessionDropsEnd(t *testing.T, events []schema.Event, closed bool) {
 	t.Helper()
 	// The target's attach (task ze4) follows the header.
-	if got := kinds(events); got != "session,attach,read,drop,read,drop,drop,end" {
-		t.Fatalf("event kinds %s: want session,attach,read,drop,read,drop,drop,end", got)
+	if got := kinds(events); got != "session,attach,read,drop,read,drop,drop,drop,end" {
+		t.Fatalf("event kinds %s: want session,attach,read,drop,read,drop,drop,drop,end", got)
 	}
 	// 3 from the in-loop poll, then 1 from finish's: one drop of 4, or a
 	// drop behind the second read, would mean the loop never polled.
@@ -510,8 +514,16 @@ func assertSessionDropsEnd(t *testing.T, events []schema.Event, closed bool) {
 	}
 	// The 40 skipped runs are their own drop, never in the lost records
 	// (task vd4).
-	if r := events[6].Args.DropReason; r == nil || *r != schema.DropSkippedRuns || *events[6].Args.Lost != 40 {
-		t.Fatalf("third drop %+v, want skipped_runs of 40", events[6].Args)
+	// One per skipped program, each naming it (task hs4).
+	for i, want := range []struct {
+		program string
+		lost    uint64
+	}{{"handle_inet_sock_set_state", 25}, {"handle_raw_sys_enter", 15}} {
+		a := events[6+i].Args
+		if a.DropReason == nil || *a.DropReason != schema.DropSkippedRuns || *a.Lost != want.lost ||
+			a.Program == nil || *a.Program != want.program {
+			t.Fatalf("drop %d %+v, want skipped_runs of %d by %s", 6+i, a, want.lost, want.program)
+		}
 	}
 	end := events[len(events)-1]
 	if *end.Args.EndReason != schema.EndTargetsExited || !closed {

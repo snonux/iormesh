@@ -30,8 +30,10 @@ type Tally struct {
 type sessionTally struct {
 	Session
 	lost, skipped, unattributed, attachGap uint64
-	first, last                            uint64 // wall ns
-	segments                               map[string]bool
+	// skippedBy is skipped for the drops that name their program.
+	skippedBy   map[string]uint64
+	first, last uint64 // wall ns
+	segments    map[string]bool
 }
 
 // NewTally returns an empty tally.
@@ -89,6 +91,12 @@ func (s *sessionTally) drop(a schema.Args) {
 		s.lost += n
 	case schema.DropSkippedRuns:
 		s.skipped += n
+		if a.Program != nil {
+			if s.skippedBy == nil {
+				s.skippedBy = map[string]uint64{}
+			}
+			s.skippedBy[*a.Program] += n
+		}
 	case schema.DropUnattributed:
 		s.unattributed += n
 	case schema.DropAttachGap:
@@ -100,12 +108,16 @@ func (s *sessionTally) drop(a schema.Args) {
 func (t *Tally) fill(m *Model) {
 	keys := slices.SortedFunc(maps.Keys(t.sessions), compareKeys)
 	hosts := map[string]bool{}
+	skippedBy := map[string]uint64{}
 	for _, k := range keys {
 		s := t.sessions[k]
 		s.Segments, s.First, s.Last = len(s.segments), wallTime(s.first), wallTime(s.last)
 		m.Health.Sessions = append(m.Health.Sessions, s.Session)
 		m.Health.Lost += s.lost
 		m.Health.SkippedRuns += s.skipped
+		for program, n := range s.skippedBy {
+			skippedBy[program] += n
+		}
 		m.Health.Unattributed += s.unattributed
 		m.Health.AttachGap += s.attachGap
 		m.Run.Segments += s.Segments
@@ -113,6 +125,10 @@ func (t *Tally) fill(m *Model) {
 		m.Run.First = earliest(m.Run.First, s.First)
 		m.Run.Last = latest(m.Run.Last, s.Last)
 		hosts[k.Host] = true
+	}
+	for _, program := range slices.Sorted(maps.Keys(skippedBy)) {
+		m.Health.SkippedPrograms = append(m.Health.SkippedPrograms,
+			SkippedProgram{Program: program, Runs: skippedBy[program], Effect: schema.SkipEffect(program)})
 	}
 	m.Run.Sessions = len(keys)
 	m.Run.Hosts = slices.Sorted(maps.Keys(hosts))

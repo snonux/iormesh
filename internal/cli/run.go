@@ -367,13 +367,14 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	stateErr := out.seg.markEnded(reason, time.Now())
 	tablesErr := out.close()
 	// Skipped runs are host-wide possible loss, reported beside the lost
-	// records and never in them (bpf.Losses.Missed, task vd4). The calls
+	// records and never in them (bpf.Losses.Missed, task vd4), and name
+	// the programs skipped and what can be missing (task hs4). The calls
 	// begun before tracing follow the unpaired exits they used to be
 	// counted in: no loss, only exits without an enter (decision #63).
 	_, _ = fmt.Fprintf(stderr, "iormesh: stopped (%s); lost records %d (kernel %d), skipped runs %d, "+
-		"unpaired exits %d, calls begun before tracing %d, unreadable paths %d, unattributed aggregates %d%s%s%s\n",
+		"unpaired exits %d, calls begun before tracing %d, unreadable paths %d, unattributed aggregates %d%s%s%s%s\n",
 		reason, losses.Total(), losses.Kernel, losses.Missed, c.Unpaired(), c.BeforeTracing(), c.NoPath(),
-		c.Unattributed(), refusedText(cfg, losses), act, out.summary())
+		c.Unattributed(), refusedText(cfg, losses), skippedText(losses), act, out.summary())
 	return errors.Join(aggErr, lossErr, closeErr, endErr, sinkErr, graphErr, stateErr, tablesErr)
 }
 
@@ -501,8 +502,8 @@ func announceReady(cfg runConfig) error {
 // pollLosses turns growth of the tracer's loss counters into drop
 // events, so a gap is visible in the stream close to where it happened:
 // lost records as plain drops, skipped program runs as skipped_runs drops
-// of their own, since those are host-wide and only bound the trace's loss
-// (task vd4).
+// of their own, one per skipped program (task hs4), since those are
+// host-wide and only bound the trace's loss (task vd4).
 func pollLosses(tr tracer, c *correlate.Correlator) (bpf.Losses, error) {
 	l, err := tr.Losses()
 	if err != nil {
@@ -511,7 +512,11 @@ func pollLosses(tr tracer, c *correlate.Correlator) (bpf.Losses, error) {
 	if err := c.RecordLosses(l.Total()); err != nil {
 		return l, err
 	}
-	return l, c.RecordSkips(l.Missed)
+	by := make(map[string]uint64, len(l.Skipped))
+	for _, s := range l.Skipped {
+		by[s.Program] = s.Runs
+	}
+	return l, c.RecordSkips(l.Missed, by)
 }
 
 // traceLoop feeds records to the session until a stop condition and

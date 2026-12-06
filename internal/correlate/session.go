@@ -3,6 +3,8 @@ package correlate
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 
 	"golang.org/x/sys/unix"
 
@@ -60,14 +62,55 @@ func (c *Correlator) RecordLosses(total uint64) error {
 }
 
 // RecordSkips takes the tracer's cumulative count of program runs the
-// kernel skipped (bpf.Losses.Missed) and queues a skipped_runs drop for
-// the growth since the last call. It is kept apart from RecordLosses
-// because the count is host-wide - the skip comes before the target
-// filter - so it bounds the target records lost instead of counting them
-// (task vd4): mixing it in would inflate the trace's loss.
-func (c *Correlator) RecordSkips(total uint64) error {
+// kernel skipped (bpf.Losses.Missed) and its cumulative counts by program
+// (bpf.Losses.Skipped), and queues a skipped_runs drop for the growth
+// since the last call: one per program whose count grew, naming it in
+// args.program (task hs4), and one without a program for the growth of
+// the total the named programs do not explain (none when the tracer names
+// them all). It is kept apart from RecordLosses because the count is
+// host-wide - the skip comes before the target filter - so it bounds the
+// target records lost instead of counting them (task vd4): mixing it in
+// would inflate the trace's loss. The drops of one call are queued in
+// program order, so a trace is the same whatever the map's iteration.
+func (c *Correlator) RecordSkips(total uint64, byProgram map[string]uint64) error {
+	if c.ended {
+		return ErrEnded
+	}
+	if c.skippedBy == nil {
+		c.skippedBy = map[string]uint64{}
+	}
+	var named uint64
+	for _, program := range slices.Sorted(maps.Keys(byProgram)) {
+		n := byProgram[program]
+		if n <= c.skippedBy[program] {
+			continue
+		}
+		grew := n - c.skippedBy[program]
+		c.skippedBy[program] = n
+		named += grew
+		if err := c.queueSkip(grew, &program); err != nil {
+			return err
+		}
+	}
+	if total <= c.skipped {
+		return nil
+	}
+	rest := total - c.skipped
+	c.skipped = total
+	if rest <= named {
+		return nil
+	}
+	return c.queueSkip(rest-named, nil)
+}
+
+// queueSkip queues one host-level skipped_runs drop of lost runs, of the
+// named program or, when program is nil, of programs not named.
+func (c *Correlator) queueSkip(lost uint64, program *string) error {
 	reason := schema.DropSkippedRuns
-	return c.recordGrowth(total, &c.skipped, &reason)
+	ev := c.hostEvent(schema.KindDrop)
+	ev.Args.Lost, ev.Args.DropReason, ev.Args.Program = &lost, &reason, program
+	c.enqueue(ev, nil)
+	return c.release(false)
 }
 
 // RecordCutOff queues a drop of 1 for records that may still have been to

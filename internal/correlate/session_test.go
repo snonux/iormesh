@@ -91,7 +91,7 @@ func TestRecordSkipsApartFromLosses(t *testing.T) {
 		if err := c.RecordLosses(s.lost); err != nil {
 			t.Fatal(err)
 		}
-		if err := c.RecordSkips(s.skipped); err != nil {
+		if err := c.RecordSkips(s.skipped, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -125,7 +125,7 @@ func TestRecordSkipsAfterEnd(t *testing.T) {
 	if err := c.End(schema.EndStop); err != nil {
 		t.Fatal(err)
 	}
-	if err := c.RecordSkips(5); !errors.Is(err, ErrEnded) {
+	if err := c.RecordSkips(5, nil); !errors.Is(err, ErrEnded) {
 		t.Fatalf("RecordSkips after End: %v, want ErrEnded", err)
 	}
 }
@@ -225,5 +225,49 @@ func TestEndRejectsUnknownReason(t *testing.T) {
 	}
 	if len(sink.events) != 1 || sink.events[0].Seq != 1 || *sink.events[0].Args.EndReason != schema.EndDuration {
 		t.Fatalf("events %+v: want one end event at seq 1", sink.events)
+	}
+}
+
+// TestRecordSkipsPerProgram (task hs4): the skipped runs of each program
+// are their own skipped_runs drop naming it, with the growth since that
+// program's last report; runs the total holds beyond the named programs
+// stay an unnamed drop.
+func TestRecordSkipsPerProgram(t *testing.T) {
+	c, sink := newTest(t)
+	steps := []struct {
+		total uint64
+		by    map[string]uint64
+	}{
+		{0, nil},
+		{7, map[string]uint64{"handle_inet_sock_set_state": 3, "handle_raw_sys_enter": 4}},
+		{7, map[string]uint64{"handle_inet_sock_set_state": 3, "handle_raw_sys_enter": 4}},
+		{12, map[string]uint64{"handle_inet_sock_set_state": 4, "handle_raw_sys_enter": 4}},
+	}
+	for _, s := range steps {
+		if err := c.RecordSkips(s.total, s.by); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	type drop struct {
+		lost    uint64
+		program string
+	}
+	want := []drop{{3, "handle_inet_sock_set_state"}, {4, "handle_raw_sys_enter"},
+		{1, "handle_inet_sock_set_state"}, {4, ""}}
+	drops := byKind(sink.events, schema.KindDrop)
+	if len(drops) != len(want) {
+		t.Fatalf("%d drops, want %d: %+v", len(drops), len(want), drops)
+	}
+	for i, d := range drops {
+		got := drop{lost: *d.Args.Lost}
+		if d.Args.Program != nil {
+			got.program = *d.Args.Program
+		}
+		if got != want[i] || d.PID != 0 || *d.Args.DropReason != schema.DropSkippedRuns {
+			t.Errorf("drop %d: %+v pid %d reason %v, want %+v", i, got, d.PID, d.Args.DropReason, want[i])
+		}
 	}
 }

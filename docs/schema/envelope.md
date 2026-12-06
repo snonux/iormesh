@@ -69,6 +69,7 @@ column each, never a blob.
 | `marker` | `marker` (required): `<scenario>/<edge>` |
 | `lost` | `drop` (required, > 0): records lost since the previous `drop` event of its kind; for `skipped_runs`, program runs skipped host-wide (an upper bound, not lost records) |
 | `drop_reason` | `drop`, optional: why the records were lost — `attach_gap` (M2), `unattributed` (a folded read/write no fd instance explains, M2 step 11), `skipped_runs` (program runs the kernel skipped, possible loss); absent for ring-buffer and decoder loss |
+| `program` | `drop` with `drop_reason` `skipped_runs`, optional (task hs4): the BPF program whose skipped runs `lost` counts, e.g. `handle_inet_sock_set_state`; absent on a drop of runs of programs not named. Appended, so an older strict reader rejects a trace that has it |
 | `end_reason` | `end` (required): why the trace ended, below |
 | `argv` | `exec` and `attach` only: the new program's argv (`exec`), or the command line of a process already running at attach (`attach`, task nh4), a list of strings, redacted (see Redaction); absent when unreadable |
 | `fd2`, `fd2_gen` | a second fd instance (M2 step 7): the other end of `pipe`, `pipe2`, `socketpair`; the fd `epoll_ctl` registers |
@@ -441,7 +442,13 @@ stays gap-free.
   **Skipped program runs** are possible loss and get drops of
   their own, polled alongside: `args.drop_reason`
   `skipped_runs`, host-level (`pid` 0), `args.lost` the runs
-  skipped since the previous `skipped_runs` drop. The kernel's
+  skipped since the previous `skipped_runs` drop, of one program:
+  `args.program` names it (task hs4, decision #64), one drop per
+  skipped program per poll; a drop without it counts runs of programs
+  not named. What a skipped program can leave missing is in
+  `schema.SkipEffect` (for `handle_inet_sock_set_state`: state records
+  of connections it traced, closes and `FIN_WAIT2` among them) and in
+  the summary. The kernel's
   recursion guard skips a tracepoint program while its guard is
   raised on that CPU — since task 8e4 the host-wide one of the
   syscall dispatchers and other classic tracepoint programs,

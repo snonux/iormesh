@@ -314,3 +314,58 @@ session never learned of.
     `/proc` shows that process, on inexact evidence (above).
   - *The exit code is unchanged,* 0 for `targets_exited` with loss.
     Rejected: a non-zero code when a target was not traced to its end.
+
+- **#64 A session names the programs the kernel skipped** — task hs4,
+  2026-12-06. Decided before the code.
+
+  **What it settles.** The kernel skips a classic tracepoint program
+  while another BPF program (or a task preempted inside a `bpf()` map
+  syscall) holds its recursion guard on that CPU, and counts it only as
+  the program's `recursion_misses` (Linux 5.12+; classic tracepoints from
+  about 6.7, in el9's backport too). Until now a session summed the
+  counters of all attached programs: "skipped runs N", and one unnamed
+  `skipped_runs` drop. A skipped run of `handle_inet_sock_set_state`
+  loses a connection's FIN_WAIT2 or CLOSE record without a lost-record
+  count, and nothing said so.
+  - *Counted per program, over the session's own lifetime.* The
+    programs are loaded for the session and die with it, so each
+    program's `recursion_misses` is the session's count; no baseline is
+    taken. A program attached to several events is read once
+    (`Tracer.noteProg`). `bpf.Losses.Skipped` holds the programs with at
+    least one skip, sorted, each with its cumulative count; their sum is
+    `Losses.Missed`.
+  - *In the trace:* the poll writes one `skipped_runs` drop per program
+    whose count grew, with the new optional `args.program` naming it
+    (host level, pid 0, as before). Any growth of `Missed` the named
+    programs do not explain stays an unnamed drop, so the drops still
+    sum to `Missed`. `args.program` is valid on a `skipped_runs` drop
+    only, and not empty.
+  - *Within the schema's rules:* the field is appended and optional
+    (`docs/schema.md`). An older strict reader rejects the unknown key,
+    as it does any appended field, so a trace of a session that saw a
+    skip needs a reader of this version; a trace without skips has none
+    and reads as before. Rejected: putting the name in an existing field
+    (`args.path`), which would pass old readers by meaning something else
+    in a column of file paths, and a new drop reason, which an old reader
+    rejects the same way and which would split the one reason `iormeshctl`
+    and the clock proof (`federate.dropTaints`) already know.
+  - *What can be missing* is derived from the program's name, not
+    stored: `schema.SkipEffect`. For `handle_inet_sock_set_state`: state
+    records of connections it traced, closes (`CLOSE`) and `FIN_WAIT2`
+    among them. For the dispatchers: the enter or exit record of any
+    syscall. The wording is "may": the skip comes before the target
+    filter, so the count still bounds the loss from above (task vd4, in
+    output-contract.md) and stays out of the lost records.
+  - *Where it is said:* the session's one-line summary appends
+    `; skipped program <name>: N runs, <effect>` per program (the
+    `skipped runs N` figure is unchanged); `iormeshctl show` and
+    `show health` list a `skipped` line per program with its runs summed
+    over sessions, and the model's `health.skipped_programs`
+    (absent when no drop names one).
+  - *Cost:* the poll reads the same descriptors as before; naming adds
+    about 0.5 microseconds and 4 small allocations per poll, against 10
+    microseconds a poll in all (`docs/testing/focused-checks.md`,
+    "Skipped programs"). A
+    trace has up to one drop per skipped program per 200 ms poll instead
+    of one; the dispatchers and the exec and exit programs skip together
+    on a busy host, so a few more drop events.

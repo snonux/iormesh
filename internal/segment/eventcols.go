@@ -68,6 +68,7 @@ const (
 	colArgsSockSnapshot
 	colArgsBytesPartial
 	colArgsPeek
+	colArgsProgram
 	colConnID
 	colAttribution
 	colJavaThread
@@ -138,6 +139,7 @@ var eventColumnSpecs = [numEventColumns]columnSpec{
 	colArgsParentInc:    {"args.parent_incarnation", kindInt64},
 	colArgsSockSnapshot: {"args.sock_snapshot", kindBytes},
 	colArgsBytesPartial: {"args.bytes_partial", kindBool}, colArgsPeek: {"args.peek", kindBool},
+	colArgsProgram: {"args.program", kindBytes},
 	colConnID:      {"conn_id", kindBytes},
 	colAttribution: {"attribution", kindDict}, colJavaThread: {"java.thread", kindBytes},
 	colJavaStack:   {"java.stack.list.element", kindInt64},
@@ -277,6 +279,7 @@ func (e *eventColumns) args(a *schema.Args) {
 	optStr(&c[colArgsSockSnapshot], a.SockSnapshot)
 	c[colArgsBytesPartial].optBool(deref(a.BytesPartial), a.BytesPartial != nil, 0)
 	c[colArgsPeek].optBool(deref(a.Peek), a.Peek != nil, 0)
+	optStr(&c[colArgsProgram], a.Program)
 }
 
 // java, http, session, otel, dns and pod write an optional nested object: a
