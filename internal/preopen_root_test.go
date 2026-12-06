@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,6 +145,7 @@ func TestSeedPreopenedConnection(t *testing.T) {
 // socket is an MPTCP one, which the listener pass must note as well.
 func TestSeedPreopenedMPTCPListener(t *testing.T) {
 	requireRoot(t)
+	enableMPTCP(t)
 	child := startPreopenChildMode(t, preopenMPTCP)
 	tr := openSeqTracer(t, child.pid(), false)
 	log := collectRecords(tr)
@@ -159,6 +161,35 @@ func TestSeedPreopenedMPTCPListener(t *testing.T) {
 	checkInitial(t, evs, child.pid(), info.ServerFd, schema.SockSnapshotInitialServer,
 		info.ServerPort, info.ClientPort)
 	checkSplitFuses(t, evs, child.pid(), info)
+}
+
+// mptcpSysctl is the per-network-namespace switch of MPTCP sockets.
+const mptcpSysctl = "/proc/sys/net/mptcp/enabled"
+
+// enableMPTCP turns net.mptcp.enabled on for the test and restores its old
+// value afterwards. Rocky 9's kernel (5.14) ships it as 0, and then
+// socket(IPPROTO_MPTCP) fails with "protocol not available" (found on el9,
+// task dq4); newer kernels default to 1. The test is root-only already, and
+// the switch is read when the socket is created, so the child started after
+// this call sees it. A kernel without the file has no MPTCP, and the test
+// fails there, as the gate wants it to run everywhere.
+func enableMPTCP(t *testing.T) {
+	t.Helper()
+	old, err := os.ReadFile(mptcpSysctl)
+	if err != nil {
+		t.Fatalf("read %s: %v", mptcpSysctl, err)
+	}
+	if strings.TrimSpace(string(old)) == "1" {
+		return
+	}
+	if err := os.WriteFile(mptcpSysctl, []byte("1"), 0o644); err != nil {
+		t.Fatalf("enable MPTCP: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.WriteFile(mptcpSysctl, old, 0o644); err != nil {
+			t.Errorf("restore %s: %v", mptcpSysctl, err)
+		}
+	})
 }
 
 // TestSeedFailedRegistrationCounted: a seeding whose owner update fails

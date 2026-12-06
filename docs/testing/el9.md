@@ -456,6 +456,45 @@ order of [process-order.md](../decisions/decided/process-order.md)
 stays an open limit), real hardware, f3's VMs, a bond over two real
 NICs.
 
+## el9 checks of dq4, ut4, vt4, wt4, xt4 (2026-12-06)
+
+The five fixes of tasks dq4, ut4, vt4, wt4 and xt4 (all pushed on main
+and green on the 7.3 laptop) ran on Rocky 9.9 in one temporary QEMU/KVM
+guest on the laptop (the owner's yes of 2026-12-06; no f3): 4 CPUs,
+6 GiB, kernel 5.14.0-741.22.1.el9_9.x86_64, SELinux enforcing,
+user-mode networking, util-linux 2.37.4. The image was the one of bq4,
+`Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2`, SHA-256
+`4f88f420...6d50e`, equal to Rocky's CHECKSUM file (the signature was
+checked in bq4, not again). The `./internal` test binary was built
+statically on the laptop with the BPF object embedded and staged with
+`internal/testdata/btf/`; it ran as root, `-test.run` as the gate does
+(minus `-test.failfast`). The guest, its overlay, seed and key were
+removed afterwards.
+
+| Task | Test | el9 5.14 |
+|---|---|---|
+| dq4 | `TestSeedPreopenedMPTCPListener` | pass, after a test fix (below) |
+| ut4 | `TestAdoptStaleExec` | pass |
+| vt4 | `TestSeedKeepsLinksBounded` (and `TestSeedPassCost`) | pass |
+| wt4 | `TestAdoptDismiss` | pass |
+| xt4 | `TestAdoptSweepTimeNS` (`unshare -T`) | pass |
+
+**The one defect, in the test and not in sock.c.** el9 ships
+`net.mptcp.enabled = 0`, and then `socket(IPPROTO_MPTCP)` fails with
+"protocol not available", so the child could not listen and
+`TestSeedPreopenedMPTCPListener` failed (red on el9). With the switch
+on, the unchanged `iormesh_seed_listen` sees the MPTCP listener on 5.14
+and the test passes, so the seeding needed no change. The test now calls
+`enableMPTCP`, which sets the switch for its run and restores it.
+
+**The whole `gatecmd.RootBPFTests` list** (101 tests, one run): 96 pass.
+`TestEl9RecordLayout`, `TestStartFallback` and `TestNetnsFallback`
+failed only because the first run's working directory was not
+`<dir>/internal`, where they read `testdata/btf`; run again from there,
+all three pass. `TestJavaMarkNamesTheNative` and `TestJavaMarkOnHeldRead`
+did not run: the guest had no JDK (they fail with "no java on PATH"),
+and no JDK was staged, so they are not checked on el9 by this run.
+
 ## el9 record layout (task of4)
 
 lb4's dispatch bug, the raw_syscalls record read at upstream's
