@@ -264,8 +264,8 @@ public final class Ring {
      * missing directory means no tracer is listening and fails the
      * install. A failure after the open (a full spool, task cj4) removes
      * the file again and throws an IOException naming the cause. These
-     * are the agent's own syscalls, which the tracer recognises by the
-     * spool path.
+     * are the agent's own syscalls. The tracer does not tag or hide
+     * them: they show as plain attribution none events (decision #27).
      */
     static Ring create(Path dir, long capacity) throws IOException {
         return create(dir, capacity, false);

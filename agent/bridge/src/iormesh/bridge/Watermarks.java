@@ -276,8 +276,10 @@ final class Watermarks {
     /**
      * Starts the daemon thread that emits a watermark every intervalMs.
      * Its sleeps are the agent's syscalls on the agent's own thread,
-     * which it names in a THREAD record (by its name) so the tracer can
-     * keep them out of the target's story; it never opens a bracket.
+     * which it names in a THREAD record (by its name), so a reader of
+     * the trace's thread table can tell them from the target's. The
+     * tracer itself does not tag or hide them (decision #27). The thread
+     * never opens a bracket.
      */
     static void start(Ring ring, long intervalMs) {
         Thread t = new Thread(() -> run(ring, intervalMs), THREAD_NAME);

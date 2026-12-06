@@ -66,8 +66,9 @@ type Class struct {
 // Thread is one entry of a trace's Java thread table, threads.ndjson (M3,
 // task 2b4): the agent's THREAD record of a traced JVM, mapping a Java
 // thread to its kernel tid and name. The agent's own watermark thread
-// is listed too (iormesh-agent-watermark), so its syscalls can be told
-// apart from the target's.
+// is listed too (iormesh-agent-watermark), so a reader of the table can
+// tell its syscalls from the target's; the tracer itself does not tag or
+// hide them (decision #27).
 type Thread struct {
 	SchemaVersion uint32 `json:"schema_version" parquet:"schema_version"`
 	PID           uint32 `json:"pid" parquet:"pid"`
