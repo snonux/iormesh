@@ -54,10 +54,6 @@ type mapsCache struct {
 	procRoot string
 	images   map[image]*snapshot
 	opened   map[string]bool // module keys already handed to the resolver
-	// gone counts the reads refused because the process had exited (or
-	// its pid was reused) before the tracer got to them: an exec'd
-	// image is not counted, its process still runs.
-	gone uint64
 }
 
 // resolver turns addresses into frames against a snapshot and the ELF
@@ -80,69 +76,87 @@ func newResolver() *resolver {
 // process's current image when they are missing or miss one of ips not
 // already known to be uncovered, and the newly opened module files (the
 // caller passes them to the resolver, which closes them). Without a
-// trustworthy read the mappings are nil and the frames stay bare
-// addresses.
-func (c *mapsCache) snapshot(img image, ips []uint64) ([]mapping, map[string]*os.File) {
+// trustworthy read the image keeps the mappings it had; if it had none
+// they are nil and every frame stays a bare address.
+//
+// exited is true for exactly the stacks Stats.Exited counts: the image
+// has no mappings, and the read that would have got them was refused
+// because the process was gone (imageGone). A refused re-read of an image
+// that has mappings is not one, even if the process is gone by now: its
+// stack is symbolized from the mappings read while it lived, and only the
+// addresses they do not cover stay bare (the reviewer's case of task
+// ku4).
+func (c *mapsCache) snapshot(img image, ips []uint64) (maps []mapping, files map[string]*os.File, exited bool) {
 	snap := c.images[img]
 	if snap != nil && !snap.lacks(ips) {
-		return snap.maps, nil
+		return snap.maps, nil, false
 	}
-	maps, files, ok := c.read(img)
-	if !ok {
+	maps, files, st := c.read(img)
+	if st != imageCurrent {
 		if snap == nil {
-			return nil, nil
+			return nil, nil, st == imageGone
 		}
 		snap.remember(ips)
-		return snap.maps, nil
+		return snap.maps, nil, false
 	}
 	snap = &snapshot{maps: maps, missed: map[uint64]bool{}}
 	snap.remember(ips)
 	c.images[img] = snap
-	return maps, files
+	return maps, files, false
 }
 
 // read reads img's maps and opens their files, if img is the process's
-// current image before and after; ok is false otherwise (exited, exec'd,
-// pid reused, hidden), with nothing opened. A refusal because the process
-// is gone is counted (c.gone): that is the tracer being slower than the
-// process, which no code of the tracer can undo, and a run's summary
-// reports it so a test or an operator can tell it from a bug. The files'
-// module keys count as handed to the resolver only on an accepted read: a
-// refused one closes them unused, so a later image mapping the same file
-// opens it again rather than leaving it unsymbolized for the session.
-func (c *mapsCache) read(img image) ([]mapping, map[string]*os.File, bool) {
+// current image before and after: the state is imageCurrent then. Any
+// other state is a refused read with nothing opened, and says why:
+// imageGone (exited, pid reused), imageReplaced (exec'd) or
+// imageUnreadable. The caller counts imageGone (snapshot): that is the
+// tracer being slower than the process, which no code of the tracer can
+// undo, and a run's summary reports it so a test or an operator can tell
+// it from a bug.
+//
+// A maps file that cannot be read is judged by a second look at stat: a
+// process reaped between the first look and the open (ENOENT, or ESRCH
+// from a read racing the exit) is as gone as one reaped before, and only
+// a process still running its image is imageUnreadable. Without that
+// second look the stack was bare and uncounted (task ku4).
+//
+// A record without an image tag (0: the kernel read no mm->arg_start when
+// it took the stack, internal/c/stack.c) names no image /proc could
+// confirm, so it is refused as imageUnreadable without a look at /proc
+// and never counted as exited, whether its process still runs or not.
+//
+// The files' module keys count as handed to the resolver only on an
+// accepted read: a refused one closes them unused, so a later image
+// mapping the same file opens it again rather than leaving it
+// unsymbolized for the session.
+func (c *mapsCache) read(img image) ([]mapping, map[string]*os.File, imageState) {
 	if img.tag == 0 {
-		return nil, nil, false
+		return nil, nil, imageUnreadable
 	}
 	if st := c.state(img); st != imageCurrent {
-		c.refused(st)
-		return nil, nil, false
+		return nil, nil, st
 	}
 	data, err := os.ReadFile(c.procPath(img.pid, "maps"))
 	if err != nil {
-		return nil, nil, false
+		if st := c.state(img); st != imageCurrent {
+			return nil, nil, st
+		}
+		return nil, nil, imageUnreadable
 	}
 	maps := parseMaps(data)
 	files := c.openFiles(img.pid, maps)
 	if st := c.state(img); st != imageCurrent {
 		closeAll(files)
-		c.refused(st)
-		return nil, nil, false
+		return nil, nil, st
 	}
 	for key := range files {
 		c.opened[key] = true
 	}
-	return maps, files, true
+	return maps, files, imageCurrent
 }
 
-// refused counts a read refused with state st, if the process is gone.
-func (c *mapsCache) refused(st imageState) {
-	if st == imageGone {
-		c.gone++
-	}
-}
-
-// imageState is what /proc says of an image right now.
+// imageState is what /proc says of an image right now (state), or why its
+// maps were not read (read).
 type imageState int
 
 const (
@@ -153,6 +167,11 @@ const (
 	// imageGone: the process exited (no stat, or a zombie, whose mm and
 	// so arg_start are gone: stat shows 0) or its pid was reused.
 	imageGone
+	// imageUnreadable: nothing says the process is gone, yet its maps
+	// cannot be read: the record carries no image tag, or the maps file
+	// of the running image fails to open or read (hidden from the
+	// tracer). Only read returns it.
+	imageUnreadable
 )
 
 // state reports whether pid still runs img: the same incarnation (start

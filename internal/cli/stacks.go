@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"git.buetow.org/iormesh/internal/correlate"
 	"git.buetow.org/iormesh/internal/schema"
@@ -92,16 +93,38 @@ func (s *stackOutput) close() error {
 
 // summary is the stack part of the run's summary line: how many distinct
 // stacks the table holds, how many of them came inline because the stack
-// map refused them (bucket collisions), how many were read after their
-// process had exited and so stay bare addresses (exited), and how many
-// syscalls got none, split by why (a collision whose inline walk failed
-// too, a faulted walk, other), so a trace with missing or unsymbolized
-// stacks says what went wrong.
+// map refused them (bucket collisions), how many have only bare addresses
+// because their process was gone when the tracer went to read its
+// mappings (exited before read: stacks.Stats.Exited defines it, and what
+// it leaves out), and how many syscalls got no stack, split by why (a
+// collision whose inline walk failed too, a faulted walk, other), so a
+// trace with missing or unsymbolized stacks says what went wrong.
 func (s *stackOutput) summary() string {
 	if s == nil {
 		return ""
 	}
 	st := s.table.Stats()
-	return fmt.Sprintf(", native stacks %d (inline %d, exited before read %d; uncaptured %d: collisions %d, faults %d, other %d)",
-		st.Stacks, st.Inline, st.Exited, st.Uncaptured, st.Collisions, st.Faults, st.Other)
+	return fmt.Sprintf(", native stacks %d (inline %d, exited before read %d%s; uncaptured %d: collisions %d, faults %d, other %d)",
+		st.Stacks, st.Inline, st.Exited, exitedDetail(s.table.ExitedByPID()),
+		st.Uncaptured, st.Collisions, st.Faults, st.Other)
+}
+
+// exitedDetail says whose stacks the exited count holds, as
+// " (pid 4711: 29, pid 4712: 1)": the count is run-wide, and a reader who
+// wonders about one process's bare stacks (integrationtests'
+// TestNativeStacks does) should not have to guess that they are among
+// them. The table names the first few pids only; the stacks of the rest
+// follow as "other pids: N". Empty when nothing was counted.
+func exitedDetail(pids []stacks.PIDCount, others uint64) string {
+	if len(pids) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(pids)+1)
+	for _, p := range pids {
+		parts = append(parts, fmt.Sprintf("pid %d: %d", p.PID, p.Stacks))
+	}
+	if others != 0 {
+		parts = append(parts, fmt.Sprintf("other pids: %d", others))
+	}
+	return " (" + strings.Join(parts, ", ") + ")"
 }

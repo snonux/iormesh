@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"git.buetow.org/iormesh/internal/stacks"
 )
 
 // TestOpenStacksOffRemovesStale: a run without -native-stacks leaves no
@@ -49,5 +51,43 @@ func TestOpenStacksOn(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, StacksFile)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestExitedDetail: the summary names whose stacks were read after their
+// process exited, and nothing when none was (task ku4).
+func TestExitedDetail(t *testing.T) {
+	for want, c := range map[string]struct {
+		pids   []stacks.PIDCount
+		others uint64
+	}{
+		"":                           {},
+		" (pid 7: 29)":               {pids: []stacks.PIDCount{{PID: 7, Stacks: 29}}},
+		" (pid 7: 29, pid 9: 1)":     {pids: []stacks.PIDCount{{PID: 7, Stacks: 29}, {PID: 9, Stacks: 1}}},
+		" (pid 7: 2, other pids: 5)": {pids: []stacks.PIDCount{{PID: 7, Stacks: 2}}, others: 5},
+	} {
+		if got := exitedDetail(c.pids, c.others); got != want {
+			t.Errorf("exitedDetail(%+v, %d) = %q, want %q", c.pids, c.others, got, want)
+		}
+	}
+}
+
+// TestSummaryNamesExitedPIDs: a stack of a process with no /proc entry
+// (pid 0 has none) is counted as exited under its pid on the summary
+// line.
+func TestSummaryNamesExitedPIDs(t *testing.T) {
+	tr := newFakeTracer()
+	st, err := openStacks(runConfig{nativeStacks: true}, tr, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := st.ids().InlineID(0, 1, []uint64{0x401000}, 0x7ffd1000); !ok || err != nil {
+		t.Fatalf("InlineID = %v, %v", ok, err)
+	}
+	if err := st.close(); err != nil {
+		t.Fatal(err)
+	}
+	if got := st.summary(); !strings.Contains(got, "native stacks 1 (inline 1, exited before read 1 (pid 0: 1); uncaptured 0:") {
+		t.Fatalf("summary %q", got)
 	}
 }

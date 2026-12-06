@@ -49,7 +49,8 @@ How it is captured and what it can and cannot say:
   stacks, a few per couple of hundred. Only a walk that unwinds
   nothing leaves the event without `stack_id`. The run's
   summary line counts both: `native stacks N (inline I, exited
-  before read X; uncaptured M: collisions C, faults F, other O)`.
+  before read X; uncaptured M: collisions C, faults F, other O)`
+  (`exited before read`: see Symbolization below).
 - **Not every event has one**: calls folded into a `read`/`write`
   with `args.count` (M2 step 11) and a held-back call's enter the
   fold sends later carry none, nor do synthetic events (`drop`,
@@ -64,13 +65,22 @@ How it is captured and what it can and cannot say:
   `/proc/<pid>/stat` shows the record's incarnation and image
   tag before and after — so a process that exec'd, exited or
   whose pid was reused before the tracer got to the record
-  keeps bare addresses, never another image's names; a stack
-  read after its process exited (or its pid was reused) is
-  counted in the summary as `exited before read` (an image that
-  merely exec'd is not: it is the process still running,
-  with another image). A process that lives milliseconds and a
-  tracer starved of CPU make this happen on a busy host, and
-  nothing in the tracer can read a gone process's mappings. The
+  keeps bare addresses, never another image's names. The
+  summary's `exited before read` counts the stacks left with
+  nothing but bare addresses because their process was gone —
+  reaped, a zombie, or its pid reused — when the tracer went to
+  read the image's mappings, and names the processes: `exited
+  before read 30 (pid 4711: 29, pid 4712: 1)`, the first 8 pids,
+  the stacks of any further ones as `other pids: N`. A process
+  that lives milliseconds and a tracer starved of CPU make this
+  happen on a busy host, and nothing in the tracer can read a
+  gone process's mappings. Not counted: a stack of an image
+  whose mappings were read while it lived (it is symbolized
+  from them even if the process is gone at a later re-read), a
+  stack of an image that exec'd while its process still runs
+  (once that process has exited too, it is counted: nothing
+  tells the two apart then), and a stack whose record carries
+  no image tag. The
   maps are re-read when a later address lies outside every mapping
   (a `dlopen`); an address that stays uncovered is remembered,
   not re-read for. The mapped files are opened right then

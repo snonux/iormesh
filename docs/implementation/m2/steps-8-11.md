@@ -141,8 +141,12 @@ guide](../../implementation.md).
      JVM's libraries when the peer exited. Frames keep the raw
      address and add module, file offset, GNU build id and
      `.symtab`/`.dynsym` symbol where known; the run's summary
-     line adds `native stacks N (inline I; uncaptured M:
-     collisions C, faults F, other O)`.
+     line adds `native stacks N (inline I, exited before read X;
+     uncaptured M: collisions C, faults F, other O)`; X counts
+     the stacks left wholly bare because their process was gone
+     when its maps were to be read, followed by the pids they
+     belong to when above 0 (tasks it4, ku4;
+     [schema/native-stacks.md](../../schema/native-stacks.md)).
    - **Collisions** (task kd4): with no `BPF_F_REUSE_STACKID` a
      stack hashing to a taken bucket got `-EEXIST`, and
      collisions grow with the square of the distinct stacks

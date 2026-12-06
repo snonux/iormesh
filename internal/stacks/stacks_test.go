@@ -139,7 +139,7 @@ func TestSnapshotOpensThroughMapFiles(t *testing.T) {
 	root := fakeProc(t, fakePid, fakeInc, fakeTag, line, map[string]func(string) error{
 		"400000-500000": func(p string) error { return os.Symlink(exe, p) }})
 	c := newMapsCache(root)
-	maps, files := c.snapshot(image{fakePid, fakeInc, fakeTag}, []uint64{0x401000})
+	maps, files, _ := c.snapshot(image{fakePid, fakeInc, fakeTag}, []uint64{0x401000})
 	if len(files) != 1 || maps[0].mod == "" {
 		t.Fatalf("files %v, maps %+v: want the binary opened and keyed", files, maps)
 	}
@@ -162,7 +162,7 @@ func TestSnapshotRefusesNonRegularFiles(t *testing.T) {
 	}
 	done := make(chan result, 1)
 	go func() {
-		m, f := newMapsCache(root).snapshot(image{fakePid, fakeInc, fakeTag}, []uint64{0x401000})
+		m, f, _ := newMapsCache(root).snapshot(image{fakePid, fakeInc, fakeTag}, []uint64{0x401000})
 		done <- result{m, f}
 	}()
 	select {
@@ -181,21 +181,31 @@ func TestSnapshotRefusesNonRegularFiles(t *testing.T) {
 
 // TestSnapshotOnlyOfTheRecordsImage: maps are believed only while stat
 // shows the record's incarnation and image tag — after an exec (another
-// tag) or a pid reuse (another start) the frames stay bare addresses.
+// tag) or a pid reuse (another start) the frames stay bare addresses. Only
+// a process that is gone makes such a stack an exited one: an exec'd image
+// is not, nor a record without an image tag, which /proc is not asked
+// about even when the process is gone (the last case).
 func TestSnapshotOnlyOfTheRecordsImage(t *testing.T) {
 	line, exe := selfMaps(t)
 	root := fakeProc(t, fakePid, fakeInc, fakeTag, line, map[string]func(string) error{
 		"400000-500000": func(p string) error { return os.Symlink(exe, p) }})
-	for name, img := range map[string]image{
-		"exec'd":     {fakePid, fakeInc, fakeTag + 0x1000},
-		"pid reused": {fakePid, fakeInc + 10_000_000, fakeTag},
-		"no tag":     {fakePid, fakeInc, 0},
-		"gone":       {fakePid + 1, fakeInc, fakeTag},
+	for name, c := range map[string]struct {
+		img        image
+		wantExited bool
+	}{
+		"exec'd":       {image{fakePid, fakeInc, fakeTag + 0x1000}, false},
+		"pid reused":   {image{fakePid, fakeInc + 10_000_000, fakeTag}, true},
+		"no tag":       {image{fakePid, fakeInc, 0}, false},
+		"gone":         {image{fakePid + 1, fakeInc, fakeTag}, true},
+		"no tag, gone": {image{fakePid + 1, fakeInc, 0}, false},
 	} {
-		maps, files := newMapsCache(root).snapshot(img, []uint64{0x401000})
+		maps, files, exited := newMapsCache(root).snapshot(c.img, []uint64{0x401000})
 		frames := newResolver().frames(maps, files, []uint64{0x401000})
 		if maps != nil || files != nil || !reflect.DeepEqual(frames, []schema.StackFrame{{Addr: "0x401000"}}) {
 			t.Errorf("%s: maps %+v, frames %+v; want a bare address", name, maps, frames)
+		}
+		if exited != c.wantExited {
+			t.Errorf("%s: exited %v, want %v", name, exited, c.wantExited)
 		}
 	}
 }
@@ -213,7 +223,7 @@ func TestRefusedReadKeepsModulesForLater(t *testing.T) {
 	mapsPath, statPath := filepath.Join(dir, "maps"), filepath.Join(dir, "stat")
 	execd := execDuringMapsRead(t, mapsPath, statPath, line, fakeStat(fakePid, fakeInc, fakeTag+0x1000))
 	c := newMapsCache(root)
-	if maps, files := c.snapshot(image{fakePid, fakeInc, fakeTag}, []uint64{0x401000}); maps != nil || files != nil {
+	if maps, files, exited := c.snapshot(image{fakePid, fakeInc, fakeTag}, []uint64{0x401000}); maps != nil || files != nil || exited {
 		t.Fatalf("a read racing an exec was believed: %+v %v", maps, files)
 	}
 	if err := <-execd; err != nil {
@@ -223,7 +233,7 @@ func TestRefusedReadKeepsModulesForLater(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeFile(t, mapsPath, line)
-	maps, files := c.snapshot(image{fakePid, fakeInc, fakeTag + 0x1000}, []uint64{0x401000})
+	maps, files, _ := c.snapshot(image{fakePid, fakeInc, fakeTag + 0x1000}, []uint64{0x401000})
 	if len(files) != 1 {
 		t.Fatalf("new image: files %v, maps %+v; want the binary handed to the resolver", files, maps)
 	}
@@ -231,7 +241,7 @@ func TestRefusedReadKeepsModulesForLater(t *testing.T) {
 		t.Fatalf("frame %+v, want a build id", f)
 	}
 	writeFile(t, statPath, fakeStat(fakePid, fakeInc, fakeTag+0x2000))
-	if _, files := c.snapshot(image{fakePid, fakeInc, fakeTag + 0x2000}, []uint64{0x401000}); len(files) != 0 {
+	if _, files, _ := c.snapshot(image{fakePid, fakeInc, fakeTag + 0x2000}, []uint64{0x401000}); len(files) != 0 {
 		t.Fatalf("a handed-out module was handed out again: %v", files)
 	}
 }
@@ -310,6 +320,131 @@ func TestExitedProcessIsCounted(t *testing.T) {
 	}
 }
 
+// exitedTable is a table over the fake /proc root whose kernel stacks are
+// stacks[kid], collecting what it writes.
+func exitedTable(root string, stacks map[uint32][]uint64) (*Table, *[]schema.Stack) {
+	written := &[]schema.Stack{}
+	return NewTable(func(kid uint32) ([]uint64, error) { return stacks[kid], nil }, root,
+		func(s schema.Stack) error { *written = append(*written, s); return nil }), written
+}
+
+// TestExitedCountsOnlyWhollyBareStacks (task ku4, it4's review): Exited
+// means "no mappings, so every frame is a bare address". An image whose
+// mappings were read while it lived keeps them: a later stack with an
+// address they do not cover makes the tracer look again, and if the
+// process is gone by then the stack is still symbolized from the old
+// mappings and must not be counted. The same stack after an exec (the
+// table forgot the image's mappings) and the exit of the new image has
+// nothing left and is counted, under its pid.
+func TestExitedCountsOnlyWhollyBareStacks(t *testing.T) {
+	line, exe := selfMaps(t)
+	stacks := map[uint32][]uint64{1: {0x401000}, 2: {0x401000, 0x900000}}
+	for _, c := range []struct {
+		name       string
+		execd      bool // an exec (Forget) between the two stacks
+		wantModule string
+		wantExited uint64
+	}{
+		{"mappings read while alive", false, exe, 0},
+		{"exec'd, then exited", true, "", 1},
+	} {
+		root := fakeProc(t, fakePid, fakeInc, fakeTag, line,
+			map[string]func(string) error{"400000-500000": func(p string) error { return os.Symlink(exe, p) }})
+		tab, written := exitedTable(root, stacks)
+		if _, ok, err := tab.ID(fakePid, fakeInc, 1, fakeTag); !ok || err != nil {
+			t.Fatalf("%s: first ID = %v, %v", c.name, ok, err)
+		}
+		if c.execd {
+			tab.Forget(fakePid)
+		}
+		if err := os.RemoveAll(filepath.Join(root, fmt.Sprint(fakePid))); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok, err := tab.ID(fakePid, fakeInc, 2, fakeTag); !ok || err != nil {
+			t.Fatalf("%s: second ID = %v, %v", c.name, ok, err)
+		}
+		if err := tab.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if len(*written) != 2 {
+			t.Fatalf("%s: %d stacks written, want 2", c.name, len(*written))
+		}
+		got := (*written)[1].Frames
+		if got[0].Module != c.wantModule || got[1].Module != "" || tab.Stats().Exited != c.wantExited {
+			t.Errorf("%s: modules %q and %q, exited %d; want %q and \"\", exited %d",
+				c.name, got[0].Module, got[1].Module, tab.Stats().Exited, c.wantModule, c.wantExited)
+		}
+		pids, others := tab.ExitedByPID()
+		var want []PIDCount
+		if c.wantExited != 0 {
+			want = []PIDCount{{PID: fakePid, Stacks: c.wantExited}}
+		}
+		if !reflect.DeepEqual(pids, want) || others != 0 {
+			t.Errorf("%s: exited by pid %+v, others %d; want %+v, 0", c.name, pids, others, want)
+		}
+	}
+}
+
+// TestReapedDuringMapsReadIsCounted (task ku4): a process alive at the
+// first look at its stat and reaped before its maps are opened leaves the
+// stack as bare as one that was gone from the start, so it is counted
+// too. The stat is a FIFO whose writer removes /proc/<pid> before it ends
+// the read, so the maps are gone exactly between the two.
+func TestReapedDuringMapsReadIsCounted(t *testing.T) {
+	line, _ := selfMaps(t)
+	root := fakeProc(t, fakePid, fakeInc, fakeTag, line, nil)
+	dir := filepath.Join(root, fmt.Sprint(fakePid))
+	statPath := filepath.Join(dir, "stat")
+	if err := os.Remove(statPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := unix.Mkfifo(statPath, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	reaped := make(chan error, 1)
+	go func() {
+		w, err := os.OpenFile(statPath, os.O_WRONLY, 0)
+		if err != nil {
+			reaped <- err
+			return
+		}
+		_, err = w.WriteString(fakeStat(fakePid, fakeInc, fakeTag))
+		reaped <- errors.Join(err, os.RemoveAll(dir), w.Close())
+	}()
+	tab, written := exitedTable(root, map[uint32][]uint64{1: {0x401000}})
+	if _, ok, err := tab.ID(fakePid, fakeInc, 1, fakeTag); !ok || err != nil {
+		t.Fatalf("ID = %v, %v", ok, err)
+	}
+	if err := errors.Join(<-reaped, tab.Close()); err != nil {
+		t.Fatal(err)
+	}
+	if len(*written) != 1 || (*written)[0].Frames[0].Module != "" || tab.Stats().Exited != 1 {
+		t.Fatalf("written %+v, exited %d; want one bare stack, counted as exited", *written, tab.Stats().Exited)
+	}
+}
+
+// TestExitedByPIDIsBounded: the summary names the first exitedPIDs
+// processes whose stacks were read after their exit and lumps the rest,
+// so a long session with many short-lived processes keeps a fixed list.
+func TestExitedByPIDIsBounded(t *testing.T) {
+	tab, _ := exitedTable(t.TempDir(), map[uint32][]uint64{1: {0x401000}, 2: {0x402000}})
+	for pid := uint32(100); pid < 100+exitedPIDs+2; pid++ {
+		for kid := int32(1); kid <= 2; kid++ {
+			if _, ok, err := tab.ID(pid, fakeInc, kid, fakeTag); !ok || err != nil {
+				t.Fatalf("ID = %v, %v", ok, err)
+			}
+		}
+	}
+	if err := tab.Close(); err != nil {
+		t.Fatal(err)
+	}
+	pids, others := tab.ExitedByPID()
+	if len(pids) != exitedPIDs || pids[0] != (PIDCount{PID: 100, Stacks: 2}) || others != 4 ||
+		tab.Stats().Exited != 2*(exitedPIDs+2) {
+		t.Fatalf("exited by pid %+v, others %d, exited %d", pids, others, tab.Stats().Exited)
+	}
+}
+
 // TestUncoveredAddressesReadOnce: an address no mapping covers re-reads
 // the maps once; later stacks with it alone do not, a new one does.
 func TestUncoveredAddressesReadOnce(t *testing.T) {
@@ -320,10 +455,10 @@ func TestUncoveredAddressesReadOnce(t *testing.T) {
 	c.snapshot(img, []uint64{0x401000, 0x900000}) // 0x900000: uncovered, remembered
 	mapsPath := filepath.Join(root, fmt.Sprint(fakePid), "maps")
 	writeFile(t, mapsPath, line+"00900000-00a00000 r-xp 00000000 00:00 0 \n")
-	if maps, _ := c.snapshot(img, []uint64{0x900000}); len(maps) != 1 {
+	if maps, _, _ := c.snapshot(img, []uint64{0x900000}); len(maps) != 1 {
 		t.Fatalf("a known miss re-read the maps: %+v", maps)
 	}
-	if maps, _ := c.snapshot(img, []uint64{0xa00000}); len(maps) != 2 {
+	if maps, _, _ := c.snapshot(img, []uint64{0xa00000}); len(maps) != 2 {
 		t.Fatalf("a new miss did not re-read the maps: %+v", maps)
 	}
 }

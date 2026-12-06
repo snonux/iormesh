@@ -51,11 +51,28 @@ type Stats struct {
 	// collisions (struct stack_inline_event, internal/c/stack.c): each
 	// would have been lost before.
 	Inline uint64
-	// Exited counts the stacks (of Stacks) whose process had exited, or
-	// its pid been reused, before the tracer read its mappings: their
-	// frames are bare addresses, since /proc keeps nothing of a process
-	// that is gone. The tracer was slower than the process; a stack of
-	// an image that merely exec'd is not counted.
+	// Exited counts the stacks (of Stacks) whose frames are all bare
+	// addresses because their process was gone when the tracer went to
+	// read the image's mappings: /proc/<pid>/stat was missing (reaped),
+	// showed a zombie (arg_start 0) or another start time (the pid was
+	// reused), before the maps read, after it, or once the maps
+	// themselves could not be opened. /proc keeps nothing of a process
+	// that is gone, so the tracer, slower than the process, has no
+	// mapping to name a module with. This is the one meaning of the
+	// count; internal/cli's summary ("exited before read") and
+	// docs/schema/native-stacks.md repeat it.
+	//
+	// Not counted, though some or all of their frames are bare too:
+	//   - a stack of an image whose mappings were read while it lived,
+	//     even if the process is gone when a later stack makes the
+	//     tracer look again: it is symbolized from those mappings;
+	//   - a stack of an image that exec'd while its process runs on
+	//     (once that process exits as well it is counted: nothing tells
+	//     the two apart afterwards);
+	//   - a stack whose record has no image tag (0), which /proc is
+	//     never asked about, and one whose maps cannot be read while the
+	//     process runs.
+	// ExitedByPID says whose stacks they were.
 	Exited uint64
 }
 
@@ -91,6 +108,7 @@ type Table struct {
 	ids    map[uint32]map[key]uint32 // by pid, so Forget drops a process at once
 	next   uint32
 	stats  Stats
+	exited exitedList
 	jobs   chan job
 	done   chan struct{}
 	mu     sync.Mutex
@@ -160,10 +178,10 @@ func (t *Table) assign(k key, read func() ([]uint64, error)) (uint32, bool, erro
 	if k.frames != "" {
 		t.stats.Inline++
 	}
-	gone := t.maps.gone
-	maps, files := t.maps.snapshot(k.img, ips)
-	if t.maps.gone > gone {
+	maps, files, exited := t.maps.snapshot(k.img, ips)
+	if exited {
 		t.stats.Exited++
+		t.exited.add(pid)
 	}
 	t.jobs <- job{maps: maps, files: files, ips: ips,
 		stack: schema.Stack{SchemaVersion: schema.Version, StackID: t.next, PID: pid, PIDInc: k.img.inc}}
