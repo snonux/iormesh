@@ -230,11 +230,10 @@ guide](../../implementation.md).
 
    The agent's syscalls are the ring's setup in `install`, one
    `readlink("/proc/thread-self")` per thread, and the watermark
-   thread's sleeps; the tracer tags them as the agent's (spool
-   path; first such readlink per TID before that TID's THREAD
-   record; the watermark thread names itself
-   `iormesh-agent-watermark` in its THREAD record) — never the
-   target's. The exit hook's thread (debug dump) is never
+   thread's sleeps; the tracer does not tag them (#27, corrected
+   in task 5u4): they show as `none` events. The watermark
+   thread names itself `iormesh-agent-watermark` in its THREAD
+   record. The exit hook's thread (debug dump) is never
    bracketed.
 
    Reader: `internal/agentspool` (cgo-free: `syscall.Mmap`,

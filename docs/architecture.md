@@ -197,7 +197,7 @@ Each component at a glance; the sections below describe them.
     tracer-owned directory — no socket, and no syscall per
     record (decision #27). Its few own syscalls (ring setup, one
     thread-id lookup per thread, the sleeps of its watermark
-    thread) are tagged and kept out of the target's story.
+    thread) show as `none` events; they are not tagged (#27).
   - OpenTelemetry-aware: when the app runs the OTEL API (SDK
     or not), the agent reads the active span context
     reflectively and tags the I/O events joined to the agent

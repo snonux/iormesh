@@ -185,9 +185,9 @@ no syscall: in the scenario runs no agent syscall appeared inside
 the traced window at all. The agent's own syscalls are its ring
 setup in `premain`/`agentmain` (open, ftruncate, mmap of a path in
 the spool directory) and one `readlink("/proc/thread-self")` per
-thread for the kernel TID; the tracer tags those by the spool path
-and as the first such readlink of a TID before its `THREAD`
-record. Warming the hot path up in `premain` keeps the agent's own
+thread for the kernel TID; the tracer was meant to tag those, but
+does not (decision #27, corrected in task 5u4): they show as
+`none` events. Warming the hot path up in `premain` keeps the agent's own
 class loading out of the target's I/O later.
 
 **Result**: the mmap ring.

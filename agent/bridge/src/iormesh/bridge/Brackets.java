@@ -229,8 +229,8 @@ final class Brackets {
     /**
      * The kernel tid, looked up once per thread: /proc/thread-self
      * resolves to /proc/PID/task/TID. This readlink is one of the
-     * agent's own syscalls (decision #27); the tracer tags the first one
-     * per TID. 0 if the lookup failed — the thread's brackets then
+     * agent's own syscalls (decision #27); the tracer does not tag it: it
+     * shows as a plain attribution none readlink. 0 if the lookup failed — the thread's brackets then
      * cannot join.
      */
     int kernelTid() {

@@ -48,9 +48,18 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   agent drops the record and counts it in the ring header; the
   tracer turns the counters into the trace's loss accounting.
   The agent's own syscalls are its ring setup and one
-  `/proc/thread-self` lookup per thread, tagged by path and
-  never shown as the target's I/O, plus the sleeps of its
-  watermark thread, which names itself in the ring. An
+  `/proc/thread-self` lookup per thread, plus the sleeps of its
+  watermark thread, which names itself in the ring. Corrected
+  (task 5u4): the tracer does not tag or hide these — the
+  first draft said it would, and no code ever did. They show
+  as plain `none` events (readlink of `/proc/thread-self`, the
+  ring's open, ftruncate and mmap, the watermark's sleeps).
+  Reason: the envelope's attribution is only `java` or `none`,
+  and the one lookup that identifies the agent is by path
+  alone — the program may readlink the same path, and a
+  virtual thread's carrier lookup repeats per bracket — so a
+  path filter would hide or mislabel the program's I/O; a
+  missing attribution is data (schema/envelope.md). An
   append-only file was rejected: every flush is a target-thread
   syscall to filter, and it grows unbounded when the tracer
   lags. Built in M3 (task 1b4): one shared ring with a CAS on
