@@ -372,9 +372,9 @@ func finish(cfg runConfig, tr tracer, c *correlate.Correlator, out outputs, reas
 	// begun before tracing follow the unpaired exits they used to be
 	// counted in: no loss, only exits without an enter (decision #63).
 	_, _ = fmt.Fprintf(stderr, "iormesh: stopped (%s); lost records %d (kernel %d), skipped runs %d, "+
-		"unpaired exits %d, calls begun before tracing %d, unreadable paths %d, unattributed aggregates %d%s%s%s%s\n",
+		"unpaired exits %d, calls begun before tracing %d, unreadable paths %d, unattributed aggregates %d%s%s%s%s%s\n",
 		reason, losses.Total(), losses.Kernel, losses.Missed, c.Unpaired(), c.BeforeTracing(), c.NoPath(),
-		c.Unattributed(), refusedText(cfg, losses), skippedText(losses), act, out.summary())
+		c.Unattributed(), refusedText(cfg, losses), skippedText(losses), fuseCutText(c.FuseCutShort()), act, out.summary())
 	return errors.Join(aggErr, lossErr, closeErr, endErr, sinkErr, graphErr, stateErr, tablesErr)
 }
 

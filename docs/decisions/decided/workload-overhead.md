@@ -107,10 +107,11 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
      1.34 µs for a followed process's events — passes; peak memory
      0.24 GB; bystander 1.13× off, 1.11× on; following on adds
      61 % verified instructions and ~1.5 s of CPU at load, which
-     #25 does not budget. A connection waiting for its fuse holds
+     #25 does not budget. A connection waiting for its fuse held
      every later event in memory for up to 5 s, near the cap at
      ~100 000 events/s, with following off or on: reported
-     ([s3-overhead/following.md](../../spikes/s3-overhead/following.md));
+     ([s3-overhead/following.md](../../spikes/s3-overhead/following.md))
+     and bounded by #66 (task lt4);
   2. *bystander cost* (host-wide, every untraced process) — M1:
      ~1.14× per traced-kind syscall at 4 and 16 threads. Budget: ≤ 1.25× on
      `syscall-burst` at 4 threads, paid only while a trace runs.
@@ -199,3 +200,40 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   average recorded, not gated (CI machines are too noisy for a
   perf gate); the zero-loss criterion is part of the integration
   suite.
+
+- **#66 The held queue is bounded** — task lt4, 2026-12-06. Decided
+  before the code; closes the memory item #25 reported (task uq4,
+  [s3-overhead/following.md](../../spikes/s3-overhead/following.md),
+  "The correlator's hold-back").
+  - *The problem.* A socket event waits up to the fuse window (5 s)
+    for its connection's other end, and every event behind it waits
+    too, so the sink sees seq order. A target whose connection goes to
+    an untraced peer made the queue hold what it did in 5 s: a 0.5 s
+    burst of ~400 000 events peaked at 0.8 GB, ~100 000 events/s
+    sustained would reach the 1 GiB cap.
+  - *The bound.* The queue holds at most `Config.MaxHeld` events
+    (`correlate.DefaultMaxHeld`, 65 536, about 130 MB at ~2 KB an
+    event). While it holds more, the head's socket event leaves
+    early: it takes its own conn id as after the fuse window
+    (unresolved), and so does every event of that socket behind it.
+    Seq order and the rest of the fuse semantics are unchanged: below
+    the cap a socket event waits its full window, so a peer that
+    shows up in time fuses as before.
+  - *Nothing is lost silently.* Releasing early drops no event: the
+    choice is to release, not to drop (rejected: dropping events,
+    which would lose records and need a loss count; spilling to disk,
+    which adds an I/O path for a case that is a bound, not a goal).
+    What can change is the conn id: a peer that would have fused
+    after the early release gets its own id, as one that came after
+    the window. The count is `Correlator.FuseCutShort`, and the
+    session's summary line says `; fuse windows cut short N (events
+    left unresolved to bound memory)` when it is not zero
+    (troubleshooting.md).
+  - *Cost.* One length compare per release, none per event while
+    under the cap. `BenchmarkHeldBurst` (400 000 write events behind
+    an untraced connection, laptop): capped 2.1–2.2 µs per event and
+    43 MB heap at the end, nothing held; uncapped (the queue as
+    before) 2.7–2.9 µs and 247 MB, 400 003 held. The real events
+    carry more than the benchmark's (uq4: 0.8 GB for 400 000), so
+    the cap's 130 MB is a bound on the order of an eighth of the
+    1 GiB cap.

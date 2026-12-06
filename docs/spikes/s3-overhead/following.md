@@ -164,7 +164,14 @@ with 109 747, 85 376 and 4 659 records lost. F-on (the burst itself
 followed) lost 35 281 in round 1 at 4 threads, none in rounds 2–3.
 The queue holds what a target makes in 5 s, so a target that sustains
 ~100 000 events/s while one of its connections waits for its fuse
-can reach the cap. Reported to the owner, not fixed here.
+can reach the cap. Reported to the owner; fixed by task lt4 (decision
+#66): the queue holds at most 65 536 events and releases the head's
+socket events early, unresolved and counted. `BenchmarkHeldBurst`
+(400 000 write events behind an untraced connection, laptop, 3 runs):
+capped 2.1–2.2 µs per event, 43 MB heap at the end, nothing held;
+uncapped 2.7–2.9 µs, 247 MB, all 400 003 held (the benchmark's events
+are smaller than the tracer's, which uq4 measured at 0.8 GB for the
+same count).
 
 ### The shortest client still followed
 

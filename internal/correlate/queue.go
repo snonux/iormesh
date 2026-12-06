@@ -25,7 +25,13 @@ func (c *Correlator) enqueue(ev schema.Event, sock *sockState) {
 
 // release emits queued events from the head while each is ready: not a
 // socket event, or one whose conn id is known, or one whose fuse window
-// has passed (it then becomes unresolved). force releases everything.
+// has passed (it then becomes unresolved). force releases everything. A
+// socket event still waiting for its fuse also leaves, unresolved and
+// counted, while the queue holds more than cfg.MaxHeld events: a target
+// with a connection to an untraced peer queued every later event for
+// the whole window, 0.8 GB for a 0.5 s burst (task lt4, decision #66).
+// Seq order is kept: the head leaves first, and so does everything
+// behind it that is ready.
 func (c *Correlator) release(force bool) error {
 	n := 0
 	for ; n < len(c.queue); n++ {
@@ -34,7 +40,10 @@ func (c *Correlator) release(force bool) error {
 		q := &c.queue[n]
 		if q.sock != nil && q.sock.connID == "" {
 			if !force && c.now < q.sock.deadline(c.cfg.FuseWindowNS) {
-				break
+				if len(c.queue)-n <= c.cfg.MaxHeld {
+					break
+				}
+				c.fuseCut++
 			}
 			c.resolverOf(q.sock).resolveAlone(q.sock)
 		}

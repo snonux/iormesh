@@ -30,7 +30,7 @@ then open only the part you need.
     key](decisions/decided/storage-transport.md) — #3, #4, #12, #39,
     #16, #26, #43.
   - [Test workload and overhead
-    budget](decisions/decided/workload-overhead.md) — #5, #25.
+    budget](decisions/decided/workload-overhead.md) — #5, #25, #66.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
     #60, #61, #62.
@@ -67,7 +67,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #64.
+next free number is #67.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -184,3 +184,5 @@ next free number is #64.
   skipped](decisions/decided/lost-records.md) — decided
 - **#65** [A UDP flow's two ends in two sessions are one flow in the
   build](decisions/decided/following/udp.md) — decided
+- **#66** [The held queue is
+  bounded](decisions/decided/workload-overhead.md) — decided

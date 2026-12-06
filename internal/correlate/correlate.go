@@ -51,6 +51,11 @@ type Config struct {
 	// join waits for it before it releases an http record by the clock
 	// (JavaJoinConfig.UpstreamHold, which must equal it): change both.
 	FuseWindowNS uint64
+	// MaxHeld bounds the events the queue holds behind a socket event
+	// still waiting for its fuse (decision #66); 0 means
+	// DefaultMaxHeld. Past it the oldest leave early, unresolved, and
+	// are counted (FuseCutShort).
+	MaxHeld int
 	// Clock stamps session, drop and end events; it defaults to BootNow.
 	Clock Clock
 	// Redaction masks secrets in exec argv (decision #9). nil means
@@ -84,6 +89,11 @@ type Config struct {
 }
 
 const defaultFuseWindowNS = 5_000_000_000
+
+// DefaultMaxHeld is the default cap of the held queue, in events. A held
+// event costs about 2 KB (task uq4: 0.8 GB for ~400 000 events), so the
+// default holds at most ~130 MB, an eighth of the 1 GiB cap.
+const DefaultMaxHeld = 65536
 
 // DefaultFuseWindowNS is the default fuse window, exported because it
 // delays every event behind a held socket event into the segment
@@ -125,6 +135,9 @@ type Correlator struct {
 	unpaired uint64
 	before   uint64 // exits of calls begun before tracing (BeforeTracing)
 	noPath   uint64
+	// fuseCut counts socket events released before their fuse window
+	// ran out because the held queue was full (queue.go, decision #66).
+	fuseCut uint64
 	// unattributed counts folded read/write records no fd instance
 	// explains (aggregate.go).
 	unattributed uint64
@@ -148,6 +161,9 @@ func New(cfg Config) *Correlator {
 	}
 	if cfg.FuseWindowNS == 0 {
 		cfg.FuseWindowNS = defaultFuseWindowNS
+	}
+	if cfg.MaxHeld <= 0 {
+		cfg.MaxHeld = DefaultMaxHeld
 	}
 	if cfg.Clock == nil {
 		cfg.Clock = BootNow
@@ -349,6 +365,14 @@ func (c *Correlator) Close() error {
 		return err
 	}
 	return c.cfg.Sink.Close()
+}
+
+// FuseCutShort is how many socket events left the queue unresolved
+// before their fuse window ran out, because the queue held MaxHeld
+// events (decision #66). They are in the trace; only a late peer's
+// conn id could have differed.
+func (c *Correlator) FuseCutShort() uint64 {
+	return c.fuseCut
 }
 
 // Graph returns the graph of everything emitted so far, sorted; an empty

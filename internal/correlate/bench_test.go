@@ -3,6 +3,7 @@ package correlate
 import (
 	"encoding/binary"
 	"io"
+	"runtime"
 	"testing"
 
 	"git.buetow.org/iormesh/internal/schema"
@@ -86,5 +87,41 @@ func BenchmarkSyscallBurst(b *testing.B) {
 	b.ReportMetric(float64(b.Elapsed().Nanoseconds())/(float64(b.N)/2), "ns/event")
 	if err := c.Close(); err != nil {
 		b.Fatal(err)
+	}
+}
+
+// BenchmarkHeldBurst is task lt4's measurement of decision #25's memory
+// item: a connection to an untraced peer, then a burst of write events
+// that all wait behind it for the fuse window (the 0.5 s burst of ~400 000
+// events task uq4 saw at 0.8 GB). It reports the heap in use at the burst's
+// end, the events still held and the cost per event, with the default cap
+// and with a cap no burst reaches (the queue as it was before decision
+// #66); run it with
+//
+//	go test ./internal/correlate -run '^$' -bench HeldBurst -benchtime 400000x
+func BenchmarkHeldBurst(b *testing.B) {
+	for _, tc := range []struct {
+		name string
+		max  int
+	}{{"capped", 0}, {"uncapped", 1 << 40}} {
+		b.Run(tc.name, func(b *testing.B) {
+			c := New(Config{Host: Host{ID: "h1", Project: "p"}, Sink: schema.NewNDJSONSink(io.Discard),
+				MaxHeld:  tc.max,
+				ProcInfo: func(pid uint32) (string, uint64) { return "java", 1000 + uint64(pid) }})
+			f := connectUntraced(&testing.T{}, c)
+			b.ReportAllocs()
+			b.ResetTimer()
+			for range b.N {
+				f.write(6, 1)
+			}
+			b.StopTimer()
+			var m runtime.MemStats
+			runtime.GC()
+			runtime.ReadMemStats(&m)
+			b.ReportMetric(float64(m.HeapInuse)/1e6, "heapMB")
+			b.ReportMetric(float64(len(c.queue)), "held")
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N), "ns/write")
+			runtime.KeepAlive(c)
+		})
 	}
 }
