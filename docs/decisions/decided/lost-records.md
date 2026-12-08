@@ -469,7 +469,7 @@ session never learned of.
       connection's last TCP transitions fire in softirq, as
       `internal/c/sock.c` records, so this is the likely way
       `handle_inet_sock_set_state` loses runs; which holder it met
-      was not measured. The test forces its skip this way since
+      was not measured. The test is built to force its skip this way since
       task 5v4: its loopback's receive side is steered to the CPU of
       a thread that holds the counter in a batch call
       ([testing/focused-checks.md](../../testing/focused-checks.md),

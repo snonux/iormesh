@@ -29,7 +29,8 @@ the 7.3 laptop as in task 4v4, in a clean detached worktree at
 b00fb98: once unchanged (the control, SHA-256 `52c3c2de...60b51`) and
 once with the working tree's diff of the test file applied
 (`761b4a4a...77599`); the commit differs from that diff in comments
-and in the test function's checks being moved into `checkSkipNamed`. The checksums and those of both BTF files were compared in the
+and in the test function's checks being moved into `checkSkipNamed`.
+The checksums and those of both BTF files were compared in the
 guest. They ran as root from `/opt/5v4/internal`, each run a process
 of its own, `-test.v -test.count=1 -test.run
 '^TestSkippedProgramNamed$'`.
