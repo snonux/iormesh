@@ -87,6 +87,8 @@ struct iormesh_target {
 // from a
 // host's size: a host can have more live processes (pid_max, threads-max),
 // and a pattern session there that outlasts their turnover fills the map.
+// The size stays 16384 all the same (the owner's decision, 2026-12-08, task
+// tu4): a documented limit of pattern sessions (docs/troubleshooting.md).
 //
 // A full map is never silent, but it loses targets. A userspace insert fails
 // loudly. A kernel-side insert counts a drop (exec.c; the summary's "lost

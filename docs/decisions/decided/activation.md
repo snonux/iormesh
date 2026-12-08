@@ -279,7 +279,12 @@ It settles what [#46](process-order.md) left open, uses
     execs of live processes leave 16384 `NONE` elements and 117 drops, and the
     matching exec after them is not adopted. No free path was added: every
     delete outside the process's own exit races a later exec, an adoption or
-    the pid's reuse; whether to size the map to the host instead is open.
+    the pid's reuse. The size stays 16384 (the owner's decision,
+    2026-12-08, task tu4, over a raise or a size taken from the host's
+    `threads-max`): a documented limit of pattern sessions, in
+    troubleshooting.md with its symptom. The owner's reason: the use
+    iormesh is for is one specific process plus the ones it interacts
+    with, and such a session holds only what it takes on.
     *posix_spawn and jspawnhelper* (`maps.h`): the JVM's child
     execs jspawnhelper (`PENDING(t1)`), which execs the app; the watch replaces
     `PENDING(t1)` with `PENDING(t2)` by exchange. The verdict on t1 finds
