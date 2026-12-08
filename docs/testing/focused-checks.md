@@ -265,21 +265,75 @@ Run it after any change to `internal/segment`'s events encoder.
 listed in `gatecmd.RootBPFTests`) forces real skipped runs without a
 helper program: two threads share one CPU. One updates a BPF hash
 map in a tight loop; a task inside a `bpf()` map syscall holds the
-recursion guard (`bpf_prog_active`) and can be preempted there. The
-other thread, in a private network namespace (`unshare(CLONE_NEWNET)`,
-its loopback brought up), sleeps 100 microseconds and connects and
-closes a TCP connection; each wake-up preempts the first thread, and
-the `inet_sock_set_state` tracepoint it hits then does not run
-`handle_inet_sock_set_state`. The test reads `Losses.Skipped` and wants
-that program named, its count no larger than `ProgramMisses` reads
-afterwards, and the programs' counts adding up to `Losses.Missed`. On the
-laptop (Linux 7.3, 8 CPUs) a run needs 5 to 6 seconds to see its first
-skip of the program and ends with 4 skips of it among 220 skipped runs
-of six programs (the dispatchers' dominate). It stops after 30 s and
-fails if the kernel never skipped one. The unit tests
+recursion guard (`bpf_prog_active`). The other thread, in a private
+network namespace (`unshare(CLONE_NEWNET)`, its loopback brought up),
+sleeps 100 microseconds and connects and closes a TCP connection; when
+the `inet_sock_set_state` tracepoint fires on that CPU while the first
+thread is inside the guard, `handle_inet_sock_set_state` is not run.
+The test reads `Losses.Skipped` and wants that program named, its count
+no larger than `ProgramMisses` reads afterwards, and the programs'
+counts adding up to `Losses.Missed`. The unit tests
 (`TestRecordSkipsPerProgram`, `TestSkippedRunsProgram`,
 `TestTallyNamesSkippedPrograms`, `TestReadProgSkips`) cover the rest
 without a kernel.
+
+The forcing depends on timing (task gu4). No way without timing was
+found (reasoned from what holds the guard, decision #67, not from a
+search of the kernel): a BPF program cannot make the kernel change a
+TCP state or enter a syscall while it runs, and no `bpf()` map call is
+known to do so inside the guard, so the tracepoint has to fire from a
+context that interrupts the guard's holder. No kernel's code keeps a task from
+being preempted while it holds the guard in a map call; whether it is
+preempted is the preemption model, and a tracepoint that fires from an
+interrupt on that CPU while the guard is held is skipped in every
+model (decision #67). On the laptop (Linux 7.3, `full (lazy)`) the
+holder is preempted inside the guard; on Rocky 9.9 the default mode is
+voluntary, so there the skip likely comes from interrupt context,
+which was not measured. The rule:
+
+- The test connects until the first skip of the program, for 30 s at
+  most, and logs the time and the connections it needed.
+- Without a skip it fails as `INCONCLUSIVE: the kernel skipped no run
+  of handle_inet_sock_set_state in 30s over N connections …`. It never
+  passes without the program named, and it is not skipped (the root
+  gate counts a skipped test as a failure, and should). An
+  INCONCLUSIVE failure says the kernel's scheduling gave no skip, not
+  that the tracer is wrong: run it again, and measure as below if it
+  repeats.
+
+Measured on the laptop (Linux 7.3.4, preemption `full (lazy)`, 8 CPUs,
+2026-12-06), each run alone in its process, the time from the first
+connection to the first skip:
+
+| Condition | Runs | With a skip | First skip, min | median | max |
+|---|---|---|---|---|---|
+| Alone | 30 | 30 | 16 ms | 0.24 s | 1.08 s |
+| Beside a `go test` loop, five packages | 30 | 30 | 8 ms | 0.23 s | 1.48 s |
+
+So the slowest first skip is 20 times under the bound. The loop ran
+continuously beside loaded runs 1 to 21 and only while the test ran
+beside 23 to 30 (22 is uncertain); other agents' builds ran on the
+laptop through both series. A run ends with 2 to 13 skips of the
+program (4 or 9 in most) beside the dispatchers', and takes 5 to 19 s
+in all, nearly all of it opening and closing the tracer.
+
+What the two threads add, from variants of the test built for the
+measurement (not in the repository):
+
+- Without the map-updating thread the skip still comes, later: after
+  573 to 5595 connections, 1 to 12 s (four runs), and only this
+  program is skipped. So the tracer's own programs hold the guard
+  often enough; the holder makes the skip come after 17 to 58
+  connections (three runs of the new form).
+- Without any connection of the test, one run still saw a skip of the
+  program after 2.1 s, from the laptop's other TCP traffic (the
+  tracepoint is host-wide). An idle host has no such traffic.
+- With the bound set to 0, so that nothing is forced, the test fails
+  as INCONCLUSIVE; before task gu4 it failed with "no skipped run of
+  handle_inet_sock_set_state in 30s", a plain failure.
+
+On el9 the test passed in the root gate of 2026-12-06 once; the time
+to the first skip is not measured there.
 
 Cost (decision #64), measured on the laptop, Linux 7.3, 2026-12-06:
 one `Tracer.Losses()` poll with the default probes attached takes 9.8
