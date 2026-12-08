@@ -120,4 +120,7 @@ wrote.
   which is what an exec without a fork leaves on 5.14; that 5.14
   leaves it is read from the upstream source (a vendor kernel may
   carry 6.2's change, which the comparison of the links does not
-  depend on). su4's tests were not run on el9.
+  depend on). `TestTimeNSOwnOffset` passed on el9 (task 4v4, 11 runs),
+  and Rocky 9.9's kernel does carry it: a probe found an exec without a
+  fork in the new namespace there, all threads with their leader
+  ([el9 run](../../testing/el9/review-fixes.md)).

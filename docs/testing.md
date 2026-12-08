@@ -124,6 +124,11 @@ then open only the part you need.
     2026-12-06)](testing/el9/java-marks.md) — the two Java mark tests
     and the three BTF fallback tests in one el9 run with Rocky's JDK
     25: all five pass.
+  - [Review fixes' root tests on el9 (task 4v4,
+    2026-12-08)](testing/el9/review-fixes.md) — the tests of qu4, tu4,
+    su4 and gu4 on el9: twelve pass in one run, the full `target_map`
+    measured on both kernels, `TestSkippedProgramNamed` inconclusive in
+    3 runs of 10, and the time-namespace thread probe for 3v4.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

@@ -458,7 +458,8 @@ session never learned of.
       preempts kernel code; their bodies were not read), unless
       `preempt=` on the command line chose another mode. Not checked:
       whether a rescheduling point lies inside the guarded part of a
-      map call, and no skip was measured on el9 for this decision.
+      map call. On el9 `TestSkippedProgramNamed` got a skip in 8 runs
+      of 11, after 3.5 to 28.7 s (task 4v4), which way was not read.
     - In every model the counter is per CPU, not per task: a
       tracepoint that fires from an interrupt on that CPU while the
       interrupted program or map call holds it is skipped. A

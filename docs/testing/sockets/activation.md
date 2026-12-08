@@ -144,7 +144,8 @@ checks is not the host's before it forces a pid with clone3's
   process's exit removes the entry and clears the bit again. Since
   task qu4 no race leaves that state; the test keeps the watch's
   guard. el9 (5.14): passed ([el9.md](../el9.md), the 2026-12-06
-  table); the two checks added with qu4 are not run there.
+  table), and with qu4's two checks on 2026-12-08
+  ([review-fixes.md](../el9/review-fixes.md)).
 - **`TestAdoptExitRace`** (task qu4, ut4's review): the race itself.
   The exit hook dropped a pid's entries and then cleared its hint
   bit; an adoption between the two left an element without its bit,
@@ -159,8 +160,8 @@ checks is not the host's before it forces a pid with clone3's
   left, the raced exit's `-U` behind a clear bit. The orders a
   kernel cannot be made to take are in the hint harness
   (`TestTargetHintScenarios`: every order of the two's steps, and
-  each half of the fix removed must fail). el9 (5.14) is not run:
-  no VM for this task.
+  each half of the fix removed must fail). el9 (5.14), with the fix:
+  11 runs of 11 pass ([review-fixes.md](../el9/review-fixes.md)).
 - **`TestAdoptDismiss`** (task wt4): a dismissal of an older exec
   leaves a later exec's `PENDING` word (`P-`); the dismissal of the
   exec's own makes it `NONE` (`N-`) in the kernel. It used to take
@@ -174,14 +175,15 @@ checks is not the host's before it forces a pid with clone3's
   `NONE` word costs. 24 processes exec once each, are dismissed and
   live on: `target_map` holds 24 elements, all `NONE`, no drop, and
   a matching exec after them is adopted; their exits free all 24.
-  With `IORMESH_DISMISS_HELD=16500` (not in the gate; about 50 s
+  With `IORMESH_DISMISS_HELD=16500` (not in the gate; about 30 s
   and 16500 `sleep` processes) it measures the full map: 16384
   `NONE` elements (`target_map`'s `max_entries`; task tu4 noted
   1443328 bytes of memlock, which the test does not read), 117
   drops (116 execs without room and the matching one),
   the matching exec not adopted, and no element left after the
-  exits. Laptop (7.3), 2026-12-07. el9 (5.14) is not run: no VM for
-  this task.
+  exits. Laptop (7.3), 2026-12-07; the same numbers on el9 (5.14)
+  and again on the laptop, 2026-12-08, the test's line read on both
+  ([review-fixes.md](../el9/review-fixes.md)).
 - **`TestAdoptSweep`** (flaw C): three words that never activated. The
   one whose pid has no process and the one whose process started after
   the bound (forked after the boot clock passed the next `/proc` tick)
@@ -215,9 +217,10 @@ checks is not the host's before it forces a pid with clone3's
   `not the process traced`, boot − mono an hour more. The fake-tree
   cases are `TestLearn` (`internal/boottime`),
   `TestFindMappedTimeNS` (`internal/agentspool`) and
-  `TestMonoOffsetRaw` (`internal/correlate`). El9 (5.14) is not run
-  for these: that its exec leaves the two namespaces apart is read
-  from the upstream source.
+  `TestMonoOffsetRaw` (`internal/correlate`). On el9 (5.14) the test
+  passes, 11 runs of 11; but that an exec leaves the two namespaces
+  apart is upstream 5.14's source; on Rocky 9.9's kernel an exec
+  joins them ([review-fixes.md](../el9/review-fixes.md), the probe).
 - **The session** (`internal/cli`): the fake tracer's `TakeOn` keeps
   the real order (identity, bound, pidfd check, word). A failed take-on
   removes nothing (`TestFailedAdoptionKeepsFollowedChild`,

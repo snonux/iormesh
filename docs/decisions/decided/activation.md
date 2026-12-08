@@ -234,7 +234,7 @@ It settles what [#46](process-order.md) left open, uses
     process, as the pid is not given out before this one is released; it costs
     two failed deletes per exit of a process with a set bit. Shown for every
     order of the two's steps in the hint harness, and raced in a kernel
-    (`TestAdoptExitRace`, 7.3; el9 not run).
+    (`TestAdoptExitRace`, 7.3 and el9's 5.14).
   - **Pending entries.** The exec watch inserts `PENDING(t)` only if the pid
     has no entry, or replaces a `PENDING` or `NONE` one by
     compare-and-exchange; it never replaces `UNANN` or `TRACED`, except an
@@ -275,7 +275,7 @@ It settles what [#46](process-order.md) left open, uses
     no pending entry: it is reported and counted as a drop (`lost records`,
     kernel), and a match finds no word to adopt, so that process is not traced;
     a target's child without room is not traced either, counted the same way.
-    Measured (`TestDismissedExecsHold`, 7.3; el9 not run): 16500 dismissed
+    Measured (`TestDismissedExecsHold`, 7.3 and el9's 5.14): 16500 dismissed
     execs of live processes leave 16384 `NONE` elements and 117 drops, and the
     matching exec after them is not adopted. No free path was added: every
     delete outside the process's own exit races a later exec, an adoption or

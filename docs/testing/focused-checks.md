@@ -288,8 +288,8 @@ preempted is the preemption model, and a tracepoint that fires from an
 interrupt on that CPU while the guard is held is skipped in every
 model (decision #67). On the laptop (Linux 7.3, `full (lazy)`) the
 holder is preempted inside the guard; on Rocky 9.9 the default mode is
-voluntary, so there the skip likely comes from interrupt context,
-which was not measured. The rule:
+voluntary, so there the skip likely comes from interrupt context;
+which way was not read, how long is measured (below). The rule:
 
 - The test connects until the first skip of the program, for 30 s at
   most, and logs the time and the connections it needed.
@@ -332,8 +332,10 @@ measurement (not in the repository):
   as INCONCLUSIVE; before task gu4 it failed with "no skipped run of
   handle_inet_sock_set_state in 30s", a plain failure.
 
-On el9 the test passed in the root gate of 2026-12-06 once; the time
-to the first skip is not measured there.
+On el9 (5.14, voluntary, a 4-CPU guest; task 4v4, 2026-12-08) the
+bound is at its edge: of 11 runs 8 saw a skip, the first after 3.5 to
+28.7 s (median 21.5 s), and 3 failed as INCONCLUSIVE
+([el9/review-fixes.md](el9/review-fixes.md#repeats)); task 5v4.
 
 Cost (decision #64), measured on the laptop, Linux 7.3, 2026-12-06:
 one `Tracer.Losses()` poll with the default probes attached takes 9.8

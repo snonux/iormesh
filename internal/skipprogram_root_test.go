@@ -50,9 +50,11 @@ import (
 //     12 s (four runs), the tracer's own programs holding the guard.
 //   - el9 (Rocky 9.9, 5.14): the default preemption mode is "voluntary",
 //     so the holder is likely not preempted there and the skip comes
-//     from interrupt context. The test passed there once (the root gate
-//     of 2026-12-06); which way the skip came and how long it needs
-//     there are not measured.
+//     from interrupt context; which way it comes is not measured. How
+//     long it needs is (task 4v4, a 4-CPU KVM guest, 11 runs): 8 saw a
+//     skip, the first after 3.5 to 28.7 s (median 21.5 s), and 3 saw
+//     none in skipForcingBound and failed as INCONCLUSIVE. So the bound
+//     is at its edge there (task 5v4; docs/testing/el9/review-fixes.md).
 //
 // So a run that forces no skip proves nothing about the tracer, and the
 // tracer can do nothing about it: whether the kernel skips is the
