@@ -47,9 +47,11 @@ import (
 // host-wide bpf_prog_active guard, held by a kprobe or another classic
 // tracepoint program on that CPU (raw tracepoint, fentry, XDP and tc
 // programs do not hold it, decision #67) or by a task inside a bpf() map
-// syscall, preempted or interrupted there. Those are the programs whose
-// misses are read here (Tracer.progs): the tail-called
-// handlers are never skipped on their own. A dispatcher is skipped before
+// syscall, preempted or interrupted there. The misses read here are
+// those of every program the kernel runs itself (Tracer.progs: the classic
+// tracepoint programs and the raw tracepoint ones, whose own per-program
+// guard el9 and current kernels count too); the tail-called handlers are
+// never skipped on their own. A dispatcher is skipped before
 // it reads the syscall number, so its misses count every syscall of every
 // process on that CPU, traced kind or not.
 

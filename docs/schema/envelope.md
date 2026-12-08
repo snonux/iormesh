@@ -456,8 +456,10 @@ stays gap-free.
   recursion guard skips a tracepoint program while its guard is
   raised on that CPU — since task 8e4 the host-wide one of the
   syscall dispatchers and other classic tracepoint programs,
-  held by another BPF program or by a task preempted inside a
-  `bpf()` map syscall (output-contract.md, "Syscall handlers run behind
+  held by a kprobe or another classic tracepoint program, a perf
+  overflow program, or a task inside a `bpf()` map element call,
+  preempted or interrupted there (not by every BPF program:
+  decisions.md #67; output-contract.md, "Syscall handlers run behind
   `raw_syscalls` dispatchers"); a skip of a target's call loses
   the one record, or the one folded call, that run would have
   written. But the skip comes before the program's target

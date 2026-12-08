@@ -319,8 +319,10 @@ session never learned of.
   2026-12-06. Decided before the code.
 
   **What it settles.** The kernel skips a classic tracepoint program
-  while another BPF program (or a task preempted inside a `bpf()` map
-  syscall) holds its recursion guard on that CPU, and counts it only as
+  while its recursion guard is raised on that CPU (who raises it is in
+  #67: a kprobe or another classic tracepoint program, a perf overflow
+  program, or a task inside a `bpf()` map element call, preempted or
+  interrupted there; not every BPF program), and counts it only as
   the program's `recursion_misses` (Linux 5.12+; classic tracepoints from
   about 6.7, in el9's backport too). Until now a session summed the
   counters of all attached programs: "skipped runs N", and one unnamed

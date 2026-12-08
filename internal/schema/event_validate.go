@@ -33,8 +33,22 @@ func (e *Event) Validate() error {
 	if err := e.validatePayloads(); err != nil {
 		return err
 	}
-	// The host-level args belong to their kind alone: a lost count on a
-	// read, say, would make "sum args.lost" over a trace lie.
+	if err := e.validateArgOwners(); err != nil {
+		return err
+	}
+	if e.StackID != nil && *e.StackID == 0 {
+		return invalidf("stack_id 0: stack table ids start at 1")
+	}
+	if err := e.validateIPCArgs(); err != nil {
+		return err
+	}
+	return e.validateKindArgs()
+}
+
+// validateArgOwners checks the args that belong to one kind alone. The
+// host-level ones first: a lost count on a read, say, would make "sum
+// args.lost" over a trace lie.
+func (e *Event) validateArgOwners() error {
 	if (e.Args.Lost != nil || e.Args.DropReason != nil) && e.Event != KindDrop {
 		return invalidf("args.lost or args.drop_reason on a %s event (drop only)", e.Event)
 	}
@@ -51,13 +65,7 @@ func (e *Event) Validate() error {
 	if e.Args.Argv != nil && e.Event != KindExec && e.Event != KindAttach {
 		return invalidf("args.argv on a %s event (exec or attach only)", e.Event)
 	}
-	if e.StackID != nil && *e.StackID == 0 {
-		return invalidf("stack_id 0: stack table ids start at 1")
-	}
-	if err := e.validateIPCArgs(); err != nil {
-		return err
-	}
-	return e.validateKindArgs()
+	return nil
 }
 
 // validatePayloads keeps the nested objects with their kind: the Java

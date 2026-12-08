@@ -4,9 +4,14 @@ import "fmt"
 
 // SkipEffect says what can be missing from a trace because the kernel
 // skipped runs of the named BPF program (a skipped_runs drop's
-// args.program, task hs4). The kernel skips a tracepoint program, without
-// a word, while another BPF program runs on the CPU; the run's record is
-// then never written. The text is derived here, not stored in the trace,
+// args.program, task hs4). The kernel skips a tracepoint program while
+// its recursion guard is raised on the CPU (decisions.md #67 lists who
+// raises it; not every BPF program does) and only counts the skip
+// (recursion_misses); the run's record is never written. An exec or exit
+// program does more than write a record (the pattern session's exec watch,
+// the target entry's removal), so the texts name the record that can be
+// missing, not every consequence. The text is derived here, not stored in
+// the trace,
 // so every reader (the session's summary, `iormeshctl`'s health lines)
 // words it the same, and an unknown program still gets the general
 // statement. A skip comes before the program's target filter, so every

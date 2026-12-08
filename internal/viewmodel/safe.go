@@ -28,27 +28,7 @@ func safeModel(m Model) Model {
 	m.Run.Projects, m.Run.Hosts = safeAll(m.Run.Projects), safeAll(m.Run.Hosts)
 	m.Run.Window = s(m.Run.Window) // build's own text, but read back from a file
 	h := &m.Health
-	h.Sessions = slices.Clone(h.Sessions)
-	for i := range h.Sessions {
-		x := &h.Sessions[i]
-		x.Project, x.Host, x.FQDN, x.ID, x.End = s(x.Project), s(x.Host), s(x.FQDN), s(x.ID), s(x.End)
-		x.HostID = s(x.HostID)
-	}
-	h.Clocks = slices.Clone(h.Clocks)
-	for i := range h.Clocks {
-		h.Clocks[i].HostA, h.Clocks[i].HostB = s(h.Clocks[i].HostA), s(h.Clocks[i].HostB)
-	}
-	// A program name comes from a trace, so the effect text derived from
-	// it (an unknown program's names it) is as untrusted.
-	h.SkippedPrograms = slices.Clone(h.SkippedPrograms)
-	for i := range h.SkippedPrograms {
-		h.SkippedPrograms[i].Program, h.SkippedPrograms[i].Effect = s(h.SkippedPrograms[i].Program), s(h.SkippedPrograms[i].Effect)
-	}
-	h.BadSegments = slices.Clone(h.BadSegments)
-	for i := range h.BadSegments {
-		h.BadSegments[i].Name, h.BadSegments[i].Error = s(h.BadSegments[i].Name), s(h.BadSegments[i].Error)
-	}
-	h.Ignored = safeAll(h.Ignored)
+	safeHealth(h)
 	m.Services = slices.Clone(m.Services)
 	for i := range m.Services {
 		x := &m.Services[i]
@@ -76,6 +56,35 @@ func safeModel(m Model) Model {
 	}
 	m.Routes, h.RouteFlags = safeRoutes(m.Routes, h.RouteFlags)
 	return m
+}
+
+// safeHealth makes h's strings terminal-safe in place, on clones of its
+// slices so the caller's model is not written through. Route flags are
+// done with the routes (safeRoutes). A function of its own since the
+// skipped programs (task hs4) took safeModel past fifty lines.
+func safeHealth(h *Health) {
+	s := termsafe.String
+	h.Sessions = slices.Clone(h.Sessions)
+	for i := range h.Sessions {
+		x := &h.Sessions[i]
+		x.Project, x.Host, x.FQDN, x.ID, x.End = s(x.Project), s(x.Host), s(x.FQDN), s(x.ID), s(x.End)
+		x.HostID = s(x.HostID)
+	}
+	h.Clocks = slices.Clone(h.Clocks)
+	for i := range h.Clocks {
+		h.Clocks[i].HostA, h.Clocks[i].HostB = s(h.Clocks[i].HostA), s(h.Clocks[i].HostB)
+	}
+	// A program name comes from a trace, so the effect text derived from
+	// it (an unknown program's names it) is as untrusted.
+	h.SkippedPrograms = slices.Clone(h.SkippedPrograms)
+	for i := range h.SkippedPrograms {
+		h.SkippedPrograms[i].Program, h.SkippedPrograms[i].Effect = s(h.SkippedPrograms[i].Program), s(h.SkippedPrograms[i].Effect)
+	}
+	h.BadSegments = slices.Clone(h.BadSegments)
+	for i := range h.BadSegments {
+		h.BadSegments[i].Name, h.BadSegments[i].Error = s(h.BadSegments[i].Name), s(h.BadSegments[i].Error)
+	}
+	h.Ignored = safeAll(h.Ignored)
 }
 
 // safeLifeline is l with its strings terminal-safe.
