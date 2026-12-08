@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -53,22 +54,39 @@ var adoptChecks = map[string]func(first *classWorker) error{
 	"stale-exec":   checkStaleExec,
 	"exit-race":    checkExitRace,
 	"dismiss":      checkDismiss,
+	"dismiss-held": checkDismissHeld,
 }
 
 // runAdoptCheck runs the check name in a private PID namespace.
 func runAdoptCheck(t *testing.T, name string) { runAdoptCheckIn(t, name, nil) }
 
+// runAdoptCheckFor is runAdoptCheck with its own time limit.
+func runAdoptCheckFor(t *testing.T, name string, limit time.Duration) {
+	runAdoptCheckLimit(t, name, nil, limit)
+}
+
 // runAdoptCheckIn is runAdoptCheck with more unshare flags (runInNS).
 func runAdoptCheckIn(t *testing.T, name string, flags []string) {
+	runAdoptCheckLimit(t, name, flags, adoptNSLimit)
+}
+
+// runAdoptCheckLimit is runAdoptCheckIn with the check's time limit.
+func runAdoptCheckLimit(t *testing.T, name string, flags []string, limit time.Duration) {
 	requireRoot(t)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
 	env := []string{classRoleEnv + "=" + classInit, nsTracerEnv + "=" + classAdopt, adoptCheckEnv + "=" + name}
-	out, err := runInNS(t, adoptNSLimit, flags, env, self, "-test.run=^$")
+	out, err := runInNS(t, limit, flags, env, self, "-test.run=^$")
 	if err != nil || !bytes.Contains(out, []byte("ok: "+name)) {
 		t.Fatalf("namespace tracer: %v\n%s", err, out)
+	}
+	// A check's measurement is its result (TestDismissedExecsHold).
+	for line := range strings.Lines(string(out)) {
+		if strings.HasPrefix(line, "measured: ") {
+			t.Log(strings.TrimSpace(line))
+		}
 	}
 }
 
@@ -511,6 +529,147 @@ func checkDismiss(first *classWorker) error {
 		return fmt.Errorf("entries %s after a stale dismissal, %s after the exec's own; want P-, N-", later, own)
 	}
 	return nil
+}
+
+// dismissHeldEnv sets how many processes TestDismissedExecsHold starts, in
+// place of dismissHeldProcs: more than targetMapEntries for the measurement
+// of the full map (task tu4), which is too heavy for the gate.
+const dismissHeldEnv = "IORMESH_DISMISS_HELD"
+
+const (
+	// dismissHeldProcs is the gate's number of processes.
+	dismissHeldProcs = 24
+	// dismissHeldBase is the first pid they get.
+	dismissHeldBase = 1000
+	// targetMapEntries is target_map's max_entries (maps.h).
+	targetMapEntries = 16384
+)
+
+// TestDismissedExecsHold (task tu4, wt4's review): what a dismissal costs.
+// The dismissed exec's word is NONE, and its element stays until the
+// process's group-dead exit: only that deletes, as a BPF hash map has no
+// compare-and-delete and a delete by key could take a later word (decision
+// #51). So a pattern session's target_map holds one element per live
+// process that exec'd since it began and was dismissed. N such processes
+// hold N elements, all NONE, without a drop, and their exits free them all.
+//
+// With IORMESH_DISMISS_HELD above target_map's 16384 entries the same check
+// measures the full map: every exec past the room is still reported, each
+// counts one drop and has no entry, so a verdict cannot adopt it.
+func TestDismissedExecsHold(t *testing.T) {
+	limit := adoptNSLimit
+	if n := dismissHeldCount(); n > dismissHeldProcs {
+		limit += time.Duration(n) * 20 * time.Millisecond
+	}
+	runAdoptCheckFor(t, "dismiss-held", limit)
+}
+
+// dismissHeldCount is dismissHeldEnv's number, or dismissHeldProcs.
+func dismissHeldCount() int {
+	if n, err := strconv.Atoi(os.Getenv(dismissHeldEnv)); err == nil && n > 0 {
+		return n
+	}
+	return dismissHeldProcs
+}
+
+func checkDismissHeld(first *classWorker) error {
+	tr, err := openAdoptTracer(ibpf.Config{ExecWatch: true})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tr.Close() }()
+	n := dismissHeldCount()
+	held, err := dismissExecs(tr, first, n)
+	if err != nil {
+		return err
+	}
+	if n > targetMapEntries {
+		// Report only: the measurement's numbers are its result.
+		fmt.Printf("measured: %d execs dismissed, %d NONE elements, %d other, %d drops, %d not adopted\n",
+			n, held.none, held.other, held.drops, held.lost)
+	}
+	// The matching exec after them is one more that needs room: with none
+	// it is a drop too, and lost.
+	want := dismissHeld{none: min(n, targetMapEntries), drops: uint64(max(n+1-targetMapEntries, 0))}
+	if n >= targetMapEntries {
+		want.lost = 1
+	}
+	if held != want {
+		return fmt.Errorf("%d dismissed execs of live processes: %+v, want %+v", n, held, want)
+	}
+	for i := range n {
+		if _, err := first.do("kill %d", dismissHeldBase+i); err != nil {
+			return err
+		}
+	}
+	if left, err := targetWords(tr); err != nil || left != (dismissHeld{}) {
+		return fmt.Errorf("after the exits of all %d: %+v (%v), want no element", n, left, err)
+	}
+	return nil
+}
+
+// dismissHeld is what target_map holds: elements with a NONE word and with
+// any other, the kernel's drops, and whether one more exec, a matching one,
+// was not adopted (0 or 1).
+type dismissHeld struct {
+	none, other int
+	drops       uint64
+	lost        int
+}
+
+// dismissExecs has n processes exec once each, at dismissHeldBase and up,
+// dismisses each exec as a pattern session does one that does not match,
+// and leaves them running. Then one more process execs, whose exec matches:
+// it is adopted if its pending entry had room. That one is killed again.
+func dismissExecs(tr *ibpf.Tracer, first *classWorker, n int) (dismissHeld, error) {
+	for i := range n {
+		pid := uint32(dismissHeldBase + i)
+		ev, err := execAt(tr, first, pid)
+		if err != nil {
+			return dismissHeld{}, fmt.Errorf("exec %d of %d: %w", i+1, n, err)
+		}
+		if err := tr.IgnoreExec(pid, ev.Time); err != nil {
+			return dismissHeld{}, err
+		}
+	}
+	held, err1 := targetWords(tr)
+	match := uint32(dismissHeldBase + n)
+	ev, err2 := execAt(tr, first, match)
+	if err := errors.Join(err1, err2); err != nil {
+		return dismissHeld{}, err
+	}
+	_, adopted, err3 := tr.AdoptExec(match, ev.Time)
+	_, err4 := first.do("kill %d", match)
+	losses, err5 := tr.Losses()
+	if !adopted {
+		held.lost = 1
+	}
+	held.drops = losses.Kernel
+	return held, errors.Join(err3, err4, err5)
+}
+
+// targetWords counts target_map's elements: those with a NONE word and the
+// others.
+func targetWords(tr *ibpf.Tracer) (dismissHeld, error) {
+	var held dismissHeld
+	m, err := tracerMap(tr, "target_map")
+	if err != nil {
+		return held, err
+	}
+	it := m.Iterator()
+	for it.Next() {
+		pid := *(*uint32)(unsafe.Pointer(&it.Key()[0]))
+		v, ok, err := getTarget(tr, pid)
+		switch {
+		case err != nil:
+			return held, err
+		case ok && v.Word>>62 == rawNone:
+			held.none++
+		case ok:
+			held.other++
+		}
+	}
+	return held, it.Err()
 }
 
 // clearHintBit clears pid's bit of the kernel's hint bitmap, as the exit

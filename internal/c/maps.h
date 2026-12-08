@@ -44,8 +44,11 @@
 // filter() counts every record the process would have produced in gap - the
 // attach gap (docs/implementation.md M2 step 2) - and userspace either turns
 // the entry UNANN with the exec's time as its bound, which the process then
-// activates (decision #51), and reports gap as an attach_gap drop, or deletes
-// it. A PENDING word's time is the exec's, a bound (unique, iormesh_take_bound)
+// activates (decision #51), and reports gap as an attach_gap drop, or
+// dismisses it: the kernel makes the word NONE (IORMESH_OP_DISMISS, userop.c),
+// which counts no gap, and the element stays until the process exits
+// (target_map below has what that costs). A PENDING word's time is the
+// exec's, a bound (unique, iormesh_take_bound)
 // that is also the record's time, so userspace's verdict acts only on the
 // pending entry of the exec it judged and never on a newer one (a posix_spawn
 // child exec's jspawnhelper and then the app, two execs of one pid in quick
@@ -63,10 +66,34 @@ struct iormesh_target {
 // session, waiting for userspace's verdict (struct iormesh_target above).
 // The followed processes are in follow_map below. The
 // sched_process_exit handler removes a process's entry once its whole thread
-// group is dead, so a reused PID never inherits it. 16384 entries leave room
-// for process trees and for the pending entries of a burst of host-wide execs
-// that userspace has not judged yet; a full map makes a userspace insert fail
-// loudly and a kernel-side insert count a drop (exec.c), never silently.
+// group is dead, so a reused PID never inherits it. Nothing else deletes
+// one: a BPF hash map has no compare-and-delete, and a delete by key after a
+// look at the word can take a word written meanwhile, a later exec's, an
+// adoption's or, the pid reused, another process's (decision #51, tasks wt4
+// and tu4). So a dismissed exec keeps its element, with a NONE word, as long
+// as its process lives; a later exec of that process reuses it in place
+// (exec.c, iormesh_put_pending).
+//
+// The budget (task tu4): max_entries is the most live processes the map can
+// hold: every target, and in a pattern session every process that exec'd
+// since the session began and has not exited, whatever the verdict on it. A
+// session without a pattern holds only what it took on. Until task wt4 a
+// dismissed exec's entry was deleted at once, and the map held the targets
+// and the execs not judged yet. The kernel preallocates: 72 bytes an element
+// and 16 a bucket, 1.4 MiB for 16384. That number is not derived from a
+// host's size: a host can have more live processes (pid_max, threads-max),
+// and a pattern session there that outlasts their turnover fills the map.
+//
+// A full map is never silent, but it loses targets. A userspace insert fails
+// loudly. A kernel-side insert counts a drop (exec.c; the summary's "lost
+// records", kernel): an exec without room has no pending entry, it is still
+// reported, and a match then finds no word to adopt, so that process is not
+// traced; a target's child without room is not traced either. Measured on
+// 7.3 (TestDismissedExecsHold with IORMESH_DISMISS_HELD=16500): 16500
+// processes exec once each, are dismissed and live on; the map holds 16384
+// NONE elements (memlock 1443328 bytes), 116 execs and a matching one after
+// them count 117 drops, the matching one is not adopted, and the exits of
+// all free every element. el9 (5.14) not measured.
 struct {
     __uint(type, BPF_MAP_TYPE_HASH);
     __uint(max_entries, 16384);

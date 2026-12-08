@@ -11,8 +11,10 @@
 // added per call (task 9f4, s3-overhead.md). A bit per pid answers "surely
 // not a target" with one inlined array access; only a set bit goes on to the
 // hash lookup, which stays the authority (state, gap counting). A bit set
-// without an entry - a pid userspace removed, a pending exec it dismissed -
-// costs only that lookup; an entry without a bit would be a target nobody
+// without an entry - a pid userspace removed, an adoption that wrote
+// nothing - costs only that lookup, and so does the bit of a dismissed
+// exec, whose entry stays with a NONE word until its process exits (maps.h,
+// target_map); an entry without a bit would be a target nobody
 // traces, and one no exit removes, so every insert sets the bit first, and
 // userspace's, which can meet the process's exit hook, again after it
 // (userop.c, iormesh_adopt, task qu4).

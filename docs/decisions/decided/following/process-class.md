@@ -12,7 +12,9 @@ Part of [Following local peers](../following.md), in
 
   - **Two maps are the class.** `target_map` holds the targets and
     the execs that wait for a verdict, with its 16384 entries, as
-    before. `follow_map` holds the followed processes, and its 8192
+    before (*since task wt4* also the dismissed execs of processes
+    that still live: [#51](../activation.md), "the budget").
+    `follow_map` holds the followed processes, and its 8192
     entries are their budget. `target_map` wins if a pid is in both,
     so nothing can lower a target to followed. Explicit targets and
     pattern matches go into `target_map`, followed peers into

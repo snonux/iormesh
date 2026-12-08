@@ -141,7 +141,10 @@ func adoptExec(m targetStore, pid uint32, at uint64, verdict func() (bool, error
 }
 
 // IgnoreExec dismisses the exec reported by an ExecArgvEvent, made at
-// since: its pending word becomes NONE, so the process costs nothing more.
+// since: its pending word becomes NONE, so no gap is counted for the
+// process any more. It still costs what its set hint bit costs, the map
+// lookups of each of its syscalls, as before wt4, and now one element of
+// target_map until it exits (maps.h has the budget, task tu4).
 // A word that is traced, or pending for a later exec of pid, stays — the
 // process was adopted already, or a newer exec (jspawnhelper's JVM, sh -c
 // 'exec java …') still awaits its own verdict. The kernel does it, by a
@@ -152,7 +155,8 @@ func adoptExec(m targetStore, pid uint32, at uint64, verdict func() (bool, error
 // lost the records the process made while the entry was out, uncounted,
 // and could delete a newcomer's entry (a process reusing the pid) in the
 // put-back's last step. The entry stays as a NONE word, as after a watch's
-// withdrawal, until the process's exit or a later exec's watch replaces it.
+// withdrawal, until the process's exit removes it; a later exec's watch
+// replaces the word in place.
 // It needs no lookup-and-delete (hash maps, 5.14): the operation is a
 // program's test run (5.10), so el9 and older kernels take the same path.
 func (t *Tracer) IgnoreExec(pid uint32, since uint64) error {

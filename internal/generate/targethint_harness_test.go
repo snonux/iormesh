@@ -52,8 +52,9 @@ import (
 //	          one's exit runs just before, and once after all of them. P
 //	          is put back in between, so each has the same entries, and
 //	          P's hint and all maps are then those of the first one
-//	drop P    userspace deleting P's target_map entry alone (a dismissed
-//	          exec)
+//	drop P    userspace deleting P's target_map entry alone (RemoveTarget;
+//	          a dismissed exec's was deleted so until task wt4, and is a
+//	          NONE word now)
 //	racef P   one group-dead exit of P against one adoption of P as a
 //	          followed process (userop.c, iormesh_adopt), in every order
 //	          of their steps (task qu4): each look at the hint, each
@@ -421,7 +422,7 @@ var targetHintScenarios = []targetHintScenario{
 		{"hint 101", "1"}, {"hint 100", "0"}, {"entries 0", "1"},
 	}},
 	// Task qu4. A followed process taken on, one in both maps, a bit
-	// without an entry (a dismissed exec) and a pid nothing knows: no
+	// without an entry (a pid userspace removed) and a pid nothing knows: no
 	// order leaves an entry without its bit, and the neighbour keeps its.
 	{name: "an adoption racing the exit leaves no entry without its bit", steps: []targetHintStep{
 		{"follow 100", "ok"}, {"follow 101", "ok"}, {"racef 100", "ok"}, {"hint 101", "1"},
@@ -440,7 +441,7 @@ var targetHintScenarios = []targetHintScenario{
 // the code before decision #51 (the double exit then borrows pid 101's bit,
 // two setters carry into it), a followed entry or a target entry that
 // stays, so its room is never free again, a clear that waits for a
-// deleted entry, which leaves a dismissed exec's bit set, and a second read
+// deleted entry, which leaves a removed pid's bit set, and a second read
 // of the group's death after the exit record's, which on el9 dropped the
 // entries before the last thread's exit (task vq4).
 var targetHintMutations = map[string]struct{ file, from, to, catch string }{

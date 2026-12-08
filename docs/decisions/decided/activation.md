@@ -262,7 +262,24 @@ It settles what [#46](process-order.md) left open, uses
     the kernel, and any other word stays. The earlier lookup-and-delete with a
     put-back lost the records made while the entry was out, uncounted, and its
     last step could delete a newcomer's entry. The `NONE` word stays as after a
-    withdrawal. *posix_spawn and jspawnhelper* (`maps.h`): the JVM's child
+    withdrawal, and holds its element as long as the process lives: only the
+    group-dead exit deletes, since a hash map has no compare-and-delete and a
+    delete by key after the exchange could take a later exec's word, an
+    adoption's, or a newcomer's entry. *The budget (task tu4, wt4's review):*
+    so a pattern session's `target_map` holds one element per live process that
+    exec'd since the session began, dismissed or not (a later exec of the same
+    process reuses its element), where before wt4 it held the targets and the
+    execs not judged yet. Its 16384 entries (1.4 MiB, preallocated) are a hard
+    limit on those processes, not derived from the host. Past it an exec gets
+    no pending entry: it is reported and counted as a drop (`lost records`,
+    kernel), and a match finds no word to adopt, so that process is not traced;
+    a target's child without room is not traced either, counted the same way.
+    Measured (`TestDismissedExecsHold`, 7.3; el9 not run): 16500 dismissed
+    execs of live processes leave 16384 `NONE` elements and 117 drops, and the
+    matching exec after them is not adopted. No free path was added: every
+    delete outside the process's own exit races a later exec, an adoption or
+    the pid's reuse; whether to size the map to the host instead is open.
+    *posix_spawn and jspawnhelper* (`maps.h`): the JVM's child
     execs jspawnhelper (`PENDING(t1)`), which execs the app; the watch replaces
     `PENDING(t1)` with `PENDING(t2)` by exchange. The verdict on t1 finds
     `PENDING(t2)` and does nothing, match or not; the verdict on t2 is the
@@ -286,9 +303,11 @@ It settles what [#46](process-order.md) left open, uses
     fork records: nothing goes untraced. And no entry can have
     vanished without a trace: hash maps evict nothing (not LRU); a
     full map refuses a new entry, so the process never had one and
-    is not traced; an entry removed by userspace (drain, a verdict's
-    dismissal) or by an exit leaves the hint bit set until the
-    pid's group-dead exit, so "no bit" excludes it; a creator
+    is not traced; a word that a dismissal, a withdrawal or a
+    refusal made `NONE` stays in the map with its hint bit, and an
+    entry userspace deletes (a followed process made a target,
+    `RemoveTarget`) leaves the bit set, until the pid's group-dead
+    exit, which alone clears it, so "no bit" excludes them; a creator
     outside the tracer's namespace makes no record; an exec keeps
     the pid and the start, also a non-leader's (#47); a start of 0
     is not exact and gives unknown; a pid beyond the hint bitmap

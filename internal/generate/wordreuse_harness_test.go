@@ -352,8 +352,22 @@ static long sim_run(const char *name) {
         sim_word(IORMESH_STATE_PENDING, b = iormesh_take_bound());
         return iormesh_verdict(CHILD, b);
     }
-    if (!strcmp(name, "dismiss")) {
-        sim_word(IORMESH_STATE_PENDING, b = iormesh_take_bound());
+    if (!strncmp(name, "dismiss", 7)) {
+        // The dismissed exec's own pending word, or what a dismissal must
+        // leave as it is (review of task wt4): the word of that exec's
+        // time once a verdict adopted it (UNANN) or as a traced one, a
+        // later exec's pending word, and no entry at all.
+        b = iormesh_take_bound();
+        if (!strcmp(name, "dismiss"))
+            sim_word(IORMESH_STATE_PENDING, b);
+        else if (!strcmp(name, "dismiss_unann"))
+            sim_word(IORMESH_STATE_UNANN, b);
+        else if (!strcmp(name, "dismiss_traced"))
+            sim_word(IORMESH_STATE_TRACED, b);
+        else if (!strcmp(name, "dismiss_later"))
+            sim_word(IORMESH_STATE_PENDING, iormesh_take_bound());
+        else if (strcmp(name, "dismiss_absent"))
+            return -1;
         return iormesh_dismiss(CHILD, b);
     }
     if (!strncmp(name, "withdraw", 8)) {
@@ -445,6 +459,12 @@ var wordReuseScenarios = []forkClassScenario{
 	{"verdict, reused", "verdict 1", "0 U- 0 0 0 ="},
 	{"dismiss", "dismiss 0", "1 N- 0 0 0"},
 	{"dismiss, reused", "dismiss 1", "0 U- 0 0 0 ="},
+	// A dismissal acts on exactly PENDING(t) (review of task wt4): a word
+	// of the same time in another state, a later exec's, and no entry stay.
+	{"dismiss, adopted word", "dismiss_unann 0", "0 U- 0 0 0"},
+	{"dismiss, traced word", "dismiss_traced 0", "0 T- 0 0 0"},
+	{"dismiss, later exec", "dismiss_later 0", "0 P- 0 0 0"},
+	{"dismiss, no entry", "dismiss_absent 0", "0 -- 0 0 0"},
 	{"withdraw target", "withdraw 0", "1 N- 0 0 0"},
 	{"withdraw target, reused", "withdraw 1", "0 U- 0 0 0 ="},
 	{"withdraw followed, reused", "withdraw_followed 1", "0 -U 0 0 0 ="},
@@ -489,6 +509,12 @@ var wordReuseMutations = map[string]struct{ from, to, catch string }{
 	"the dismissal writes blindly": {
 		"__sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_NONE, t)) == w",
 		blindWrite("&e->word", "IORMESH_WORD(IORMESH_STATE_NONE, t)", "1"), "dismiss, reused"},
+	// Review of task wt4: the state is part of what a dismissal compares.
+	"the dismissal takes any word of the exec's time": {
+		"__sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_NONE, t)) == w",
+		"(w = *(volatile __u64 *)&e->word, IORMESH_WORD_TIME(w) == t &&\n" +
+			"            __sync_val_compare_and_swap(&e->word, w, IORMESH_WORD(IORMESH_STATE_NONE, t)) == w)",
+		"dismiss, adopted word"},
 	"the withdrawal writes blindly": {
 		"!wp || __sync_val_compare_and_swap(wp, w, IORMESH_WORD(IORMESH_STATE_NONE, IORMESH_WORD_TIME(w))) != w",
 		"!wp || " + blindWrite("wp", "IORMESH_WORD(IORMESH_STATE_NONE, IORMESH_WORD_TIME(w))", "0"),

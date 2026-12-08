@@ -72,7 +72,9 @@
 // kernel made while the entry was out were lost, uncounted, and the put-back
 // could delete a newcomer's entry. The gap stays in the NONE entry, which a
 // later exec's PENDING word replaces (iormesh_put_pending) and the
-// process's group-dead exit removes.
+// process's group-dead exit removes. Until then it holds its element of
+// target_map: there is no delete here, as none can be made conditional on
+// the word (maps.h, target_map, has the budget that follows; task tu4).
 #define IORMESH_OP_DISMISS 9
 
 // IORMESH_OP_ADOPT's answers, by the word it found:

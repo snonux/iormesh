@@ -166,7 +166,21 @@ checks is not the host's before it forces a pid with clone3's
   exec's own makes it `NONE` (`N-`) in the kernel. It used to take
   the entry out and put it back, losing the records made meanwhile
   and risking a newcomer's entry; the entry was deleted (`--`).
-  el9 (5.14) is not checked yet.
+  el9 (5.14): passed ([el9.md](../el9.md), the 2026-12-06 table).
+  The other words a dismissal must leave (the exec's own once
+  adopted or traced, no entry) are in the word harness
+  (`TestWordReuseScenarios`, "dismiss, …"; task tu4).
+- **`TestDismissedExecsHold`** (task tu4, wt4's review): what the
+  `NONE` word costs. 24 processes exec once each, are dismissed and
+  live on: `target_map` holds 24 elements, all `NONE`, no drop, and
+  a matching exec after them is adopted; their exits free all 24.
+  With `IORMESH_DISMISS_HELD=16500` (not in the gate; about 50 s
+  and 16500 `sleep` processes) it measures the full map: 16384
+  `NONE` elements (`target_map`'s `max_entries`; memlock 1443328
+  bytes), 117 drops (116 execs without room and the matching one),
+  the matching exec not adopted, and no element left after the
+  exits. Laptop (7.3), 2026-12-07. el9 (5.14) is not run: no VM for
+  this task.
 - **`TestAdoptSweep`** (flaw C): three words that never activated. The
   one whose pid has no process and the one whose process started after
   the bound (forked after the boot clock passed the next `/proc` tick)
