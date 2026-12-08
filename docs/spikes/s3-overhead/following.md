@@ -170,8 +170,10 @@ the head's socket events early, unresolved and counted.
 
 ### The hold-back after the cap (hu4, 2026-12-06)
 
-Task hu4 (the review of lt4) measured the real tracer again, with
-uq4's script and method: the burst JVM is the `-pid` target and holds
+Task hu4 (the review of lt4) measured the real tracer again, by
+uq4's method (the script, `hu4cost.py`, a repointed copy of uq4's, is
+not in the repository; the raw samples are, in
+`spikes/s3/results-hu4/`): the burst JVM is the `-pid` target and holds
 a connection to an untraced mesh-node, `-follow-local=false`,
 `-aggregate=false`, 200 000 ops, the tracer a transient service with
 `CPUQuota=100%`, `MemoryMax=1G`, `AllowedCPUs=3`, the workloads in a
@@ -195,7 +197,7 @@ figures spread so far. Samples: `spikes/s3/results-hu4/`.
 | tracer CPU per event, 1 thread | 2.73–3.53 µs | 3.66–8.69 µs | 1.36–3.61 µs | 1.10–2.44 µs |
 | tracer CPU per event, 4 threads | — | 5.65–7.88 µs | 2.47–3.64 µs | 1.39–3.36 µs |
 | records lost, 1 thread | 104 121 – 122 310 | 183 878 – 251 753 | 127 543 – 273 210 | 0 |
-| records lost, 4 threads | 184 724 – 266 680 | 267 020 – 296 139 | 278 986 – 302 596 | 0, 0, 194 615 |
+| records lost, 4 threads | 184 724 – 266 680 | 267 020 – 296 139 | 278 986 – 302 596 | 0, 194 615, 0 (by round) |
 | fuse windows cut short | — | — | 1 in every run | 0 |
 
 Exact bytes, after: `memory.peak` 333 971 456 – 374 665 216 B at 1
@@ -205,27 +207,33 @@ thread (4 runs), 319 094 784 – 383 328 256 B at 4 (3 runs); VmHWM
 
 What this shows:
 
-- **Memory is bounded.** The peak is 0.08–0.15 GB over the same
-  build's runs without the connection (0.12–0.16 GiB of VmHWM), which
+- **Memory is bounded.** The peak is 0.07–0.15 GB over the same
+  build's runs without the connection (0.11–0.15 GiB of VmHWM), which
   is what 65 536 held events cost in the real tracer, about 2 KB
   each, as #66 estimated; before, the same burst took 0.69–0.87 GB.
-  A longer burst adds nothing to it: the queue is full after the
-  first 65 536 events of this one.
+  The queue fills once: at the cap the waiting socket is cut (one
+  fuse window cut short in every run) and takes its conn id, and
+  the queue then drains and stays empty (`release` in
+  `internal/correlate/queue.go`). That a longer burst adds nothing
+  follows from this; it was not measured.
 - **The per-event cost is lower than before, and still above a run
-  without the connection**: 1.3×, 2.1× and 1.5× the control of the
-  same round at 1 thread, and over #25's 2 µs in the rounds where
-  the busy host also put the control near or over it (the control's
-  best round, 1.10 µs, matches uq4's 1.05 µs). Every event
-  still passes through a full queue of 65 536 before it leaves.
+  without the connection**: 1.2–1.3×, 2.1× and 1.5× the control of
+  the same round at 1 thread, and over #25's 2 µs in the rounds
+  where the busy host also put the control near or over it (the
+  control's best round, 1.10 µs, matches uq4's 1.05 µs). Why is not
+  known: after the one cut nothing is held, so it is not a standing
+  full queue (corrected after lt4's second review; the first text
+  here said every event still passed through a full queue).
 - **The loss is not fixed.** With the connection the unfolded burst
   loses as many records as before (the ring fills while the tracer,
   held to one core, spends more per event); without it the 1-thread
   burst loses none. #66 bounds memory; it does not make such a
   target's unfolded burst cheap. Aggregation (the default, which
   these runs turn off as uq4's did) is what #25's loss item is gated
-  with. Open: whether a smaller cap, or releasing more than the head
-  at once, brings the per-event cost and the loss back to the
-  control's.
+  with. Open (task 2v4): what the remaining per-event cost and the
+  loss come from. A release of more than the head is not it: the
+  release already empties everything behind the head; a smaller cap
+  would only shorten the one fill.
 
 `BenchmarkHeldBurst` (the correlator alone, 400 000 write events
 behind an untraced connection, laptop, 3 runs, task lt4) agrees in

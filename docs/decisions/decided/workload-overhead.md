@@ -215,7 +215,7 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     burst of ~400 000 events peaked at 0.8 GB, ~100 000 events/s
     sustained would reach the 1 GiB cap.
   - *The bound.* The queue holds at most `Config.MaxHeld` events
-    (`correlate.DefaultMaxHeld`, 65 536; measured at 0.08–0.15 GB of
+    (`correlate.DefaultMaxHeld`, 65 536; measured at 0.07–0.15 GB of
     the tracer's `memory.peak`, about 2 KB an event, see *Cost*).
     While it holds more, the head's socket event leaves
     early: it takes its own conn id as after the fuse window
@@ -246,10 +246,10 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     "The hold-back after the cap"): `memory.peak` **0.32–0.38 GB**
     (before, uq4: 0.59–0.88 GB; before, the same night: 0.69–0.87
     GB; the same build without the connection: 0.23–0.26 GB), so
-    the full queue costs 0.08–0.15 GB and memory is bounded. The
+    the full queue costs 0.07–0.15 GB and memory is bounded. The
     tracer's CPU per event is 1.36–3.61 µs at 1 thread (before, uq4:
     2.73–3.53; before, the same night: 3.66–8.69; without the
-    connection that night: 1.10–2.44), 1.3–2.1× the run without
+    connection that night: 1.10–2.44), 1.2–2.1× the run without
     the connection in the same round. Records lost: 127 543 –
     273 210 at 1 thread (before, uq4: 104 121 – 122 310; the same
     night: 183 878 – 251 753; without the connection: 0), and one
