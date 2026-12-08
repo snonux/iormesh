@@ -99,10 +99,11 @@ wrote.
     of the syscall trace itself:
     - the JVM's offset is not 0 (whatever the tracer's): a mark's
       entry is looked up that far from its own bracket. Past the
-      brackets' retention (10 s behind the watermark) it lies in
-      none, so the JVM's events carry no `java` and the summary
-      counts them `unbracketed`; within it, it can lie in a bracket
-      the thread was in that long before, and the event is joined to
+      brackets' retention (10 s behind the watermark) it lies as a
+      rule in none (a call that lasted that long is still kept), so
+      the JVM's events carry no `java` and the summary counts them
+      `unbracketed`; within it, it can lie in a bracket the thread
+      was in that long before or after, and the event is joined to
       the wrong one (a wrong stack and span) unless that bracket
       looks closed before the syscall began (`stale`);
     - the tracer's offset is the greater: the session's start lies
@@ -130,8 +131,11 @@ wrote.
     starts' ticks instead, and misses only when the fraction moves
     the `/proc` start into the tick before the exact one's: a
     hand-over request of [#58](following/handover.md) is then not
-    seen, for some processes, not all. A start taken from a fork
-    record is exact and not affected. The sweep's
+    seen, for some processes, not all. Every start of a process
+    itself is `/proc`'s, a forked child's included (the fork record
+    carries only its creator's), so all are affected; the exact
+    starts of the kernel's records compare right among themselves.
+    The sweep's
     `start > bound` stays safe (the result is never later than the
     exact start). `unshare(1)` takes whole seconds, so the offset has
     to be written into `timens_offsets` by hand; the session's start
