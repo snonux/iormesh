@@ -90,7 +90,12 @@ func parseU32(s string) (uint32, error) {
 }
 
 // startTicks is field 22 of pid's stat, its start in clock ticks: with
-// the pid, a process's identity as /proc shows it.
+// the pid, a process's identity as /proc shows it. It is the reader's
+// value, not converted to the kernel's raw clock (internal/boottime): in
+// a time namespace with a boottime offset it is shifted by it. That is
+// enough here: a Scanner compares it only with its own earlier read of
+// the same /proc (Prune, Claimed's waited), a namespace's offsets are
+// frozen, and no tick goes from one tracer to another (decision #68).
 func (p procFS) startTicks(pid uint32) (uint64, error) {
 	data, err := os.ReadFile(p.path(pid, "stat"))
 	if err != nil {

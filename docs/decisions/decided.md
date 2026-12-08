@@ -73,8 +73,8 @@ Each part is its own file; open only the one you need.
   the tracer converts `/proc` start times and its boot clock to the
   kernel's raw one by the boottime offset of the namespace its clocks
   are in, which its `timens_offsets` file shows only if its children's
-  namespace is the same; what is not handled (monotonic offsets,
-  sub-tick offsets, claims across time namespaces).
+  namespace is the same; the limits kept (monotonic offsets,
+  sub-tick boottime offsets).
 - [Targets the session did not see](decided/lost-records.md) — #57 a
   PID or port session's end runs the activation pass, a mark and a
   check of the maps first, so a target's descendant whose fork record

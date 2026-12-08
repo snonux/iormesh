@@ -19,7 +19,11 @@ const (
 )
 
 // tickNS is one USER_HZ tick: /proc shows a start rounded down to it, the
-// kernel's word holds it exact.
+// kernel's word holds it exact. Both are on the raw boot clock (the
+// caller's start is target.ProcFS.Stat's). A tracer in a time namespace
+// whose boottime offset is no multiple of the tick has starts that are
+// no tick multiples, and asks then misses the request: a kept limit
+// (decision #68).
 const tickNS = 10_000_000
 
 // Targeted reports whether another verified tracer has pid, whose start

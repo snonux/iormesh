@@ -82,36 +82,60 @@ wrote.
   package, and a silent loss of a live process's records is the
   fail-closed outcome the sweep exists to avoid for the exited ones.
 
-  **Not handled.**
-  - *A monotonic offset*, the tracer's namespace's or a JVM's. The
-    Java agent stamps with `System.nanoTime`, `CLOCK_MONOTONIC` of the
-    JVM's time namespace; the kernel's Java mark with
-    `bpf_ktime_get_ns`, the raw one; the tracer's own reads
-    (`correlate.MonoNow`, `MonoOffset`, the loader's `TracingFrom`,
-    `FindMapped`'s creation check) are its namespace's. The three are
-    one clock only if the JVM's and the tracer's monotonic offsets are
-    both 0; else agent records are joined at a wrong time or not at
-    all. A boottime offset alone, the tested setup, is handled. The
-    session's start names a monotonic offset of the tracer's
-    namespace; it does not look at a JVM's.
-  - *A boottime offset that is no multiple of 10 ms.* The kernel
-    rounds (raw start + offset) down to a tick; `Raw` takes the whole
-    offset off, so `StartNS` is then no tick multiple and up to a tick
-    off the tick of the exact start, and the comparisons of a `/proc`
-    start with `tickOf` of an exact one (`correlate`'s `switchTo`,
-    `StampOf`) do not match. The sweep's `start > bound` stays safe
-    (the result is never later than the exact start). `unshare(1)`
-    takes seconds; the session's start names such an offset.
-  - *Claims across time namespaces.* `internal/claims` identifies a
-    claim's process by field 22 as its reader sees it, unconverted:
-    two tracers in time namespaces with different boottime offsets
-    disagree on it. Older than this decision, unchanged.
-  - *A JVM in another time namespace than the tracer* needs nothing
-    for the boot clock (field 22 is shifted by the reader's
-    namespace, not the process's) and falls under the first point for
-    the monotonic one.
+  **Limits kept** (task uu4, 2026-12-08). Two things stay unhandled,
+  by the owner's decision of 2026-12-08: iormesh traces one process
+  and the ones it talks to; a limit that only an exotic setup meets is
+  documented, not engineered away. Nothing in iormesh's targets (k8s
+  included) uses time namespaces, and as far as known neither Docker,
+  podman, Kubernetes nor a systemd unit makes one unasked; the known
+  users are `unshare -T` by hand and a checkpoint's restore (CRIU).
+  - *A monotonic offset*, the JVM's namespace's or the tracer's. Three
+    clocks are taken for one: the agent stamps with `System.nanoTime`,
+    `CLOCK_MONOTONIC` of the JVM's namespace; the kernel's Java mark
+    with `bpf_ktime_get_ns`, the raw one; the tracer's own reads
+    (`correlate.MonoNow` and `MonoOffset`, the loader's `TracingFrom`,
+    `FindMapped`'s creation check) are its namespace's. They are one
+    only if both offsets are 0. Setup and symptom, with nothing lost
+    of the syscall trace itself:
+    - the JVM's offset is not 0 (whatever the tracer's): a mark's
+      entry lies in none of the agent's brackets, so the JVM's events
+      carry no `java` and the summary counts them `unbracketed`;
+    - the tracer's offset is the greater: every bracket looks closed
+      before its syscall began (no `java` either, counted
+      `unbracketed`, `stale`), and the session's start is after
+      every record, so each HTTP request and DNS lookup of the agent
+      is left out as `before the session`; a ring looked up by its
+      mapping ([#58](following/handover.md)) may be refused as
+      `created before its process started`;
+    - the JVM's is the greater: requests the JVM served before the
+      session are shown as the session's.
 
-  Nothing in iormesh's targets (k8s included) uses time namespaces.
+    A boottime offset alone, the tested setup, is handled. The
+    session's start warns of a monotonic offset of the tracer's
+    namespace; it does not look at a JVM's.
+  - *A boottime offset of the tracer's namespace that is no multiple
+    of 10 ms.* The kernel rounds (raw start + offset) down to a tick;
+    `Raw` takes the whole offset off, so `StartNS` is then never a
+    tick multiple, and no comparison of a `/proc` start with the tick
+    of an exact one matches: `correlate`'s `StampOf` (a traced
+    process's own exit or exec record is taken for another process's
+    of the pid: it stays live in the session, a `-pattern` match at
+    its exec is not promoted) and `switchTo` (the process gets no
+    name from `/proc`), and `claims.Targeted` (a hand-over request of
+    [#58](following/handover.md) is not seen). The sweep's
+    `start > bound` stays safe (the result is never later than the
+    exact start). `unshare(1)` takes whole seconds, so the offset has
+    to be written into `timens_offsets` by hand; the session's start
+    warns of it.
+
+  *Not a limit: claims across time namespaces.* su4 listed it: two
+  tracers with different boottime offsets read different values of
+  field 22 for one process in `internal/claims`. They do, but no such
+  value passes from one tracer to another: a scanner compares its
+  `startTicks` only with its own earlier read (has a tracer's pid
+  been reused, has this process waited a round), and one reader's
+  offset is frozen. What sessions share is the kernel's maps, keyed
+  by pid, whose words hold raw starts.
 
   **Proof and gaps.** `TestAdoptSweepTimeNS` passed on el9 (5.14,
   [el9 checks](../../testing/el9.md)) and on the laptop (7.3).

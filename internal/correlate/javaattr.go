@@ -84,6 +84,13 @@ func (j *JavaJoin) attribute(ev *schema.Event, v *jvm) error {
 // shows (a native returns, and its bracket closes, hundreds of ns after
 // its last syscall began — S1's smallest margin was 132 ns — while the
 // conversion is off by tens). Otherwise the reason is counted.
+//
+// One clock only outside time namespaces with a monotonic offset (a kept
+// limit, decision #68): the mark's entry is the kernel's raw
+// bpf_ktime_get_ns, the brackets are the JVM's namespace's
+// System.nanoTime, the conversion goes by the tracer's own
+// CLOCK_MONOTONIC. With a JVM's offset no bracket contains an entry, with
+// a greater one of the tracer every bracket looks stale: unbracketed.
 func (j *JavaJoin) bracketOf(ev *schema.Event, v *jvm, mark NativeMark) (agentspool.Bracket, bool) {
 	b, found, ambiguous := v.innermost(int32(ev.TID), mark.EntryMono)
 	hook := v.hooks[b.Hook]
@@ -227,7 +234,9 @@ func MonoOffset() (int64, error) {
 // MonoNow reads CLOCK_MONOTONIC in nanoseconds: the agent's clock
 // (System.nanoTime), on which a session's start is compared with the
 // agent's records (JavaJoin.TracedFrom). A failing read (impossible on
-// Linux) yields 0, which TracedFrom ignores.
+// Linux) yields 0, which TracedFrom ignores. It is the tracer's time
+// namespace's clock, the agent's only while the JVM has the same
+// monotonic offset: a kept limit (decision #68).
 func MonoNow() uint64 {
 	var ts unix.Timespec
 	if err := unix.ClockGettime(unix.CLOCK_MONOTONIC, &ts); err != nil {

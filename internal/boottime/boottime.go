@@ -35,9 +35,16 @@
 // which parses a stat line itself with target.ParseStat (a parser of
 // bytes, which cannot know whose namespace they were read in) and so
 // applies Raw to the result, where a caller of ProcFS.Stat must not
-// apply it a second time. internal/claims compares field 22 of two
-// readers' /proc only with each other, unconverted (decision #68 names
-// the limit).
+// apply it a second time. internal/claims leaves field 22 unconverted: a
+// scanner compares it only with its own earlier read, and no reader's
+// value goes to another (decision #68: not a limit, task uu4).
+//
+// What stays unhandled (decision #68, "Limits kept"): a boottime offset
+// that is no multiple of a tick (Raw's result is then never a tick
+// multiple, and the tick comparisons of correlate and claims.Targeted
+// miss), and any monotonic offset, the tracer's or a JVM's (the Java
+// join). Note names both for the tracer's own namespace at a session's
+// start; a JVM's namespace is not looked at.
 package boottime
 
 import (

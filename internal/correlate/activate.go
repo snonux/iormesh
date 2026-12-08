@@ -25,7 +25,11 @@ import (
 // process that started at exact shows exact rounded down to it.
 const procTick = uint64(10_000_000)
 
-// tickOf is the /proc start of the process that started at exact.
+// tickOf is the /proc start of the process that started at exact. Not so
+// for a tracer in a time namespace whose boottime offset is no multiple
+// of the tick: its /proc starts, converted (boottime.Raw), are no tick
+// multiples, and the comparisons with tickOf (switchTo, StampOf, exitState)
+// never match. A kept limit, named at the session's start (decision #68).
 func tickOf(exact uint64) uint64 { return exact - exact%procTick }
 
 // claim is an adoption that has not met its activation record yet.
