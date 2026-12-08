@@ -91,8 +91,10 @@ const (
 	// (pid, pid_incarnation, tid) and its boot_ns is the first call's.
 	DropUnattributed = "unattributed"
 	// DropSkippedRuns: program runs the kernel skipped under its recursion
-	// guard (another BPF program running on that CPU) since the previous
-	// such drop. Host-level (pid 0) and possible loss only: the skip comes
+	// guard (raised on that CPU by a kprobe or classic tracepoint program,
+	// a perf overflow program, or a task inside a bpf() map element call:
+	// decisions.md #67; not by every BPF program) since the previous such
+	// drop. Host-level (pid 0) and possible loss only: the skip comes
 	// before the target filter, so args.lost counts untraced processes'
 	// calls too and bounds the target records lost from above (task vd4).
 	DropSkippedRuns = "skipped_runs"

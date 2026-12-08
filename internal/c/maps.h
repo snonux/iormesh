@@ -66,8 +66,10 @@ struct iormesh_target {
 // session, waiting for userspace's verdict (struct iormesh_target above).
 // The followed processes are in follow_map below. The
 // sched_process_exit handler removes a process's entry once its whole thread
-// group is dead, so a reused PID never inherits it. Nothing else deletes
-// one: a BPF hash map has no compare-and-delete, and a delete by key after a
+// group is dead, so a reused PID never inherits it. No other kernel path and
+// no session path deletes one (Tracer.RemoveTarget deletes by key from
+// userspace; only tests call it): a BPF hash map has no
+// compare-and-delete, and a delete by key after a
 // look at the word can take a word written meanwhile, a later exec's, an
 // adoption's or, the pid reused, another process's (decision #51, tasks wt4
 // and tu4). So a dismissed exec keeps its element, with a NONE word, as long
@@ -80,7 +82,9 @@ struct iormesh_target {
 // session without a pattern holds only what it took on. Until task wt4 a
 // dismissed exec's entry was deleted at once, and the map held the targets
 // and the execs not judged yet. The kernel preallocates: 72 bytes an element
-// and 16 a bucket, 1.4 MiB for 16384. That number is not derived from a
+// and 16 a bucket by the kernel's struct sizes on 7.3 (derived, not
+// measured; el9 may differ), 1.4 MiB for 16384. That number is not derived
+// from a
 // host's size: a host can have more live processes (pid_max, threads-max),
 // and a pattern session there that outlasts their turnover fills the map.
 //
@@ -91,7 +95,9 @@ struct iormesh_target {
 // traced; a target's child without room is not traced either. Measured on
 // 7.3 (TestDismissedExecsHold with IORMESH_DISMISS_HELD=16500): 16500
 // processes exec once each, are dismissed and live on; the map holds 16384
-// NONE elements (memlock 1443328 bytes), 116 execs and a matching one after
+// NONE elements (task tu4 noted 1443328 bytes of memlock for the map on
+// that 8-CPU host; the test neither reads nor asserts it), 116 execs and a
+// matching one after
 // them count 117 drops, the matching one is not adopted, and the exits of
 // all free every element. el9 (5.14) not measured.
 struct {

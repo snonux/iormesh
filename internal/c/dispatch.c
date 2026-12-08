@@ -23,9 +23,11 @@
 // trace_call_bpf: a program run is never preempted, so it cannot be skipped
 // by its own other runs. What can still skip it is the host-wide
 // bpf_prog_active counter that trace_call_bpf shares with every kprobe and
-// classic tracepoint program: held by another BPF program on the same CPU,
-// or by a task preempted inside a bpf() map syscall (which raises it with
-// only migration disabled). Those skips stay visible as the dispatchers'
+// classic tracepoint program: held by such a program (or a perf overflow
+// program) on the same CPU, or by a task inside a bpf() map element call,
+// preempted or interrupted there (it raises the counter with only
+// migration disabled); raw tracepoint, fentry, XDP and tc programs do not
+// hold it (decisions.md #67). Those skips stay visible as the dispatchers'
 // recursion_misses (internal/bpf/progmiss.go), possible loss.
 //
 // So two dispatchers attach to raw_syscalls:sys_enter and sys_exit and

@@ -66,7 +66,7 @@ func (j *JavaJoin) TracedFrom(pid uint32, start, mono uint64) {
 
 // fromOf is when the session began to trace pid's incarnation start, 0
 // when it saw it born. An incarnation that exited lately is still found
-// (goneFrom).
+// (j.gone, filled by forgetFrom).
 func (j *JavaJoin) fromOf(pid uint32, start uint64) uint64 {
 	for _, s := range j.from[pid] {
 		if s.start == start {

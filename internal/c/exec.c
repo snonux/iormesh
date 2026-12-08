@@ -736,7 +736,8 @@ static __always_inline void iormesh_drop_entries(__u32 tgid) {
 // (targethint.c, decision #51), so the second changes nothing, where the
 // plain subtraction before it borrowed from another process's bit. A
 // dismissed exec's entry, a NONE word since task wt4, goes with the others:
-// this is the only place that frees its element (maps.h, target_map). A bit
+// this is the only place in a session that frees its element (maps.h,
+// target_map). A bit
 // without an entry (a pid userspace removed, an adoption that wrote
 // nothing) goes too: nothing of this pid can be inserted before the process
 // is released but its own late words, which never activate (decision #51).

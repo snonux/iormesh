@@ -262,9 +262,10 @@ It settles what [#46](process-order.md) left open, uses
     the kernel, and any other word stays. The earlier lookup-and-delete with a
     put-back lost the records made while the entry was out, uncounted, and its
     last step could delete a newcomer's entry. The `NONE` word stays as after a
-    withdrawal, and holds its element as long as the process lives: only the
-    group-dead exit deletes, since a hash map has no compare-and-delete and a
-    delete by key after the exchange could take a later exec's word, an
+    withdrawal, and holds its element as long as the process lives: in a
+    session only the group-dead exit deletes, since a hash map has no
+    compare-and-delete and a delete by key after the exchange could take
+    a later exec's word, an
     adoption's, or a newcomer's entry. *The budget (task tu4, wt4's review):*
     so a pattern session's `target_map` holds one element per live process that
     exec'd since the session began, dismissed or not (a later exec of the same

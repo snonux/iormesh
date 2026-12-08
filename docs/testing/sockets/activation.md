@@ -176,8 +176,9 @@ checks is not the host's before it forces a pid with clone3's
   a matching exec after them is adopted; their exits free all 24.
   With `IORMESH_DISMISS_HELD=16500` (not in the gate; about 50 s
   and 16500 `sleep` processes) it measures the full map: 16384
-  `NONE` elements (`target_map`'s `max_entries`; memlock 1443328
-  bytes), 117 drops (116 execs without room and the matching one),
+  `NONE` elements (`target_map`'s `max_entries`; task tu4 noted
+  1443328 bytes of memlock, which the test does not read), 117
+  drops (116 execs without room and the matching one),
   the matching exec not adopted, and no element left after the
   exits. Laptop (7.3), 2026-12-07. el9 (5.14) is not run: no VM for
   this task.
