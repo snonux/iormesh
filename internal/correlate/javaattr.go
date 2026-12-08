@@ -89,8 +89,10 @@ func (j *JavaJoin) attribute(ev *schema.Event, v *jvm) error {
 // limit, decision #68): the mark's entry is the kernel's raw
 // bpf_ktime_get_ns, the brackets are the JVM's namespace's
 // System.nanoTime, the conversion goes by the tracer's own
-// CLOCK_MONOTONIC. With a JVM's offset no bracket contains an entry, with
-// a greater one of the tracer every bracket looks stale: unbracketed.
+// CLOCK_MONOTONIC. With a JVM's offset an entry is looked up that far from
+// its bracket: past the brackets' retention none contains it
+// (unbracketed), within it an earlier bracket of the thread can, and the
+// event is joined to the wrong one unless that one looks stale.
 func (j *JavaJoin) bracketOf(ev *schema.Event, v *jvm, mark NativeMark) (agentspool.Bracket, bool) {
 	b, found, ambiguous := v.innermost(int32(ev.TID), mark.EntryMono)
 	hook := v.hooks[b.Hook]

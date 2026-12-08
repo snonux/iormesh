@@ -98,15 +98,20 @@ wrote.
     only if both offsets are 0. Setup and symptom, with nothing lost
     of the syscall trace itself:
     - the JVM's offset is not 0 (whatever the tracer's): a mark's
-      entry lies in none of the agent's brackets, so the JVM's events
-      carry no `java` and the summary counts them `unbracketed`;
-    - the tracer's offset is the greater: every bracket looks closed
-      before its syscall began (no `java` either, counted
-      `unbracketed`, `stale`), and the session's start is after
-      every record, so each HTTP request and DNS lookup of the agent
-      is left out as `before the session`; a ring looked up by its
-      mapping ([#58](following/handover.md)) may be refused as
-      `created before its process started`;
+      entry is looked up that far from its own bracket. Past the
+      brackets' retention (10 s behind the watermark) it lies in
+      none, so the JVM's events carry no `java` and the summary
+      counts them `unbracketed`; within it, it can lie in a bracket
+      the thread was in that long before, and the event is joined to
+      the wrong one (a wrong stack and span) unless that bracket
+      looks closed before the syscall began (`stale`);
+    - the tracer's offset is the greater: the session's start lies
+      that much too late on the agent's clock, so the HTTP requests
+      and DNS lookups of a process traced from mid-life that ended
+      up to the difference after the start are left out as `before
+      the session` (a process seen born has no such cut); a ring
+      looked up by its mapping ([#58](following/handover.md)) may
+      be refused as `created before its process started`;
     - the JVM's is the greater: requests the JVM served before the
       session are shown as the session's.
 
@@ -117,12 +122,16 @@ wrote.
     of 10 ms.* The kernel rounds (raw start + offset) down to a tick;
     `Raw` takes the whole offset off, so `StartNS` is then never a
     tick multiple, and no comparison of a `/proc` start with the tick
-    of an exact one matches: `correlate`'s `StampOf` (a traced
-    process's own exit or exec record is taken for another process's
-    of the pid: it stays live in the session, a `-pattern` match at
-    its exec is not promoted) and `switchTo` (the process gets no
-    name from `/proc`), and `claims.Targeted` (a hand-over request of
-    [#58](following/handover.md) is not seen). The sweep's
+    of an exact one by equality matches: `correlate`'s `StampOf` (a
+    traced process's own exit or exec record is taken for another
+    process's of the pid: it stays live in the session, a `-pattern`
+    match at its exec is not promoted) and `switchTo` (the process
+    gets no name from `/proc`). `claims.Targeted` compares the two
+    starts' ticks instead, and misses only when the fraction moves
+    the `/proc` start into the tick before the exact one's: a
+    hand-over request of [#58](following/handover.md) is then not
+    seen, for some processes, not all. A start taken from a fork
+    record is exact and not affected. The sweep's
     `start > bound` stays safe (the result is never later than the
     exact start). `unshare(1)` takes whole seconds, so the offset has
     to be written into `timens_offsets` by hand; the session's start

@@ -41,8 +41,8 @@
 //
 // What stays unhandled (decision #68, "Limits kept"): a boottime offset
 // that is no multiple of a tick (Raw's result is then never a tick
-// multiple, and the tick comparisons of correlate and claims.Targeted
-// miss), and any monotonic offset, the tracer's or a JVM's (the Java
+// multiple: correlate's tick comparisons by equality miss always,
+// claims.Targeted's for some processes), and any monotonic offset, the tracer's or a JVM's (the Java
 // join). Note names both for the tracer's own namespace at a session's
 // start; a JVM's namespace is not looked at.
 package boottime
