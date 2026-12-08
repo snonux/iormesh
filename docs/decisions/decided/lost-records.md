@@ -448,7 +448,8 @@ session never learned of.
     whether it is preempted is the kernel's preemption model:
     - The laptop's kernel is built with `CONFIG_PREEMPT_LAZY`
       (`CONFIG_PREEMPTION`), and a holder is preempted there: that is
-      how `TestSkippedProgramNamed` forces a skip (#64).
+      how `TestSkippedProgramNamed` forced a skip (#64) until task
+      5v4.
     - Rocky 9.9's config has `CONFIG_PREEMPT_DYNAMIC=y` and
       `CONFIG_PREEMPT_VOLUNTARY=y`. With these el9's base starts in
       the mode "voluntary" (`preempt_dynamic_init`,
@@ -458,15 +459,21 @@ session never learned of.
       preempts kernel code; their bodies were not read), unless
       `preempt=` on the command line chose another mode. Not checked:
       whether a rescheduling point lies inside the guarded part of a
-      map call. On el9 `TestSkippedProgramNamed` got a skip in 8 runs
-      of 11, after 3.5 to 28.7 s (task 4v4), which way was not read.
+      map call. On el9 `TestSkippedProgramNamed`, while it waited for
+      a preemption, got a skip in 8 runs of 11, after 3.5 to 28.7 s
+      (task 4v4), and in 2 of 10 in another boot (task 5v4); which
+      way was not read.
     - In every model the counter is per CPU, not per task: a
       tracepoint that fires from an interrupt on that CPU while the
       interrupted program or map call holds it is skipped. A
       connection's last TCP transitions fire in softirq, as
       `internal/c/sock.c` records, so this is the likely way
       `handle_inet_sock_set_state` loses runs; which holder it met
-      was not measured.
+      was not measured. The test forces its skip this way since
+      task 5v4: its loopback's receive side is steered to the CPU of
+      a thread that holds the counter in a batch call
+      ([testing/focused-checks.md](../../testing/focused-checks.md),
+      "Skipped programs").
   - *The per-program guard* (`prog->active`, counted as the program's
     `recursion_misses`) is a different counter, one per loaded program
     and CPU: sessions do not share it, their programs are separate

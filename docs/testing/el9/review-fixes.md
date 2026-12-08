@@ -8,7 +8,8 @@ tests that had run only on the laptop's 7.3 kernel. This run has them
 on Rocky 9.9, with the full-map measurement of `TestDismissedExecsHold`
 and a probe, without iormesh code, of which time namespace the threads
 of a process are in (for task 3v4). One test is not reliable on el9:
-`TestSkippedProgramNamed` (task 5v4, below). The rest pass.
+`TestSkippedProgramNamed` (task 5v4, below; its forcing was changed
+after this run, [skip-forcing.md](skip-forcing.md)). The rest pass.
 
 **The guest**: one temporary QEMU/KVM guest on the laptop (the owner's
 yes for these tasks; no f3, no other qemu process at the time): 4 CPUs,

@@ -129,6 +129,11 @@ then open only the part you need.
     su4 and gu4 on el9: twelve pass in one run, the full `target_map`
     measured on both kernels, `TestSkippedProgramNamed` inconclusive in
     3 runs of 10, and the time-namespace thread probe for 3v4.
+  - [`TestSkippedProgramNamed`'s forcing on el9 (task 5v4,
+    2026-12-08)](testing/el9/skip-forcing.md) — the old form as a
+    control (8 of 10 inconclusive) and the new one, which steers the
+    loopback's receive side to the guard holder's CPU: a skip in 30 of
+    30 runs within 24 ms, and the neighbours undisturbed.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.
