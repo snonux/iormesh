@@ -19,12 +19,14 @@
 // kernel/time/namespace.c, proc_timens_show_offsets). unshare(2) changes
 // only the second; a fork moves the child into it (timens_on_fork), and
 // an exec moves the task itself from Linux 6.2 on (exec_task_namespaces)
-// but not before, so not on el9's 5.14 as far as the upstream source
-// says. A tracer exec'd without a fork by the process that unshared
-// (unshare -T --boottime=N iormesh … without --fork) therefore keeps the
-// init clock on 5.14 while its own timens_offsets file shows N. learn
-// does not trust that file by itself: it compares the two ns links, on
-// every kernel, and so needs to know nothing about what exec does.
+// but not before by the upstream v5.14 source: there a tracer exec'd
+// without a fork by the process that unshared (unshare -T --boottime=N
+// iormesh … without --fork) would keep the init clock while its own
+// timens_offsets file shows N. Rocky 9.9's 5.14 moves the process on
+// exec all the same (probed, task 4v4: docs/testing/el9/review-fixes.md),
+// as 7.3 does. learn does not trust that file by itself: it compares the
+// two ns links, on every kernel, and so needs to know nothing about what
+// exec does.
 //
 // Where the conversion is applied. target.ProcFS.Stat returns StartNS raw
 // and Now is raw; every other reader of a boot-clock value converts at

@@ -45,11 +45,15 @@ wrote.
   changes only the second; a fork puts the child into it
   (`timens_on_fork`); an exec moves the task itself from Linux 6.2 on
   (`exec_task_namespaces`, absent in v6.1's and v5.14's `fs/exec.c`).
-  So on 5.14 a tracer that the unsharing process exec'd without a fork
-  (`unshare -T --boottime=3600 iormesh …` without `--fork`) keeps the
-  init clock while its own `timens_offsets` shows 3600 s: xt4 read
-  that file and shifted every start by an hour there, in a setup that
-  had worked before it. Now, on every kernel and in this order:
+  So by the upstream v5.14 source a tracer that the unsharing process
+  exec'd without a fork (`unshare -T --boottime=3600 iormesh …`
+  without `--fork`) keeps the init clock while its own
+  `timens_offsets` shows 3600 s, and xt4, which read that file, would
+  shift every start by an hour. Rocky 9.9's 5.14 does not behave so:
+  probed there (task 4v4), such an exec moves the whole process into
+  the new namespace, as on 7.3, and a process whose threads were in
+  two time namespaces could not be made on either kernel. The order
+  below needs neither behaviour. On every kernel:
   1. no `/proc/self/ns/time`: no time namespaces, offset 0;
   2. its inode is the init namespace's (`PROC_TIME_INIT_INO`,
      `0xEFFFFFFA` since 5.6): offset 0, whatever the file says;
