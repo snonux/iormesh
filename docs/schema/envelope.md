@@ -377,7 +377,11 @@ ipc,signal,poll,zerocopy` (or `all`) adds them.
   accepted one are paired by the kernel (`unix_sk->peer`), so the
   two ends fuse when both are traced and the accept follows the
   connect within the fuse window (5 s); otherwise each stays
-  `unresolved` — a later accept is a node of its own. Only an
+  `unresolved` — a later accept is a node of its own. The window
+  can end early: an end whose event is the oldest of more held
+  events than the correlator's queue takes leaves `unresolved`
+  at once, counted as a fuse window cut short (docs/decisions.md
+  #66; TCP ends and UDP flows too). Only an
   accepted end and a connecting one fuse: two accepts (or two
   connects) naming the same socket pair are two connections whose
   untraced peers' sockets the kernel reused — the tracer's own

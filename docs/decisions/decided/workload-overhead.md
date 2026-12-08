@@ -111,7 +111,10 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
      every later event in memory for up to 5 s, near the cap at
      ~100 000 events/s, with following off or on: reported
      ([s3-overhead/following.md](../../spikes/s3-overhead/following.md))
-     and bounded by #66 (task lt4);
+     and its memory bounded by #66 (task lt4; re-measured by task
+     hu4, 2026-12-06: peak 0.32–0.38 GB against 0.59–0.88 GB, the
+     per-event cost and the loss of such a burst not brought back
+     to a run without the connection);
   2. *bystander cost* (host-wide, every untraced process) — M1:
      ~1.14× per traced-kind syscall at 4 and 16 threads. Budget: ≤ 1.25× on
      `syscall-burst` at 4 threads, paid only while a trace runs.
@@ -212,10 +215,14 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     burst of ~400 000 events peaked at 0.8 GB, ~100 000 events/s
     sustained would reach the 1 GiB cap.
   - *The bound.* The queue holds at most `Config.MaxHeld` events
-    (`correlate.DefaultMaxHeld`, 65 536, about 130 MB at ~2 KB an
-    event). While it holds more, the head's socket event leaves
+    (`correlate.DefaultMaxHeld`, 65 536; measured at 0.08–0.15 GB of
+    the tracer's `memory.peak`, about 2 KB an event, see *Cost*).
+    While it holds more, the head's socket event leaves
     early: it takes its own conn id as after the fuse window
-    (unresolved), and so does every event of that socket behind it.
+    (unresolved), and so does every event of that socket behind it,
+    also when the socket is established only afterwards: it then
+    neither fuses nor waits, so one socket never has two conn ids
+    (task hu4).
     Seq order and the rest of the fuse semantics are unchanged: below
     the cap a socket event waits its full window, so a peer that
     shows up in time fuses as before.
@@ -228,12 +235,28 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     the window. The count is `Correlator.FuseCutShort`, and the
     session's summary line says `; fuse windows cut short N (events
     left unresolved to bound memory)` when it is not zero
-    (troubleshooting.md).
+    (troubleshooting.md). N counts sockets, one per window cut
+    short, not their events.
   - *Cost.* One length compare per release, none per event while
-    under the cap. `BenchmarkHeldBurst` (400 000 write events behind
-    an untraced connection, laptop): capped 2.1–2.2 µs per event and
-    43 MB heap at the end, nothing held; uncapped (the queue as
-    before) 2.7–2.9 µs and 247 MB, 400 003 held. The real events
-    carry more than the benchmark's (uq4: 0.8 GB for 400 000), so
-    the cap's 130 MB is a bound on the order of an eighth of the
-    1 GiB cap.
+    under the cap. Measured on the real tracer with uq4's method
+    (task hu4, laptop, Linux 7.3, 2026-12-06, a busy host; the
+    burst of ~400 000 unfolded events behind a connection to an
+    untraced peer, following off, under the one-core and 1 GiB
+    caps; [s3-overhead/following.md](../../spikes/s3-overhead/following.md),
+    "The hold-back after the cap"): `memory.peak` **0.32–0.38 GB**
+    (before, uq4: 0.59–0.88 GB; before, the same night: 0.69–0.87
+    GB; the same build without the connection: 0.23–0.26 GB), so
+    the full queue costs 0.08–0.15 GB and memory is bounded. The
+    tracer's CPU per event is 1.36–3.61 µs at 1 thread (before, uq4:
+    2.73–3.53; before, the same night: 3.66–8.69; without the
+    connection that night: 1.10–2.44), 1.3–2.1× the run without
+    the connection in the same round. Records lost: 127 543 –
+    273 210 at 1 thread (before, uq4: 104 121 – 122 310; the same
+    night: 183 878 – 251 753; without the connection: 0), and one
+    fuse window cut short in every run. *Not fixed by the bound:*
+    such a target's unfolded burst still costs more per event
+    than #25's 2 µs on a busy host and still loses records; the
+    bound is on memory alone. `BenchmarkHeldBurst` (the correlator
+    alone, smaller events): capped 2.1–2.2 µs per event and 43 MB
+    heap at the end, nothing held; uncapped 2.7–2.9 µs and 247 MB,
+    400 003 held.

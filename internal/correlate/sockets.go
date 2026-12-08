@@ -202,7 +202,19 @@ func isInitial(r *types.TcpStateEvent) bool {
 
 // fuse joins s with an established, unfused socket whose tuple mirrors
 // s's within the window: the two ends of one loopback connection.
+//
+// A socket that has its conn id already neither fuses nor waits: its
+// first record left the queue alone before the connection was
+// established (a connect slower than the fuse window, or one at the head
+// of a queue past Config.MaxHeld, decision #66), so events of it are out
+// under that id. Fusing now would put one socket's events under two conn
+// ids, and waiting would leave it in the map for good, as resolveAlone
+// only forgets a socket that has no id yet (review of task lt4). Its
+// other end waits out its own window and resolves alone.
 func (t *sockTable) fuse(s *sockState) {
+	if s.connID != "" {
+		return
+	}
 	peer, ok := t.waiting[[2]netip.AddrPort{s.remote, s.local}]
 	if ok && peer.connID == "" && within(peer.established, s.established, t.window) {
 		delete(t.waiting, [2]netip.AddrPort{s.remote, s.local})

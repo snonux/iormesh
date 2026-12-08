@@ -108,7 +108,7 @@ func BenchmarkHeldBurst(b *testing.B) {
 			c := New(Config{Host: Host{ID: "h1", Project: "p"}, Sink: schema.NewNDJSONSink(io.Discard),
 				MaxHeld:  tc.max,
 				ProcInfo: func(pid uint32) (string, uint64) { return "java", 1000 + uint64(pid) }})
-			f := connectUntraced(&testing.T{}, c)
+			f := connectUntraced(b, c)
 			b.ReportAllocs()
 			b.ResetTimer()
 			for range b.N {

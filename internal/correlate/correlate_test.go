@@ -60,7 +60,7 @@ func testIdentity(pid uint32) Identity {
 
 // feeder builds records on one thread with a monotonic clock.
 type feeder struct {
-	t        *testing.T
+	t        testing.TB
 	c        *Correlator
 	pid, tid uint32
 	now      *uint64

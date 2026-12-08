@@ -22,9 +22,11 @@ func skippedText(l bpf.Losses) string {
 	return b.String()
 }
 
-// fuseCutText says how many socket events the correlator released before
-// their fuse window ran out because its held queue was full (decision
-// #66). Empty when none was, so a clean run's line is unchanged.
+// fuseCutText says how many fuse windows the correlator cut short: the
+// sockets whose events it released, unresolved, before their window ran
+// out, because its held queue was full (decision #66). The number is
+// sockets, not events (correlate.Correlator.FuseCutShort). Empty when
+// none was, so a clean run's line is unchanged.
 func fuseCutText(n uint64) string {
 	if n == 0 {
 		return ""

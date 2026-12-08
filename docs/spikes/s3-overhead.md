@@ -62,7 +62,8 @@ then open only the part you need.
 - [The cost of following local peers](s3-overhead/following.md) — uq4:
   following off and on against #25 and the caps, load time and
   instruction slots, the cheaper alternatives, the correlator's
-  hold-back, the shortest client followed, a flood of clients.
+  hold-back and its re-measure after the cap of #66 (hu4), the
+  shortest client followed, a flood of clients.
   - [Follow-up (uq4, 2026-12-04): following off and
     on](s3-overhead/following.md#follow-up-uq4-2026-12-04-following-off-and-on)
 - [Rocky 9.9 re-measure](s3-overhead/el9.md) — ak4 with the msghdr handlers,

@@ -43,6 +43,8 @@ func (c *Correlator) release(force bool) error {
 				if len(c.queue)-n <= c.cfg.MaxHeld {
 					break
 				}
+				// Once per socket: resolveAlone gives it its conn id,
+				// so its later events pass the check above.
 				c.fuseCut++
 			}
 			c.resolverOf(q.sock).resolveAlone(q.sock)

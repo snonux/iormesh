@@ -164,14 +164,83 @@ with 109 747, 85 376 and 4 659 records lost. F-on (the burst itself
 followed) lost 35 281 in round 1 at 4 threads, none in rounds 2–3.
 The queue holds what a target makes in 5 s, so a target that sustains
 ~100 000 events/s while one of its connections waits for its fuse
-can reach the cap. Reported to the owner; fixed by task lt4 (decision
-#66): the queue holds at most 65 536 events and releases the head's
-socket events early, unresolved and counted. `BenchmarkHeldBurst`
-(400 000 write events behind an untraced connection, laptop, 3 runs):
-capped 2.1–2.2 µs per event, 43 MB heap at the end, nothing held;
-uncapped 2.7–2.9 µs, 247 MB, all 400 003 held (the benchmark's events
-are smaller than the tracer's, which uq4 measured at 0.8 GB for the
-same count).
+can reach the cap. Reported to the owner; bounded by task lt4
+(decision #66): the queue holds at most 65 536 events and releases
+the head's socket events early, unresolved and counted.
+
+### The hold-back after the cap (hu4, 2026-12-06)
+
+Task hu4 (the review of lt4) measured the real tracer again, with
+uq4's script and method: the burst JVM is the `-pid` target and holds
+a connection to an untraced mesh-node, `-follow-local=false`,
+`-aggregate=false`, 200 000 ops, the tracer a transient service with
+`CPUQuota=100%`, `MemoryMax=1G`, `AllowedCPUs=3`, the workloads in a
+private network namespace, the trace written to `/tmp` (tmpfs, so the
+trace file is in `memory.peak`). This laptop, Linux 7.3.4-300.fc45,
+the night of 2026-12-06. Builds, each `mage build` in a worktree of
+its own: **after** = main `98ff586` plus hu4's correlator change
+(the cap of #66 and the one-id fix below); **before** = `ce20bbf`,
+the commit before lt4's. Three interleaved rounds of after without
+the connection (the control), after with it and before with it, at
+1 and 4 threads, and one more after run at 1 thread; one run at a
+time, but the host was busy with other work throughout (load
+3.8–17.8 at the runs' starts; uq4 had 2–7), which is why the per-event
+figures spread so far. Samples: `spikes/s3/results-hu4/`.
+
+| T-off, connection to an untraced peer | uq4, before (2026-12-04) | before, same night | after (#66) | after, no connection |
+|---|--:|--:|--:|--:|
+| `memory.peak`, 1 thread | 0.79–0.88 GB | 0.71–0.87 GB | **0.33–0.37 GB** | 0.23–0.26 GB |
+| `memory.peak`, 4 threads | 0.59–0.76 GB | 0.69–0.74 GB | **0.32–0.38 GB** | 0.24 GB |
+| `VmHWM`, 1 thread | 0.70–0.78 GiB | 0.60–0.77 GiB | 0.20–0.24 GiB | 0.09 GiB |
+| tracer CPU per event, 1 thread | 2.73–3.53 µs | 3.66–8.69 µs | 1.36–3.61 µs | 1.10–2.44 µs |
+| tracer CPU per event, 4 threads | — | 5.65–7.88 µs | 2.47–3.64 µs | 1.39–3.36 µs |
+| records lost, 1 thread | 104 121 – 122 310 | 183 878 – 251 753 | 127 543 – 273 210 | 0 |
+| records lost, 4 threads | 184 724 – 266 680 | 267 020 – 296 139 | 278 986 – 302 596 | 0, 0, 194 615 |
+| fuse windows cut short | — | — | 1 in every run | 0 |
+
+Exact bytes, after: `memory.peak` 333 971 456 – 374 665 216 B at 1
+thread (4 runs), 319 094 784 – 383 328 256 B at 4 (3 runs); VmHWM
+214 340 – 255 264 KiB and 221 148 – 248 668 KiB. Before, same night:
+707 399 680 – 865 144 832 B and 687 681 536 – 735 842 304 B.
+
+What this shows:
+
+- **Memory is bounded.** The peak is 0.08–0.15 GB over the same
+  build's runs without the connection (0.12–0.16 GiB of VmHWM), which
+  is what 65 536 held events cost in the real tracer, about 2 KB
+  each, as #66 estimated; before, the same burst took 0.69–0.87 GB.
+  A longer burst adds nothing to it: the queue is full after the
+  first 65 536 events of this one.
+- **The per-event cost is lower than before, and still above a run
+  without the connection**: 1.3×, 2.1× and 1.5× the control of the
+  same round at 1 thread, and over #25's 2 µs in the rounds where
+  the busy host also put the control near or over it (the control's
+  best round, 1.10 µs, matches uq4's 1.05 µs). Every event
+  still passes through a full queue of 65 536 before it leaves.
+- **The loss is not fixed.** With the connection the unfolded burst
+  loses as many records as before (the ring fills while the tracer,
+  held to one core, spends more per event); without it the 1-thread
+  burst loses none. #66 bounds memory; it does not make such a
+  target's unfolded burst cheap. Aggregation (the default, which
+  these runs turn off as uq4's did) is what #25's loss item is gated
+  with. Open: whether a smaller cap, or releasing more than the head
+  at once, brings the per-event cost and the loss back to the
+  control's.
+
+`BenchmarkHeldBurst` (the correlator alone, 400 000 write events
+behind an untraced connection, laptop, 3 runs, task lt4) agrees in
+direction: capped 2.1–2.2 µs per event, 43 MB heap at the end,
+nothing held; uncapped 2.7–2.9 µs, 247 MB, all 400 003 held. Its
+events are smaller than the tracer's.
+
+**One socket, one conn id.** The review's test for a socket cut
+before it is established (a connect still in SYN_SENT at the queue's
+head) found that establishing afterwards fused it under a second
+conn id when its other end was already waiting, or left it in the
+table of waiting sockets for good; a connect slower than the 5 s
+window always had this path. Such a socket now keeps the id it left
+with and neither fuses nor waits
+(`TestSocketCutBeforeEstablishedKeepsOneConnID`).
 
 ### The shortest client still followed
 

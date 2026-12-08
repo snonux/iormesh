@@ -367,10 +367,13 @@ func (c *Correlator) Close() error {
 	return c.cfg.Sink.Close()
 }
 
-// FuseCutShort is how many socket events left the queue unresolved
-// before their fuse window ran out, because the queue held MaxHeld
-// events (decision #66). They are in the trace; only a late peer's
-// conn id could have differed.
+// FuseCutShort is how many fuse windows were cut short: sockets (TCP
+// connections' ends, UDP flows, unix connections) whose first held
+// event left the queue unresolved before the window ran out, because
+// the queue held more than MaxHeld events (decision #66). It counts a
+// socket once, not its events: leaving gives the socket its conn id, so
+// its later events no longer wait. All of them are in the trace; only a
+// late peer's conn id could have differed.
 func (c *Correlator) FuseCutShort() uint64 {
 	return c.fuseCut
 }

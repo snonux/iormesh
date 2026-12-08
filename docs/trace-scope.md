@@ -330,7 +330,9 @@ peer is only in the traced process's part of the trace.
 
 A connection open before its process was followed is fused only if
 its socket was still open when the session looked, and that was
-within the 5 s fuse window. A short connection can close before
+within the 5 s fuse window (shorter where the session cut it short
+to bound its memory, which its last line counts: docs/decisions.md
+#66). A short connection can close before
 that, even if it revealed the process and the process was found in
 time. It then has only one end in the trace, and nothing says so or
 counts it. *This cannot be ruled out*: a socket can always close
