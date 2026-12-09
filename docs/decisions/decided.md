@@ -91,7 +91,9 @@ Each part is its own file; open only the one you need.
   is a raw tracepoint program, so a state change in softirq on top of
   a guard holder is recorded; what its runs can now interleave with
   and why that is safe; what its skipped runs mean now; the exec, exit
-  and host-mode fork programs stay classic.
+  and host-mode fork programs stay classic; on a kernel that preempts
+  tracepoint runs (7.3) it loses more than the classic form once every
+  CPU is busy, and a preemption fence does not help (task 8v4).
 - [Rows of a peer lookup](decided/peer-lookup.md) — #49 a socket
   listed twice in a TCP table is one socket, if its rows are equal
   and have an inode; all others with the same ends stay ambiguous.

@@ -288,8 +288,8 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   map call was under way there; for the TCP state program
   (`handle_inet_sock_set_state`, a raw tracepoint program since
   decision #71) because another run of it was under way on that CPU.
-  On a kernel that can preempt such a run (current kernels; not
-  el9's) that run may be one that lost its CPU, so on a host whose
+  On a kernel that can preempt such a run (Linux 7.3 does; el9's
+  does not) that run may be one that lost its CPU, so on a host whose
   CPUs are all busy this program is skipped often: up to 7 % of a
   target's closes were missing on Linux 7.3 with four busy threads
   per CPU, none to 0.01 % with CPUs to spare (decision #71, task

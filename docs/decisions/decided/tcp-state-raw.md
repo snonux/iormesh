@@ -188,8 +188,10 @@ programs.
   where classic lost 0.064 %. The runs differ much in how many
   connections they made (337 to 168,803), on both sides. That row
   does not say what it was read as, a small gain on an oversubscribed
-  host: most of its runs were not that load (the next block has why,
-  and the load at full rate, where raw loses more than classic).
+  host: most of its runs were not that load (1,020,002 due over twelve
+  runs where one full run has 337,606; the next block has the likely
+  reason, and the load at full rate, where raw loses more than
+  classic).
 
   **Measured again at full rate, and with a fence (task 8v4,
   2026-12-09)**: the same laptop and kernel, 8 s a run, the variants
@@ -201,13 +203,14 @@ programs.
   sums over the runs; no run lost a record in the ring buffer.
 
   Why the namespace: on the host's loopback the connection tracking
-  table (`nf_conntrack_max` 262,144; a closed connection's entry
-  stays for a time) is full within the first run at full rate, the
-  kernel then
-  logs `nf_conntrack: table full, dropping packet`, and the next run
-  makes a few hundred connections (493 and 589 in one seen here).
-  That is nu4's 337. A new namespace has no rules and tracks nothing:
-  every run below made 134k to 642k traced connections.
+  table (`nf_conntrack_max` 262,144) is full within the first run at full
+  rate, the kernel then logs `nf_conntrack: table full, dropping
+  packet`, and runs after it make a few hundred connections (493 and
+  589 in ones seen here). That is the likely reason for nu4's run of
+  337; it is inferred, nu4's runs were not looked at again and the
+  kernel log no longer reaches back to them. In a new namespace the
+  table did not fill: every run in the two tables below made 134k to
+  642k traced connections.
 
   The fence, 16 and 16 loops, 12 runs each: the program's body
   between `bpf_preempt_disable` and `bpf_preempt_enable`, and between
@@ -233,7 +236,9 @@ programs.
   What 7.3 accepts: its verifier takes both fences in this program,
   in host mode and in namespace mode, where the body calls a global
   function (`iormesh_ns_current_ids`, `pidns.c`) with preemption or
-  interrupts off; the loaded program was dumped and calls the kfunc.
+  interrupts off; the loaded program was dumped and calls the kfunc
+  (the worker's report: the namespace-mode loads and the dump were
+  not kept as result files).
   The fenced object relocates against the trimmed el9 x86_64 BTF
   without poison (`TestNetnsFallback`, `TestEl9RecordLayout`); it was
   not loaded on el9.
@@ -250,9 +255,8 @@ programs.
   | 16 and 16, `net` | 12 | 3,982 of 5,735,916 (0.069 %) | 10,168 | 75,410 of 6,047,894 (1.25 %) | 647,683 |
   | 16 and 16, `threads` | 12 | 6,811 of 9,140,342 (0.075 %) | 16,342 | 604,591 of 8,535,284 (7.08 %) | 4,314,355 |
 
-  With 1 and 1 `threads` loops and with 2 and 2 `net` loops the
-  fenced builds lost none of 187,908, 326,084 and 339,990 due and
-  were not skipped (one run each, made to see the builds load).
+  A run with 1 and 1 `threads` loops, made to see a fenced build
+  load, lost none of 187,908 due and was not skipped.
 
   The classic program lost 0.05 to 0.075 % at every load: it is
   skipped on top of a guard holder, and its own run is not preempted
@@ -260,7 +264,7 @@ programs.
   loses less than that while CPUs are to spare (nu4's rows). With 8
   busy loops on the 8 CPUs it lost a fifth (`net`) or 4 times as much
   (`threads`); with more loops than CPUs it lost more in both forms,
-  10 and 41 times as much with 16, 18 and 94 times with 32. So on a
+  10 and 41 times as much with 16, 18 and 95 times with 32. So on a
   kernel that preempts tracepoint runs this decision is a gain for a
   session on a host with idle CPUs and a loss on one whose CPUs are
   all busy. el9, the main target, does not preempt a run and has no
