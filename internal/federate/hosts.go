@@ -27,8 +27,9 @@ type HostIdentity struct {
 // sharedIDHint ends the reason of a session whose host id another
 // directory has too. No forgery is the usual cause: machines cloned from
 // one image keep its /etc/machine-id, and every tracer then stamps the
-// same host_id (task hv4: three such hosts built as "9 bad" with no word
-// of why). The rule stays — the build cannot tell a clone from a forgery
+// same host_id (task hv4: three such hosts, in synthetic stores, built as
+// "9 bad" with no word of why; inferred to be the owner's report, not
+// confirmed on the real store). The rule stays — the build cannot tell a clone from a forgery
 // — so the reason names what the operator can check and fix.
 const sharedIDHint = " (one machine under two names, or machines cloned with one /etc/machine-id: " +
 	"docs/troubleshooting.md)"

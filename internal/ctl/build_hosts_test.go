@@ -190,3 +190,39 @@ func TestBuildBadSegmentKeepsSession(t *testing.T) {
 		t.Errorf("exit %d, stderr:\n%s", code, errs)
 	}
 }
+
+// removeAll deletes the given segment files, as an operator moving a
+// host's old segments out of the store does.
+func removeAll(t *testing.T, files []string) {
+	t.Helper()
+	for _, name := range files {
+		if err := os.Remove(name); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestBuildClonedMachinesRecovered pins the troubleshooting advice for
+// cloned machines (docs/troubleshooting.md, "Damaged segments"): once the
+// clones have their own machine-ids, their old segments must leave the
+// store; with them still there the new sessions do not build either
+// (one directory, two identities), and with them gone the three hosts
+// build. node-1 keeps its id and its pin, so no hosts.json entry has to
+// go in this case.
+func TestBuildClonedMachinesRecovered(t *testing.T) {
+	f := soloFixture(t, 1, "cloned")
+	f.mustRun(t, "build", "-project", soloProject)
+	old := append(f.addSolo(t, 2, "cloned"), f.addSolo(t, 3, "cloned")...)
+	if code := f.run("build", "-project", soloProject); code != exitError {
+		t.Fatalf("cloned hosts: exit %d, want %d", code, exitError)
+	}
+	removeAll(t, old)
+	f.addSolo(t, 2, "")
+	f.addSolo(t, 3, "")
+	f.stdout.Reset()
+	f.stderr.Reset()
+	code := f.run("build", "-project", soloProject)
+	if out := f.stdout.String(); code != 0 || !strings.Contains(out, "svc: 3 hosts, 3 sessions") {
+		t.Errorf("after the old segments left: exit %d, stdout:\n%s\nstderr:\n%s", code, out, f.stderr.String())
+	}
+}
