@@ -24,6 +24,9 @@ import (
 //  2. test -x /opt/iormesh/bin/iormesh — a host without the tracer (exit
 //     status 1) has nothing to stop, sync or uninstall; any other failure
 //     is an error, never "not installed";
+//     Before step 3 the controller's rsync is checked (fetchReady,
+//     rsync_check.go): one too old to fetch fails rm with nothing
+//     stopped;
 //  3. per removed project: stop its session if live (sudo iormesh stop,
 //     which publishes the last segment and fails when the run did not
 //     end cleanly), then collect it as collect does;
@@ -217,6 +220,13 @@ func (r remover) teardown(ctx context.Context, host string, projects []string, u
 	if !installed {
 		_, _ = fmt.Fprintf(r.e.stdout, "%s: no tracer installed, nothing to stop, sync or uninstall\n", safe(host))
 		return nil
+	}
+	// Steps 3 and 4 fetch: a controller rsync too old for that fails rm
+	// here, before a session is stopped (fetchReady), -force or not —
+	// -force does not excuse a failed sync. It comes after steps 1 and
+	// 2, which need no rsync: a host that is gone is still forgotten.
+	if err := r.e.fetchReady(ctx, []collectTarget{{host: host}}); err != nil {
+		return err
 	}
 	if err := r.syncProjects(ctx, t, host, projects); err != nil {
 		return err

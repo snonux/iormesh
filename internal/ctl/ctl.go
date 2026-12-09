@@ -96,6 +96,10 @@ type env struct {
 	// transport reaches a host: SSH in production, a fake in tests, so
 	// no test contacts a server.
 	transport func(host string) (federate.Transport, error)
+	// rsync checks the controller's rsync before the first fetch
+	// (fetchReady, rsync_check.go): federate.CheckFetchRsync in
+	// production, nil in tests with a fake transport, which run no rsync.
+	rsync func(ctx context.Context) error
 	// terminal reports whether stdin and stdout are a terminal, and tui
 	// runs the explorer on it: tests fake both, so no test needs a TTY.
 	// A nil terminal is no terminal.
@@ -138,12 +142,14 @@ func (e env) clock() time.Time {
 // defaultEnv is the real environment: the registry at
 // federate.DefaultRegistryPath, the database at servicedb.DefaultPath, the
 // release key next to the registry, the deploy record, the trace store and
-// the build outputs next to the database, SSH to reach hosts and the
-// desktop's opener for sites, the TTY check and the Bubble Tea explorer.
+// the build outputs next to the database, SSH to reach hosts, the check
+// of the controller's rsync before a fetch, the desktop's opener for
+// sites, the TTY check and the Bubble Tea explorer.
 func defaultEnv(stdout, stderr io.Writer) env {
 	return env{stdout: stdout, stderr: stderr, registry: federate.DefaultRegistryPath,
 		servicedb: servicedb.DefaultPath, releaseKey: defaultKeyPath, deployed: defaultDeployedPath,
 		traces: defaultStorePath, builds: defaultBuildsPath, transport: sshTransport,
+		rsync:  federate.CheckFetchRsync,
 		opener: systemOpener, terminal: stdioIsTerminal, tui: tui.Run}
 }
 

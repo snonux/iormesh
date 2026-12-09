@@ -203,7 +203,10 @@ func (s SSH) Fetch(ctx context.Context, remoteDir, localDir string) error {
 //     right after a transfer — a gap the pod path (k8s.Unpack, which
 //     syncs the directory) does not have. --fsync is a receiver
 //     option and is never passed to the server's rsync, so servers
-//     older than 3.2.4 (Rocky 9 ships 3.2.3) are unaffected;
+//     older than 3.2.4 (Rocky 9 ships 3.2.3) are unaffected. The
+//     controller's rsync is asked for its version before the first
+//     Fetch (CheckFetchRsync, rsync.go), so one that lacks the option
+//     fails the command once instead of every host's fetch;
 //   - --remove-source-files: delete a remote file once transferred;
 //   - --max-size (maxFetchSize): skip a file over the cap, so one
 //     oversized segment in ready/ cannot fill the controller's disk; a

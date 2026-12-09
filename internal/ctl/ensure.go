@@ -101,8 +101,13 @@ func ensureCommand(args []string, e env) error {
 // all ensures every target in turn — a host (host) or a pod entry
 // (podEntry, ensure_pods.go) — each under its own deadline
 // (env.onHost), so a target that stalls is reported and the next still
-// ensured; the command then fails naming the failed targets.
+// ensured; the command then fails naming the failed targets. Ensure
+// collects from every host it handles, so the controller's rsync is
+// checked first (fetchReady), before a tracer is started or restarted.
 func (en ensurer) all(ctx context.Context, targets []collectTarget) error {
+	if err := en.e.fetchReady(ctx, targets); err != nil {
+		return err
+	}
 	var failed []string
 	for _, tg := range targets {
 		err := en.e.onHost(ctx, func(ctx context.Context) error {

@@ -31,7 +31,10 @@ Why so strict:
 - An older rsync on the receiving side lets a malicious server
   write outside the store. macOS ships rsync 2.6.9 or openrsync:
   install a current rsync (Homebrew `rsync`) and put it first in
-  `PATH`.
+  `PATH`. iormeshctl itself refuses only an rsync older than
+  3.2.4, which cannot fetch at all (`controller rsync 2.6.9 (…)
+  is too old: …`, before any host is contacted); whether a 3.2.4
+  to 3.3.x build carries the fixes is the check below, and yours.
 - A distribution's rsync older than 3.4.0 is fine when it
   carries the two fixes backported (decisions.md #39) — Rocky
   9.9's `rsync-3.2.7-1.el9_8` does. One line per distribution;

@@ -315,7 +315,11 @@ rsync -rt --timeout=60 --fsync --remove-source-files --max-size=1073741824 \
   fsynced on the controller, so a crash or power loss right
   after a collect cannot lose a segment the server already
   deleted (task ii4); rsync does not sync the local directory,
-  so the new name itself is not yet covered. A file over 1 GiB
+  so the new name itself is not yet covered. An rsync older than
+  3.2.4 refuses `--fsync`, so the controller's is asked for its
+  version once before the first fetch
+  (`federate.CheckFetchRsync`, called through `env.fetchReady` by
+  collect, refresh, ensure and rm; task jv4). A file over 1 GiB
   (`--max-size`, the pod path's `k8s.MaxSegmentSize`) is skipped and stays on the server, so
   `rm` lists it as a leftover (task gi4). Collect keeps no
   state: run repeatedly during a live session, each run moves

@@ -44,10 +44,12 @@ import (
 // -ready-owner), who may read and delete in it.
 //
 // Collect only syncs; it never merges or touches the service database
-// (`build` does, offline; docs/implementation.md M4). A registry pods:
-// entry takes another path, without the shell probes (pods.go): the
-// API server says which pods it is, and each is fetched through
-// `kubectl exec … iormesh ready`.
+// (`build` does, offline; docs/implementation.md M4). Before the first
+// host, the controller's rsync is checked once for step 3's --fsync
+// (env.fetchReady, rsync_check.go). A registry pods: entry takes
+// another path, without the shell probes (pods.go): the API server says
+// which pods it is, and each is fetched through `kubectl exec … iormesh
+// ready`.
 
 const (
 	// readyDir is the sync contract. The controller reads segments
@@ -154,8 +156,13 @@ func newCollector(e env, store string) (collector, error) {
 
 // all collects every target in turn, each under its own deadline
 // (env.onHost) derived from ctx, so a host that stalls is reported and
-// the ones after it are still collected.
+// the ones after it are still collected. The controller's rsync is
+// checked first (fetchReady): one too old for the fetch fails here, once,
+// not on every host.
 func (c collector) all(ctx context.Context, targets []collectTarget) error {
+	if err := c.e.fetchReady(ctx, targets); err != nil {
+		return err
+	}
 	var failed []string
 	for _, tg := range targets {
 		err := c.e.onHost(ctx, func(ctx context.Context) error { return c.host(ctx, tg) })

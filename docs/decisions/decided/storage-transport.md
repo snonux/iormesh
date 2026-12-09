@@ -40,6 +40,11 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   floor because collect needs `--fsync`. The guide (ch. 2) gives
   a one-line check per distribution; the M4 acceptance preflight
   reads the package changelog of the rsync first in `PATH`.
+  iormeshctl checks the floor itself (`rsync --version`, task
+  jv4): collect, refresh, ensure and rm fail in one line naming
+  the version found before their first fetch, instead of once per
+  host with rsync's own error. The backported fixes are not
+  checked there; they stay the operator's check.
   [security.md](../../security/access.md) keeps the reasons for
   the rule itself.
 - **#16 Trace-file segmentation** — rotate once per minute,

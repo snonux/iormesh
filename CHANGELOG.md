@@ -31,6 +31,15 @@ decisions; this file only summarises.
   share one `/etc/machine-id` (cloned machines) says so; the
   troubleshooting table has the fix, and a row for an rsync too
   old for collect's `--fsync` (task hv4).
+- `iormeshctl collect`, `refresh`, `ensure` and `rm` check the
+  controller's rsync before their first fetch and fail in one
+  line when it is older than 3.2.4 (`controller rsync 2.6.9
+  (/usr/bin/rsync) is too old: collect needs rsync 3.2.4 or
+  newer, first in PATH, for --fsync (guide ch. 2, …)`), with no
+  host contacted (`rm`: no session stopped), instead of rsync's
+  `unrecognized option --fsync` once per host; version output
+  that cannot be read is quoted, a missing rsync named (task
+  jv4).
 
 ## [0.2.0] - 2026-12-09
 
