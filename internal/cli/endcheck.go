@@ -22,6 +22,13 @@ import (
 // endCheckRounds bounds the rounds of one end check.
 const endCheckRounds = 3
 
+// endCheckNow is the clock the end check's bound is set and read by. A
+// variable so a test can step it: with the real clock and a bound short
+// enough to wait for, a loaded host spent the whole bound inside the
+// check's first step, between setting it and reading it (the pass and the
+// mark request lie between), and the step said the end (task 9v4).
+var endCheckNow = time.Now
+
 // endCheck is how far the end check of the session's current end has come.
 // The zero value is a check not begun; ended resets it whenever something
 // runs again.
@@ -60,7 +67,7 @@ func (s *session) endChecked() (bool, error) {
 	case c.done:
 		return true, nil
 	case c.by.IsZero():
-		c.by = time.Now().Add(followedDrainMax)
+		c.by = endCheckNow().Add(followedDrainMax)
 	}
 	if c.mark == 0 {
 		s.checkRound()
@@ -71,7 +78,7 @@ func (s *session) endChecked() (bool, error) {
 		}
 	}
 	if s.marks.came < c.mark {
-		if time.Now().Before(c.by) {
+		if endCheckNow().Before(c.by) {
 			return false, nil
 		}
 		// Said apart from the drain's cut-off (cutOff), which a session that

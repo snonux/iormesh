@@ -140,13 +140,32 @@ func TestEndCheckNeverKeepsOpen(t *testing.T) {
 	}
 }
 
+// checkClock puts the end check on a clock that only the returned function
+// moves, so a test of the check's bound (followedDrainMax) waits for
+// nothing and no load on the host moves it: with the real clock and a 1 ms
+// bound, the first step itself took longer than the bound on a busy host,
+// and said the end where the test wanted the wait (task 9v4).
+func checkClock(t *testing.T) (advance func(time.Duration)) {
+	t.Helper()
+	orig, at := endCheckNow, time.Unix(1000, 0)
+	endCheckNow = func() time.Time { return at }
+	t.Cleanup(func() { endCheckNow = orig })
+	return func(d time.Duration) { at = at.Add(d) }
+}
+
 // TestEndCheckMarkCutOff: a mark that does not come within the drain's
-// bound ends the wait as a cut-off, said on stderr.
+// bound ends the wait as a cut-off, said on stderr; until the bound is
+// reached the check waits.
 func TestEndCheckMarkCutOff(t *testing.T) {
-	shortDrain(t, time.Millisecond, time.Millisecond)
+	advance := checkClock(t)
 	ot, log := checkTest(t)
 	endedNow(t, ot.s, false, "the pass and the mark first")
-	time.Sleep(5 * time.Millisecond)
+	advance(followedDrainMax - time.Nanosecond)
+	endedNow(t, ot.s, false, "the bound is not reached")
+	if strings.Contains(log.String(), "cut off") {
+		t.Fatalf("stderr says a cut-off before the bound:\n%s", log.String())
+	}
+	advance(time.Nanosecond)
 	endedNow(t, ot.s, true, "no mark within the bound")
 	if !strings.Contains(log.String(), "cut off") {
 		t.Errorf("stderr does not say the wait was cut off:\n%s", log.String())
@@ -294,7 +313,7 @@ func TestEndCheckSharesMark(t *testing.T) {
 // TestEndCheckBoundWithoutMark: the 30 s bound holds also while the check
 // could not ask a mark at all (one always on its way).
 func TestEndCheckBoundWithoutMark(t *testing.T) {
-	shortDrain(t, time.Millisecond, time.Millisecond)
+	advance := checkClock(t)
 	ft := newFollowTest(t, runConfig{})
 	ft.live[10] = false
 	ft.handle(exitOf(10))
@@ -302,9 +321,11 @@ func TestEndCheckBoundWithoutMark(t *testing.T) {
 		t.Fatal(err)
 	}
 	endedNow(t, ft.s, false, "the pass, and a mark on its way")
-	time.Sleep(5 * time.Millisecond)
+	advance(followedDrainMax - time.Nanosecond)
+	endedNow(t, ft.s, false, "the bound is not reached")
+	advance(time.Nanosecond)
 	endedNow(t, ft.s, true, "no mark within the bound")
-	ft.wantLog(1, "the end check was cut off after 1ms: its mark did not come")
+	ft.wantLog(1, "the end check was cut off after 30s: its mark did not come")
 }
 
 // TestFinishNamesUnknown: at a session's end, however it ended (a stop
