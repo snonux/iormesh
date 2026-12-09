@@ -43,17 +43,29 @@ import (
 // time slice of calls per preemption, the target's among them. Syscall
 // handlers therefore run behind the raw_syscalls dispatchers
 // (internal/c/dispatch.c), which run with preemption disabled; what can
-// still skip them, and the other classic tracepoint programs, is the
-// host-wide bpf_prog_active guard, held by a kprobe or another classic
-// tracepoint program on that CPU (raw tracepoint, fentry, XDP and tc
-// programs do not hold it, decision #67) or by a task inside a bpf() map
-// syscall, preempted or interrupted there. The misses read here are
-// those of every program the kernel runs itself (Tracer.progs: the classic
-// tracepoint programs and the raw tracepoint ones, whose own per-program
-// guard el9 and current kernels count too); the tail-called handlers are
-// never skipped on their own. A dispatcher is skipped before
-// it reads the syscall number, so its misses count every syscall of every
-// process on that CPU, traced kind or not.
+// still skip them, and the other classic tracepoint programs (exec, exit,
+// host mode's newtask), is the host-wide bpf_prog_active guard, held by a
+// kprobe or another classic tracepoint program on that CPU (raw
+// tracepoint, fentry, XDP and tc programs do not hold it, decision #67) or
+// by a task inside a bpf() map syscall, preempted or interrupted there.
+// All of those run in a task's own context, so only a holder that lost
+// the CPU inside the guard skips them.
+//
+// The TCP state program runs wherever a state changes, in softirq on top
+// of such a holder too, so it is a raw tracepoint program, which that
+// guard does not stop (handle_inet_sock_set_state, internal/c/sock.c;
+// decision #71). A raw tracepoint program has a guard of its own, per
+// program and CPU, in el9's kernel and current ones (upstream 5.14 has
+// none): a run on top of a run of the same program is skipped, and so is
+// every run on a CPU where a preempted run holds it (7.3 can preempt
+// one, el9's kernel cannot). Those skips are that program's
+// recursion_misses, as before; they mean lost state records all the same.
+//
+// The misses read here are those of every program the kernel runs itself
+// (Tracer.progs: the classic tracepoint programs and the raw tracepoint
+// ones); the tail-called handlers are never skipped on their own. A
+// dispatcher is skipped before it reads the syscall number, so its misses
+// count every syscall of every process on that CPU, traced kind or not.
 
 // attachedProg is an attached program the kernel runs itself, by name and
 // file descriptor.

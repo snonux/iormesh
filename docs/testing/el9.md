@@ -563,7 +563,7 @@ of that vmlinux has `task_struct.group_leader`, `start_boottime` and
 `sighand`; the trimmed file (10,895 bytes, sha256 `abfbda72…`, the
 same from a second trim) has them, and also `skc_net` and `ns.inum`.
 That proves the object relocates against el9's types, not that el9
-loads or runs it. Task ks4 regenerated the aarch64 file (below).
+loads or runs it. Trimmed again: ks4 (below), [nu4](el9/raw-tcp-state.md).
 
 The test picks the file by `GOARCH` (`el9BTFs` in
 `internal/btf_root_test.go`): the object's `pt_regs` accesses

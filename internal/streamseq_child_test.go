@@ -107,7 +107,9 @@ type seqCall struct{ Buf, Off, N int }
 // connection of TestSeedPreopenedConnection (preopen_root_test.go), the
 // blocked reader of TestBlockedReadBegunBeforeTracing
 // (inflight_root_test.go), the two processes of TestDrainMarkAfterEnd
-// (drainchild_test.go), and the namespace side and the traced processes of
+// (drainchild_test.go), the connecting child of
+// TestSockStateKeptBesideGuardHolder (sockkept_root_test.go), and the
+// namespace side and the traced processes of
 // TestStartStamps (startstamp_root_test.go, startstamp_child_test.go). Those
 // processes come first: they inherit the environment of the namespace side.
 // The processes of the class tests (forkclass_child_test.go) have one
@@ -140,6 +142,9 @@ func TestMain(m *testing.M) {
 	}
 	if role := os.Getenv(badFDChildEnv); role != "" {
 		os.Exit(badFDChildMain(role))
+	}
+	if holder := os.Getenv(keptChildEnv); holder != "" {
+		os.Exit(keptChildMain(holder))
 	}
 	if os.Getenv(preopenChildEnv) != "" {
 		os.Exit(preopenChildMain())

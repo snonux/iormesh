@@ -17,7 +17,8 @@ import (
 // These tests need root: they load the real BPF object (the embedded one, or
 // IORMESH_BPF_OBJECT), put the connect/accept handlers in their dispatch
 // slots behind the raw_syscalls dispatchers, attach
-// sock:inet_sock_set_state, and read the ring buffer. They skip for any other
+// inet_sock_set_state (a raw tracepoint, decision #71), and read the ring
+// buffer. They skip for any other
 // user, so `mage test` passes them by; `mage bpfRootTest` runs them as root
 // and fails unless each is reported as passed (a skip is not a pass).
 //
@@ -65,8 +66,9 @@ var sockSlots = []sockSlot{
 
 // sockTracepoints are the programs attached as tracepoints, in order: the
 // state tracepoint, then the dispatchers, exit before enter (dispatch.go).
+// An empty category is a raw tracepoint (attachSockTracepoint).
 var sockTracepoints = [][3]string{
-	{"handle_inet_sock_set_state", "sock", "inet_sock_set_state"},
+	{"handle_inet_sock_set_state", "", "inet_sock_set_state"},
 	{"handle_raw_sys_exit", "raw_syscalls", "sys_exit"},
 	{"handle_raw_sys_enter", "raw_syscalls", "sys_enter"},
 }
@@ -126,7 +128,7 @@ func newSockTracer(t *testing.T) *sockTracer {
 		if err != nil {
 			t.Fatalf("program %s: %v", tp[0], err)
 		}
-		if _, err := p.AttachTracepoint(tp[1], tp[2]); err != nil {
+		if err := attachSockTracepoint(p, tp[1], tp[2]); err != nil {
 			t.Fatalf("attach %s to %s:%s: %v", tp[0], tp[1], tp[2], err)
 		}
 	}
@@ -138,6 +140,19 @@ func newSockTracer(t *testing.T) *sockTracer {
 	rb.Poll(50)
 	t.Cleanup(rb.Close)
 	return tr
+}
+
+// attachSockTracepoint attaches p to the classic tracepoint
+// category:event, or with an empty category to the raw tracepoint event,
+// as the loader's attachTracepoint does.
+func attachSockTracepoint(p *bpf.BPFProg, category, event string) error {
+	var err error
+	if category == "" {
+		_, err = p.AttachRawTracepoint(event)
+	} else {
+		_, err = p.AttachTracepoint(category, event)
+	}
+	return err
 }
 
 // fillSlot stores slot's program in its program array and marks the slot
@@ -355,7 +370,27 @@ func TestSockLoopbackConnectTuple(t *testing.T) {
 	if client.Sk == server.Sk {
 		t.Errorf("both ends report the same socket %#x", client.Sk)
 	}
-	checkClosed(t, tr, p, client.Sk, server.Sk)
+	closed := checkClosed(t, tr, p, client.Sk, server.Sk)
+	checkCloseTuple(t, "client", closed[client.Sk], p.clientPort, p.serverPort)
+	checkCloseTuple(t, "server", closed[server.Sk], p.serverPort, p.clientPort)
+}
+
+// checkCloseTuple checks that ev, a socket's TCP_CLOSE record (nil when
+// none came, which checkClosed has reported), still names the connection:
+// the loopback addresses and both ports. The kernel has cleared the
+// socket's local port number (skc_num) by the time it reports TCP_CLOSE for
+// a port the application did not bind, so the handler has to read the port
+// from where the tracepoint's own record takes it (iormesh_read_inet_tuple,
+// internal/c/sock.c; decision #71).
+func checkCloseTuple(t *testing.T, side string, ev *types.TcpStateEvent, sport, dport uint32) {
+	t.Helper()
+	if ev == nil {
+		return
+	}
+	if !isLoopbackV4(ev) || ev.Sport != sport || ev.Dport != dport {
+		t.Errorf("%s: the TCP_CLOSE record names family=%d %v:%d -> %v:%d, want 127.0.0.1:%d -> 127.0.0.1:%d",
+			side, ev.Family, ev.Saddr, ev.Sport, ev.Daddr, ev.Dport, sport, dport)
+	}
 }
 
 // checkOwner checks that ev is attributed to pid/fd and carries a loopback
@@ -388,17 +423,19 @@ func ownNetNS(t *testing.T) uint32 {
 }
 
 // checkClosed closes both ends and waits for each socket's TCP_CLOSE record,
-// after which sock_owner_map must have forgotten it.
-func checkClosed(t *testing.T, tr *sockTracer, p *loopbackPair, sks ...uint64) {
+// after which sock_owner_map must have forgotten it. It returns the
+// TCP_CLOSE records it saw, by socket.
+func checkClosed(t *testing.T, tr *sockTracer, p *loopbackPair, sks ...uint64) map[uint64]*types.TcpStateEvent {
 	t.Helper()
 	p.close()
-	pending := map[uint64]bool{}
+	pending, closed := map[uint64]bool{}, map[uint64]*types.TcpStateEvent{}
 	for _, sk := range sks {
 		pending[sk] = true
 	}
 	tr.waitTCPState(5*time.Second, func(ev *types.TcpStateEvent) bool {
-		if ev.Newstate == tcpClose {
+		if ev.Newstate == tcpClose && pending[ev.Sk] {
 			delete(pending, ev.Sk)
+			closed[ev.Sk] = ev
 		}
 		return len(pending) == 0
 	})
@@ -410,6 +447,7 @@ func checkClosed(t *testing.T, tr *sockTracer, p *loopbackPair, sks ...uint64) {
 			t.Errorf("socket %#x still in sock_owner_map after TCP_CLOSE", sk)
 		}
 	}
+	return closed
 }
 
 // TestSockNonTargetPidNoEvents: with target_map empty, and then naming

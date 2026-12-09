@@ -6,7 +6,8 @@ import "fmt"
 // skipped runs of the named BPF program (a skipped_runs drop's
 // args.program, task hs4). The kernel skips a tracepoint program while
 // its recursion guard is raised on the CPU (decisions.md #67 lists who
-// raises it; not every BPF program does) and only counts the skip
+// raises the host-wide one; not every BPF program does; #71 has the TCP
+// state program's own) and only counts the skip
 // (recursion_misses); the run's record is never written. An exec or exit
 // program does more than write a record (the pattern session's exec watch,
 // the target entry's removal), so the texts name the record that can be

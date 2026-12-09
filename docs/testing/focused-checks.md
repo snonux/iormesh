@@ -261,61 +261,74 @@ Run it after any change to `internal/segment`'s events encoder.
 
 ## Skipped programs (task hs4)
 
-`TestSkippedProgramNamed` (`internal/skipprogram_root_test.go`, root,
-listed in `gatecmd.RootBPFTests`) forces real skipped runs without a
-helper program, with two threads on different CPUs (task 5v4):
+Two root tests, both listed in `gatecmd.RootBPFTests`, both without a
+helper program. They share one move (task 5v4): a **connecting
+thread** in a private network namespace (`unshare(CLONE_NEWNET)`, its
+loopback brought up) sets that loopback's receive packet steering
+(`rps_cpus`) to one CPU, where another thread is pinned. A segment it
+sends is then not processed on its own CPU after the send but queued
+to that CPU and processed in a softirq there, started by the
+steering's interrupt on top of the pinned thread. The TCP state
+changes a received segment causes fire the `inet_sock_set_state`
+tracepoint in that softirq.
 
-- The **guard holder**, pinned to the highest CPU the process may use,
-  asks for a batch of an empty hash map of 2^18 buckets, again and
-  again (`BPF_MAP_LOOKUP_BATCH`). A task inside a `bpf()` map call
-  holds the recursion guard (`bpf_prog_active`), and the batch walk
-  gives it up only to copy a bucket's elements out
-  (`__htab_map_lookup_and_delete_batch`, read in upstream v5.14 and in
-  el9's base): there are none, so one call holds the guard for the
-  whole walk, with interrupts on. A call takes 0.2 to 0.9 ms on el9
-  and on the laptop (the test logs it).
-- The **connecting thread**, on the other CPUs, is in a private network
-  namespace (`unshare(CLONE_NEWNET)`, its loopback brought up) and sets
-  that loopback's receive packet steering (`rps_cpus`) to the holder's
-  CPU. A segment it sends is then not processed on its own CPU after
-  the send but queued to the holder's CPU and processed in a softirq
-  there, started by the steering's interrupt on top of the holder. The
-  TCP state changes a received segment causes fire the
-  `inet_sock_set_state` tracepoint in that softirq, while the guard is
-  raised, so `handle_inet_sock_set_state` is not run.
+**`TestSockStateKeptBesideGuardHolder`**
+(`internal/sockkept_root_test.go`, task nu4, decision #71): the pinned
+thread is a **guard holder**. It asks for a batch of an empty hash map
+of 2^18 buckets, again and again (`BPF_MAP_LOOKUP_BATCH`); a task
+inside a `bpf()` map call holds the host-wide recursion guard
+(`bpf_prog_active`), and the batch walk gives it up only to copy a
+bucket's elements out (`__htab_map_lookup_and_delete_batch`, read in
+upstream v5.14 and in el9's base): there are none, so one call holds
+the guard for the whole walk, with interrupts on (0.2 to 0.9 ms a
+call). The connections are a traced child's, 100 of them, and the test
+wants the `CLOSE` record of every socket, two per connection. As a
+classic tracepoint program `handle_inet_sock_set_state` was not run in
+that softirq; red first on the laptop, three runs: 6, 22 and 14 of 200
+`CLOSE` records arrived, beside 672, 645 and 669 skipped runs. As a raw
+tracepoint program: 200 of 200 and no skipped run, five of five, and
+on el9 in every run made
+([el9/raw-tcp-state.md](el9/raw-tcp-state.md)).
 
-The test reads `Losses.Skipped` and wants that program named, its count
-no larger than `ProgramMisses` reads afterwards, and the programs'
-counts adding up to `Losses.Missed`. The unit tests
-(`TestRecordSkipsPerProgram`, `TestSkippedRunsProgram`,
+**`TestSkippedProgramNamed`** (`internal/skipprogram_root_test.go`,
+task hs4) forces real skipped runs, reads `Losses.Skipped` and wants
+the program named, its count no larger than `ProgramMisses` reads
+afterwards, and the programs' counts adding up to `Losses.Missed`. The
+unit tests (`TestRecordSkipsPerProgram`, `TestSkippedRunsProgram`,
 `TestTallyNamesSkippedPrograms`, `TestReadProgSkips`) cover the rest
-without a kernel.
+without a kernel. Until decision #71 its pinned thread was the guard
+holder above and the program was skipped on the first connection
+(table below). That skip is gone, so the test forces the one that is
+left: the pinned thread is a **state spinner**, which takes a socket
+of its own through `LISTEN` and `CLOSE` again and again, so the
+program runs on that CPU in the thread's own context, twice in each
+round of 1.5 to 3.4 microseconds. A raw tracepoint program has a
+guard of its own in el9's kernel and current ones, and a run that
+starts in the softirq on top of the spinner's run is skipped and
+counted.
 
-Why this way: a tracepoint that fires from an interrupt on a CPU whose
-guard is raised is skipped in every preemption model (decision #67),
-so the forcing does not need the kernel to preempt the holder. The form
-before task 5v4 did: both threads shared one CPU, the holder updated
-single elements, and the skip came when the holder lost the CPU inside
-the guard. That is quick on the laptop (Linux 7.3, `full (lazy)`: 60
-of 60 runs, the first skip after 8 ms to 1.5 s, task gu4) and rare
-under Rocky 9.9's voluntary preemption: 3 of 10 runs (task 4v4) and 8
-of 10 (task 5v4) saw no skip in 30 s. That the skip now comes from the
-steering's interrupt is reasoned from the kernel's code and fits the
-variants below; the context of a skipped run was not read.
+Why not a classic program: the ones left (the dispatchers, exec, exit,
+host mode's fork program) run in their task's own context, so a skip
+needs a guard holder that lost the CPU inside the guard. That is quick
+on the laptop (Linux 7.3, `full (lazy)`: 60 of 60 runs with the form
+before task 5v4, the first skip after 8 ms to 1.5 s, task gu4) and
+rare under Rocky 9.9's voluntary preemption: 3 of 10 runs (task 4v4)
+and 8 of 10 (task 5v4) saw no skip in 30 s. A softirq on top of a
+raised guard is skipped in every preemption model.
 
-What the test touches outside itself: the steering is a file of the
+What the tests touch outside themselves: the steering is a file of the
 private namespace's own loopback, written through a sysfs that the
 connecting thread mounts in a mount namespace of its own (a sysfs
 shows the network namespace of its mounter); the thread writes 0 back
 before it ends, because the kernel counts steering queues host-wide.
-Both threads end with their goroutines and neither is the process's
-main thread, which `/proc/self` names: the old form took any thread,
-and `TestSockLoopbackConnectTuple`, run after it in one process, then
-read the private namespace as the process's own. The host's
-`lo/queues/rx-0/rps_cpus` is not written and read 0 after the runs on
-both machines.
+The spinner's socket is in a network namespace of its own. The
+threads end with their goroutines and none is the process's main
+thread, which `/proc/self` names: the form before task 5v4 took any
+thread, and `TestSockLoopbackConnectTuple`, run after it in one
+process, then read the private namespace as the process's own. The
+host's `lo/queues/rx-0/rps_cpus` is not written.
 
-The rule:
+The rule of `TestSkippedProgramNamed`:
 
 - The test connects until the first skip of the program, for 30 s at
   most, and logs the time and the connections it needed.
@@ -324,13 +337,27 @@ The rule:
   passes without the program named, and it is not skipped for this
   (the root gate counts a skipped test as a failure, and should). An
   INCONCLUSIVE failure says the forcing did not work on this kernel,
-  not that the tracer is wrong.
-- It skips without `ip`, and with fewer than two CPUs in the
-  process's affinity. With exactly two the holder has one and the
-  connecting thread the other.
+  not that the tracer is wrong. A kernel without the per-program guard
+  on raw tracepoints (upstream v5.14) skips nothing here.
+- Both tests skip without `ip`, and with fewer than two CPUs in the
+  process's affinity. With exactly two the pinned thread has one and
+  the connecting thread the other.
 
-Measured (task 5v4, 2026-12-08), each run alone in its process; the
-time runs from before the namespace is made to the first skip:
+Measured with the state spinner (task nu4, 2026-12-09), ten runs in
+one process on the laptop (7.3.4, `full (lazy)`, 8 CPUs): 10 with a
+skip, the first after 16 to 456 ms (median 150 ms) and 4 to 49
+connections; a run ends with 1 to 3 skips. On the laptop a skip can
+also come from a spinner that lost the CPU inside the program (7.3
+runs a tracepoint preemptibly); which it was is not read. On el9
+(Rocky 9.9, voluntary preemption, 4 CPUs), 40 runs, each alone in its
+process: 40 with a skip, the first after 6.4 to 519 ms (median 58 ms)
+and 1 to 58 connections; a run ends with 1 to 4 skips
+([el9/raw-tcp-state.md](el9/raw-tcp-state.md)). There only nesting
+can skip, so Rocky's kernel has the guard.
+
+Measured with the guard holder while the program was classic (task
+5v4, 2026-12-08), each run alone in its process; the time runs from
+before the namespace is made to the first skip:
 
 | Machine | Runs | With a skip | First skip, min | median | max | Connections |
 |---|---|---|---|---|---|---|
@@ -338,29 +365,20 @@ time runs from before the namespace is made to the first skip:
 | the same, held to 2 CPUs (`taskset`) | 10 | 10 | 3.4 ms | 6.4 ms | 19 ms | 1 to 6 |
 | laptop 7.3.4, `full (lazy)`, 8 CPUs | 30 | 30 | 2.5 ms | 15 ms | 23 ms | 1 |
 
-A run ends with 3 to 7 skips of the program (7 in most) and takes 2 to
-3 s on el9 and 4 to 6 s on the laptop, nearly all of it opening and
-closing the tracer. An earlier build of this form on the laptop, 30
-runs: 30 with a skip, 2.5 to 27 ms, one of them before the test's
-first connection, from the laptop's other TCP traffic. The el9
-record, with the control runs of the old form in the same guest, is
-[el9/skip-forcing.md](el9/skip-forcing.md).
+A run ended with 3 to 7 skips of the program (7 in most). The el9
+record, with the control runs of the form before it in the same guest,
+is [el9/skip-forcing.md](el9/skip-forcing.md). What each part added,
+from variants built for the measurement (not in the repository), 10
+runs each on el9:
 
-What each part adds, from variants of the test built for the
-measurement (not in the repository), 10 runs each on el9:
-
-- With the steering and a holder that updates single elements, as
-  before: 10 saw a skip, after 2.7 to 46 ms and one to four
-  connections.
+- With the steering and a holder that updates single elements: 10 saw
+  a skip, after 2.7 to 46 ms and one to four connections.
 - With the batch walk and no steering, the connecting thread on the
   other CPUs: 8 saw a skip, after 0.3 to 24 s (178 to 11566
   connections), and 2 failed as INCONCLUSIVE.
 
-So the steering brings the tracepoint to the holder's CPU, and the
-walk makes the first connection enough. From task gu4, on the laptop
-with the old form: without any connection of the test a run still saw
-a skip of the program after 2.1 s, from the laptop's other TCP traffic
-(the tracepoint is host-wide); an idle host has no such traffic.
+So the steering brings the tracepoint to the pinned thread's CPU, and
+the walk made the first connection enough.
 
 Cost (decision #64), measured on the laptop, Linux 7.3, 2026-12-06:
 one `Tracer.Losses()` poll with the default probes attached takes 9.8

@@ -20,108 +20,108 @@ import (
 	"git.buetow.org/iormesh/internal/schema"
 )
 
-// Skipped runs, per program (task hs4), forced for real. The kernel skips
-// a classic tracepoint program while bpf_prog_active is raised on the CPU,
-// and a task inside a bpf() map syscall raises it
-// (bpf_disable_instrumentation). The test makes the inet_sock_set_state
-// tracepoint fire on a CPU while a thread there holds the guard, with two
-// threads on different CPUs (task 5v4):
-//   - The guard holder, pinned to one CPU, asks for a batch of an empty
-//     hash map of guardWalkBuckets buckets, again and again
-//     (BPF_MAP_LOOKUP_BATCH). The kernel walks the buckets with the guard
-//     raised and gives it up only to copy a bucket's elements out
-//     (__htab_map_lookup_and_delete_batch, read in upstream v5.14 and in
-//     el9's base, decision #67's trees); there are none, so one call
-//     holds the guard for the whole walk, with interrupts on (an empty
-//     bucket is counted without its lock). Measured: 0.2 to 0.9 ms a
-//     call on el9 and on the laptop, one call after the other.
+// Skipped runs, per program (task hs4), forced for real.
+//
+// Which skip (task nu4, decision #71). handle_inet_sock_set_state is a raw
+// tracepoint program: the host-wide guard (bpf_prog_active) no longer
+// stops it, and the classic programs that are left (the dispatchers, exec,
+// exit, host mode's fork program) all run in their task's own context, so
+// skipping one needs a guard holder that lost the CPU inside the guard,
+// which voluntary preemption (el9) gives rarely (tasks 4v4 and 5v4: 7
+// and 2 runs of 10 saw one in 30 s). What can be forced in every
+// preemption model is the skip that is left for the raw program: el9's
+// kernel and current ones give a raw tracepoint program a guard of its
+// own, per program and CPU (prog->active in __bpf_trace_run), and skip and
+// count a run that starts on a CPU where a run of the same program is
+// under way. Two threads on different CPUs make that happen:
+//   - The state spinner (stateSpinner), pinned to one CPU, takes a socket
+//     of its own through LISTEN and CLOSE again and again, so the program
+//     runs on that CPU in the thread's own context, twice a round, a
+//     round taking 1.5 to 3.4 microseconds on the laptop and 1 to 9 in
+//     the el9 guest.
 //   - The connecting thread, on the other CPUs, has a network namespace
 //     of its own (the loopback traffic is nobody else's, and the host's
 //     sockets are not in the way) and sets its loopback's receive packet
-//     steering (rps_cpus) to the holder's CPU. Then a segment it sends is
+//     steering (rps_cpus) to the spinner's CPU. Then a segment it sends is
 //     not processed on its own CPU after the send, as loopback does
-//     without steering, but queued to the holder's CPU and processed
+//     without steering, but queued to the spinner's CPU and processed
 //     there in a softirq, which an interrupt (the steering's IPI) starts
-//     on top of whatever runs there: the holder, inside its walk. The TCP
-//     state changes a received segment causes (such as ESTABLISHED,
-//     CLOSE_WAIT, FIN_WAIT2, CLOSE) fire the tracepoint in that softirq,
-//     bpf_prog_active is raised, and handle_inet_sock_set_state is not
-//     run at all: its recursion_misses count rises, which is what a
+//     on top of whatever runs there: the spinner, now and then inside the
+//     program. The TCP state changes a received segment causes (such as
+//     ESTABLISHED, CLOSE_WAIT, FIN_WAIT2, CLOSE) fire the tracepoint in
+//     that softirq, the program's guard is raised, and the run is
+//     skipped: its recursion_misses count rises, which is what a
 //     connection's lost FIN_WAIT2 and CLOSE records are (docs/schema.md).
 //
 // Root only; listed in gatecmd.RootBPFTests.
 //
-// This needs no preemption of the holder, which is the point: a skip
-// from interrupt context comes in every preemption model (decision #67),
-// while a holder that is preempted inside the guard is the kernel's
-// choice. The form before task 5v4 put both threads on one CPU, the
-// holder updating single elements, and waited for the holder to lose the
-// CPU inside the guard: on the laptop (Linux 7.3, preemption "full
-// (lazy)") the first skip came after 8 ms to 1.5 s (60 runs, task gu4),
-// on el9 (Rocky 9.9, 5.14, preemption "voluntary", a 4-CPU KVM guest)
-// after 0.6 to 28.7 s, with 3 of 10 runs (task 4v4) and 8 of 10 (task
-// 5v4, another boot) seeing none in 30 s.
+// Before decision #71 the program was a classic tracepoint program and
+// the thread on the steered CPU was a guard holder (guardHolder below):
+// it held bpf_prog_active in batch calls on an empty map, and the softirq
+// on top of it was skipped on its first connection (task 5v4: el9 30 of
+// 30 within 24 ms, laptop 30 of 30 within 23 ms). That forcing is now
+// what TestSockStateKeptBesideGuardHolder (sockkept_root_test.go) runs
+// to show the opposite: beside the holder no state record is lost.
 //
-// Measured with this form (task 5v4, each run a process of its own; the
-// time runs from before the namespace is made, so it includes that and
-// the `ip` call):
-//   - el9, in the guest of task 5v4's 8-of-10 control: 30 of 30 saw a
-//     skip, the first after 2.7 to 24 ms (median 20 ms), each on its
-//     first connection; a run ends with 3 to 7 skips of the program.
-//     With the process held to two CPUs (taskset, 0-1 and 2-3): 10 of
-//     10, on the first to the sixth connection.
-//   - laptop (Linux 7.3.4, 8 CPUs): 30 of 30, 2.5 to 23 ms (median
-//     15 ms), each on its first connection; 4 to 7 skips a run. In an
-//     earlier series of 30 one run saw its skip before it had connected
-//     at all, from the host's other TCP traffic: the tracepoint is
-//     host-wide, and the holder's CPU serves the host too.
+// Measured with this form (task nu4, laptop, Linux 7.3.4, 8 CPUs, ten
+// runs in one process): 10 of 10 saw a skip, the first after 16 to 456 ms
+// (median 150 ms) and 4 to 49 connections; a run ends with 1 to 3 skips.
+// On el9 (Rocky 9.9, 5.14.0-741.22.1.el9_9, preemption voluntary, a guest
+// with 4 CPUs; 40 runs, each a process of its own): 40 of 40 saw a skip,
+// the first after 6.4 to 519 ms (median 58 ms) and 1 to 58 connections; a
+// run ends with 1 to 4 skips (docs/testing/el9/raw-tcp-state.md). So
+// Rocky's kernel has the per-program guard, and nesting alone forces the
+// skip: it does not preempt a tracepoint run. On the laptop a skip can
+// also come without nesting: 7.3 runs a tracepoint preemptibly, and a
+// spinner that loses the CPU inside the program leaves the guard raised.
+// Which of the two a skip was is not read. A kernel without the
+// per-program guard on raw tracepoints (upstream 5.14) skips nothing
+// here, and has nothing to name.
 //
-// Which part does the work was measured on el9 with variants of this
-// file that are not in the repository, 10 runs each. With the steering
-// and a holder that updates single elements, as before, all 10 saw a
-// skip, after 2.7 to 46 ms and one to four connections. With the walk
-// and no steering (the connecting thread on the other CPUs) 8 saw one,
-// after 0.3 to 24 s, and 2 saw none in 30 s. So the steering is what
-// brings the tracepoint to the holder's CPU, and the walk makes the
-// first connection enough.
-//
-// What is reasoned and not measured: that the skip comes from the
-// steering's interrupt and not from a preemption (el9's mode leaves none
-// inside the walk as far as decision #67 read it; the laptop's kernel
-// may do either).
-//
-// The forcing still rests on the kernel, so a run that forces no skip
-// proves nothing about the tracer, and the tracer can do nothing about
-// it. Such a run fails as INCONCLUSIVE - it never passes, since nothing
-// was named, and it is not skipped, because the root gate has to show
-// that the check did not happen.
+// The forcing rests on the kernel, so a run that forces no skip proves
+// nothing about the tracer, and the tracer can do nothing about it. Such
+// a run fails as INCONCLUSIVE - it never passes, since nothing was named,
+// and it is not skipped, because the root gate has to show that the check
+// did not happen.
 //
 // What the test changes outside itself, and how it goes away: the
 // steering is a file of the private namespace's own loopback, read
 // through a sysfs mounted in a mount namespace of the connecting thread
 // alone; the kernel counts steering queues host-wide (the static key
 // rps_needed, which only makes other devices look for a steering map
-// they do not have), so the thread writes 0 back before it ends. Both
-// threads end with their goroutines and neither is the process's main
-// thread (onThrowawayThread), so neither the pinning nor the namespaces
-// reach another test.
+// they do not have), so the thread writes 0 back before it ends. The
+// spinner's socket is in a network namespace of its own. Both threads end
+// with their goroutines and neither is the process's main thread
+// (onThrowawayThread), so neither the pinning nor the namespaces reach
+// another test.
 
-// skipForcingBound is how long the test connects beside the guard holder
+// skipForcingBound is how long the test connects beside the spinner
 // before it gives up as inconclusive. The slowest first skip measured is
-// 24 ms on el9 and 27 ms on the laptop, so the bound is not what a run
-// waits for; it is what a kernel on which the forcing does not work
-// costs.
+// 456 ms on the laptop and 519 ms on el9, so the bound is not what a run
+// waits for; it is what a kernel on which the forcing does not work costs.
 const skipForcingBound = 30 * time.Second
+
+// The guard holder: a thread that keeps bpf_prog_active raised on its CPU
+// (TestSockStateKeptBesideGuardHolder, sockkept_root_test.go). It asks for
+// a batch of an empty hash map of guardWalkBuckets buckets, again and
+// again (BPF_MAP_LOOKUP_BATCH). The kernel walks the buckets with the
+// guard raised (bpf_disable_instrumentation) and gives it up only to copy
+// a bucket's elements out (__htab_map_lookup_and_delete_batch, read in
+// upstream v5.14 and in el9's base, decision #67's trees); there are none,
+// so one call holds the guard for the whole walk, with interrupts on (an
+// empty bucket is counted without its lock). Measured: 0.2 to 0.9 ms a
+// call on el9 and on the laptop, one call after the other (task 5v4).
 
 // guardWalkBuckets is the size of the guard holder's empty hash map: one
 // BPF_MAP_LOOKUP_BATCH call reads every bucket of it with the guard
-// raised and interrupts on (see the top of the file). 2^18 buckets are
+// raised and interrupts on (see above). 2^18 buckets are
 // about 4 MiB of kernel memory; no element is allocated
 // (BPF_F_NO_PREALLOC).
 const guardWalkBuckets = 1 << 18
 
-// guardHeld is what the guard holder did: how many batch calls it made
-// and for how long, so the test can log how long one call holds the guard.
+// guardHeld is what the thread on the steered CPU did, the guard holder
+// or the state spinner: how many batch calls or rounds it made and for how
+// long, so the test can log how long one takes.
 type guardHeld struct {
 	walks int
 	took  time.Duration
@@ -159,7 +159,10 @@ func onThrowawayThread(f func()) {
 // and again: each call walks all guardWalkBuckets buckets between
 // bpf_disable_instrumentation and bpf_enable_instrumentation, so
 // bpf_prog_active is raised on cpu for nearly all of the thread's time.
-func guardHolder(cpu int, stop <-chan struct{}, done chan<- guardHeld) {
+// walking is closed after the first call: from then on the guard is held
+// as described. It stays open when the holder fails before, and done then
+// has the error.
+func guardHolder(cpu int, stop <-chan struct{}, walking chan<- struct{}, done chan<- guardHeld) {
 	var held guardHeld
 	held.err = func() error {
 		var set unix.CPUSet
@@ -186,7 +189,9 @@ func guardHolder(cpu int, stop <-chan struct{}, done chan<- guardHeld) {
 			if err := walkEmptyMap(uint32(fd)); err != nil {
 				return err
 			}
-			held.walks++
+			if held.walks++; held.walks == 1 {
+				close(walking)
+			}
 		}
 	}()
 	done <- held
@@ -224,6 +229,56 @@ func walkEmptyMap(fd uint32) error {
 		return errno
 	}
 	return nil
+}
+
+// stateSpinner pins its thread (onThrowawayThread's) to cpu and, until
+// stop closes, takes one TCP socket of a network namespace of its own
+// through LISTEN and back to CLOSE, again and again: listen(), then a
+// connect() to AF_UNSPEC, which disconnects a listening socket. Each of the
+// two calls fires the inet_sock_set_state tracepoint once in the thread's
+// own context, so handle_inet_sock_set_state runs on cpu, twice a round,
+// with its per-program guard raised for the length of the run. The socket
+// is nobody's (the tracer does not trace the test), so a run ends at the
+// owner lookup. The socket is bound first, so listen() does not have to
+// find a port each time. done gets how many rounds it made (as walks).
+func stateSpinner(cpu int, stop <-chan struct{}, done chan<- guardHeld) {
+	var held guardHeld
+	held.err = func() error {
+		var set unix.CPUSet
+		set.Set(cpu)
+		if err := unix.SchedSetaffinity(0, &set); err != nil {
+			return err
+		}
+		if err := unix.Unshare(unix.CLONE_NEWNET); err != nil {
+			return err
+		}
+		fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = unix.Close(fd) }()
+		if err := unix.Bind(fd, &unix.SockaddrInet4{}); err != nil {
+			return err
+		}
+		start := time.Now()
+		defer func() { held.took = time.Since(start) }()
+		unspec := unix.RawSockaddr{Family: unix.AF_UNSPEC}
+		for {
+			select {
+			case <-stop:
+				return nil
+			default:
+			}
+			if err := unix.Listen(fd, 1); err != nil {
+				return err
+			}
+			if _, _, errno := unix.Syscall(unix.SYS_CONNECT, uintptr(fd), uintptr(unsafe.Pointer(&unspec)), unsafe.Sizeof(unspec)); errno != 0 {
+				return errno
+			}
+			held.walks++
+		}
+	}()
+	done <- held
 }
 
 // rpsMask is cpu alone as sysfs wants a CPU mask: hexadecimal, in groups
@@ -306,8 +361,9 @@ func connectsSteered(cpus *unix.CPUSet, rpsCPU int, dir string, timeout time.Dur
 }
 
 // skipCPUs splits the CPUs the process may run on (its main thread's
-// affinity) into the guard holder's, the highest, and the others, for
-// the connecting thread. ok is false with fewer than two.
+// affinity) into the one the receive side is steered to, the highest
+// (the state spinner's, or the guard holder's), and the others, for the
+// connecting thread. ok is false with fewer than two.
 func skipCPUs() (holder int, others unix.CPUSet, ok bool, err error) {
 	if err := unix.SchedGetaffinity(os.Getpid(), &others); err != nil {
 		return 0, others, false, err
@@ -326,7 +382,7 @@ func skipCPUs() (holder int, others unix.CPUSet, ok bool, err error) {
 
 // skipForcing is what one forcing of skipped runs did: how long it
 // connected, over how many connections, the program's skips when it
-// stopped, and what the guard holder did meanwhile.
+// stopped, and what the state spinner did meanwhile.
 type skipForcing struct {
 	took        time.Duration
 	connections int
@@ -334,16 +390,17 @@ type skipForcing struct {
 	held        guardHeld
 }
 
-// forceSkips runs the guard holder on holder and the connecting thread on
+// forceSkips runs the state spinner on holder and the connecting thread on
 // others, its loopback's receive side steered to holder, until the kernel
 // has skipped program once or skipForcingBound is over. A failure of the
-// forcing itself (the map, the namespaces, the steering, the sockets)
-// fails the test; having forced nothing does not, the caller judges it.
+// forcing itself (the spinner's socket, the namespaces, the steering, the
+// sockets) fails the test; having forced nothing does not, the caller
+// judges it.
 func forceSkips(t *testing.T, tr *ibpf.Tracer, program string, holder int, others *unix.CPUSet) skipForcing {
 	t.Helper()
 	sysfs := t.TempDir()
 	stop, holderDone := make(chan struct{}), make(chan guardHeld, 1)
-	go onThrowawayThread(func() { guardHolder(holder, stop, holderDone) })
+	go onThrowawayThread(func() { stateSpinner(holder, stop, holderDone) })
 	var f skipForcing
 	connectDone := make(chan error, 1)
 	go onThrowawayThread(func() {
@@ -361,7 +418,7 @@ func forceSkips(t *testing.T, tr *ibpf.Tracer, program string, holder int, other
 		t.Fatalf("connecting over the steered loopback: %v", err)
 	}
 	if f.held = <-holderDone; f.held.err != nil {
-		t.Fatalf("batch calls on the guard holder's map: %v", f.held.err)
+		t.Fatalf("the state spinner's socket: %v", f.held.err)
 	}
 	if f.missed, err = tr.ProgramMisses(program); err != nil {
 		t.Fatal(err)
@@ -369,13 +426,10 @@ func forceSkips(t *testing.T, tr *ibpf.Tracer, program string, holder int, other
 	return f
 }
 
-// TestSkippedProgramNamed: with runs of handle_inet_sock_set_state skipped
-// for real, the tracer's losses name that program with its own count, the
-// per-program counts add up to the total, and the program's count agrees
-// with what ProgramMisses reads. When the kernel skipped no run within
-// skipForcingBound the test fails as INCONCLUSIVE (see the top of the
-// file): it passes only after it has seen the program named.
-func TestSkippedProgramNamed(t *testing.T) {
+// skipForcingCPUs is skipCPUs for a test: it skips the test where the
+// forcing cannot run (not root, no `ip`, fewer than two CPUs).
+func skipForcingCPUs(t *testing.T) (holder int, others unix.CPUSet) {
+	t.Helper()
 	requireRoot(t)
 	if _, err := exec.LookPath("ip"); err != nil {
 		t.Skip("needs ip to bring the private namespace's loopback up")
@@ -385,8 +439,19 @@ func TestSkippedProgramNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !ok {
-		t.Skip("needs two CPUs: one for the guard holder, another for the connecting thread")
+		t.Skip("needs two CPUs: one the receive side is steered to, another for the connecting thread")
 	}
+	return holder, others
+}
+
+// TestSkippedProgramNamed: with runs of handle_inet_sock_set_state skipped
+// for real, the tracer's losses name that program with its own count, the
+// per-program counts add up to the total, and the program's count agrees
+// with what ProgramMisses reads. When the kernel skipped no run within
+// skipForcingBound the test fails as INCONCLUSIVE (see the top of the
+// file): it passes only after it has seen the program named.
+func TestSkippedProgramNamed(t *testing.T) {
+	holder, others := skipForcingCPUs(t)
 	tr := openTracer(t, uint32(unix.Getpid()))
 	go func() {
 		for batch := range tr.Records() {
@@ -400,12 +465,12 @@ func TestSkippedProgramNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	if forced.missed == 0 {
-		t.Fatalf("INCONCLUSIVE: the kernel skipped no run of %s in %v over %d connections steered to the guard holder's CPU %d (%d batch calls in %v), so nothing was checked; skips seen: %+v",
+		t.Fatalf("INCONCLUSIVE: the kernel skipped no run of %s in %v over %d connections steered to the state spinner's CPU %d (%d rounds in %v), so nothing was checked; skips seen: %+v",
 			program, forced.took.Round(time.Millisecond), forced.connections, holder, forced.held.walks, forced.held.took.Round(time.Millisecond), l.Skipped)
 	}
 	t.Logf("first skip of %s after %v and %d connections", program, forced.took.Round(time.Microsecond), forced.connections)
 	if forced.held.walks > 0 {
-		t.Logf("the guard holder on CPU %d made %d batch calls, %v each on average", holder, forced.held.walks, forced.held.took/time.Duration(forced.held.walks))
+		t.Logf("the state spinner on CPU %d made %d rounds, %v each on average", holder, forced.held.walks, forced.held.took/time.Duration(forced.held.walks))
 	}
 	checkSkipNamed(t, tr, l, program)
 	logLossPollCost(t, tr)

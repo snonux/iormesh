@@ -54,6 +54,8 @@ then open only the part you need.
     see](decisions/decided/lost-records.md) — #57.
   - [Skipped programs named in a session](decisions/decided/lost-records.md)
     — #64, #67.
+  - [The TCP state program outside the shared
+    guard](decisions/decided/tcp-state-raw.md) — #71.
 - [Open — built on the default](decisions/open.md) — open questions raised for
   M2, M3 and M4, each with the default built.
   - [Open — raised for M2 (built on the
@@ -197,3 +199,6 @@ next free number is #71.
 - **#70** [HTTP records carry a per-connection id; it numbers
   connections open before the
   session](decisions/decided/runtime-java.md) — decided
+- **#71** [The TCP state program is a raw tracepoint program; exec,
+  exit and fork stay classic](decisions/decided/tcp-state-raw.md) —
+  decided

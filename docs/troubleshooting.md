@@ -285,7 +285,10 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   budget ([s3-overhead.md](spikes/s3-overhead.md)).
 - **skipped runs**: program runs the kernel skipped because a
   kprobe or tracepoint program was running on that CPU, or a `bpf()`
-  map call was under way there. Host-wide and only possible loss —
+  map call was under way there; for the TCP state program
+  (`handle_inet_sock_set_state`, a raw tracepoint program since
+  decision #71) because another run of it was under way on that CPU.
+  Host-wide and only possible loss —
   the count includes untraced processes.
   Small hosts with many tracers or other BPF tools see more.
   Each skipped program is named (`; skipped program NAME: N runs,
@@ -297,9 +300,11 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   (`handle_raw_sys_enter`, `handle_raw_sys_exit`) counts every
   syscall on its CPU, so its skips say little about the target.
   Two sessions on one host show the same figure for the same
-  skip: the guard is one per CPU for the whole host, and both
+  skip of a dispatcher or of the exec, exit or fork program: their
+  guard is one per CPU for the whole host, and both
   sessions' programs on that tracepoint count it (one loss counted
-  twice). It comes in short bursts, also with one session alone,
+  twice); the TCP state program's is each session's own. It comes
+  in short bursts, also with one session alone,
   and cannot be configured away. To judge a run, rerun it;
   see [several sessions and the recursion
   guard](trace-scope.md#several-sessions-and-the-recursion-guard)

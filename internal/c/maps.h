@@ -358,8 +358,10 @@ struct {
 // and without this counter those losses are completely silent.
 //
 // PERCPU_ARRAY with a single slot: the increment sits on the hot drop path, so
-// each CPU bumps its own private u64 without atomics or contention; userspace
-// sums the per-CPU values when reporting.
+// each CPU bumps its own private u64 without contention; userspace sums the
+// per-CPU values when reporting. The add is atomic all the same, because a
+// raw tracepoint program's run can interrupt another program's on the same
+// CPU (ior_count_ringbuf_drop, filter.c; decision #71).
 struct {
     __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
     __uint(max_entries, 1);

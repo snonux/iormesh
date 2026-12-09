@@ -12,7 +12,8 @@
 // class (task jq4); filter() activates an entry taken on (iormesh_gate,
 // activate.c), and counts the gap of a pending entry only (task kq4); a
 // followed word counts as none once the drain switch is set
-// (iormesh_following, task nq4).
+// (iormesh_following, task nq4); ior_count_ringbuf_drop adds atomically
+// (task nu4).
 
 //+build ignore
 
@@ -94,15 +95,20 @@ static __always_inline int ior_kcmp_pid_is_current(__s32 pid1) {
 // as a live TUI warning, so backpressure is no longer invisible.
 //
 // ringbuf_drop_map is a single-slot PERCPU_ARRAY, so the lookup yields this
-// CPU's private counter and the increment needs no atomic. The map is
-// pre-allocated by the kernel: the lookup can only fail if the map is missing,
-// in which case dropping the count is the correct, verifier-safe fallback.
+// CPU's private counter. The add is still one atomic instruction, not a
+// load, an add and a store: the raw tracepoint programs (signal.c, sock.c,
+// exec.c) run on top of an interrupted program of this object on the same
+// CPU, and a run that counted its own drop between the interrupted one's
+// load and its store had its count overwritten - a lost record nobody
+// counted (decision #71). The map is pre-allocated by the kernel: the
+// lookup can only fail if the map is missing, in which case dropping the
+// count is the correct, verifier-safe fallback.
 static __always_inline void ior_count_ringbuf_drop(void) {
     __u32 key = 0;
     __u64 *drops = bpf_map_lookup_elem(&ringbuf_drop_map, &key);
 
     if (drops)
-        *drops += 1;
+        __sync_fetch_and_add(drops, 1);
 }
 
 static __always_inline __u32 ior_histogram_bucket_index(__u64 duration_ns) {

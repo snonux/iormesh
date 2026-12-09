@@ -204,7 +204,7 @@ func TestDefaultProbes(t *testing.T) {
 		seen[p.String()] = true
 	}
 	for _, need := range []string{"syscalls:sys_enter_openat", "syscalls:sys_exit_accept4",
-		"sock:inet_sock_set_state", "task:task_newtask", "sched:sched_process_exec",
+		"raw_tracepoint:inet_sock_set_state", "task:task_newtask", "sched:sched_process_exec",
 		"sched:sched_process_exit", "raw_tracepoint:task_rename"} {
 		if !seen[need] {
 			t.Errorf("default probes lack %s", need)
@@ -233,10 +233,12 @@ func TestProbesForFamilies(t *testing.T) {
 		}
 	}
 	// The control probes attach with every family; task_rename is one of
-	// them and a raw tracepoint too, so only the family's own count.
+	// them and a raw tracepoint too, so only the family's own count. The
+	// socket family's inet_sock_set_state and the signal family's
+	// signal_generate are the raw tracepoints a family adds.
 	fileOnly := ProbesFor([]tracepoints.TraceFamily{tracepoints.FamilyFile})
 	for _, p := range fileOnly[:len(fileOnly)-len(ControlProbes())] {
-		if p.Category == "sock" || p.Category == rawCategory {
+		if p.Category == rawCategory {
 			t.Errorf("file family alone attaches %s", p)
 		}
 	}

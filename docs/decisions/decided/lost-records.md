@@ -352,7 +352,9 @@ session never learned of.
     rejects the same way and which would split the one reason `iormeshctl`
     and the clock proof (`federate.dropTaints`) already know.
   - *What can be missing* is derived from the program's name, not
-    stored: `schema.SkipEffect`. For `handle_inet_sock_set_state`: state
+    stored: `schema.SkipEffect`. For `handle_inet_sock_set_state`
+    (skipped by its own guard since [#71](tcp-state-raw.md), not by
+    the shared one): state
     records of connections it traced, closes (`CLOSE`) and `FIN_WAIT2`
     among them. For the dispatchers: the enter or exit record of any
     syscall. The wording is "may": the skip comes before the target
@@ -404,8 +406,9 @@ session never learned of.
     uprobes (`__uprobe_perf_func`). iormesh's classic tracepoint
     programs are the two dispatchers (`handle_raw_sys_enter`,
     `handle_raw_sys_exit`, with the handlers they tail-call),
-    `handle_inet_sock_set_state`, `handle_sched_process_exec`,
-    `handle_sched_process_exit` and host mode's `handle_task_newtask`.
+    `handle_sched_process_exec`, `handle_sched_process_exit` and host
+    mode's `handle_task_newtask`; `handle_inet_sock_set_state` was one
+    when this was decided and measured, and left the group with #71.
   - *Who holds the counter.* Only these: a run of `trace_call_bpf`
     itself, so a classic tracepoint or perf kprobe program of any
     tool, another session's or the session's own; a program on a perf
@@ -468,10 +471,11 @@ session never learned of.
       interrupted program or map call holds it is skipped. A
       connection's last TCP transitions fire in softirq, as
       `internal/c/sock.c` records, so this is the likely way
-      `handle_inet_sock_set_state` loses runs; which holder it met
-      was not measured. The test is built to force its skip this way since
-      task 5v4: its loopback's receive side is steered to the CPU of
-      a thread that holds the counter in a batch call
+      `handle_inet_sock_set_state` lost runs as a classic program;
+      which holder it met was not measured. Task 5v4 built the test
+      to force its skip this way: its loopback's receive side is
+      steered to the CPU of a thread that holds the counter in a
+      batch call. Since #71 that forcing shows that no record is lost
       ([testing/focused-checks.md](../../testing/focused-checks.md),
       "Skipped programs").
   - *The per-program guard* (`prog->active`, counted as the program's
@@ -523,26 +527,12 @@ session never learned of.
     guard in 7.3 (`__bpf_prog_enter_recur`) and was not measured.
   - *The other classic programs (`handle_inet_sock_set_state`, the
     exec, exit and host-mode newtask programs) as raw tracepoint
-    programs.* **Open, task nu4**: not shown safe, not shown unsafe.
-    The host-wide counter would no longer skip them, namespace mode
-    already runs `handle_task_newtask_ns` this way, and el9's base and
-    7.3 count such a program's skipped runs. What is not known:
-    - what a run would interleave with. Today no classic program runs
-      inside another on a CPU; a raw one would run inside the
-      session's syscall handlers, as the three raw programs already
-      do. Shared with them are the socket maps and the per-CPU
-      counters that are updated by load, add and store
-      (`ringbuf_drop_map`, `follow_refused_map`,
-      `activation_stat_map`), and `ns_ids_cache` says it relies on
-      classic programs never nesting (`internal/c/pidns.c`). The
-      handlers' sequences were not reviewed for this;
-    - a run nested inside a run of the same program: on upstream v5.14
-      nothing stops it, on el9's base and 7.3 it is skipped and
-      counted;
-    - on 7.3 a preempted run would hold its per-program guard, the
-      loss 8e4 measured for syscalls; whether that loses more
-      transitions than the host-wide guard does was not measured;
-    - nothing was measured on el9.
+    programs.* Left open here, settled by
+    [#71](tcp-state-raw.md) (task nu4): the TCP state program is a
+    raw tracepoint program since, after a review of what its runs
+    interleave with; the other three stay classic. #71 has what was
+    not known here: the interleavings, the program's own guard in each
+    tree, and the figures before and after.
   - *Keep a session off another's CPUs, or serialise their polls.*
     Rejected: the holders are also any tool's kprobe and classic
     tracepoint programs, any process's map calls, and the session's
@@ -553,6 +543,8 @@ session never learned of.
     retry.
 
   **What is done.** The summary and the docs say it: `skipped runs`
-  from two sessions is one event counted twice, not two losses; the
-  two-project tests keep their retry on a loss (`untilNoLoss`).
+  from two sessions is one event counted twice, not two losses (for
+  the classic programs; the TCP state program's skips are each
+  session's own since #71); the two-project tests keep their retry on
+  a loss (`untilNoLoss`).
 

@@ -299,6 +299,13 @@ then the features and changes of the latest round.
 
 ### Fixed
 
+- A TCP state record (`CLOSE` and `FIN_WAIT2` among them) is no
+  longer lost when its state change lands on a CPU where another
+  tracing program or a `bpf()` map call was under way: the state
+  program is a raw tracepoint program, outside the host-wide guard.
+  On Rocky 9.9 a session alone lost about 0.04 % of its `CLOSE`
+  records before and none after; what is left is the program's own
+  guard ([decisions.md](docs/decisions.md) #71).
 - A UDP flow whose two ends two sessions traced is one flow in the
   build, one socket node with a fused edge, not two
   ([decisions.md](docs/decisions.md) #65).

@@ -48,7 +48,8 @@ var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_
 	"internal/activation_root_test.go", "internal/adoption_root_test.go",
 	"internal/drainswitch_root_test.go", "internal/seedcost_root_test.go", "internal/claims_root_test.go",
 	"internal/lostfork_root_test.go", "internal/inflight_root_test.go",
-	"internal/skipprogram_root_test.go", "internal/timens_root_test.go"}
+	"internal/skipprogram_root_test.go", "internal/timens_root_test.go",
+	"internal/sockkept_root_test.go"}
 
 // testFunctionsIn returns the names of the top-level Test functions of the Go
 // file at the repository path rel. Adapted from ior

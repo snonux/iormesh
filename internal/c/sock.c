@@ -11,7 +11,11 @@
 // carries the 4-tuple. sock:inet_sock_set_state does, on every state change.
 // But it fires wherever the change happens - in softirq, "current" is
 // whichever task was interrupted - so it can neither be filtered nor
-// attributed by the current task. Instead:
+// attributed by the current task. The handler is a raw tracepoint program
+// for the same reason (decision #71; handle_inet_sock_set_state below): a
+// change in softirq lands on top of whatever its CPU was doing, and a
+// classic tracepoint program is not run there while that is a BPF program
+// or a bpf() map call. Instead of the current task:
 //   - connect-enter and accept-exit, which do run in the owner's context and
 //     pass filter(), register the socket's struct sock address with its
 //     owner (pid, fd) in sock_owner_map (iormesh_sock_on_connect/_accept);
@@ -146,20 +150,27 @@ iormesh_owner_read(struct sock_owner *to, const struct sock_owner *from, __u64 s
 // already TCP_CLOSE and so never transitions again, its registering call's
 // own exit (iormesh_sock_on_connect_exit, iormesh_sock_on_accept).
 //
-// Removal alone is not enough: a lost tracepoint run leaks the entry. The
-// kernel skips a tracepoint program whenever another tracing BPF program
-// already runs on that CPU (trace_call_bpf's bpf_prog_active guard, counted
-// as a recursion miss - our skipped_runs drop), and the final LAST_ACK ->
-// CLOSE or FIN_WAIT2 -> CLOSE fires in softirq, which readily interrupts a
-// syscall handler of this or another tracer. On a busy host (Rocky 9.9, two
-// vCPUs, eight tracers; task if4, M4-9 in lb4) inventory's CLOSE was lost,
-// the freed struct sock came back as another process's socket, and its
-// whole life was recorded under inventory's pid, fd and conn id. So every
-// record also checks the entry against the socket's current life
-// (iormesh_sock_owner_stale) and drops it when it belongs to an earlier
-// one. What is left is a socket still open when the trace ends, or a stale
-// entry whose address is never reused; LRU bounds those: the least
-// recently used entries, the long-idle ones, go first.
+// Removal alone is not enough: a lost tracepoint run leaks the entry. Until
+// decision #71 the handler was a classic tracepoint program, which the
+// kernel skips whenever bpf_prog_active is raised on that CPU
+// (trace_call_bpf, counted as a recursion miss - our skipped_runs drop),
+// and the final LAST_ACK -> CLOSE or FIN_WAIT2 -> CLOSE fires in softirq,
+// which readily interrupts a syscall handler of this or another tracer. On
+// a busy host (Rocky 9.9, two vCPUs, eight tracers; task if4, M4-9 in lb4)
+// inventory's CLOSE was lost, the freed struct sock came back as another
+// process's socket, and its whole life was recorded under inventory's pid,
+// fd and conn id. As a raw tracepoint program it is skipped less (decision
+// #71's figures, from Linux 7.3 and el9), but still: by its own
+// per-program guard where the kernel has one (a change in softirq on top of a run of this
+// program on that CPU, or while a preempted run holds the guard;
+// handle_inet_sock_set_state below), and a delete can fail (-EBUSY on
+// upstream 5.14 when the run interrupted another operation on this map
+// between its lock counter and its lock). So every record also checks
+// the entry against the socket's current life (iormesh_sock_owner_stale)
+// and drops it when it belongs to an earlier one. What is left is a
+// socket still open when the trace ends, or a stale entry whose address
+// is never reused; LRU bounds those: the least recently used entries, the
+// long-idle ones, go first.
 struct {
     __uint(type, BPF_MAP_TYPE_LRU_HASH);
     __uint(max_entries, 65536);
@@ -354,8 +365,8 @@ struct iormesh_tcp_seq {
 // iormesh_read_tcp_seq_once reads the four fields of sk. sk is a TCP
 // socket at every call site (the tracepoint checks the protocol, the
 // accept exit iormesh_sock_is_tcp), so the cast to struct tcp_sock is
-// sound. Probe reads, like the rest of this file: the tracepoint's skaddr
-// is no trusted BTF pointer. Four reads per tcp_state record, a few
+// sound. Probe reads, like the rest of this file: a plain raw tracepoint's
+// argument is no trusted BTF pointer. Four reads per tcp_state record, a few
 // records per connection - negligible next to the syscall handlers.
 // bytes_acked and bytes_received exist since Linux 4.1/4.2, older than any
 // kernel the tracer's other CO-RE reads accept.
@@ -494,28 +505,33 @@ static __always_inline void iormesh_sock_on_accept(__u32 pid, __s64 ret) {
     bpf_ringbuf_submit(ev, 0);
 }
 
-// iormesh_read_ctx_tuple fills ev's tuple from the tracepoint record, whose
-// ports the kernel already converted to host order.
+// iormesh_read_inet_tuple fills ev's tuple for a state change, from the
+// fields the tracepoint's own record is assigned from
+// (include/trace/events/sock.h, the same in upstream 5.14, el9's base and
+// 7.3), so the record says what it said while the handler read that
+// record (before decision #71): the ports from inet_sport and inet_dport
+// (skc_dport), in host order, the IPv4 addresses from inet_saddr and
+// inet_daddr (skc_daddr), the IPv6 ones from sk_v6_rcv_saddr and
+// sk_v6_daddr.
 //
-// The address arrays are copied with bpf_probe_read_kernel, not
-// __builtin_memcpy: clang lowers the 16-byte copy to loads off a ctx
-// pointer it advanced first (r3 = ctx + 48; *(u64 *)(r3 + 8)), and the
-// el9 verifier (Rocky 9.9, 5.14.0-741.22.1.el9_9) refuses that with
-// "dereference of modified ctx ptr R3 off=48 disallowed" - the whole
-// object then fails to load (task lb4). Linux 7.2 accepts either; the
-// helper call costs nothing measurable on a state change.
-static __always_inline void iormesh_read_ctx_tuple(struct tcp_state_event *ev,
-                                                   struct trace_event_raw_inet_sock_set_state *ctx) {
-    ev->family = ctx->family;
-    ev->sport = ctx->sport;
-    ev->dport = ctx->dport;
+// Not iormesh_read_sk_tuple: that one reads the local port from skc_num,
+// which tcp_set_state has cleared when the tracepoint reports TCP_CLOSE
+// (inet_put_port, before inet_sk_state_store), so a CLOSE record would
+// name port 0: seen at both ends, el9 and 7.3 (TestSockLoopbackConnectTuple
+// checks the CLOSE records' ports). inet_sport keeps the port.
+static __always_inline void iormesh_read_inet_tuple(struct tcp_state_event *ev, struct sock *sk) {
+    struct inet_sock *inet = (struct inet_sock *)sk;
+
+    ev->family = BPF_CORE_READ(sk, __sk_common.skc_family);
+    ev->sport = bpf_ntohs(BPF_CORE_READ(inet, inet_sport));
+    ev->dport = bpf_ntohs(BPF_CORE_READ(sk, __sk_common.skc_dport));
     if (ev->family == IORMESH_AF_INET6) {
-        bpf_probe_read_kernel(ev->saddr, TCP_ADDR_LEN, ctx->saddr_v6);
-        bpf_probe_read_kernel(ev->daddr, TCP_ADDR_LEN, ctx->daddr_v6);
+        bpf_core_read(ev->saddr, TCP_ADDR_LEN, &sk->__sk_common.skc_v6_rcv_saddr);
+        bpf_core_read(ev->daddr, TCP_ADDR_LEN, &sk->__sk_common.skc_v6_daddr);
         return;
     }
-    bpf_probe_read_kernel(ev->saddr, 4, ctx->saddr);
-    bpf_probe_read_kernel(ev->daddr, 4, ctx->daddr);
+    bpf_core_read(ev->saddr, 4, &inet->inet_saddr);
+    bpf_core_read(ev->daddr, 4, &sk->__sk_common.skc_daddr);
 }
 
 // iormesh_sock_owner_stale reports whether owner, sk's sock_owner_map
@@ -564,9 +580,8 @@ static __always_inline void iormesh_read_ctx_tuple(struct tcp_state_event *ev,
 //
 // The reads are probe reads: sk_socket may be cleared by close() on another
 // CPU meanwhile, which at worst makes one record unverifiable.
-static __always_inline int iormesh_sock_owner_stale(struct trace_event_raw_inet_sock_set_state *ctx,
-                                                    const struct sock_owner *owner, __u64 sk) {
-    int oldstate = ctx->oldstate;
+static __always_inline int iormesh_sock_owner_stale(int oldstate, const struct sock_owner *owner,
+                                                    __u64 sk) {
     struct socket *sock;
 
     if (oldstate == TCP_LISTEN)
@@ -584,6 +599,15 @@ static __always_inline int iormesh_sock_owner_stale(struct trace_event_raw_inet_
     return BPF_CORE_READ(sock, file, f_inode, i_ino) != owner->ino;
 }
 
+// iormesh_sock_state_args are the raw tracepoint's arguments,
+// TP_PROTO(const struct sock *sk, const int oldstate, const int newstate),
+// each in a 64-bit slot (the same in upstream 5.14, el9's base and 7.3).
+struct iormesh_sock_state_args {
+    struct sock *sk;
+    __u64 oldstate;
+    __u64 newstate;
+};
+
 // handle_inet_sock_set_state reports a state change of a registered socket.
 // No filter() and no current task here (see the top of this file): scope and
 // attribution come from sock_owner_map alone, after the entry has been
@@ -591,35 +615,84 @@ static __always_inline int iormesh_sock_owner_stale(struct trace_event_raw_inet_
 // a stale one is dropped, and with it the record, which is another
 // process's socket or one the tracer never registered. The start is from
 // the same copy of the entry, or 0 (iormesh_owner_read).
-SEC("tracepoint/sock/inet_sock_set_state")
-int handle_inet_sock_set_state(struct trace_event_raw_inet_sock_set_state *ctx) {
-    __u64 sk = (__u64)ctx->skaddr;
+//
+// A raw tracepoint program (decision #71), where it was a classic one. The
+// kernel runs a classic tracepoint program through trace_call_bpf, which
+// runs none while bpf_prog_active is raised on the CPU: by a classic
+// tracepoint or kprobe program, or a bpf() map element call. A state
+// change in softirq fires on top of whatever the CPU was doing, so those
+// runs were lost: a session alone on an otherwise idle host lost some
+// (decisions #67 and #71 have the figures; which holder a run met was not
+// measured), and beside a thread that holds the counter in map calls
+// nearly every record of a connection
+// (TestSockStateKeptBesideGuardHolder). A raw tracepoint program is run
+// by __bpf_trace_run, which does not look at that counter.
+//
+// What it gives up is that no other program of the session was ever
+// running underneath a run. Now a run in softirq can sit on top of a
+// syscall handler, of another raw program, or of this program's own run in
+// process context (a connect or close on that CPU). That is safe for
+// these reasons:
+//   - the maps it shares with them (sock_owner_map, connect_sock_map,
+//     event_map) are changed by helper calls only, each of which is atomic
+//     against an interrupt (the bucket and LRU locks and the ring buffer's
+//     are taken with interrupts off), and the handlers' sequences of
+//     calls already have to hold against a run on another CPU, which can
+//     come between any two of them as well;
+//   - it has no per-CPU state except the drop counter, whose add is one
+//     atomic instruction (ior_count_ringbuf_drop, filter.c); it does not
+//     touch ns_ids_cache (iormesh_current_pid_tgid is the uncached walk)
+//     and keeps nothing between two calls but its stack;
+//   - one socket's changes never nest: tcp_set_state runs with the socket
+//     locked.
+// The arguments are read as plain loads at offsets 0, 8 and 16, like
+// handle_task_rename's (exec.c), and the socket by probe reads.
+//
+// It can still be skipped, by the guard a raw tracepoint program has of
+// its own in el9's kernel and current ones (prog->active, per program and
+// CPU; upstream 5.14 has none and runs the nested run): a change in
+// softirq on top of this program's own run on that CPU, and on a kernel
+// that can preempt a run (7.3 runs tracepoints preemptibly, with only
+// migration off) every change on that CPU until a preempted run goes on.
+// Those are counted as this program's recursion_misses, as before
+// (internal/bpf progmiss.go).
+SEC("raw_tracepoint/inet_sock_set_state")
+int handle_inet_sock_set_state(void *ctx) {
+    struct iormesh_sock_state_args *args = ctx;
+    struct sock *skp = args->sk;
+    int oldstate = (int)args->oldstate;
+    int newstate = (int)args->newstate;
+    __u64 sk = (__u64)skp;
     struct sock_owner *entry, owner;
     struct tcp_state_event *ev;
-    int newstate = ctx->newstate;
 
-    if (ctx->protocol != IPPROTO_TCP)
-        return 0;
+    // The lookup first: nearly every socket on a host is nobody's here,
+    // and a miss costs one helper call where the protocol costs two probe
+    // reads. Other protocols fire this tracepoint too (SCTP, MPTCP);
+    // their sockets are never registered, but one can sit at the address
+    // of a stale entry.
     entry = bpf_map_lookup_elem(&sock_owner_map, &sk);
     if (!entry)
         return 0;
+    if (!iormesh_sock_is_tcp(skp))
+        return 0;
     iormesh_owner_read(&owner, entry, sk);
-    if (iormesh_sock_owner_stale(ctx, &owner, sk)) {
+    if (iormesh_sock_owner_stale(oldstate, &owner, sk)) {
         bpf_map_delete_elem(&sock_owner_map, &sk);
         return 0;
     }
     ev = iormesh_reserve_tcp_state(sk, owner.pid, owner.fd, owner.start);
     if (ev) {
-        ev->oldstate = ctx->oldstate;
+        ev->oldstate = oldstate;
         ev->newstate = newstate;
-        ev->netns = iormesh_sock_netns((struct sock *)sk);
-        iormesh_read_ctx_tuple(ev, ctx);
+        ev->netns = iormesh_sock_netns(skp);
+        iormesh_read_inet_tuple(ev, skp);
         // The tracepoint fires from tcp_set_state before the new state is
         // stored, but after the segment that caused it was processed: at
         // SYN_SENT -> ESTABLISHED the SYN-ACK already set rcv_nxt and
         // advanced snd_una/bytes_acked (S2 read them at this very point).
         // The socket is locked there, so one read is consistent.
-        iormesh_read_tcp_seq(ev, (struct sock *)ctx->skaddr);
+        iormesh_read_tcp_seq(ev, skp);
         bpf_ringbuf_submit(ev, 0);
     }
     // TCP_CLOSE is final for this struct sock; its address may be reused by

@@ -133,7 +133,16 @@ then open only the part you need.
     2026-12-08)](testing/el9/skip-forcing.md) — the old form as a
     control (8 of 10 inconclusive) and the new one, which steers the
     loopback's receive side to the guard holder's CPU: a skip in 30 of
-    30 runs within 24 ms, and the neighbours undisturbed.
+    30 runs within 24 ms, and the neighbours undisturbed. Since
+    decision #71 that forcing is `TestSockStateKeptBesideGuardHolder`'s
+    (no record lost beside the holder).
+  - [The raw TCP state program on el9 (task nu4, decision #71,
+    2026-12-09)](testing/el9/raw-tcp-state.md) — the 5.14 verifier
+    takes it; no `CLOSE` record lost beside the guard holder; the
+    program's own guard forced in 40 of 40 runs; the root tests of
+    `./internal`; losses under plain loads as a classic and as a raw
+    program; the trimmed el9 BTF files regenerated; why the object's
+    checksum follows the build directory.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

@@ -460,7 +460,10 @@ stays gap-free.
   overflow program, or a task inside a `bpf()` map element call,
   preempted or interrupted there (not by every BPF program:
   decisions.md #67; output-contract.md, "Syscall handlers run behind
-  `raw_syscalls` dispatchers"); a skip of a target's call loses
+  `raw_syscalls` dispatchers"); for a raw tracepoint program, as
+  `handle_inet_sock_set_state` is since decision #71, the program's
+  own guard, raised by its own run on that CPU; a skip of a target's
+  call loses
   the one record, or the one folded call, that run would have
   written. But the skip comes before the program's target
   filter — a dispatcher's before it even looks up the syscall,

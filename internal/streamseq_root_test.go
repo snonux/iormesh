@@ -130,7 +130,8 @@ func openSeqTracer(t *testing.T, pid uint32, aggregate bool) *ibpf.Tracer {
 // seqTracerConfig is openSeqTracer's configuration, for a test that
 // changes it before the open.
 func seqTracerConfig(pid uint32, aggregate bool) ibpf.Config {
-	probes := []ibpf.Probe{{Program: "handle_inet_sock_set_state", Category: "sock",
+	// A raw tracepoint (decision #71), as ibpf.ProbesFor attaches it.
+	probes := []ibpf.Probe{{Program: "handle_inet_sock_set_state", Category: "raw_tracepoint",
 		Event: "inet_sock_set_state"}}
 	for _, sc := range seqSyscalls {
 		for _, dir := range []string{"enter", "exit"} {

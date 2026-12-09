@@ -3,6 +3,17 @@
 Part of [el9 runbook and record layout](../el9.md), in [Testing
 strategy](../../testing.md).
 
+**Since decision #71 (task nu4)** the program this run skipped,
+`handle_inet_sock_set_state`, is a raw tracepoint program, which a
+guard holder no longer stops: the forcing recorded here is now
+`TestSockStateKeptBesideGuardHolder`'s, which wants every record kept
+beside the holder, and `TestSkippedProgramNamed` forces the program's
+own guard instead
+([focused-checks.md](../focused-checks.md#skipped-programs-task-hs4)).
+Both ran on el9 in task nu4
+([raw-tcp-state.md](raw-tcp-state.md)). What follows is the record of
+the run as it was.
+
 `TestSkippedProgramNamed` failed about one run in three on el9
 ([review-fixes.md](review-fixes.md#repeats), task 4v4): it waited for
 the kernel to preempt a thread inside a map call, which voluntary
