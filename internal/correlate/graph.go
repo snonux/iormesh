@@ -20,11 +20,15 @@ type graphBuilder struct {
 	hostID string
 	nodes  map[string]schema.Node
 	edges  map[[3]string]schema.Edge
+	// conns is the state of every connected edge written, by process and
+	// conn id: what lets connected skip a repeat (see there). One entry
+	// per connected edge, so it grows with the graph and no faster.
+	conns map[connEdge]bool
 }
 
 func newGraphBuilder(hostID string) *graphBuilder {
 	g := &graphBuilder{hostID: hostID, nodes: map[string]schema.Node{},
-		edges: map[[3]string]schema.Edge{}}
+		edges: map[[3]string]schema.Edge{}, conns: map[connEdge]bool{}}
 	host := schema.HostNodeID(hostID)
 	g.nodes[host] = schema.Node{Type: schema.NodeHost, ID: host}
 	return g
@@ -107,12 +111,40 @@ func (g *graphBuilder) opened(pid uint32, inc uint64, path string) {
 		From: schema.ProcessNodeID(g.hostID, pid, inc), To: file})
 }
 
+// connEdge names one connected edge: a process and a conn id.
+type connEdge struct {
+	pid    uint32
+	inc    uint64
+	connID string
+}
+
 // connected adds a socket node for connID and the process's connected
-// edge, fused when both ends were traced on this host.
+// edge, fused when both ends were traced on this host. It runs for every
+// socket event emitted (emit, queue.go), and nearly all of them repeat a
+// pair the graph holds: building the two node ids again to write the
+// same node and edge was a third of the correlator's time and four of
+// the six allocations of an emitted socket write (task 6v4). So a repeat
+// is answered from conns, a lookup without an allocation. The graph is
+// the same as with every call written: the socket node depends on connID
+// alone, and the edge's only other content is its state, which conns
+// holds as last written, so a call is skipped only when it would write
+// what is there. Nothing else writes socket nodes or connected edges,
+// and the builder is never cleared, so conns cannot go stale.
 func (g *graphBuilder) connected(pid uint32, inc uint64, connID string, fused bool) {
 	if g == nil {
 		return
 	}
+	k := connEdge{pid, inc, connID}
+	if was, ok := g.conns[k]; ok && was == fused {
+		return
+	}
+	g.conns[k] = fused
+	g.addConnected(pid, inc, connID, fused)
+}
+
+// addConnected writes the socket node and the connected edge, whatever
+// the graph holds: connected without its memo.
+func (g *graphBuilder) addConnected(pid uint32, inc uint64, connID string, fused bool) {
 	sock := schema.SocketNodeID(connID)
 	g.nodes[sock] = schema.Node{Type: schema.NodeSocket, ID: sock}
 	state := schema.StateUnresolved

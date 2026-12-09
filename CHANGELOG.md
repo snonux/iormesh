@@ -291,6 +291,11 @@ then the features and changes of the latest round.
   session N`)
   ([java-attach.md](docs/java-attach/sessions.md#only-the-sessions-own-requests),
   decisions.md #27).
+- A run that keeps the graph (`-out`) no longer rebuilds a
+  connection's graph node and edge for each of its socket events:
+  two allocations an emitted socket write instead of six, about a
+  fifth less time in the correlator's benchmark. The graph is the
+  same.
 
 ### Fixed
 
