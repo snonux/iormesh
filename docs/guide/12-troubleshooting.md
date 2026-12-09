@@ -90,7 +90,7 @@ hold the rest:
 | `lost` or `skipped runs` above 0 | [Loss and ring drops](../troubleshooting.md#loss-and-ring-drops) |
 | unresolved edges, no clock bound | [Unresolved edges and missing clock bounds](../troubleshooting.md#unresolved-edges-and-missing-clock-bounds) |
 | `-from`/`-to`/`-last`, `prune` refusals | [Windowed builds and prune](../troubleshooting.md#windowed-builds-and-prune) |
-| `bad segment` lines, build exits 1 | [Damaged segments](../troubleshooting.md#damaged-segments) |
+| `bad segment` lines, build exits 1; a host missing from the build; `no readable segment` | [Damaged segments](../troubleshooting.md#damaged-segments) |
 | anything in a pod | [kubernetes.md, Troubleshooting](../kubernetes.md#troubleshooting) |
 
 On Rocky 9.9's el9 kernel a BPF load failure is a defect to

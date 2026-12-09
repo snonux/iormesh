@@ -113,7 +113,12 @@ site gets its own folder, kept until you delete it.
 
 **Checkpoint:** `build` exits 0 and prints a `site` line. It exits
 1 when it had to leave a damaged segment out (`… bad segments left
-out of the build (listed above)`); the rest is still built.
+out of the build (listed above)`); the rest is still built. Check
+that the `built` line counts every host you collected from: a
+session with no segment in the build is named in that error
+(`sessions left out whole`), and a build with no usable segment
+prints one `left out <segment>: <reason>` line per segment
+([troubleshooting](../troubleshooting.md#damaged-segments)).
 
 **If not:** on a fresh laptop, run for this guide:
 

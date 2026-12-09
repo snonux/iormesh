@@ -22,6 +22,16 @@ decisions; this file only summarises.
 - One `SHA256SUMS` lists the archives and the controller-only
   binaries; 0.2.0 has a separate `SHA256SUMS-iormeshctl`.
 
+### Fixed
+
+- `iormeshctl build` and `query` no longer fail with a bare
+  `no readable segment … (9 bad)`: each bad segment is listed
+  with its reason first. A build that leaves a whole session out
+  names it in its closing error, and the reason for hosts that
+  share one `/etc/machine-id` (cloned machines) says so; the
+  troubleshooting table has the fix, and a row for an rsync too
+  old for collect's `--fsync` (task hv4).
+
 ## [0.2.0] - 2026-12-09
 
 The first published release. `v0.1.0` was tagged afterwards, on

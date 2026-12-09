@@ -202,8 +202,9 @@ func runQuery(ctx context.Context, e env, f queryFlags, filter query.Filter) err
 		// query does (task al4).
 		return nil
 	default:
-		return fmt.Errorf("query: no readable segment for %s%s in %s (%d bad)",
-			strings.Join(sel.projects, ", "), windowNote(sel.window), paths.store, len(segs.Bad))
+		listBad(e, "query", segs.Bad) // why each one is bad (task hv4)
+		return fmt.Errorf("query: no readable segment for %s%s in %s (%s)",
+			strings.Join(sel.projects, ", "), windowNote(sel.window), paths.store, badNote(len(segs.Bad)))
 	}
 	if err := queryWindow(e, f, &filter, sel, paths.store); err != nil {
 		return err
@@ -360,15 +361,33 @@ func frameTexts(ctx context.Context, segs *federate.Segments) (map[string]map[ui
 // reportBad names the segments left out on stderr and fails the
 // command: a slice missing part of the trace must not pass for whole.
 func reportBad(e env, bad []federate.BadSegment) error {
-	for _, b := range bad {
-		_, _ = fmt.Fprintf(e.stderr, "iormeshctl: query: left out %s: %s\n",
-			termsafe.String(b.Name), errText(b.Err))
-	}
+	listBad(e, "query", bad)
 	if len(bad) > 0 {
 		return fmt.Errorf("%w: %d bad segments left out of the query (listed above)",
 			errBadSegments, len(bad))
 	}
 	return nil
+}
+
+// listBad prints one stderr line per bad segment, its store name and
+// why it was left out, for command cmd. query prints them for every
+// slice missing a segment; build and query both print them before
+// failing with "no readable segment", whose count alone ("9 bad")
+// explained nothing (task hv4).
+func listBad(e env, cmd string, bad []federate.BadSegment) {
+	for _, b := range bad {
+		_, _ = fmt.Fprintf(e.stderr, "iormeshctl: %s: left out %s: %s\n", safe(cmd),
+			termsafe.String(b.Name), errText(b.Err))
+	}
+}
+
+// badNote is the bad segments' count in a "no readable segment" error,
+// pointing at listBad's lines when there are any.
+func badNote(n int) string {
+	if n == 0 {
+		return "0 bad"
+	}
+	return fmt.Sprintf("%d bad, listed above", n)
 }
 
 // methodIDs reads the methods tables of the queried sessions and keeps,

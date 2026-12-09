@@ -24,6 +24,15 @@ type HostIdentity struct {
 	FQDN   string `json:"fqdn"`
 }
 
+// sharedIDHint ends the reason of a session whose host id another
+// directory has too. No forgery is the usual cause: machines cloned from
+// one image keep its /etc/machine-id, and every tracer then stamps the
+// same host_id (task hv4: three such hosts built as "9 bad" with no word
+// of why). The rule stays — the build cannot tell a clone from a forgery
+// — so the reason names what the operator can check and fix.
+const sharedIDHint = " (one machine under two names, or machines cloned with one /etc/machine-id: " +
+	"docs/troubleshooting.md)"
+
 // vetHosts drops the sessions whose host identity is in doubt and
 // returns the rest; out.Bad names every dropped segment and out.Hosts
 // gets each directory's identity. A session is dropped when
@@ -98,7 +107,7 @@ func pinnedOnly(groups [][]*Segment, known map[string]HostIdentity, out *Segment
 			why = fmt.Sprintf("host_id %s / %s, but %s is pinned to host_id %s / %s",
 				id.HostID, id.FQDN, dir, pin.HostID, pin.FQDN)
 		} else if d, ok := idDir[id.HostID]; ok && d != dir {
-			why = fmt.Sprintf("host_id %s is pinned to %s, not %s", id.HostID, d, dir)
+			why = fmt.Sprintf("host_id %s is pinned to %s, not %s%s", id.HostID, d, dir, sharedIDHint)
 		} else if d, ok := fqdnDir[id.FQDN]; ok && d != dir {
 			why = fmt.Sprintf("FQDN %s is pinned to %s, not %s", id.FQDN, d, dir)
 		}
@@ -134,7 +143,8 @@ func doubtfulDirs(ids map[HostIdentity]map[string]bool) func(HostIdentity, strin
 		case len(perDir[dir]) > 1:
 			return fmt.Sprintf("%s holds sessions of %d different hosts", dir, len(perDir[dir]))
 		case len(byHostID[id.HostID]) > 1:
-			return fmt.Sprintf("host_id %s appears under %s", id.HostID, dirList(byHostID[id.HostID]))
+			return fmt.Sprintf("host_id %s appears under %s%s", id.HostID, dirList(byHostID[id.HostID]),
+				sharedIDHint)
 		case len(byFQDN[id.FQDN]) > 1:
 			return fmt.Sprintf("FQDN %s appears under %s", id.FQDN, dirList(byFQDN[id.FQDN]))
 		}

@@ -77,7 +77,10 @@ import (
 // of every good segment available — one damaged file of a long run does
 // not hide the rest — while the exit status keeps the loss from being
 // silent (principle #6). The file stays in the store for the operator to
-// inspect or delete; nothing is ever deleted by a build.
+// inspect or delete; nothing is ever deleted by a build. A session with
+// no segment left is named in the closing error (leftOutNote), and a
+// build with no readable segment at all lists every bad one with its
+// reason on stderr before it fails (listBad; task hv4).
 //
 // Memory: segments are streamed (internal/segment's reader decodes 512
 // rows at a time, plus a row group's pages) and no pass holds events;
@@ -235,10 +238,38 @@ func buildAndReport(ctx context.Context, e env, f buildFlags) error {
 		safe(filepath.Join(out.dir, reportFileName)), safe(filepath.Join(out.site, site.IndexName)),
 		safe(readHint(f)))
 	if err == nil && len(out.model.Health.BadSegments) > 0 {
-		err = fmt.Errorf("%w: %d bad segments left out of the build (listed above)",
-			errBadSegments, len(out.model.Health.BadSegments))
+		err = fmt.Errorf("%w: %d bad segments left out of the build (listed above)%s",
+			errBadSegments, len(out.model.Health.BadSegments), leftOutNote(out.model.Health))
 	}
 	return err
+}
+
+// leftOutNote names the sessions the build holds no segment of, though
+// the store has some: every one of their segments is bad. The summary's
+// headline counts only what was merged ("1 hosts, 1 sessions"), so a
+// host left out whole — two machines with one machine-id, say — is
+// named in the error too, not only in the bad lines (task hv4). "" when
+// every bad segment's session still has a segment in the build.
+func leftOutNote(h viewmodel.Health) string {
+	built := map[string]bool{}
+	for _, s := range h.Sessions {
+		built[s.Project+"/"+s.Host+"/"+s.FQDN+"-"+s.ID] = true
+	}
+	var out []string
+	for _, b := range h.BadSegments {
+		dir, file := filepath.Split(b.Name)
+		name, err := segment.ParseName(file)
+		if err != nil {
+			continue // no segment name: nothing to say about its session
+		}
+		if key := dir + name.FQDN + "-" + name.Session; !built[key] && !slices.Contains(out, key) {
+			out = append(out, key)
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("; %d sessions left out whole: %s", len(out), strings.Join(out, ", "))
 }
 
 // readHint names the commands that read the build just written, open
@@ -345,7 +376,8 @@ func wallNS(t time.Time) uint64 {
 // selectSegments is build's selection: loadSelection, then the host
 // directories seen for the first time are pinned and the segments
 // narrowed to -namespace; a selection without one readable segment is an
-// error naming what was asked for.
+// error naming what was asked for, after one stderr line per bad segment
+// with its reason (listBad, task hv4).
 func selectSegments(ctx context.Context, e env, f buildFlags, paths buildPaths) (selection, error) {
 	sel, pins, err := loadSelection(ctx, e, f, paths, true)
 	if err != nil {
@@ -356,9 +388,10 @@ func selectSegments(ctx context.Context, e env, f buildFlags, paths buildPaths) 
 	}
 	sel.segs, sel.hosts = inNamespace(sel.segs, f.namespace)
 	if len(sel.segs.Sources) == 0 {
-		return selection{}, fmt.Errorf("build: no readable segment for %s%s%s in %s (%d bad)",
+		listBad(e, "build", sel.segs.Bad)
+		return selection{}, fmt.Errorf("build: no readable segment for %s%s%s in %s (%s)",
 			strings.Join(sel.projects, ", "), namespaceNote(f.namespace), windowNote(sel.window),
-			paths.store, len(sel.segs.Bad))
+			paths.store, badNote(len(sel.segs.Bad)))
 	}
 	return sel, nil
 }
