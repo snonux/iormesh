@@ -124,9 +124,11 @@ programs.
     only keeps the task on its CPU), so a run in process context can
     lose the CPU with the guard raised, and every state change on that
     CPU is skipped until it goes on: the kind of loss task 8e4 measured
-    for syscalls. Runs in softirq are not preempted. Measured below:
-    skips come in bursts on an oversubscribed host, and cost less than
-    the shared guard did.
+    for syscalls. Runs in softirq are not preempted. Measured below
+    (task 8v4): once every CPU is busy that costs more than the shared
+    guard did, up to 7 % of the `CLOSE` records due where the classic
+    program lost 0.07 %, and the program cannot fence its run against
+    it.
   - The figure is the session's own: the guard is the program's, and
     another session's program on the tracepoint has its own. #67's
     "one skip counted by both sessions" no longer holds for this
@@ -184,9 +186,94 @@ programs.
   bursts of up to several hundred, a run lost up to 162 of 337,606
   due, and over the twelve runs raw lost 0.037 % of the records due
   where classic lost 0.064 %. The runs differ much in how many
-  connections they made (337 to 168,803), on both sides. So on a
-  kernel that preempts tracepoint runs the gain is small on an
-  oversubscribed host and large elsewhere.
+  connections they made (337 to 168,803), on both sides. That row
+  does not say what it was read as, a small gain on an oversubscribed
+  host: most of its runs were not that load (the next block has why,
+  and the load at full rate, where raw loses more than classic).
+
+  **Measured again at full rate, and with a fence (task 8v4,
+  2026-12-09)**: the same laptop and kernel, 8 s a run, the variants
+  in turn, a scratch driver (not in the repository; nu4's was gone).
+  One traced process and one untraced, N loops each, in two forms: `net`,
+  goroutines through Go's `net` package (non-blocking sockets), and
+  `threads`, blocking calls with a thread per loop. Each process has
+  a network namespace of its own. Lost of due and skipped runs are
+  sums over the runs; no run lost a record in the ring buffer.
+
+  Why the namespace: on the host's loopback the connection tracking
+  table (`nf_conntrack_max` 262,144; a closed connection's entry
+  stays for a time) is full within the first run at full rate, the
+  kernel then
+  logs `nf_conntrack: table full, dropping packet`, and the next run
+  makes a few hundred connections (493 and 589 in one seen here).
+  That is nu4's 337. A new namespace has no rules and tracks nothing:
+  every run below made 134k to 642k traced connections.
+
+  The fence, 16 and 16 loops, 12 runs each: the program's body
+  between `bpf_preempt_disable` and `bpf_preempt_enable`, and between
+  `bpf_local_irq_save` and `bpf_local_irq_restore` (weak kfuncs
+  behind `bpf_ksym_exists`, as `fileident.c` has one; neither is in
+  the repository):
+
+  | Loops | Raw as built: lost of due | skipped | Preemption off: lost of due | skipped | Interrupts off: lost of due | skipped |
+  |---|---|---|---|---|---|---|
+  | `net` | 77,408 of 6,131,202 (1.26 %) | 656,105 | 78,777 of 6,192,294 (1.27 %) | 668,809 | 77,578 of 5,879,444 (1.32 %) | 666,947 |
+  | `threads` | 617,748 of 9,800,886 (6.30 %) | 4,486,111 | 598,665 of 8,937,166 (6.70 %) | 4,489,982 | 607,806 of 9,070,640 (6.70 %) | 4,572,961 |
+
+  Neither fence changes anything: a run lost 4,741 to 11,021 records
+  (`net`) and 41,875 to 66,432 (`threads`) with and without. The
+  reason, reasoned and not read in 7.3's source: the kernel raises
+  the guard before it calls the program and drops it after the
+  program returned. A reschedule or an interrupt that falls due
+  inside the fence is held back to the fence's end and taken there,
+  still under the guard. The fence moves the point where a run loses
+  the CPU; it does not make that rarer. Only the kernel could drop
+  the guard first.
+
+  What 7.3 accepts: its verifier takes both fences in this program,
+  in host mode and in namespace mode, where the body calls a global
+  function (`iormesh_ns_current_ids`, `pidns.c`) with preemption or
+  interrupts off; the loaded program was dumped and calls the kfunc.
+  The fenced object relocates against the trimmed el9 x86_64 BTF
+  without poison (`TestNetnsFallback`, `TestEl9RecordLayout`); it was
+  not loaded on el9.
+
+  Classic (d5852d1, the commit before the change) against raw as
+  built, in turn:
+
+  | Loops, traced and untraced | Runs | Classic: lost of due | skipped | Raw: lost of due | skipped |
+  |---|---|---|---|---|---|
+  | 4 and 4, `net` | 4 | 900 of 1,780,784 (0.051 %) | 2,174 | 200 of 1,842,160 (0.011 %) | 1,079 |
+  | 4 and 4, `threads` | 4 | 1,727 of 2,402,250 (0.072 %) | 3,940 | 7,500 of 2,660,660 (0.28 %) | 75,256 |
+  | 8 and 8, `net` | 4 | 1,168 of 1,999,966 (0.058 %) | 2,982 | 9,376 of 1,626,824 (0.58 %) | 82,462 |
+  | 8 and 8, `threads` | 4 | 2,208 of 3,344,044 (0.066 %) | 5,684 | 86,032 of 3,181,586 (2.70 %) | 833,158 |
+  | 16 and 16, `net` | 12 | 3,982 of 5,735,916 (0.069 %) | 10,168 | 75,410 of 6,047,894 (1.25 %) | 647,683 |
+  | 16 and 16, `threads` | 12 | 6,811 of 9,140,342 (0.075 %) | 16,342 | 604,591 of 8,535,284 (7.08 %) | 4,314,355 |
+
+  With 1 and 1 `threads` loops and with 2 and 2 `net` loops the
+  fenced builds lost none of 187,908, 326,084 and 339,990 due and
+  were not skipped (one run each, made to see the builds load).
+
+  The classic program lost 0.05 to 0.075 % at every load: it is
+  skipped on top of a guard holder, and its own run is not preempted
+  (task 8e4 measured that for the classic dispatchers). The raw one
+  loses less than that while CPUs are to spare (nu4's rows). With 8
+  busy loops on the 8 CPUs it lost a fifth (`net`) or 4 times as much
+  (`threads`); with more loops than CPUs it lost more in both forms,
+  10 and 41 times as much with 16, 18 and 94 times with 32. So on a
+  kernel that preempts tracepoint runs this decision is a gain for a
+  session on a host with idle CPUs and a loss on one whose CPUs are
+  all busy. el9, the main target, does not preempt a run and has no
+  such side (below: 1 to 7 records lost with 32 loops on 4 CPUs).
+
+  That is left as a limit of such kernels, not engineered away (the
+  intended use is one traced process and its peers, not a saturated
+  host). A session shows it: the skipped runs are counted and the
+  program is named (#64). Not built, and open for a decision: keep
+  both forms of the program in the object and attach the classic one
+  where the kernel preempts tracepoint runs. That needs a way to tell
+  such a kernel at load, and gives back the skips beside a guard
+  holder there.
 
   **Measured on el9** (a Rocky 9.9 guest, 5.14.0-741.22.1.el9_9, 4
   CPUs, preemption `voluntary`; the same loads, four runs each;
@@ -237,15 +324,19 @@ programs.
     Rocky's kernel source was not read; that it has the per-program
     guard and that `skc_num` is cleared at `CLOSE` are what the runs
     showed. Which run a skipped run was nested in was not read.
-  - On 7.3 the program could turn preemption off for its run
-    (`bpf_preempt_disable`, a kfunc 7.3 has in `kernel/bpf/helpers.c`,
-    since about Linux 6.10 as remembered; behind an existence test as
-    `fileident.c` has one), which would leave only the few
-    instructions before it for a run to lose the CPU with the guard
-    raised. Not built: the bursts measured cost less than the shared
-    guard did, and the first verifiers with that kfunc refused a call
-    of a global function while preemption is off (as remembered; no
-    tree was read for it), which the program makes in namespace mode
-    (`pidns.c`). Filed as a task of its own.
+  - On 7.3 the program does not turn preemption off for its run
+    (`bpf_preempt_disable`). Measured in task 8v4 (above): it changes
+    nothing, with interrupts off as little, so it was not built. 7.3's
+    verifier would take it, the global function call of namespace
+    mode included; what verifiers before 7.3 do with that call, and
+    whether el9's kernel has the kfunc, was not looked at.
+  - Task 8v4 did not run: el9 (no guest), arm64, runs longer than 8 s,
+    nu4's own driver (gone), other loads than connect loops, and a
+    host whose busy threads are not the connecting ones. In which
+    context a skipped run was skipped was not read there either: the
+    kernel's function that counts a skip cannot be probed
+    (`bpf_prog_inc_misses_counter`, `bpftrace` finds no such probe).
+    The laptop ran another task's gates between the runs, never
+    during one (one lock for both).
   - Which holder a skipped classic run met is still not measured
     (#67).

@@ -485,7 +485,11 @@ programs other than the dispatchers, the TCP state program left the
 shared guard (#71); the exec, exit and host-mode fork programs stay
 behind it, for the reasons #71 gives. A skip of the TCP state program
 is its own session's alone and still means a connection's state
-record (`CLOSE` or `FIN_WAIT2` among them) may be missing. A test
+record (`CLOSE` or `FIN_WAIT2` among them) may be missing. On a
+kernel that preempts tracepoint runs (Linux 7.3 does, el9's does
+not) a host whose CPUs are all busy skips it far more often than the
+shared guard skipped it, and the program cannot fence its run
+against that (#71, "Measured again at full rate"). A test
 that needs a run without skips tries again on a skip, like the
 two-project tests do.
 

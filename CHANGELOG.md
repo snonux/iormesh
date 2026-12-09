@@ -305,7 +305,12 @@ then the features and changes of the latest round.
   program is a raw tracepoint program, outside the host-wide guard.
   On Rocky 9.9 a session alone lost about 0.04 % of its `CLOSE`
   records before and none after; what is left is the program's own
-  guard ([decisions.md](docs/decisions.md) #71).
+  guard ([decisions.md](docs/decisions.md) #71). On a kernel that
+  preempts tracepoint runs (Linux 7.3) that guard costs more than
+  the host-wide one did once every CPU is busy: 1.3 to 7 % of the
+  `CLOSE` records with four busy threads per CPU, where the classic
+  program lost 0.07 %. Turning preemption off in the program does
+  not help (measured, not built).
 - A UDP flow whose two ends two sessions traced is one flow in the
   build, one socket node with a fused edge, not two
   ([decisions.md](docs/decisions.md) #65).
