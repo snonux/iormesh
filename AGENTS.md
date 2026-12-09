@@ -47,6 +47,34 @@ header (`// Adapted from ior <path> @ <commit>.` plus one
 `Changes:` line); keep it current when you change such a file.
 Never write `//nolint` — a test fails on it.
 
+## Releasing
+
+The steps and what `mage release` refuses are in
+[docs/build/signing-releases.md](docs/build/signing-releases.md#releases).
+In short, and in this order:
+
+1. Bump `internal/version.Version`, move the CHANGELOG's
+   Unreleased entries under `## [X.Y.Z] - DATE`, and update the
+   command examples in the guide and the skill. Recorded outputs
+   of dated runs keep the version they printed.
+2. Run every gate, root ones too (`bpfRootTest`,
+   `integrationTest` with `IORMESH_CORRETTO21_JAVA` set,
+   `agentTest`), then commit and push.
+3. `git tag vX.Y.Z`, `mage release podman`, check
+   `dist/release/X.Y.Z/` (`sha256sum -c SHA256SUMS`, the binaries
+   print the version), then push the tag.
+4. Publish on GitHub only when the owner says so:
+   `gh release create vX.Y.Z` with both archives and
+   `SHA256SUMS`, and also the four controller-only binaries taken
+   from the archives, named `iormeshctl-X.Y.Z-<os>-<arch>`
+   (linux and darwin, amd64 and arm64), with their
+   `SHA256SUMS-iormeshctl`. Until task cv4 makes `mage release`
+   write those, extract them by hand.
+5. The release notes start with a "Downloads" table (each asset,
+   what it holds, which OS and CPU it is for), then the
+   CHANGELOG section of the version. The 0.2.0 release is the
+   model.
+
 ## Documentation layout — keep it that way
 
 - **README.md stays lean**: a one-paragraph pitch, the general
