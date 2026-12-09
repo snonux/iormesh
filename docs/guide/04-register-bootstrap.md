@@ -153,7 +153,7 @@ that build was the freshly signed one; key and hashes cut):
 
 ```text
 # iormeshctl bootstrap app1: the first install of the tracer (decision #1 in docs/decisions.md).
-# Verified dist/iormesh-linux-arm64: iormesh-linux-arm64 0.2.0 against the pinned key, sha256 5803dd20….
+# Verified dist/iormesh-linux-arm64: iormesh-linux-arm64 0.1.0 against the pinned key, sha256 5803dd20….
 # The rule names the SSH user ops (-user); the build is for iormesh-linux-arm64 (-arch).
 #
 # On the controller:
@@ -216,12 +216,12 @@ Run on Rocky 9.9 (task 4k4; the host `iom2`, a temporary
 
 ```text
 $ iormeshctl bootstrap -apply iom2
-verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.2.0
+verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.1.0
 iom2: create /opt/iormesh, bin/ and etc/, root's 0755
 iom2: install the tracer as /opt/iormesh/bin/.iormesh.new, root's 0755
 …
 iom2: the installed tracer re-verifies the build against its root-owned key and checks the layout (same bytes: a no-op)
-iom2: iormesh: iormesh-linux-amd64 0.2.0 is already installed
+iom2: iormesh: iormesh-linux-amd64 0.1.0 is already installed
 …
 iom2: move the sudoers rule into place at /etc/sudoers.d/iormesh
 iom2: the rule runs the tracer without a password

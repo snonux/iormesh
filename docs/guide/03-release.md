@@ -114,14 +114,14 @@ environment; then a `-version` the builds do not carry):
 
 ```text
 $ ./iormeshctl-linux-amd64 sign -key ../keys/iormesh.key .
-iormesh-agent.jar: signed iormesh-agent.jar 0.2.0
-iormesh-linux-amd64: signed iormesh-linux-amd64 0.2.0
-iormeshctl-darwin-amd64: signed iormeshctl-darwin-amd64 0.2.0
-iormeshctl-linux-amd64: signed iormeshctl-linux-amd64 0.2.0
+iormesh-agent.jar: signed iormesh-agent.jar 0.1.0
+iormesh-linux-amd64: signed iormesh-linux-amd64 0.1.0
+iormeshctl-darwin-amd64: signed iormeshctl-darwin-amd64 0.1.0
+iormeshctl-linux-amd64: signed iormeshctl-linux-amd64 0.1.0
 4 files signed by key EE874382FAAF64B0
-$ ./iormeshctl-linux-amd64 sign -key ../keys/iormesh.key -version 0.3.0 .
+$ ./iormeshctl-linux-amd64 sign -key ../keys/iormesh.key -version 0.2.0 .
 iormeshctl: sign: artifact is not stamped with the version being signed:
-iormesh-agent.jar is stamped 0.2.0, signing 0.3.0; rebuild it
+iormesh-agent.jar is stamped 0.1.0, signing 0.2.0; rebuild it
 [exit status 1]
 ```
 
@@ -163,8 +163,8 @@ stale one):
 
 ```text
 $ iormeshctl verify dist/iormeshctl-linux-amd64 dist/iormesh-linux-arm64
-dist/iormeshctl-linux-amd64: OK, signed iormeshctl-linux-amd64 0.2.0
-dist/iormesh-linux-arm64: OK, signed iormesh-linux-arm64 0.2.0
+dist/iormeshctl-linux-amd64: OK, signed iormeshctl-linux-amd64 0.1.0
+dist/iormesh-linux-arm64: OK, signed iormesh-linux-arm64 0.1.0
 $ iormeshctl verify dist/iormesh-linux-amd64
 iormeshctl: dist/iormesh-linux-amd64: FAILED: dist/iormesh-linux-amd64: signature verification failed: the file does not match its signature
 iormeshctl: 1 of 1 files failed verification

@@ -64,7 +64,7 @@ func Artifacts(arch string) []string {
 	return release.Artifacts(arch)
 }
 
-// ArchiveName is arch's archive at ver, e.g. iormesh-0.1.0-amd64.tar.gz;
+// ArchiveName is arch's archive at ver, e.g. iormesh-0.2.0-amd64.tar.gz;
 // its entries sit under the same name without the suffix.
 func ArchiveName(ver, arch string) string {
 	return archiveDir(ver, arch) + ".tar.gz"

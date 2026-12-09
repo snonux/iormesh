@@ -81,8 +81,8 @@ deploy
   10.20.0.141:8443      hop 1  1 conn  cidr 10.20.0.141/32
       via iom1 app:shop/java -jar */shop.jar* (1 conn)
 enrolled 10.20.0.141 hop 1 project shop listen-port 8443 (~/.config/iormesh/servers.yaml)
-verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.2.0
-10.20.0.141: iormesh: iormesh-linux-amd64 0.2.0 is already installed
+verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.1.0
+10.20.0.141: iormesh: iormesh-linux-amd64 0.1.0 is already installed
 10.20.0.141: iormesh: started iormesh-shop.service: session 032391bb on iom2, pid 11377, tracing port 8443 owners, pid [11057] until 2026-11-26T12:50:10Z
 …
 $ iormeshctl list

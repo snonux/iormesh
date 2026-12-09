@@ -42,10 +42,10 @@ ran:
 
 ```text
 $ iormeshctl deploy iom1
-verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.2.0
-verified dist/iormesh-agent.jar: iormesh-agent.jar 0.2.0
-iom1: iormesh: iormesh-linux-amd64 0.2.0 is already installed
-iom1: iormesh: installed iormesh-agent.jar 0.2.0 as /opt/iormesh/lib/iormesh-agent.jar
+verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.1.0
+verified dist/iormesh-agent.jar: iormesh-agent.jar 0.1.0
+iom1: iormesh: iormesh-linux-amd64 0.1.0 is already installed
+iom1: iormesh: installed iormesh-agent.jar 0.1.0 as /opt/iormesh/lib/iormesh-agent.jar
 iom1: iormesh: started iormesh-shop.service: session b6a80912 on iom1, pid 4965, tracing pattern "java -jar */shop.jar*" until 2026-11-26T16:37:00Z
 …
 ```
