@@ -161,8 +161,9 @@ iormesh_owner_read(struct sock_owner *to, const struct sock_owner *from, __u64 s
 // process's socket, and its whole life was recorded under inventory's pid,
 // fd and conn id. As a raw tracepoint program it is skipped less (decision
 // #71's figures, from Linux 7.3 and el9), but still: by its own
-// per-program guard where the kernel has one (a change in softirq on top of a run of this
-// program on that CPU, or while a preempted run holds the guard;
+// per-program guard where the kernel has one (a change in softirq on top
+// of a run of this program on that CPU, or while a preempted run holds
+// the guard;
 // handle_inet_sock_set_state below), and a delete can fail (-EBUSY on
 // upstream 5.14 when the run interrupted another operation on this map
 // between its lock counter and its lock). So every record also checks

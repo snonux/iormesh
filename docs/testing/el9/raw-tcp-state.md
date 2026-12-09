@@ -130,8 +130,8 @@ one source, `71dc99f7...` and `e45255ab...`. Both were reproduced: the
 build is deterministic (the same command twice gives the same bytes,
 for x86 and for arm64), and the two differ in the `-I` path alone,
 `$LIBBPFGO/output` through a symlink beside the worktree in one build
-and the `libbpfgo/output` beside the main checkout in the other. `mage bpfBuild`
-compiles with `-g`, and the DWARF holds the compile directory, the
+and the `libbpfgo/output` beside the main checkout in the other.
+`mage bpfBuild` compiles with `-g`, and the DWARF holds the compile directory, the
 include paths as written and an MD5 of every source file, so a comment
 edit changes the checksum as well; the source path as written is in
 the BTF's strings. With the debug sections stripped

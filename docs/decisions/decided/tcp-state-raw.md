@@ -41,10 +41,12 @@ programs.
     the three trees): family `skc_family`, protocol `sk_protocol`,
     ports `inet_sport` and `skc_dport`, IPv4 addresses `inet_saddr`
     and `skc_daddr`, IPv6 `skc_v6_rcv_saddr` and `skc_v6_daddr`. Not
-    the local port's other home, `skc_num`: `tcp_set_state` calls
-    `inet_put_port`, which clears it, before `inet_sk_state_store`
-    fires the tracepoint for `TCP_CLOSE` (the three trees), so a
-    `CLOSE` record would name port 0. A build that read `skc_num`
+    the local port's other home, `skc_num`: for a port the
+    application did not bind itself (a connect's, or a bind to port
+    0) `tcp_set_state` calls `inet_put_port`, which clears it,
+    before `inet_sk_state_store` fires the tracepoint for
+    `TCP_CLOSE` (the three trees), so such a `CLOSE` record would
+    name port 0. A build that read `skc_num`
     did, at both ends of a loopback connection, on el9 and on 7.3;
     `TestSockLoopbackConnectTuple` checks the ports of the `CLOSE`
     records since. Rocky 9.9's BTF has

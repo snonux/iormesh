@@ -239,8 +239,9 @@ func walkEmptyMap(fd uint32) error {
 // own context, so handle_inet_sock_set_state runs on cpu, twice a round,
 // with its per-program guard raised for the length of the run. The socket
 // is nobody's (the tracer does not trace the test), so a run ends at the
-// owner lookup. The socket is bound first, so listen() does not have to
-// find a port each time. done gets how many rounds it made (as walks).
+// owner lookup. The socket is bound to port 0 first; that does not keep
+// the port over a disconnect, so each listen() takes one again. done gets
+// how many rounds it made (as walks).
 func stateSpinner(cpu int, stop <-chan struct{}, done chan<- guardHeld) {
 	var held guardHeld
 	held.err = func() error {
