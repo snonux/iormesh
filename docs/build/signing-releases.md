@@ -12,7 +12,7 @@ implementation (`internal/release`):
 
 ```bash
 # an unpacked release archive ("Releases" below), no checkout:
-iormeshctl sign -key ~/.minisign/iormesh.key iormesh-0.1.0-amd64
+iormeshctl sign -key ~/.minisign/iormesh.key iormesh-0.2.0-amd64
 # or a dist/ built from source, after the container builds:
 export IORMESH_MINISIGN_KEY=~/.minisign/iormesh.key  # outside the tree
 mage agentBuild    # also dist/iormesh-agent.jar (task kf4)
@@ -107,10 +107,10 @@ step.
 
 ```bash
 # bump internal/version.Version, commit, then:
-git tag v0.1.0                # exactly v<internal/version.Version>
+git tag v0.2.0                # exactly v<internal/version.Version>
 mage release podman           # or docker; no IORMESH_MINISIGN_KEY
-ls dist/release/0.1.0/
-# iormesh-0.1.0-amd64.tar.gz  iormesh-0.1.0-arm64.tar.gz  SHA256SUMS
+ls dist/release/0.2.0/
+# iormesh-0.2.0-amd64.tar.gz  iormesh-0.2.0-arm64.tar.gz  SHA256SUMS
 ```
 
 - **Refused up front**: a dirty tree, a HEAD past the tag, or a
@@ -164,7 +164,7 @@ HEAD exactly as above — same artifacts, stamps and archive names,
 since the version is the one compiled in — into
 `dist/untagged/<version>/`, never `dist/release/`. An `UNTAGGED`
 note sits next to `SHA256SUMS` and in every archive; its first
-line reads `iormesh 0.1.0 untagged build of commit <sha>: NOT a
+line reads `iormesh 0.2.0 untagged build of commit <sha>: NOT a
 release`. It refuses a dirty tree and a HEAD at the release tag.
 The M8 agent trial serves it ([testing/agent-trial.md](../testing/agent-trial.md));
 never publish it.
@@ -184,8 +184,8 @@ signature:
 
 ```bash
 sha256sum -c --ignore-missing SHA256SUMS   # the archives you have
-tar -xzf iormesh-0.1.0-amd64.tar.gz
-cd iormesh-0.1.0-amd64
+tar -xzf iormesh-0.2.0-amd64.tar.gz
+cd iormesh-0.2.0-amd64
 ./iormeshctl-linux-amd64 sign -key ~/.minisign/iormesh.key .
 ./iormeshctl-linux-amd64 verify iormesh-linux-amd64 \
   iormesh-agent.jar iormeshctl-linux-amd64  # every build: OK

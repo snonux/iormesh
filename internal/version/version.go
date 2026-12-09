@@ -14,7 +14,7 @@ import (
 // bumps it before `mage sign`: the signature's trusted comment carries it,
 // and an upgrade refuses a build whose signed version is older than the
 // running one.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // maxPartDigits bounds each number, so Atoi cannot overflow and a version
 // stays the short string a trusted comment is meant to hold.

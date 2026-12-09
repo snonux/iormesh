@@ -20,7 +20,7 @@ release podman` (they land in `dist/release/<version>/`;
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS   # the archives you have
-tar -xzf iormesh-0.1.0-amd64.tar.gz
+tar -xzf iormesh-0.2.0-amd64.tar.gz
 ```
 
 `SHA256SUMS` catches a corrupt download; it is no signature.
@@ -31,7 +31,7 @@ published jar's `Created-By` names, [build.md](../build/signing-releases.md#rele
 signature, next, is what deploy trusts from then on.
 
 **Checkpoint:** `sha256sum -c` prints `OK` for the archive;
-`iormesh-0.1.0-amd64/` holds `iormesh-linux-amd64`,
+`iormesh-0.2.0-amd64/` holds `iormesh-linux-amd64`,
 `iormesh-agent.jar`, `iormeshctl-{linux,darwin}-amd64`,
 `CHANGELOG.md` and `LICENSE`. An untagged test build (`mage
 releaseUntagged`, decisions.md #40) also holds an `UNTAGGED` note
@@ -52,7 +52,7 @@ never a release.
 With the controller you just unpacked, no terminal needed:
 
 ```sh
-cd iormesh-0.1.0-amd64
+cd iormesh-0.2.0-amd64
 ./iormeshctl-linux-amd64 keygen -key ~/.minisign/iormesh.key
 ```
 
@@ -114,14 +114,14 @@ environment; then a `-version` the builds do not carry):
 
 ```text
 $ ./iormeshctl-linux-amd64 sign -key ../keys/iormesh.key .
-iormesh-agent.jar: signed iormesh-agent.jar 0.1.0
-iormesh-linux-amd64: signed iormesh-linux-amd64 0.1.0
-iormeshctl-darwin-amd64: signed iormeshctl-darwin-amd64 0.1.0
-iormeshctl-linux-amd64: signed iormeshctl-linux-amd64 0.1.0
+iormesh-agent.jar: signed iormesh-agent.jar 0.2.0
+iormesh-linux-amd64: signed iormesh-linux-amd64 0.2.0
+iormeshctl-darwin-amd64: signed iormeshctl-darwin-amd64 0.2.0
+iormeshctl-linux-amd64: signed iormeshctl-linux-amd64 0.2.0
 4 files signed by key EE874382FAAF64B0
-$ ./iormeshctl-linux-amd64 sign -key ../keys/iormesh.key -version 0.2.0 .
+$ ./iormeshctl-linux-amd64 sign -key ../keys/iormesh.key -version 0.3.0 .
 iormeshctl: sign: artifact is not stamped with the version being signed:
-iormesh-agent.jar is stamped 0.1.0, signing 0.2.0; rebuild it
+iormesh-agent.jar is stamped 0.2.0, signing 0.3.0; rebuild it
 [exit status 1]
 ```
 
@@ -163,8 +163,8 @@ stale one):
 
 ```text
 $ iormeshctl verify dist/iormeshctl-linux-amd64 dist/iormesh-linux-arm64
-dist/iormeshctl-linux-amd64: OK, signed iormeshctl-linux-amd64 0.1.0
-dist/iormesh-linux-arm64: OK, signed iormesh-linux-arm64 0.1.0
+dist/iormeshctl-linux-amd64: OK, signed iormeshctl-linux-amd64 0.2.0
+dist/iormesh-linux-arm64: OK, signed iormesh-linux-arm64 0.2.0
 $ iormeshctl verify dist/iormesh-linux-amd64
 iormeshctl: dist/iormesh-linux-amd64: FAILED: dist/iormesh-linux-amd64: signature verification failed: the file does not match its signature
 iormeshctl: 1 of 1 files failed verification

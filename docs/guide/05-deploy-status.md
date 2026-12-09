@@ -50,16 +50,16 @@ for `app1` and `app2`):
 
 ```text
 $ iormeshctl deploy iom1 iom2
-verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.1.0
-iom1: iormesh: iormesh-linux-amd64 0.1.0 is already installed
+verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.2.0
+iom1: iormesh: iormesh-linux-amd64 0.2.0 is already installed
 iom1: iormesh: started iormesh-shop.service: session 2ab80e31 on iom1, pid 3057, tracing pattern "java -jar */shop.jar*" until 2026-11-26T16:33:20Z
 iom1: shop: running (unit iormesh-shop.service active/running)
 iom1:   session 2ab80e31 on iom1, pid 3057, tracing pattern "java -jar */shop.jar*"
 iom1:   started 2026-11-26T08:33:20Z, ends by 2026-11-26T16:33:20Z
-iom1:   tracer version 0.1.0
+iom1:   tracer version 0.2.0
 iom1:   ready/: 0 segments to collect
-verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.1.0
-iom2: iormesh: iormesh-linux-amd64 0.1.0 is already installed
+verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.2.0
+iom2: iormesh: iormesh-linux-amd64 0.2.0 is already installed
 iom2: iormesh: started iormesh-billing.service: session 312f2e27 on iom2, pid 3858, tracing port 8443 owners, pid [3558] until 2026-11-26T16:33:24Z
 iom2: billing: running (unit iormesh-billing.service active/running)
 …
@@ -67,7 +67,7 @@ iom2: billing: running (unit iormesh-billing.service active/running)
 
 The `verified` line comes once per host. With a project that
 uses the agent, a `verified dist/iormesh-agent.jar` line and
-`installed iormesh-agent.jar 0.1.0 as
+`installed iormesh-agent.jar 0.2.0 as
 /opt/iormesh/lib/iormesh-agent.jar` follow.
 
 A host that fails is reported (`iormeshctl: app1: <error>`) and
@@ -144,8 +144,8 @@ run on Rocky 9.9 (task 4k4) a minute after the deploy:
 ```text
 $ iormeshctl status
 TARGET  PROJECT  STATE    END-REASON  ENDS-BY               VERSION  UNCOLLECTED  NOTE
-iom1    shop     running  -           2026-11-26T16:33:20Z  0.1.0    1
-iom2    billing  running  -           2026-11-26T16:33:24Z  0.1.0    1
+iom1    shop     running  -           2026-11-26T16:33:20Z  0.2.0    1
+iom2    billing  running  -           2026-11-26T16:33:24Z  0.2.0    1
 ```
 
 | Column | Meaning |
