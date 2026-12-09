@@ -1,0 +1,54 @@
+File: iormesh-fixprobe
+Build ID: 1d7b459654af2dc2e9a43ca6583a5b74f9e53473
+Type: cpu
+Time: 2026-12-08 23:17:54 EET
+Duration: 5.09s, Total samples = 4.11s (80.74%)
+Showing nodes accounting for 3.77s, 91.73% of 4.11s total
+Dropped 110 nodes (cum <= 0.02s)
+Showing top 45 nodes out of 51
+      flat  flat%   sum%        cum   cum%
+         0     0%     0%      4.02s 97.81%  git.buetow.org/iormesh/internal/cli.Main
+         0     0%     0%      4.02s 97.81%  git.buetow.org/iormesh/internal/cli.runCommand
+         0     0%     0%      4.02s 97.81%  git.buetow.org/iormesh/internal/cli.runSession
+         0     0%     0%      4.02s 97.81%  git.buetow.org/iormesh/internal/cli.runTrace
+         0     0%     0%      4.02s 97.81%  main.main
+         0     0%     0%      4.02s 97.81%  runtime.main
+         0     0%     0%      3.62s 88.08%  git.buetow.org/iormesh/internal/bpf.Open
+         0     0%     0%      3.62s 88.08%  git.buetow.org/iormesh/internal/cli.init.func6
+     3.58s 87.10% 87.10%      3.60s 87.59%  runtime.cgocall
+         0     0% 87.10%      3.53s 85.89%  git.buetow.org/iormesh/internal/bpf.(*Tracer).load
+         0     0% 87.10%      3.53s 85.89%  github.com/aquasecurity/libbpfgo.(*Module).BPFLoadObject
+         0     0% 87.10%      3.53s 85.89%  github.com/aquasecurity/libbpfgo.(*Module).BPFLoadObject.func1 (inline)
+         0     0% 87.10%      3.53s 85.89%  github.com/aquasecurity/libbpfgo._Cfunc_bpf_object__load
+         0     0% 87.10%      0.40s  9.73%  git.buetow.org/iormesh/internal/cli.(*session).run
+         0     0% 87.10%      0.40s  9.73%  git.buetow.org/iormesh/internal/cli.traceLoop
+     0.01s  0.24% 87.35%      0.37s  9.00%  git.buetow.org/iormesh/internal/cli.(*session).handleAll
+         0     0% 87.35%      0.36s  8.76%  git.buetow.org/iormesh/internal/cli.(*session).handle
+         0     0% 87.35%      0.36s  8.76%  git.buetow.org/iormesh/internal/correlate.(*Correlator).Handle
+         0     0% 87.35%      0.25s  6.08%  git.buetow.org/iormesh/internal/correlate.(*Correlator).emit
+         0     0% 87.35%      0.25s  6.08%  git.buetow.org/iormesh/internal/correlate.(*Correlator).release
+         0     0% 87.35%      0.25s  6.08%  git.buetow.org/iormesh/internal/schema.(*NDJSONSink).Event
+     0.01s  0.24% 87.59%      0.22s  5.35%  git.buetow.org/iormesh/internal/schema.AppendEvent
+         0     0% 87.59%      0.11s  2.68%  git.buetow.org/iormesh/internal/correlate.(*Correlator).dispatch
+         0     0% 87.59%      0.11s  2.68%  git.buetow.org/iormesh/internal/correlate.(*Correlator).handleFile
+     0.01s  0.24% 87.83%      0.10s  2.43%  git.buetow.org/iormesh/internal/schema.appendUintField (inline)
+     0.03s  0.73% 88.56%      0.09s  2.19%  git.buetow.org/iormesh/internal/schema.appendUint
+         0     0% 88.56%      0.08s  1.95%  git.buetow.org/iormesh/internal.LoadBPFModule
+         0     0% 88.56%      0.08s  1.95%  git.buetow.org/iormesh/internal/correlate.(*Correlator).exit (inline)
+         0     0% 88.56%      0.08s  1.95%  git.buetow.org/iormesh/internal/correlate.(*Correlator).exitRet
+         0     0% 88.56%      0.08s  1.95%  git.buetow.org/iormesh/internal/correlate.(*Correlator).exitSeq
+         0     0% 88.56%      0.08s  1.95%  github.com/aquasecurity/libbpfgo.NewModuleFromBuffer
+         0     0% 88.56%      0.08s  1.95%  github.com/aquasecurity/libbpfgo.NewModuleFromBufferArgs
+         0     0% 88.56%      0.07s  1.70%  github.com/aquasecurity/libbpfgo.NewModuleFromBufferArgs.func7 (inline)
+         0     0% 88.56%      0.07s  1.70%  github.com/aquasecurity/libbpfgo._C2func_bpf_object__open_mem
+         0     0% 88.56%      0.06s  1.46%  git.buetow.org/iormesh/internal/bpf.(*Tracer).collect
+         0     0% 88.56%      0.06s  1.46%  git.buetow.org/iormesh/internal/bpf.(*Tracer).readLoop
+     0.02s  0.49% 89.05%      0.06s  1.46%  git.buetow.org/iormesh/internal/correlate.(*Correlator).pair
+     0.01s  0.24% 89.29%      0.06s  1.46%  git.buetow.org/iormesh/internal/schema.appendJSONString
+         0     0% 89.29%      0.06s  1.46%  git.buetow.org/iormesh/internal/schema.appendStringField (inline)
+         0     0% 89.29%      0.05s  1.22%  git.buetow.org/iormesh/internal/bpf.(*Tracer).reclaim
+     0.01s  0.24% 89.54%      0.05s  1.22%  git.buetow.org/iormesh/internal/bpf.recycleAll
+     0.05s  1.22% 90.75%      0.05s  1.22%  git.buetow.org/iormesh/internal/schema.eightDigits
+     0.04s  0.97% 91.73%      0.04s  0.97%  internal/runtime/syscall/linux.Syscall6
+         0     0% 91.73%      0.04s  0.97%  runtime.systemstack
+         0     0% 91.73%      0.04s  0.97%  syscall.RawSyscall6

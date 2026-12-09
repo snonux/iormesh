@@ -19,7 +19,7 @@ const queueBlock = 256
 // each time: filling it to the cap of decision #66 allocated and copied
 // about five times its final size (190 MB for 35 MB of events), into
 // memory the kernel had to fault in, while the target's burst ran. The
-// tracer then read the ring four times slower than without the
+// tracer then read the ring over three times slower than without the
 // connection, the 16 MiB ring filled and a third of the burst's records
 // were lost (task 2v4, docs/spikes/s3-overhead/following.md). The array
 // also stayed as large for the rest of the session.

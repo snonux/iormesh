@@ -32,7 +32,7 @@ func heldFileWrites(f feeder, n int) {
 // and copies everything held each time: filling it to the cap of decision
 // #66 allocated and copied about five times its final size (190 MB for
 // 35 MB of events), all of it while the target's burst ran, and the
-// tracer read the ring four times slower than without the connection
+// tracer read the ring over three times slower than without the connection
 // until the ring was full (docs/spikes/s3-overhead/following.md, "Where
 // the hold-back's time went"). The bound is twice an entry's size for
 // each held event; the copying queue took more than five times.

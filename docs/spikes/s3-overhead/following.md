@@ -278,9 +278,11 @@ profile. Two runs each at 1 thread, before build:
 While the queue filled, the tracer read the ring more than three
 times slower than without the connection, though a held event is
 not even encoded yet. The profile says where: `enqueue` →
-`runtime.growslice` → `memmove`, 0.10–0.12 s of the trace loop's
-0.38–0.41 s, and 0.04–0.06 s of GC marking beside it; without the
-connection neither shows. The queue was one slice of 544-byte
+`runtime.growslice` → `memmove`, 0.10–0.12 s of the 0.35–0.40 s
+under `Correlator.Handle`, with GC marking beside it; without the
+connection `growslice` does not show (the `pprof -top -cum` listings
+are `pprof-top-*.txt` beside the samples: `ctl` the control, `conn`
+the connection before, `fixconn` after). The queue was one slice of 544-byte
 entries grown by `append`, which past 256 entries grows by a quarter
 and copies everything held each time: filling it to 65 536 events
 allocates and copies about five times its final size (3 244 bytes
