@@ -119,7 +119,7 @@ func BenchmarkHeldBurst(b *testing.B) {
 			runtime.GC()
 			runtime.ReadMemStats(&m)
 			b.ReportMetric(float64(m.HeapInuse)/1e6, "heapMB")
-			b.ReportMetric(float64(len(c.queue)), "held")
+			b.ReportMetric(float64(c.queue.len()), "held")
 			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N), "ns/write")
 			runtime.KeepAlive(c)
 		})

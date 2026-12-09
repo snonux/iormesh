@@ -114,7 +114,13 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
      and its memory bounded by #66 (task lt4; re-measured by task
      hu4, 2026-12-06: peak 0.32–0.38 GB against 0.59–0.88 GB, the
      per-event cost and the loss of such a burst not brought back
-     to a run without the connection);
+     to a run without the connection). Task 2v4 (2026-12-08, same
+     method, not measured on el9) found why, the queue copying
+     what it held each time it grew, and stopped it (#66,
+     *Storage*): 1.16–2.08 µs at 1 thread, 1.11–1.24× the run
+     without the connection in the same round (before: 1.6–2.9×),
+     and no record lost in 3 of 4 rounds (before: 123 910 –
+     283 268 in every round);
   2. *bystander cost* (host-wide, every untraced process) — M1:
      ~1.14× per traced-kind syscall at 4 and 16 threads. Budget: ≤ 1.25× on
      `syscall-burst` at 4 threads, paid only while a trace runs.
@@ -216,7 +222,9 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     sustained would reach the 1 GiB cap.
   - *The bound.* The queue holds at most `Config.MaxHeld` events
     (`correlate.DefaultMaxHeld`, 65 536; measured at 0.07–0.15 GB of
-    the tracer's `memory.peak`, about 2 KB an event, see *Cost*).
+    the tracer's `memory.peak`, about 2 KB an event, by task hu4,
+    and at 0.00–0.03 GB since the queue stopped copying itself,
+    see *Storage* and *Cost*).
     While it holds more, the head's socket event leaves
     early: it takes its own conn id as after the fuse window
     (unresolved), and so does every event of that socket behind it,
@@ -226,6 +234,23 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     Seq order and the rest of the fuse semantics are unchanged: below
     the cap a socket event waits its full window, so a peer that
     shows up in time fuses as before.
+  - *Storage* (task 2v4, 2026-12-08; no change to what a trace
+    holds). The queue keeps its events in blocks of 256, filled at
+    the tail and emptied at the head, and never moves a held event
+    (`internal/correlate/heldqueue.go`); an emptied queue keeps two
+    blocks, 0.3 MB. It was one slice grown by `append`, which past
+    256 entries grows by a quarter and copies all it holds: filling
+    it to the cap allocated and copied about five times its final
+    size, 190 MB for 35 MB of events (an entry is 544 bytes), into
+    memory the kernel had to fault in, while the target's burst
+    ran, and the 35 MB array then stayed for the session. That, not
+    a standing full queue, was the per-event cost and the loss task
+    hu4 measured and could not explain (see *Cost*). Rejected: a
+    smaller cap, which shortens the fill and cuts a fuse window
+    sooner, a change of what a trace holds for a cost that was a
+    defect; reserving the cap's 35 MB at start, which every session
+    would pay for; a queue of pointers, which costs the common case,
+    an event that leaves at once, an allocation each.
   - *Nothing is lost silently.* Releasing early drops no event: the
     choice is to release, not to drop (rejected: dropping events,
     which would lose records and need a loss count; spilling to disk,
@@ -239,24 +264,37 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     short, not their events.
   - *Cost.* One length compare per release, none per event while
     under the cap. Measured on the real tracer with uq4's method
-    (task hu4, laptop, Linux 7.3, 2026-12-06, a busy host; the
-    burst of ~400 000 unfolded events behind a connection to an
-    untraced peer, following off, under the one-core and 1 GiB
-    caps; [s3-overhead/following.md](../../spikes/s3-overhead/following.md),
-    "The hold-back after the cap"): `memory.peak` **0.32–0.38 GB**
-    (before, uq4: 0.59–0.88 GB; before, the same night: 0.69–0.87
-    GB; the same build without the connection: 0.23–0.26 GB), so
-    the full queue costs 0.07–0.15 GB and memory is bounded. The
-    tracer's CPU per event is 1.36–3.61 µs at 1 thread (before, uq4:
-    2.73–3.53; before, the same night: 3.66–8.69; without the
-    connection that night: 1.10–2.44), 1.2–2.1× the run without
-    the connection in the same round. Records lost: 127 543 –
-    273 210 at 1 thread (before, uq4: 104 121 – 122 310; the same
-    night: 183 878 – 251 753; without the connection: 0), and one
-    fuse window cut short in every run. *Not fixed by the bound:*
-    such a target's unfolded burst still costs more per event
-    than #25's 2 µs on a busy host and still loses records; the
-    bound is on memory alone. `BenchmarkHeldBurst` (the correlator
-    alone, smaller events): capped 2.1–2.2 µs per event and 43 MB
-    heap at the end, nothing held; uncapped 2.7–2.9 µs and 247 MB,
-    400 003 held.
+    (laptop, Linux 7.3, not measured on el9; the burst of ~400 000
+    unfolded events behind a connection to an untraced peer,
+    following off, under the one-core and 1 GiB caps;
+    [s3-overhead/following.md](../../spikes/s3-overhead/following.md),
+    "The hold-back after the cap" and "Where the hold-back's time
+    went"). Task hu4 (2026-12-06, a busy host), the cap alone:
+    `memory.peak` **0.32–0.38 GB** (before the cap 0.59–0.88 GB;
+    without the connection 0.23–0.26 GB), so memory is bounded;
+    but 1.36–3.61 µs of tracer CPU per event at 1 thread, 1.2–2.1×
+    the run without the connection in the same round, and
+    127 543 – 273 210 records lost where that run lost none. Task
+    2v4 (2026-12-08, load 4–5, 4 rounds) found the cause: while
+    the queue filled, the tracer read the ring at 0.54 M records/s
+    against 1.8 M/s without the connection, a quarter to a third
+    of the trace loop's CPU in `growslice`, and the 16 MiB ring was
+    full after 215–254 ms; after the one cut it read at the control's
+    rate, so nothing per event is left behind. With the queue in
+    blocks (*Storage*): **1.16–2.08 µs** per event at 1 thread,
+    **1.11–1.24×** the control of the same round (the build
+    before, interleaved: 1.94–3.08 µs, 1.6–2.9×), records lost
+    **0, 0, 26 424, 0** by round (before: 168 891 – 283 268),
+    `memory.peak` 0.27 GB (control 0.24–0.27; before 0.32–0.36).
+    *What stays:* holding 65 536 events still writes 35 MB once
+    per cut window, 51–161 ms of CPU in these rounds, and an
+    unfolded 1-thread burst leaves the control only 4–6 MB of
+    the ring, so a round can still lose records (one of four
+    did); at 4 threads the control itself loses 155 643 – 220 961
+    and the connection adds to it (246 632 – 283 382; before
+    338 655 – 349 409). Aggregation, the default, is what #25's
+    loss item is gated with. `BenchmarkHeldBurst` (the correlator
+    alone, smaller events, 3 runs): uncapped 1.0–1.2 µs per event
+    (2.0–2.7 before the blocks), 400 003 held; capped 2.1–2.2 µs
+    as before, its socket writes' own cost, and 2.3 MB of heap at
+    the end where the slice left 43 MB.

@@ -230,16 +230,15 @@ What this shows:
   burst loses none. #66 bounds memory; it does not make such a
   target's unfolded burst cheap. Aggregation (the default, which
   these runs turn off as uq4's did) is what #25's loss item is gated
-  with. Open (task 2v4): what the remaining per-event cost and the
-  loss come from. A release of more than the head is not it: the
-  release already empties everything behind the head; a smaller cap
-  would only shorten the one fill.
+  with. What the remaining per-event cost and the loss came from was
+  open here; task 2v4 found it, the next section.
 
 `BenchmarkHeldBurst` (the correlator alone, 400 000 write events
 behind an untraced connection, laptop, 3 runs, task lt4) agrees in
 direction: capped 2.1–2.2 µs per event, 43 MB heap at the end,
 nothing held; uncapped 2.7–2.9 µs, 247 MB, all 400 003 held. Its
-events are smaller than the tracer's.
+events are smaller than the tracer's. (After task 2v4: capped
+2.1–2.2 µs and 2.3 MB, uncapped 1.0–1.2 µs and 220 MB.)
 
 **One socket, one conn id.** The review's test for a socket cut
 before it is established (a connect still in SYN_SENT at the queue's
@@ -249,6 +248,107 @@ table of waiting sockets for good; a connect slower than the 5 s
 window always had this path. Such a socket now keeps the id it left
 with and neither fuses nor waits
 (`TestSocketCutBeforeEstablishedKeepsOneConnID`).
+
+### Where the hold-back's time went (2v4, 2026-12-08)
+
+Task 2v4 looked for the cause of the cost and the loss the cap left.
+Same method and script as hu4's (a repointed copy, not in the
+repository), this laptop, Linux 7.3.4-300.fc45, the evening of
+2026-12-08, load 4–5 at the runs' starts; **not measured on el9**.
+Builds: **before** = main `98dbc16`; **after** = that plus the block
+queue below. Four rounds of control (no connection) and connection
+at 1 and 4 threads for the before build, then four rounds of after
+control, after connection and before connection, interleaved.
+Samples, the table script and the probe:
+`spikes/s3/results-2v4/` (`python3 -I spikes/s3/results-2v4/table.py`).
+
+**The cause.** A temporary probe in the trace loop (`probe.patch`,
+never in the tree) printed every 5 ms the records handled, the
+events held and the bytes waiting in the ring
+(`timeline-*.txt`, read by `phases.py`); `-cpuprofile` gave the
+profile. Two runs each at 1 thread, before build:
+
+| | no connection | connection: fill | drain | after the cut |
+|---|--:|--:|--:|--:|
+| duration | 437–439 ms | 214 ms | 48–49 ms | 198–235 ms |
+| ring read, M records/s | 1.81–1.82 | **0.53–0.54** | — | 1.80–1.97 |
+| events held | 0 | up to 59 669 | → 0 | 0 |
+| ring backlog, peak | 10.3–13.1 MB | **16.78 MB: full** at 215–254 ms | | |
+
+While the queue filled, the tracer read the ring more than three
+times slower than without the connection, though a held event is
+not even encoded yet. The profile says where: `enqueue` →
+`runtime.growslice` → `memmove`, 0.10–0.12 s of the trace loop's
+0.38–0.41 s, and 0.04–0.06 s of GC marking beside it; without the
+connection neither shows. The queue was one slice of 544-byte
+entries grown by `append`, which past 256 entries grows by a quarter
+and copies everything held each time: filling it to 65 536 events
+allocates and copies about five times its final size (3 244 bytes
+per held event, 190 MB for 35 MB of events), into memory the kernel
+has to fault in. The burst makes ~2.7 M records/s, the ring (16 MiB)
+was full after 215–254 ms, and from then on the kernel dropped what
+did not fit. All of the loss is the kernel's (`lost records N
+(kernel N)`); none in userspace.
+
+Ruled out, each by the same probe or profile:
+
+- *a standing full queue* (hu4's first text): after the one cut the
+  queue reads 0 at every sample;
+- *work per event after the cut* (the cut socket looked at again, a
+  lookup that misses, a `/proc` read, the waiting socket with pid 0
+  that lt4's review noted): after the cut the tracer reads 1.80–1.97 M
+  records/s, the control's rate, and the profile shows no function
+  there that the control lacks;
+- *the drain itself*: 60 000 events leave in 48 ms, 0.8 µs each, the
+  cost of encoding them, which the control pays as it goes; the
+  drain only moves that work, it adds none;
+- *a smaller cap or a batched release*: the release already empties
+  everything behind the head, and the cost was in the fill, per
+  growth, not in the cap's size.
+
+**The fix** (decision #66, *Storage*): the queue keeps its events
+in blocks of 256 and never moves one
+(`internal/correlate/heldqueue.go`; red first,
+`TestHeldQueueGrowsWithoutCopying`: 3 244 bytes allocated per held
+event against a bound of 1 088, now 544). After build, two probed
+runs: the fill reads 1.55–1.77 M records/s (67–77 ms for 61 000–63 000
+events), `growslice` is gone from the profile, `push` takes
+0.05–0.06 s (the 35 MB written once).
+
+| T-off, 4 rounds | control (after build) | connection, before | connection, after |
+|---|--:|--:|--:|
+| tracer CPU per event, 1 thread | 1.03–1.71 µs | 1.94–3.08 µs | **1.16–2.08 µs** |
+| × the control of its round | | 2.89, 1.84, 1.79, 1.65 | **1.12, 1.24, 1.24, 1.11** |
+| records lost, 1 thread, by round | 0, 0, 0, 0 | 168 891, 283 268, 283 098, 228 561 | **0, 0, 26 424, 0** |
+| `memory.peak`, 1 thread | 0.24–0.27 GB | 0.32–0.36 GB | 0.27 GB |
+| tracer CPU per event, 4 threads | 1.97–2.17 µs | 2.40–3.73 µs | 2.26–2.68 µs |
+| records lost, 4 threads | 155 643 – 206 084 | 338 680 – 344 815 | 246 632 – 283 382 |
+
+The before build's own first set, earlier the same evening
+(`before.jsonl`): control 0.98–1.07 µs and no loss at 1 thread,
+connection 1.71–2.11 µs (1.6–2.1×) and 123 910 – 283 226 lost; at 4
+threads 1.18–1.31 µs against 2.04–2.25, 165 378 – 220 961 lost against
+338 655 – 349 409. The two probed after runs lost 0 and 675.
+
+What stays, and is not a defect of the queue:
+
+- **Holding has a price once per cut window.** 65 536 events of 544
+  bytes are 35 MB written to fresh memory and read again at the
+  drain: the connection runs took 51–161 ms more CPU than the
+  control of their round. It does not grow with the burst.
+- **The unfolded burst is at the ring's edge anyway.** At 1 thread
+  the control's backlog peaks at 10–13 MB of 16 MiB, so tens of
+  milliseconds decide: one after round of four lost 26 424 records
+  (the second probed run peaked at 16.61 MB). At 4 threads the
+  control itself loses 155 643 – 220 961 and the connection adds to
+  that. The per-event figure divides by the events that reached the
+  trace, so a run that loses records reads higher than its work.
+  Aggregation, the default, which these runs turn off, is what #25
+  gates loss with.
+- The sets differ by more than the builds: the 4-thread control read
+  1.18–1.31 µs in the first set and 1.97–2.17 µs in the second, on
+  the same build's logic (the host, not the code). Compare within a
+  set.
 
 ### The shortest client still followed
 

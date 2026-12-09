@@ -1,0 +1,74 @@
+diff --git a/internal/bpf/reader.go b/internal/bpf/reader.go
+index bdb1a1e..fef61da 100644
+--- a/internal/bpf/reader.go
++++ b/internal/bpf/reader.go
+@@ -242,3 +242,6 @@ func (t *Tracer) Close() error {
+ 	})
+ 	return err
+ }
++
++// Backlog is a temporary probe (task 2v4, never committed).
++func (t *Tracer) Backlog() uint64 { return t.ring.produced() - t.ring.consumed() }
+diff --git a/internal/cli/probe2v4.go b/internal/cli/probe2v4.go
+new file mode 100644
+index 0000000..b1e8d82
+--- /dev/null
++++ b/internal/cli/probe2v4.go
+@@ -0,0 +1,36 @@
++package cli
++
++import (
++	"fmt"
++	"os"
++	"time"
++)
++
++var (
++	probeOn   = true
++	probeT0   time.Time
++	probeLast time.Time
++	probeRecs int
++)
++
++// probe2v4 is a temporary timeline probe (task 2v4, never committed).
++func probe2v4(s *session, n int) {
++	if !probeOn {
++		return
++	}
++	now := time.Now()
++	if probeT0.IsZero() {
++		probeT0 = now
++	}
++	probeRecs += n
++	if now.Sub(probeLast) < 5*time.Millisecond {
++		return
++	}
++	probeLast = now
++	var backlog uint64
++	if b, ok := s.tr.(interface{ Backlog() uint64 }); ok {
++		backlog = b.Backlog()
++	}
++	fmt.Fprintf(os.Stderr, "PROBE t=%.1f recs=%d queue=%d backlog=%d chan=%d\n",
++		float64(now.Sub(probeT0).Microseconds())/1e3, probeRecs, s.c.QueueLen(), backlog, len(s.tr.Records()))
++}
+diff --git a/internal/cli/session.go b/internal/cli/session.go
+index 99789dc..1559c97 100644
+--- a/internal/cli/session.go
++++ b/internal/cli/session.go
+@@ -255,6 +255,7 @@ func (s *session) boundOf(pid uint32) uint64 {
+ // decision #25's budget).
+ func (s *session) handleAll(batch []any) error {
+ 	defer s.tr.Release(batch)
++	probe2v4(s, len(batch))
+ 	for _, rec := range batch {
+ 		if err := s.handle(rec); err != nil {
+ 			return err
+--- a/internal/correlate/queue.go
++++ b/internal/correlate/queue.go
+@@ -79,3 +79,6 @@
+ 	}
+ 	return c.socks
+ }
++
++// QueueLen is a temporary probe (task 2v4, never committed).
++func (c *Correlator) QueueLen() int { return c.queue.len() }

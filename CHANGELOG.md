@@ -335,6 +335,12 @@ then the features and changes of the latest round.
   (its `req_seq` was too high and paired the wrong requests): the
   counters belong to a ring and end with it
   ([decisions.md](docs/decisions.md) #70).
+- A target with a connection to a process the session does not
+  trace no longer makes the tracer read the ring three times
+  slower while events wait for that connection's other end, which
+  lost a third of an unfolded burst's records: the queue of
+  waiting events no longer copies itself as it grows
+  ([decisions.md](docs/decisions.md) #66).
 - Start-time and late attach never send one JVM a second SIGQUIT
   ([java-attach.md](docs/java-attach.md)).
 - The agent jar rebuilds to the same bytes from the same commit

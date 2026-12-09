@@ -33,7 +33,7 @@ func TestHeldQueueBounded(t *testing.T) {
 	peak := 0
 	for range burst {
 		f.write(6, 1) // the clock moves 20 ns a call: far inside the window
-		peak = max(peak, len(c.queue))
+		peak = max(peak, c.queue.len())
 	}
 	if peak > bound {
 		t.Fatalf("queue peaked at %d events for a burst of %d, want <= %d", peak, burst, bound)
@@ -58,8 +58,8 @@ func TestHeldCapReleasesEarlyAndCounts(t *testing.T) {
 	f := connectUntraced(t, c)
 	for range 50 {
 		f.write(6, 1)
-		if len(c.queue) > 10 {
-			t.Fatalf("queue holds %d events, cap 10", len(c.queue))
+		if c.queue.len() > 10 {
+			t.Fatalf("queue holds %d events, cap 10", c.queue.len())
 		}
 	}
 	if got := c.FuseCutShort(); got != 1 {

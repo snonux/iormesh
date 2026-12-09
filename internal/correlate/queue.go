@@ -20,7 +20,7 @@ func (c *Correlator) enqueue(ev schema.Event, sock *sockState) {
 	if c.hostPod != nil {
 		ev.Pod = c.podOf(ev.PID, ev.PIDInc)
 	}
-	c.queue = append(c.queue, queued{ev: ev, sock: sock})
+	c.queue.push(ev, sock)
 }
 
 // release emits queued events from the head while each is ready: not a
@@ -31,16 +31,14 @@ func (c *Correlator) enqueue(ev schema.Event, sock *sockState) {
 // with a connection to an untraced peer queued every later event for
 // the whole window, 0.8 GB for a 0.5 s burst (task lt4, decision #66).
 // Seq order is kept: the head leaves first, and so does everything
-// behind it that is ready.
+// behind it that is ready. An event the sink refused has left too, like
+// those before it: the trace ends on a sink error.
 func (c *Correlator) release(force bool) error {
-	n := 0
-	for ; n < len(c.queue); n++ {
-		// By pointer: a queued event is ~400 bytes, and each copy of it
-		// was a measurable share of the per-event budget (task ud4).
-		q := &c.queue[n]
+	for c.queue.len() > 0 {
+		q := c.queue.front()
 		if q.sock != nil && q.sock.connID == "" {
 			if !force && c.now < q.sock.deadline(c.cfg.FuseWindowNS) {
-				if len(c.queue)-n <= c.cfg.MaxHeld {
+				if c.queue.len() <= c.cfg.MaxHeld {
 					break
 				}
 				// Once per socket: resolveAlone gives it its conn id,
@@ -49,27 +47,13 @@ func (c *Correlator) release(force bool) error {
 			}
 			c.resolverOf(q.sock).resolveAlone(q.sock)
 		}
-		if err := c.emit(q); err != nil {
-			c.queue = c.queue[n+1:]
+		err := c.emit(q)
+		c.queue.pop()
+		if err != nil {
 			return err
 		}
 	}
-	c.dequeue(n)
 	return nil
-}
-
-// dequeue drops the first n queued events. The common case — every event
-// released at once — rewinds the slice onto its own array instead of
-// slicing it forward, so enqueue appends without reallocating per event
-// (decision #25's budget); the released entries are cleared first, so the
-// array holds no stale sockets or strings for the GC.
-func (c *Correlator) dequeue(n int) {
-	if n == len(c.queue) {
-		clear(c.queue)
-		c.queue = c.queue[:0]
-		return
-	}
-	c.queue = c.queue[n:]
 }
 
 // emit hands q's event to the sink, completed in place: the entry is

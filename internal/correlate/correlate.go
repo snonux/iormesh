@@ -91,8 +91,12 @@ type Config struct {
 const defaultFuseWindowNS = 5_000_000_000
 
 // DefaultMaxHeld is the default cap of the held queue, in events. A held
-// event costs about 2 KB (task uq4: 0.8 GB for ~400 000 events), so the
-// default holds at most ~130 MB, an eighth of the 1 GiB cap.
+// event is a 544-byte entry plus what its fields point to, so the
+// default holds 35 MB of entries (heldqueue.go); the tracer's
+// memory.peak with a full queue was 0.00-0.03 GB over a run without
+// one (task 2v4). The cap was sized when the queue still copied itself
+// as it grew and a held event cost about 2 KB (task uq4: 0.8 GB for
+// ~400 000 events; task hu4: 0.07-0.15 GB at the cap).
 const DefaultMaxHeld = 65536
 
 // DefaultFuseWindowNS is the default fuse window, exported because it
@@ -130,7 +134,7 @@ type Correlator struct {
 	flows    map[[2]netip.AddrPort]*sockState // UDP flows by (local, remote)
 	enters   map[uint32]enter                 // pending syscall enters by tid; a spent one has no name (pair)
 	stacks   map[uint32]stackRef              // stacks awaiting their enter, by tid
-	queue    []queued                         // emitted in seq order, held for conn ids
+	queue    heldQueue                        // emitted in seq order, held for conn ids (heldqueue.go)
 	graph    *graphBuilder
 	unpaired uint64
 	before   uint64 // exits of calls begun before tracing (BeforeTracing)
