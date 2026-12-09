@@ -1,9 +1,11 @@
 // Package dist packs dist/ into the release archives `mage release`
 // publishes (docs/build.md "Releases"): one gzipped tarball per arch holding
-// the tracer, the agent jar and that arch's controllers, and a SHA256SUMS
-// over the tarballs. The archives carry no signature and no key (decision
-// #32): each operator signs an unpacked release with their own key
-// (`iormeshctl sign`), the one deploy and bootstrap verify against.
+// the tracer, the agent jar and that arch's controllers, each controller
+// once more as a controller-only download (task cv4), a SHA256SUMS over
+// all of these, and the release notes (notes.go). Nothing carries a
+// signature or a key (decision #32): each operator signs an unpacked
+// release with their own key (`iormeshctl sign`), the one deploy and
+// bootstrap verify against.
 //
 // Every artifact's own version stamp is checked against the release
 // version on the very bytes packed (release.CheckStamp), so an archive
@@ -35,16 +37,25 @@ import (
 	"git.buetow.org/iormesh/internal/version"
 )
 
-// SumsFile lists every archive's SHA-256 in sha256sum's format, so
-// `sha256sum -c SHA256SUMS` checks a download for corruption. It vouches
-// for nothing else: the operator's own signature does (decision #32).
+// SumsFile lists the SHA-256 of every download — the archives and the
+// controller-only binaries — in sha256sum's format, so `sha256sum -c
+// SHA256SUMS` checks a download for corruption. It is one file on
+// purpose (decision #32, amended by task cv4): the documented check is
+// `sha256sum -c --ignore-missing SHA256SUMS`, which fails with "no file
+// was verified" for someone who fetched only a controller if those sat
+// in a second sums file. It vouches for nothing else: the operator's own
+// signature does.
 const SumsFile = "SHA256SUMS"
+
+// ctlPrefix starts every controller's name in dist/ and in an archive
+// (release.Artifacts): iormeshctl-<os>-<arch>.
+const ctlPrefix = "iormeshctl-"
 
 // Options says what Pack packs and where.
 type Options struct {
 	// DistDir holds the builds (the container builds' and `mage
-	// agentBuild`'s dist/); OutDir is created for the archives and
-	// SHA256SUMS.
+	// agentBuild`'s dist/); OutDir is created for the archives, the
+	// controller-only binaries, SHA256SUMS and the notes.
 	DistDir, OutDir string
 	// Version is the release version (MAJOR.MINOR.PATCH), the one every
 	// artifact must be stamped with; it is part of each archive's name.
@@ -56,6 +67,10 @@ type Options struct {
 	// Extra are further files (CHANGELOG.md, LICENSE) packed at their
 	// base names.
 	Extra []string
+	// Changelog is the CHANGELOG.md whose section for Version ends the
+	// notes; empty for a repository without one (the notes then stop
+	// after the Downloads table).
+	Changelog string
 }
 
 // Artifacts are the dist/ names packed for arch (release.Artifacts): the
@@ -74,43 +89,100 @@ func archiveDir(ver, arch string) string {
 	return "iormesh-" + ver + "-" + arch
 }
 
-// Pack checks and packs one archive per arch into OutDir, then writes
-// SumsFile over them. It returns the archives' paths in arch order, then
-// SumsFile's. Nothing is written until every arch's artifacts passed.
+// ControllerName is the controller-only download for goos and arch at
+// ver, e.g. iormeshctl-0.2.0-darwin-arm64: the archive's
+// iormeshctl-<os>-<arch> with the version in its name, since outside an
+// archive nothing else says which release a lone binary is.
+func ControllerName(ver, goos, arch string) string {
+	return ctlPrefix + ver + "-" + goos + "-" + arch
+}
+
+// download is one file Pack writes for publishing: an archive or a
+// controller-only binary, with its row of the notes' Downloads table.
+type download struct {
+	name string
+	data []byte
+	mode os.FileMode
+	// what and whom are the table's "What it is" and "For" cells.
+	what, whom string
+}
+
+// Pack checks and packs one archive per arch into OutDir, writes each
+// arch's controllers there once more as controller-only binaries, then
+// SumsFile over all of them and NotesFile. It returns the downloads'
+// paths in name order (the archives sort first), then SumsFile's and
+// NotesFile's. Nothing is written until every arch's artifacts passed
+// and the notes could be made.
 func Pack(o Options) ([]string, error) {
 	if err := o.validate(); err != nil {
 		return nil, err
 	}
-	archives := make([][]byte, len(o.Arches))
-	for i, arch := range o.Arches {
-		files, err := o.collect(arch)
-		if err != nil {
-			return nil, err
-		}
-		if archives[i], err = writeArchive(archiveDir(o.Version, arch), files, o.ModTime); err != nil {
-			return nil, fmt.Errorf("dist: %s: %w", arch, err)
-		}
+	downloads, err := o.downloads()
+	if err != nil {
+		return nil, err
+	}
+	notes, err := o.notes(downloads)
+	if err != nil {
+		return nil, err
 	}
 	if err := os.MkdirAll(o.OutDir, 0o755); err != nil {
 		return nil, fmt.Errorf("dist: %w", err)
 	}
-	var paths []string
 	var sums strings.Builder
-	for i, arch := range o.Arches {
-		name := ArchiveName(o.Version, arch)
-		path := filepath.Join(o.OutDir, name)
-		if err := os.WriteFile(path, archives[i], 0o644); err != nil {
+	for _, d := range downloads {
+		sum := sha256.Sum256(d.data)
+		fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(sum[:]), d.name)
+	}
+	outputs := append(downloads,
+		download{name: SumsFile, data: []byte(sums.String()), mode: 0o644},
+		download{name: NotesFile, data: notes, mode: 0o644})
+	var paths []string
+	for _, d := range outputs {
+		path := filepath.Join(o.OutDir, d.name)
+		if err := writeFile(path, d.data, d.mode); err != nil {
 			return nil, fmt.Errorf("dist: %w", err)
 		}
-		sum := sha256.Sum256(archives[i])
-		fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(sum[:]), name)
 		paths = append(paths, path)
 	}
-	sumsPath := filepath.Join(o.OutDir, SumsFile)
-	if err := os.WriteFile(sumsPath, []byte(sums.String()), 0o644); err != nil {
-		return nil, fmt.Errorf("dist: %w", err)
+	return paths, nil
+}
+
+// writeFile writes data at path with exactly mode: os.WriteFile's mode
+// passes through the umask, and a controller-only binary must come out
+// 0755 (and the rest 0644) whoever runs the release.
+func writeFile(path string, data []byte, mode os.FileMode) error {
+	if err := os.WriteFile(path, data, mode); err != nil {
+		return err
 	}
-	return append(paths, sumsPath), nil
+	return os.Chmod(path, mode)
+}
+
+// downloads builds every arch's archive and controller-only binaries in
+// memory, sorted by name. The controller-only bytes are the very slices
+// packed into the archive, so they are identical and passed the same
+// stamp check (collect).
+func (o Options) downloads() ([]download, error) {
+	var out []download
+	for _, arch := range o.Arches {
+		files, err := o.collect(arch)
+		if err != nil {
+			return nil, err
+		}
+		archive, err := writeArchive(archiveDir(o.Version, arch), files, o.ModTime)
+		if err != nil {
+			return nil, fmt.Errorf("dist: %s: %w", arch, err)
+		}
+		out = append(out, download{ArchiveName(o.Version, arch), archive, 0o644, archiveWhat, archiveFor(arch)})
+		for _, f := range files {
+			if osArch, ok := strings.CutPrefix(f.name, ctlPrefix); ok {
+				goos, _, _ := strings.Cut(osArch, "-")
+				out = append(out, download{ControllerName(o.Version, goos, arch), f.data, 0o755,
+					controllerWhat, controllerFor(goos, arch)})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b download) int { return strings.Compare(a.name, b.name) })
+	return out, nil
 }
 
 // validate refuses options that would name an archive oddly or stamp the

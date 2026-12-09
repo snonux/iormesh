@@ -99,6 +99,30 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   key protects nothing deploy checks; shipping the project's
   public key for operators to pin — the trust anchor this
   decision removes.
+  Amended (task cv4, 2026-12-09, after the owner found the two
+  archives of 0.2.0 unclear about what is for which machine): a
+  release also holds each archive's controllers once more as
+  controller-only downloads, `iormeshctl-<version>-<os>-<arch>`
+  (linux and darwin, amd64 and arm64) — the bytes packed into
+  the archive, so the same stamp check, mode 0755, unsigned
+  alike — and `RELEASE_NOTES.md`, the text of the published
+  release: a Downloads table of the files written (what each
+  holds, which OS and CPU it is for), that the tracer is
+  Linux-only, that a deploy needs a full archive, that nothing
+  is signed, then the version's CHANGELOG section (a
+  `CHANGELOG.md` without that section is refused). One
+  `SHA256SUMS` lists the archives and the controllers; the
+  notes are no download and are not listed. Why one file: the
+  documented check is `sha256sum -c --ignore-missing
+  SHA256SUMS`, which checks whatever was downloaded; with the
+  controllers in a second file (`SHA256SUMS-iormeshctl`, as
+  uploaded by hand for 0.2.0) that command fails with "no file
+  was verified" for someone who fetched only a controller.
+  A controller-only binary cannot deploy by itself: the tracer
+  and the agent jar come from an archive. Rejected: per-OS
+  archives — the tracer is Linux-only and the jar is the same
+  in each, so they would repeat it and still not say
+  "controller only".
 - **#33 Invalid UTF-8 in NDJSON, and the supported Go range** —
   the NDJSON writer (`schema.AppendEvent`) writes each invalid
   UTF-8 byte of a string as the six-byte escape `\ufffd`, by

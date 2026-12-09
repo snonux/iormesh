@@ -110,15 +110,35 @@ step.
 git tag v0.2.0                # exactly v<internal/version.Version>
 mage release podman           # or docker; no IORMESH_MINISIGN_KEY
 ls dist/release/0.2.0/
-# iormesh-0.2.0-amd64.tar.gz  iormesh-0.2.0-arm64.tar.gz  SHA256SUMS
+# iormesh-0.2.0-amd64.tar.gz     iormeshctl-0.2.0-linux-amd64
+# iormesh-0.2.0-arm64.tar.gz     iormeshctl-0.2.0-linux-arm64
+# iormeshctl-0.2.0-darwin-amd64  RELEASE_NOTES.md
+# iormeshctl-0.2.0-darwin-arm64  SHA256SUMS
 ```
 
+- **What a release holds** (decisions.md #32 as amended, task
+  cv4): the two archives; the four controller-only binaries
+  `iormeshctl-<version>-<os>-<arch>` (linux and darwin, amd64
+  and arm64), for a laptop that needs nothing but the
+  controller — the bytes packed into the archives, mode 0755;
+  one `SHA256SUMS` over these six; and `RELEASE_NOTES.md`, the
+  text of the published release (`gh release create
+  --notes-file`): a Downloads table of the files written (what
+  each holds, which OS and CPU it is for), then the version's
+  `CHANGELOG.md` section. The notes are no download and
+  `SHA256SUMS` does not list them. A `CHANGELOG.md` without a
+  `## [<version>]` section, or with an empty one, is refused
+  before anything is written; without a `CHANGELOG.md` the
+  notes stop after the table. (0.2.0 was published before this:
+  its controllers were extracted by hand and have their own
+  `SHA256SUMS-iormeshctl`.)
 - **Refused up front**: a dirty tree, a HEAD past the tag, or a
   tag other than `v<internal/version.Version>` (`git describe
   --tags --dirty --match 'v[0-9]*'` must print exactly the tag).
 - **Steps**: every container build (`containerBuild ENGINE
   all`), `agentBuild`, then `internal/dist` packs a fresh
-  `dist/release/<version>/` and writes its `SHA256SUMS`.
+  `dist/release/<version>/`: the archives, the controller-only
+  binaries, `SHA256SUMS` and `RELEASE_NOTES.md`.
 - **Archive contents**, under `iormesh-<version>-<arch>/`:
   `iormesh-linux-<arch>`, `iormesh-agent.jar`,
   `iormeshctl-linux-<arch>`, `iormeshctl-darwin-<arch>`;
@@ -132,7 +152,9 @@ ls dist/release/0.2.0/
   `$SOURCE_DATE_EPOCH` or else the commit time, gzip header
   without name or time. The same `dist/` packs to the same
   bytes with the same Go toolchain (its gzip encoder could change
-  between releases; `internal/dist`'s `TestPackDeterministic`).
+  between releases; `internal/dist`'s `TestPackDeterministic`,
+  which also covers the controller-only binaries, `SHA256SUMS`
+  in name order and the notes).
   The container builds rebuild to the same bytes too (two runs
   of the v0.1.0 dry run, [testing.md](../testing.md), task 7k4),
   and so does the agent jar (task bm4): `mage agentBuild` packs
@@ -160,8 +182,9 @@ ls dist/release/0.2.0/
 
 **An untagged commit for tests** (decisions.md #40, task 7n4):
 `mage releaseUntagged podman` builds and packs a clean, untagged
-HEAD exactly as above — same artifacts, stamps and archive names,
-since the version is the one compiled in — into
+HEAD exactly as above — same artifacts, stamps and file names
+(controller-only binaries and `RELEASE_NOTES.md` too), since the
+version is the one compiled in — into
 `dist/untagged/<version>/`, never `dist/release/`. An `UNTAGGED`
 note sits next to `SHA256SUMS` and in every archive; its first
 line reads `iormesh 0.2.0 untagged build of commit <sha>: NOT a
@@ -171,7 +194,12 @@ never publish it.
 
 An operator goes from a download (or their own `mage release`)
 to a deploy in four steps: check, unpack, sign with their own
-key, deploy. `SHA256SUMS` catches a corrupt or truncated
+key, deploy. The download for these steps is a full archive: a
+controller-only binary cannot deploy by itself, since the tracer
+and the agent jar that `sign` signs and `deploy` copies are only
+in an archive. It serves a second laptop, or one of another OS
+or CPU than the archive's, next to an unpacked and signed
+archive. `SHA256SUMS` catches a corrupt or truncated
 download; it is not a signature, so trusting the archive is the
 operator's call (where it came from, or a rebuild of the tag
 compared byte for byte, with the JDK release the published jar
@@ -183,7 +211,7 @@ deploy and bootstrap trust from then on is the operator's own
 signature:
 
 ```bash
-sha256sum -c --ignore-missing SHA256SUMS   # the archives you have
+sha256sum -c --ignore-missing SHA256SUMS   # the files you have
 tar -xzf iormesh-0.2.0-amd64.tar.gz
 cd iormesh-0.2.0-amd64
 ./iormeshctl-linux-amd64 sign -key ~/.minisign/iormesh.key .

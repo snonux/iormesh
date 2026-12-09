@@ -1,0 +1,26 @@
+## Downloads
+
+| File | What it is | For |
+|---|---|---|
+| `iormesh-0.3.0-amd64.tar.gz` | Full release: Linux tracer (`iormesh`), Java agent jar, and the controller (`iormeshctl`) for Linux and macOS | x86_64 Linux hosts; x86_64 Linux or Intel Mac as controller |
+| `iormesh-0.3.0-arm64.tar.gz` | Full release: Linux tracer (`iormesh`), Java agent jar, and the controller (`iormeshctl`) for Linux and macOS | arm64 Linux hosts; arm64 Linux or Apple silicon Mac as controller |
+| `iormeshctl-0.3.0-darwin-amd64` | Controller only | macOS, Intel |
+| `iormeshctl-0.3.0-darwin-arm64` | Controller only | macOS, Apple silicon |
+| `iormeshctl-0.3.0-linux-amd64` | Controller only | Linux x86_64 |
+| `iormeshctl-0.3.0-linux-arm64` | Controller only | Linux arm64 |
+| `SHA256SUMS` | Checksums of every file above | |
+
+The tracer runs on Linux only. The controller-only binaries are the
+same bytes as the ones inside the archives. To deploy to hosts you
+need a full archive (the tracer and agent jar are in it). Check a
+download with `sha256sum -c --ignore-missing SHA256SUMS`.
+Nothing is signed: sign an unpacked archive with your own key
+(`iormeshctl sign -key KEY DIR`).
+
+## Changes
+
+The third one.
+
+### Added
+
+- Controller-only downloads.

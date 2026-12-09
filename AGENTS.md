@@ -64,17 +64,20 @@ In short, and in this order:
    `dist/release/X.Y.Z/` (`sha256sum -c SHA256SUMS`, the binaries
    print the version), then push the tag.
 4. Publish on GitHub only when the owner says so:
-   `gh release create vX.Y.Z` with both archives and
-   `SHA256SUMS`, and also the four controller-only binaries taken
-   from the archives, named `iormeshctl-X.Y.Z-<os>-<arch>`
-   (linux and darwin, amd64 and arm64), with their
-   `SHA256SUMS-iormeshctl`. Until task cv4 makes `mage release`
-   write those, extract them by hand.
-5. The release notes start with a "Downloads" table (each asset,
-   what it holds, which OS and CPU it is for), then the
-   CHANGELOG section of the version. The 0.2.0 release is the
-   model. (`v0.1.0` is a retrospective tag on the M8 acceptance
-   commit, without archives or a GitHub release.)
+   `gh release create vX.Y.Z` with every file `mage release`
+   wrote into `dist/release/X.Y.Z/` except `RELEASE_NOTES.md`:
+   both archives, the four controller-only binaries
+   `iormeshctl-X.Y.Z-<os>-<arch>` (linux and darwin, amd64 and
+   arm64) and the one `SHA256SUMS` that lists all six.
+5. The release notes are `dist/release/X.Y.Z/RELEASE_NOTES.md`
+   (`--notes-file`), which `mage release` writes: a "Downloads"
+   table (each asset, what it holds, which OS and CPU it is
+   for), then the CHANGELOG section of the version. Do not type
+   them by hand; change `internal/dist/notes.go` instead.
+   (0.2.0 was published before this, with a separate
+   `SHA256SUMS-iormeshctl`; `v0.1.0` is a retrospective tag on
+   the M8 acceptance commit, without archives or a GitHub
+   release.)
 
 ## Documentation layout — keep it that way
 

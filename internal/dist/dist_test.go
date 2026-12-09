@@ -96,7 +96,12 @@ func TestPackLayout(t *testing.T) {
 	want := []string{
 		filepath.Join(out, "iormesh-0.3.0-amd64.tar.gz"),
 		filepath.Join(out, "iormesh-0.3.0-arm64.tar.gz"),
+		filepath.Join(out, "iormeshctl-0.3.0-darwin-amd64"),
+		filepath.Join(out, "iormeshctl-0.3.0-darwin-arm64"),
+		filepath.Join(out, "iormeshctl-0.3.0-linux-amd64"),
+		filepath.Join(out, "iormeshctl-0.3.0-linux-arm64"),
 		filepath.Join(out, SumsFile),
+		filepath.Join(out, NotesFile),
 	}
 	if !slices.Equal(paths, want) {
 		t.Fatalf("Pack = %v, want %v", paths, want)
@@ -122,7 +127,7 @@ func TestPackLayout(t *testing.T) {
 	}
 	checkModes(t, entries)
 	checkContents(t, entries, distDir)
-	checkSums(t, out, paths[:2])
+	checkSums(t, out, paths[:6])
 }
 
 // TestPackNeedsNoKey pins decision #32: packing takes no key, the
@@ -146,7 +151,7 @@ func TestPackNeedsNoKey(t *testing.T) {
 			t.Errorf("output holds %s", f.Name())
 		}
 	}
-	for _, p := range paths[:len(paths)-1] {
+	for _, p := range archivesOf(paths) {
 		for _, e := range readArchive(t, p) {
 			if strings.HasSuffix(e.hdr.Name, release.SigSuffix) || strings.HasSuffix(e.hdr.Name, "/minisign.pub") {
 				t.Errorf("%s holds %s", filepath.Base(p), e.hdr.Name)
@@ -266,8 +271,21 @@ func checkContents(t *testing.T, entries []entry, distDir string) {
 	}
 }
 
-// checkSums wants SHA256SUMS in sha256sum's format, one line per archive
-// in name order, each hash right.
+// archivesOf are the archives among Pack's paths; the controller-only
+// binaries, SHA256SUMS and the notes are no tarballs.
+func archivesOf(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		if strings.HasSuffix(p, ".tar.gz") {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// checkSums wants SHA256SUMS in sha256sum's format, one line per
+// download (the archives, then the controller-only binaries) in name
+// order, each hash right.
 func checkSums(t *testing.T, out string, archives []string) {
 	t.Helper()
 	f, err := os.Open(filepath.Join(out, SumsFile))
@@ -324,7 +342,7 @@ func TestPackDeterministic(t *testing.T) {
 			t.Errorf("%s differs between %s and %s", filepath.Base(paths1[i]), out1, out2)
 		}
 	}
-	for _, p := range paths1[:len(paths1)-1] {
+	for _, p := range archivesOf(paths1) {
 		_ = readArchive(t, p) // checks the gzip header
 	}
 }

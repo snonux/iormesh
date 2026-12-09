@@ -8,6 +8,20 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+### Added
+
+- `mage release` also writes the four controller-only binaries,
+  `iormeshctl-<version>-<os>-<arch>` (linux and darwin, amd64 and
+  arm64; the same bytes as in the archives), and
+  `RELEASE_NOTES.md` with a Downloads table and the version's
+  changes (docs/build/signing-releases.md, "Releases";
+  decisions.md #32, amended).
+
+### Changed
+
+- One `SHA256SUMS` lists the archives and the controller-only
+  binaries; 0.2.0 has a separate `SHA256SUMS-iormeshctl`.
+
 ## [0.2.0] - 2026-12-09
 
 The first published release. `v0.1.0` was tagged afterwards, on

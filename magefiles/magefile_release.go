@@ -1,8 +1,9 @@
 //go:build mage
 
 // Release archives (docs/build.md "Releases", task rh4): Release builds and
-// packs a tagged commit into per-arch tarballs plus a SHA256SUMS under
-// dist/release/. It signs nothing and needs no key (decision #32, task
+// packs a tagged commit into per-arch tarballs, the four controller-only
+// binaries, one SHA256SUMS over all of them and RELEASE_NOTES.md (task
+// cv4) under dist/release/. It signs nothing and needs no key (decision #32, task
 // 5m4): each operator signs an unpacked release with their own key
 // (`iormeshctl sign`). It publishes nothing; uploading the files is a
 // human step. ReleaseUntagged packs an untagged commit the same way into
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,15 +30,24 @@ import (
 // releaseExtras are packed into every archive when the repository has
 // them: CHANGELOG.md and LICENSE (MIT, task rh4). A missing one is
 // noted, not fatal.
-var releaseExtras = []string{"CHANGELOG.md", "LICENSE"}
+var releaseExtras = []string{changelogFile, "LICENSE"}
+
+// changelogFile also ends the release notes: its section for the version
+// follows the Downloads table (dist.NotesFile).
+const changelogFile = "CHANGELOG.md"
 
 // Release cuts the release of the tagged HEAD with engine (docker or
 // podman), e.g. "mage release podman": it refuses a dirty tree or a HEAD
 // that is not exactly the tag v<internal/version.Version>, then runs every
 // container build and mage agentBuild, and packs
 // dist/release/<version>/iormesh-<version>-<arch>.tar.gz for amd64 and
-// arm64 plus SHA256SUMS, with no signature, no key and no password asked
-// (decision #32). Every artifact must carry the release version's stamp.
+// arm64, next to them each archive's controllers once more as
+// iormeshctl-<version>-<os>-<arch> (the same bytes, for a laptop that
+// only needs the controller), SHA256SUMS over all six and
+// RELEASE_NOTES.md (the Downloads table and the version's CHANGELOG
+// section, the text of the published release), with no signature, no key
+// and no password asked (decision #32). Every artifact must carry the
+// release version's stamp.
 // Archive mtimes come from $SOURCE_DATE_EPOCH or the commit time, so they
 // are reproducible.
 func Release(engine string) error {
@@ -163,7 +174,8 @@ func jarCreate(date time.Time, args ...string) error {
 	return sh.RunV("jar", append([]string{"--create", "--date", dist.JarDate(date)}, args...)...)
 }
 
-// packRelease writes the archives and SHA256SUMS into a fresh
+// packRelease writes the archives, the controller-only binaries,
+// SHA256SUMS and the notes into a fresh
 // dist/release/<version>/, so no file of an earlier attempt survives.
 func packRelease(mtime time.Time) error {
 	out := filepath.Join(distDir, "release", version.Version)
@@ -185,9 +197,16 @@ func packArchives(out string, mtime time.Time, more ...string) error {
 			missing = append(missing, name)
 		}
 	}
+	// The notes end with the version's CHANGELOG section; without a
+	// CHANGELOG.md they stop after the Downloads table (noted below).
+	changelog := changelogFile
+	if slices.Contains(missing, changelogFile) {
+		changelog = ""
+	}
 	paths, err := dist.Pack(dist.Options{
 		DistDir: distDir, OutDir: out, Version: version.Version,
 		Arches: tracerArches, ModTime: mtime, Extra: append(extra, more...),
+		Changelog: changelog,
 	})
 	if err != nil {
 		return err
@@ -196,6 +215,7 @@ func packArchives(out string, mtime time.Time, more ...string) error {
 	for _, name := range missing {
 		fmt.Printf("note: no %s in the repository; the archives carry none\n", name)
 	}
+	fmt.Printf("%s is the text for the published release; it is no download\n", dist.NotesFile)
 	fmt.Println("the archives are unsigned: operators sign an unpacked one with iormeshctl sign -key KEY DIR")
 	return nil
 }
