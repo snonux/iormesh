@@ -185,6 +185,17 @@ func packRelease(mtime time.Time) error {
 	return packArchives(out, mtime)
 }
 
+// notesChangelog is the changelog the release notes end with (its
+// section for the version): changelogFile, or none when it is among the
+// missing extras, in which case the notes stop after the Downloads table
+// and packArchives notes the missing file.
+func notesChangelog(missing []string) string {
+	if slices.Contains(missing, changelogFile) {
+		return ""
+	}
+	return changelogFile
+}
+
 // packArchives packs dist/ into out with the releaseExtras the
 // repository has, then more (ReleaseUntagged's note), and prints what it
 // wrote.
@@ -197,16 +208,10 @@ func packArchives(out string, mtime time.Time, more ...string) error {
 			missing = append(missing, name)
 		}
 	}
-	// The notes end with the version's CHANGELOG section; without a
-	// CHANGELOG.md they stop after the Downloads table (noted below).
-	changelog := changelogFile
-	if slices.Contains(missing, changelogFile) {
-		changelog = ""
-	}
 	paths, err := dist.Pack(dist.Options{
 		DistDir: distDir, OutDir: out, Version: version.Version,
 		Arches: tracerArches, ModTime: mtime, Extra: append(extra, more...),
-		Changelog: changelog,
+		Changelog: notesChangelog(missing),
 	})
 	if err != nil {
 		return err

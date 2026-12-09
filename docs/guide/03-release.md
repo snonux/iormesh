@@ -14,14 +14,50 @@ release and installs iormeshctl.
 Either download the archive for your hosts' arch and
 `SHA256SUMS`, or build them from the release tag with `mage
 release podman` (they land in `dist/release/<version>/`;
-[build.md](../build/signing-releases.md#releases)). Then check and unpack
-(`tar` is a controller prerequisite,
+[build.md](../build/signing-releases.md#releases)). Which file
+is for which machine:
+
+| File | Holds | For |
+|---|---|---|
+| `iormesh-0.2.0-amd64.tar.gz` | tracer, agent jar, controllers | x86_64 Linux hosts; an x86_64 Linux or Intel Mac laptop |
+| `iormesh-0.2.0-arm64.tar.gz` | tracer, agent jar, controllers | arm64 Linux hosts; an arm64 Linux or Apple silicon laptop |
+| `iormeshctl-0.2.0-<os>-<arch>` | the controller only | a laptop: `linux` or `darwin` (macOS), `amd64` or `arm64` |
+| `SHA256SUMS` | checksums of all of these | |
+
+Take the archive of your hosts' arch: this chapter signs and
+deploys from it. A controller-only binary is the same bytes as
+the one in the archive and cannot deploy by itself (no tracer, no
+agent jar); it is for a laptop of another OS or CPU than the
+archive's — an Apple silicon Mac driving x86_64 hosts takes the
+amd64 archive and `iormeshctl-0.2.0-darwin-arm64`. Then check and
+unpack (`tar` is a controller prerequisite,
 [chapter 2](02-prerequisites.md#the-laptop-the-controller)):
 
 ```sh
-sha256sum -c --ignore-missing SHA256SUMS   # the archives you have
+sha256sum -c --ignore-missing SHA256SUMS   # the files you have
 tar -xzf iormesh-0.2.0-amd64.tar.gz
 ```
+
+Run for this guide on the output of `mage releaseUntagged podman`
+(an untagged test build of this tree, the files a release has),
+first in its directory, then in one holding only a controller
+and `SHA256SUMS`:
+
+```text
+$ sha256sum -c SHA256SUMS
+iormesh-0.2.0-amd64.tar.gz: OK
+iormesh-0.2.0-arm64.tar.gz: OK
+iormeshctl-0.2.0-darwin-amd64: OK
+iormeshctl-0.2.0-darwin-arm64: OK
+iormeshctl-0.2.0-linux-amd64: OK
+iormeshctl-0.2.0-linux-arm64: OK
+$ sha256sum -c --ignore-missing SHA256SUMS
+iormeshctl-0.2.0-darwin-arm64: OK
+```
+
+(The 0.2.0 release itself was published before the controllers
+joined `SHA256SUMS`: check one of its controller-only binaries
+with `SHA256SUMS-iormeshctl` instead.)
 
 `SHA256SUMS` catches a corrupt download; it is no signature.
 Whether to trust the archive is your call — where it came from,
@@ -149,7 +185,9 @@ next to it; `LICENSE` has none.
 ## Install iormeshctl and verify
 
 Install the controller for your laptop (on an Apple silicon Mac,
-`iormeshctl-darwin-arm64` from the arm64 archive), then check
+`iormeshctl-darwin-arm64` from the arm64 archive, or the
+controller-only download `iormeshctl-0.2.0-darwin-arm64`), then
+check
 builds with it, still in the release directory:
 
 ```sh
