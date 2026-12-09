@@ -10,9 +10,11 @@ decisions; this file only summarises.
 
 ## [0.2.0] - 2026-12-09
 
-The first tagged release (no 0.1.0 was tagged). What exists: the
-milestones first, then the features and changes of the latest
-round.
+The first published release. `v0.1.0` was tagged afterwards, on
+the commit where the last milestone, M8, was accepted (ff370d5,
+2026-11-27), and has no archives; this section holds everything
+up to 0.2.0. What exists: the milestones first, then the features
+and changes of the latest round.
 
 ### Added
 

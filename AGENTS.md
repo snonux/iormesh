@@ -73,7 +73,8 @@ In short, and in this order:
 5. The release notes start with a "Downloads" table (each asset,
    what it holds, which OS and CPU it is for), then the
    CHANGELOG section of the version. The 0.2.0 release is the
-   model.
+   model. (`v0.1.0` is a retrospective tag on the M8 acceptance
+   commit, without archives or a GitHub release.)
 
 ## Documentation layout — keep it that way
 
