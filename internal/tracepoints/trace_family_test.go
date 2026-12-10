@@ -71,6 +71,24 @@ func TestDefaultSetIsFileAndSocket(t *testing.T) {
 	}
 }
 
+// TestFchrootAttachesNowhere: fchroot, the syscall Linux 7.3 added, has
+// generated handlers (the pinned set is that kernel's, decision #75) and is
+// in no family, like chroot and fchdir: taking the 7.3 set changed no
+// attach set. A family that takes it needs a schema kind and a correlator
+// shape first (TestFamilySyscallsAreAttachableKinds).
+func TestFchrootAttachesNowhere(t *testing.T) {
+	for _, tp := range []string{"sys_enter_fchroot", "sys_exit_fchroot"} {
+		if !slices.Contains(List, tp) {
+			t.Errorf("no generated tracepoint %s: the pinned set is not Linux 7.3's", tp)
+		}
+	}
+	for _, sc := range []string{"fchroot", "chroot", "fchdir"} {
+		if slices.Contains(SyscallsFor(AllFamilies()), sc) {
+			t.Errorf("%s is in a trace family", sc)
+		}
+	}
+}
+
 // TestSyscallsForDeduplicates: read/write/close are in two families and
 // appear once.
 func TestSyscallsForDeduplicates(t *testing.T) {

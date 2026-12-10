@@ -378,6 +378,8 @@ var List = []string{
 	"sys_exit_fchdir",
 	"sys_enter_chroot",
 	"sys_exit_chroot",
+	"sys_enter_fchroot",
+	"sys_exit_fchroot",
 	"sys_enter_fchmod",
 	"sys_exit_fchmod",
 	"sys_enter_fchmodat2",

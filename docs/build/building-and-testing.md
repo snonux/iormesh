@@ -100,16 +100,35 @@ Run Go commands through Mage: bare `go test ./...` or
 `go vet ./...` cannot build `internal`, which imports libbpfgo,
 because only Mage sets `CGO_CFLAGS`/`CGO_LDFLAGS`.
 
-- **Generation host**: the committed artifacts were generated on
-  Linux 7.2 and match ior's byte for byte but for iormesh's
-  additions (the socket hooks of connect/accept, step 4's
-  `tcp_state_event`; `generated_tracepoints.go` holds only
-  `List`, without ior's selector maps). On a kernel with
+- **Generation host**: the committed artifacts are generated on
+  the laptop's Linux 7.3 (Fedora's 7.3.4, x86-64; decision #75,
+  until then 7.2's set, which ior's artifacts hold). They differ
+  from ior's by 7.3's `fchroot` handlers, the tracepoint IDs and
+  iormesh's additions (the socket hooks of connect/accept, step
+  4's `tcp_state_event`, the nine `IORMESH_FD_FILTER` hooks of
+  decision #72; `generated_tracepoints.go` holds only `List`,
+  without ior's selector maps). On a kernel with
   another tracepoint set `mage generate` stops at the diff of
   `internal/c/generated_tracepoints_result.txt` without touching
   the tree; `IORMESH_FORCE_GENERATE=1` adopts the new set (for
   throwaway container builds — do not commit an older kernel's
   deletions).
+  - **A newer kernel's set** is committed only on a recorded
+    decision, as #75 did: force the run, review each new handler
+    (its kind and captured arguments, with a row in
+    `internal/generate/syscall_semantics_test.go`), give it its
+    x86-64 number in `internal/types/syscallnr_amd64.go` and, if
+    go.mod's x/sys does not number it yet, in
+    `syscallNumbersBeyondXSys` (`internal/generate/sysnum.go`),
+    then run `mage generate` unforced twice: the second run must
+    change nothing. A new syscall attaches nowhere until
+    `trace_family.go` names it.
+  - **Not run on el9 for #75**: that the object with `fchroot`'s
+    two handlers loads on Rocky 9.9's 5.14 rests on their shape —
+    `fchdir`'s, which loads there — and on the el9 BTF fixtures
+    (`internal/testdata/btf`, `TestEl9RecordLayout`); the next
+    el9 run of the root gate ([testing.md](../testing.md))
+    confirms it.
 - **vmlinux.h** is dumped from the build host's BTF and
   gitignored, as in ior; CO-RE relocations make the object
   portable anyway.

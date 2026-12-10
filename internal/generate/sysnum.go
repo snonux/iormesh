@@ -33,6 +33,23 @@ var syscallAliases = map[string]string{
 	"fadvise64_64": "fadvise64", // arm64
 }
 
+// syscallNumbersBeyondXSys holds the numbers of the syscalls that the
+// generation host's kernel has and the pinned x/sys does not know yet
+// (decision #75): without them the newest syscall of that kernel would stop
+// mage generate, or lose its dispatch slot. One number serves every arch:
+// since Linux 5.1 (number 424 on) a new syscall has the same number on all
+// of them (TestSyscallNumbersBeyondXSysAreArchIndependent). x/sys wins
+// where it has the name; an entry it has caught up with is reported
+// (SyscallNumbers.Redundant) and is to be deleted, one it contradicts fails
+// the generation.
+//
+//   - fchroot, 472: Linux 7.3, read from the generation host's
+//     asm/unistd_64.h and asm-generic/unistd.h (the arm64 table); x/sys
+//     v0.51.0 ends at listns, 470.
+var syscallNumbersBeyondXSys = map[string]int{
+	"fchroot": 472,
+}
+
 // SyscallNumbers is the rendered table of one arch.
 type SyscallNumbers struct {
 	// Source is the Go file content.
@@ -40,14 +57,44 @@ type SyscallNumbers struct {
 	// Unresolved are the syscalls of the generated handlers that have no
 	// number on this arch, left out of the table.
 	Unresolved []string
+	// Redundant are the syscalls of syscallNumbersBeyondXSys that x/sys
+	// numbers itself by now, with the same number.
+	Redundant []string
+}
+
+// Report says what mage generate prints about the table of goarch, as
+// lines: the unresolved syscalls, which are an error on hostArch, the
+// generation host's arch - a handler there could never be traced - and
+// just absent on another; and the entries of syscallNumbersBeyondXSys to
+// delete because x/sys (origin) has them.
+func (n SyscallNumbers) Report(goarch, hostArch, origin string) (string, error) {
+	var b strings.Builder
+	if len(n.Unresolved) > 0 {
+		if goarch == hostArch {
+			return "", fmt.Errorf("syscalls without a %s number in %s: %s", goarch, origin,
+				strings.Join(n.Unresolved, ", "))
+		}
+		fmt.Fprintf(&b, "%s: %d syscalls without a number, left out: %s\n", goarch,
+			len(n.Unresolved), strings.Join(n.Unresolved, ", "))
+	}
+	if len(n.Redundant) > 0 {
+		fmt.Fprintf(&b, "%s: %s numbers %s itself now; delete them from syscallNumbersBeyondXSys "+
+			"(internal/generate/sysnum.go)\n", goarch, origin, strings.Join(n.Redundant, ", "))
+	}
+	return b.String(), nil
 }
 
 // GenerateSyscallNumbersGo renders internal/bpf/sysnum_<goarch>.go: the
 // number of every syscall the generated C (cSource) has handlers for,
 // taken from zsysnum, the x/sys file of that arch (origin names it in the
-// header).
+// header), and for a syscall x/sys does not know yet from
+// syscallNumbersBeyondXSys.
 func GenerateSyscallNumbersGo(cSource, zsysnum io.Reader, goarch, origin string) (SyscallNumbers, error) {
 	numbers, err := parseSysnum(zsysnum)
+	if err != nil {
+		return SyscallNumbers{}, err
+	}
+	redundant, err := addNumbersBeyondXSys(numbers, origin)
 	if err != nil {
 		return SyscallNumbers{}, err
 	}
@@ -70,7 +117,33 @@ func GenerateSyscallNumbersGo(cSource, zsysnum io.Reader, goarch, origin string)
 		table[name] = nr
 	}
 	sort.Strings(unresolved)
-	return SyscallNumbers{Source: formatSysnumGo(table, goarch, origin), Unresolved: unresolved}, nil
+	return SyscallNumbers{
+		Source:     formatSysnumGo(table, goarch, origin),
+		Unresolved: unresolved,
+		Redundant:  redundant,
+	}, nil
+}
+
+// addNumbersBeyondXSys adds syscallNumbersBeyondXSys to x/sys's numbers
+// where x/sys has no number of that name. It returns, sorted, the names
+// x/sys has with the same number; a name x/sys numbers differently is an
+// error, since one of the two would fill the wrong dispatch slot.
+func addNumbersBeyondXSys(numbers map[string]int, origin string) ([]string, error) {
+	var redundant []string
+	for name, nr := range syscallNumbersBeyondXSys {
+		have, ok := numbers[name]
+		switch {
+		case !ok:
+			numbers[name] = nr
+		case have == nr:
+			redundant = append(redundant, name)
+		default:
+			return nil, fmt.Errorf("syscall %s: %s numbers it %d, syscallNumbersBeyondXSys %d",
+				name, origin, have, nr)
+		}
+	}
+	sort.Strings(redundant)
+	return redundant, nil
 }
 
 // sysnumName is the number's name of a tracepoint's syscall name.

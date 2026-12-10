@@ -1,5 +1,6 @@
 // Adapted from ior internal/types/syscallnr_amd64.go @ b21afc50328c.
-// Changes: none.
+// Changes: fchroot (472, Linux 7.3) added with the 7.3 tracepoint set (task
+// nv4).
 
 //go:build amd64
 
@@ -381,4 +382,5 @@ var syscallNumbers = map[string]int64{
 	"file_getattr":            468,
 	"file_setattr":            469,
 	"listns":                  470,
+	"fchroot":                 472,
 }

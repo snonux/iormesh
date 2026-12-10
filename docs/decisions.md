@@ -37,7 +37,7 @@ then open only the part you need.
     #60, #61, #62, #69, #70.
   - [Repository layout, BPF C, release and
     Go](decisions/decided/layout-release.md) — #30–#33, #38, #40,
-    #50.
+    #50, #75.
   - [Container ids, pre-session connections and calls, docs and
     agents](decisions/decided/tracing-docs-agents.md) — #34–#37,
     #41, #42, #63.
@@ -72,7 +72,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #75.
+next free number is #76.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -210,3 +210,5 @@ next free number is #75.
 - **#74** [A host that expand enrolls inherits its revealing
   project's family flags](decisions/decided/workload-overhead.md) —
   decided
+- **#75** [The pinned generation set is Linux
+  7.3's](decisions/decided/layout-release.md) — decided

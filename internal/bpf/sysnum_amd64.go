@@ -63,6 +63,7 @@ var syscallNumbers = map[string]uint32{
 	"fchmodat2":               452,
 	"fchown":                  93,
 	"fchownat":                260,
+	"fchroot":                 472,
 	"fcntl":                   72,
 	"fdatasync":               75,
 	"fgetxattr":               193,

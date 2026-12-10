@@ -23,8 +23,10 @@ var sysnumArches = []string{"amd64", "arm64"}
 // generated C handlers and golang.org/x/sys's zsysnum files at the version
 // go.mod pins. A handler without a number on the generation host's arch
 // fails the target - its syscall could never be traced - and needs a newer
-// x/sys or an alias (internal/generate/sysnum.go); on another arch the
-// syscall is just absent, like a tracepoint that kernel lacks.
+// x/sys, an alias or, for a syscall no x/sys release has yet, a line in
+// syscallNumbersBeyondXSys (internal/generate/sysnum.go, decision #75); on
+// another arch the syscall is just absent, like a tracepoint that kernel
+// lacks.
 func GenerateSyscallNumbersGo() error {
 	fmt.Println("Generating Go syscall number tables...")
 	dir, err := sh.Output("go", "list", "-m", "-f", "{{.Dir}} {{.Version}}", "golang.org/x/sys")
@@ -61,13 +63,12 @@ func generateSyscallNumbers(modDir, version, arch string) error {
 	if err != nil {
 		return err
 	}
-	if len(table.Unresolved) > 0 {
-		if arch == runtime.GOARCH {
-			return fmt.Errorf("syscalls without a %s number in %s: %s", arch, origin,
-				strings.Join(table.Unresolved, ", "))
-		}
-		fmt.Printf("%s: %d syscalls without a number, left out: %s\n", arch,
-			len(table.Unresolved), strings.Join(table.Unresolved, ", "))
+	// Unresolved syscalls fail the generation host's arch and are only
+	// named for the other; redundant table entries are named for both.
+	notices, err := table.Report(arch, runtime.GOARCH, origin)
+	if err != nil {
+		return err
 	}
+	fmt.Print(notices)
 	return writeFormattedGo("internal/bpf/sysnum_"+arch+".go", table.Source)
 }

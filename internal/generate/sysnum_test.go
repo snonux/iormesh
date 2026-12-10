@@ -56,3 +56,85 @@ func TestGenerateSyscallNumbersGoRejectsEmptySource(t *testing.T) {
 		t.Fatal("no error for a source without SYS_ constants")
 	}
 }
+
+// TestGenerateSyscallNumbersGoBeyondXSys: a syscall newer than the pinned
+// x/sys takes its number from syscallNumbersBeyondXSys (fchroot, Linux
+// 7.3), on every arch, so the generation host's newest syscall does not
+// stop mage generate; a syscall in neither source stays unresolved.
+func TestGenerateSyscallNumbersGoBeyondXSys(t *testing.T) {
+	const c = `SEC("tracepoint/syscalls/sys_enter_read")
+SEC("tracepoint/syscalls/sys_enter_fchroot")
+SEC("tracepoint/syscalls/sys_enter_open")
+`
+	for _, arch := range []string{"amd64", "arm64"} {
+		got, err := GenerateSyscallNumbersGo(strings.NewReader(c),
+			strings.NewReader(sampleSysnum), arch, "x/sys test")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(got.Source, `"fchroot": 472,`) {
+			t.Errorf("%s: table lacks fchroot's 472:\n%s", arch, got.Source)
+		}
+		if len(got.Unresolved) != 1 || got.Unresolved[0] != "open" {
+			t.Errorf("%s: unresolved %v, want [open]", arch, got.Unresolved)
+		}
+		if len(got.Redundant) != 0 {
+			t.Errorf("%s: redundant %v, want none", arch, got.Redundant)
+		}
+	}
+}
+
+// TestGenerateSyscallNumbersGoXSysWins: once x/sys knows a syscall of
+// syscallNumbersBeyondXSys, its number is the one used and the entry is
+// reported redundant; a number that disagrees is an error, never a silent
+// choice between two slots.
+func TestGenerateSyscallNumbersGoXSysWins(t *testing.T) {
+	const c = `SEC("tracepoint/syscalls/sys_enter_fchroot")` + "\n"
+	agree := "package unix\n\nconst (\n\tSYS_FCHROOT = 472\n)\n"
+	got, err := GenerateSyscallNumbersGo(strings.NewReader(c), strings.NewReader(agree), "amd64", "x/sys test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got.Source, `"fchroot": 472,`) || len(got.Redundant) != 1 || got.Redundant[0] != "fchroot" {
+		t.Errorf("redundant %v, want [fchroot]; table:\n%s", got.Redundant, got.Source)
+	}
+	differ := "package unix\n\nconst (\n\tSYS_FCHROOT = 473\n)\n"
+	if _, err := GenerateSyscallNumbersGo(strings.NewReader(c), strings.NewReader(differ), "amd64", "x/sys test"); err == nil {
+		t.Fatal("no error for a number that disagrees with x/sys")
+	}
+}
+
+// TestSyscallNumbersReport: an unresolved syscall fails the generation
+// host's arch and is only named for another; a redundant entry is named
+// with the table to delete it from; a clean table prints nothing.
+func TestSyscallNumbersReport(t *testing.T) {
+	n := SyscallNumbers{Unresolved: []string{"open"}, Redundant: []string{"fchroot"}}
+	if _, err := n.Report("amd64", "amd64", "x/sys test"); err == nil ||
+		!strings.Contains(err.Error(), "without a amd64 number in x/sys test: open") {
+		t.Errorf("host arch: err = %v, want the unresolved open", err)
+	}
+	got, err := n.Report("arm64", "amd64", "x/sys test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"arm64: 1 syscalls without a number, left out: open\n",
+		"x/sys test numbers fchroot itself now; delete them from syscallNumbersBeyondXSys"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report %q lacks %q", got, want)
+		}
+	}
+	if got, err := (SyscallNumbers{}).Report("amd64", "amd64", "x/sys test"); err != nil || got != "" {
+		t.Errorf("clean table: %q, %v; want nothing", got, err)
+	}
+}
+
+// TestSyscallNumbersBeyondXSysAreArchIndependent: the table has one number
+// per syscall for every arch, which holds only from 424 on, where Linux 5.1
+// unified the numbering of new syscalls across arches.
+func TestSyscallNumbersBeyondXSysAreArchIndependent(t *testing.T) {
+	for name, nr := range syscallNumbersBeyondXSys {
+		if nr < 424 {
+			t.Errorf("%s: number %d is below 424, so it differs per arch", name, nr)
+		}
+	}
+}

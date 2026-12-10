@@ -283,3 +283,54 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     refuse el9 aarch64 even with the atomics backported; no check
     at all — an old
     kernel's verifier log is long and does not say why.
+- **#75 The pinned generation set is Linux 7.3's** — owner
+  decision 2026-12-10, task nv4. The committed handlers and tables
+  are generated from the tracepoint set of the laptop's kernel
+  (Fedora's 7.3.4, x86-64). They were Linux 7.2's, the set ior's
+  artifacts hold; 7.3 added one syscall, `fchroot(fd, flags)`, so
+  `mage generate` stopped at its diff gate on the only host that
+  generates, and task gv4 had to put its nine `IORMESH_FD_FILTER`
+  hooks into the generated C by script.
+  - **What the set gains**: `sys_enter_fchroot` (an `fd_event`
+    with the descriptor; the flags are not captured) and
+    `sys_exit_fchroot` (a `ret_event`, unclassified), 733 handlers
+    for 731. Every tracepoint ID of the generated C and Go moved
+    with the new kernel; no other handler changed.
+  - **No attach set changes.** `fchroot` is in no trace family,
+    like `chroot` and `fchdir`, the admin calls the file surface
+    leaves out, so neither the default set nor `-trace-families
+    all` attaches it (`TestFchrootAttachesNowhere`). A family
+    that takes it needs a schema kind and a correlator shape
+    first, as for any member. The generator's own grouping, which
+    only its semantics oracle reads, puts it with the filesystem
+    calls.
+  - **Older kernels**, el9's 5.14 first: the handlers are two more
+    programs of the object, of the shape `fchdir`'s have, that no
+    dispatch slot reaches. Were a family to take the call, a kernel
+    without the tracepoint would skip the probe like any other it
+    lacks ([build](../../build/codegen.md), "Runtime
+    portability"). Not run on el9 for this decision
+    ([build](../../build/building-and-testing.md), "Generation
+    host").
+  - **Syscall numbers newer than x/sys.** The dispatch tables take
+    their numbers from `golang.org/x/sys` at go.mod's version,
+    which ends at `listns` (470), as its v0.51.0 does. A syscall
+    no x/sys release has gets its number from
+    `syscallNumbersBeyondXSys` (`internal/generate/sysnum.go`):
+    `fchroot` is 472 on both arches, read from the laptop's
+    `asm/unistd_64.h` and `asm-generic/unistd.h`. x/sys wins where
+    it has the name; an entry it has caught up with is reported
+    by `mage generate`, one it contradicts fails it.
+  - **The rule stays**: regenerate only on a kernel that has the
+    pinned set; a newer kernel's additions are adopted with
+    `IORMESH_FORCE_GENERATE=1` on a recorded decision, with the
+    new handlers reviewed; an older kernel's deletions are never
+    committed.
+  - **ior** still holds the 7.2 set, so the generated files no
+    longer match its bytes in `fchroot`'s two handlers and the
+    IDs. Porting an ior fix to the generator is not affected.
+  - Rejected: generating in a container or a VM with a pinned
+    older kernel — one more image to keep, root and tracefs inside
+    it, and the set would stay behind the kernel the root gates
+    run on; forcing each run on the laptop without re-pinning —
+    the gate would no longer catch a set that moved by accident.

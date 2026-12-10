@@ -1,5 +1,6 @@
 // Adapted from ior internal/generate/family.go @ b21afc50328c.
-// Changes: none.
+// Changes: fchroot (Linux 7.3, chroot by descriptor) is an FS syscall beside
+// chroot and fchdir, not left to fall into FamilyMisc (task nv4).
 
 package generate
 
@@ -331,7 +332,7 @@ var fsSyscalls = map[string]struct{}{
 	"access": {}, "cachestat": {}, "chdir": {}, "chroot": {}, "close": {},
 	"close_range": {}, "copy_file_range": {}, "creat": {}, "dup": {}, "dup2": {},
 	"dup3": {}, "faccessat": {}, "faccessat2": {}, "fadvise64": {}, "fallocate": {},
-	"fcntl": {}, "fdatasync": {}, "fchdir": {}, "flock": {}, "fsconfig": {},
+	"fcntl": {}, "fdatasync": {}, "fchdir": {}, "fchroot": {}, "flock": {}, "fsconfig": {},
 	"fsmount": {}, "fsopen": {}, "fspick": {}, "fsync": {}, "ftruncate": {},
 	"futimesat": {}, "getcwd": {}, "getdents": {}, "getdents64": {}, "ioctl": {},
 	"link": {}, "linkat": {}, "lseek": {}, "mkdir": {}, "mkdirat": {},

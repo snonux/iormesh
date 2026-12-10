@@ -19,6 +19,12 @@ decisions; this file only summarises.
   `expand -json`), and a peer whose revealing hosts register the
   project with different families is skipped as `family_conflict`
   for the operator to add by hand.
+- The generated handlers are pinned to Linux 7.3's tracepoint set
+  (they were 7.2's), so `mage generate` runs on the generation
+  host again. The set gains 7.3's `fchroot`; no trace family
+  attaches it, so a run traces what it traced before
+  (decisions.md #75, docs/build/building-and-testing.md,
+  "Generation host").
 
 ## [0.3.0] - 2026-12-10
 

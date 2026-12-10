@@ -1,6 +1,8 @@
 // Adapted from ior internal/generate/syscall_semantics_test.go @ b21afc50328c.
 // Changes: import paths ior/ -> iormesh/; the fd_event capture mutation uses
-// fsync (read and write fold, M2 step 11).
+// fsync (read and write fold, M2 step 11); a row for Linux 7.3's
+// fchroot(int fd, unsigned int flags), fchdir's sibling, whose flags
+// fd_event has no field for (task nv4).
 
 package generate
 
@@ -156,6 +158,7 @@ var syscallSemanticExpectations = map[string]syscallSemanticExpectation{
 	"fchmodat":        {kind: "pathname", args: map[string]int{"dirfd": 0, "pathname": 1}, ret: "UNCLASSIFIED", family: "FS"},
 	"fchmodat2":       {kind: "pathname", args: map[string]int{"dirfd": 0, "flags": 3, "pathname": 1}, ret: "UNCLASSIFIED", family: "FS"},
 	"fchown":          {kind: "fd", args: map[string]int{"fd": 0}, ret: "UNCLASSIFIED", family: "FS"},
+	"fchroot":         {kind: "fd", args: map[string]int{"fd": 0}, ret: "UNCLASSIFIED", family: "FS"},
 	"fchownat":        {kind: "pathname", args: map[string]int{"dirfd": 0, "flags": 4, "pathname": 1}, ret: "UNCLASSIFIED", family: "FS"},
 	"fcntl":           {kind: "fcntl", args: map[string]int{"arg": 2, "cmd": 1, "fd": 0}, ret: "UNCLASSIFIED", family: "FS"},
 	"fdatasync":       {kind: "fd", args: map[string]int{"fd": 0}, ret: "UNCLASSIFIED", family: "FS"},
