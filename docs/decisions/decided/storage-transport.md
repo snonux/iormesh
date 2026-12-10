@@ -139,7 +139,7 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   change; leaving the tail unresolved and teaching the reader to
   rebuild — every build has a new tail, so an edge between two
   traced services could read mixed at any time.
-- **#73 Deploy and ensure refuse hosts that share a machine-id**
+- **#73 Deploy refuses, and ensure skips, hosts that share a machine-id**
   — task kv4 (2026-12-10), from task hv4: machines cloned from
   one image keep its `/etc/machine-id`, every tracer stamps it as
   `host_id`, and the build, which ties a host identity to one

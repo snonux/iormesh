@@ -15,7 +15,7 @@ Each part is its own file; open only the one you need.
   transport, #39 patched distribution rsync on the controller, #16
   trace-file segmentation, #26 cross-host join key, #43 a
   one-sided connection in a build's tail is pending, #73 deploy
-  and ensure refuse hosts that share a machine-id.
+  refuses, and ensure skips, hosts that share a machine-id.
 - [Test workload and overhead budget](decided/workload-overhead.md)
   — #5 test workload scope, #25 tracer overhead and volume budget,
   #66 the held queue is bounded, #72 a run can leave the file

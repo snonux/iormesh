@@ -72,7 +72,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #73.
+next free number is #74.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -205,5 +205,5 @@ next free number is #73.
   decided
 - **#72** [A run can leave the file family
   out](decisions/decided/workload-overhead.md) — decided
-- **#73** [Deploy and ensure refuse hosts that share a
+- **#73** [Deploy refuses, and ensure skips, hosts that share a
   machine-id](decisions/decided/storage-transport.md) — decided
