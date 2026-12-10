@@ -61,7 +61,7 @@ func applyExpansion(ctx context.Context, e env, f expandFlags, x expansion) erro
 			safe(s.Reason), safe(s.Evidence))
 	}
 	if len(enrolled) == 0 {
-		_, err := fmt.Fprintln(e.stdout, "expand: nothing to enroll; the mesh is complete within the limits")
+		_, err := fmt.Fprintln(e.stdout, safe(nothingToEnroll(x.proposal)))
 		return err
 	}
 	d, recPath, err := newDeployer(e, f.dist, f.key, false)
@@ -186,4 +186,21 @@ func (a *applier) unregisterDuplicates(reg *federate.Registry, path string) erro
 		}
 	}
 	return reg.Save(path)
+}
+
+// nothingToEnroll is -apply's last line when no host was enrolled. A
+// peer held back because its revealing hosts trace different families
+// (decision #74) is not a complete mesh: the line says so and points at
+// the plan above, which names the hosts' flags and the add command.
+func nothingToEnroll(p expand.Proposal) string {
+	n := 0
+	for _, s := range p.Skipped {
+		if s.Reason == expand.ReasonFamilyConflict {
+			n++
+		}
+	}
+	if n == 0 {
+		return "expand: nothing to enroll; the mesh is complete within the limits"
+	}
+	return fmt.Sprintf("expand: nothing to enroll; %d peer(s) held back as family_conflict, see the plan above", n)
 }

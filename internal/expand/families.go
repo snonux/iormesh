@@ -44,8 +44,10 @@ type entry struct{ host, project string }
 // FamilyFlags is the family selection among a registry entry's
 // pass-through flags, in one spelling whatever the entry's:
 // "-trace-families=NAMES" then "-no-trace-families=NAMES", the names
-// lower-cased, sorted and each once, so that two entries select the same
-// families exactly when their FamilyFlags are equal. It reads the flags
+// lower-cased, sorted and each once, so that two entries with equal
+// FamilyFlags select the same families. (Not the reverse: "all" and
+// "all,ipc" select the same and compare unequal, which errs to a
+// family_conflict.) It reads the flags
 // as the tracer's flag parser does — one dash or two, the value after
 // "=" or in the next element, the last of a repeated flag wins — and an
 // empty value, which is the default selection, gives no flag. The names
