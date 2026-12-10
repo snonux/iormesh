@@ -28,6 +28,7 @@ func TestParseRsyncVersion(t *testing.T) {
 		{"rsync  version 2.6.9  protocol version 29", RsyncVersion{2, 6, 9}, true},
 		{"openrsync: protocol version 29\nrsync version 2.6.9 compatible\n", RsyncVersion{2, 6, 9}, true},
 		{"rsync version 10.0.12", RsyncVersion{10, 0, 12}, true},
+		{"rsync  version 3.10.0  protocol version 33", RsyncVersion{3, 10, 0}, true},
 		{"", RsyncVersion{}, false},
 		{"openrsync: protocol version 29", RsyncVersion{}, false},
 		{"rsync version 3.2", RsyncVersion{}, false},
@@ -47,7 +48,7 @@ func TestRsyncVersionLess(t *testing.T) {
 	floor := RsyncVersion{3, 2, 4}
 	for v, want := range map[RsyncVersion]bool{
 		{3, 2, 3}: true, {3, 1, 9}: true, {2, 6, 9}: true, {2, 9, 9}: true,
-		{3, 2, 4}: false, {3, 2, 5}: false, {3, 3, 0}: false, {4, 0, 0}: false,
+		{3, 2, 4}: false, {3, 2, 5}: false, {3, 10, 0}: false, {3, 3, 0}: false, {4, 0, 0}: false,
 	} {
 		if got := v.Less(floor); got != want {
 			t.Errorf("%v.Less(%v) = %v, want %v", v, floor, got, want)
@@ -81,6 +82,7 @@ func TestCheckFetchRsync(t *testing.T) {
 		{"floor", "rsync  version 3.2.4  protocol version 31", ""},
 		{"newer", "rsync  version 3.4.1  protocol version 32\nCopyright (C) 1996-2025", ""},
 		{"el9 patched", "rsync  version 3.2.7  protocol version 31", ""},
+		{"two digits", "rsync  version 3.10.0  protocol version 33", ""},
 		{"too old", "rsync  version 3.1.3  protocol version 31", "3.1.3"},
 		{"one below", "rsync  version 3.2.3  protocol version 31", "3.2.3"},
 		{"macOS 2.6.9", "rsync  version 2.6.9  protocol version 29", "2.6.9"},
@@ -143,6 +145,19 @@ func TestCheckFetchRsyncUnreadable(t *testing.T) {
 		err := CheckFetchRsync(context.Background())
 		if !errors.Is(err, ErrRsync) || !strings.Contains(err.Error(), "--version failed") ||
 			!strings.Contains(err.Error(), "exit status 3") {
+			t.Errorf("err = %v", err)
+		}
+	})
+	// openrsync is said to print its version to stderr and exit 0: both
+	// streams are read, so it is refused by its version, not as silent.
+	t.Run("version on stderr", func(t *testing.T) {
+		path := fakeRsync(t, "", "0")
+		script := "#!/bin/sh\necho 'openrsync: protocol version 29' >&2\necho 'rsync version 2.6.9 compatible' >&2\n"
+		if err := os.WriteFile(path, []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		err := CheckFetchRsync(context.Background())
+		if !errors.Is(err, ErrRsync) || !strings.Contains(err.Error(), "rsync 2.6.9 ("+path+") is too old") {
 			t.Errorf("err = %v", err)
 		}
 	})

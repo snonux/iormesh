@@ -36,7 +36,8 @@ decisions; this file only summarises.
   line when it is older than 3.2.4 (`controller rsync 2.6.9
   (/usr/bin/rsync) is too old: collect needs rsync 3.2.4 or
   newer, first in PATH, for --fsync (guide ch. 2, …)`), with no
-  host contacted (`rm`: no session stopped), instead of rsync's
+  host contacted (`rm`: after the probe, nothing stopped, and
+  only when there is something to fetch), instead of rsync's
   `unrecognized option --fsync` once per host; version output
   that cannot be read is quoted, a missing rsync named (task
   jv4).

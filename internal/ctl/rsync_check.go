@@ -12,7 +12,9 @@ import "context"
 // Only a host is fetched with rsync; a pod entry goes through `kubectl
 // exec … iormesh ready` (pods_collect.go). Targets that are all pod
 // entries therefore need no rsync, and one without it still collects
-// them.
+// them. With hosts and pod entries mixed, a failed check fails the
+// command before either is handled: the operator fixes the rsync and
+// runs it again, rather than getting half a collect.
 func (e env) fetchReady(ctx context.Context, targets []collectTarget) error {
 	if e.rsync == nil {
 		return nil

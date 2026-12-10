@@ -1,6 +1,7 @@
 package federate
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -96,7 +97,8 @@ func ParseRsyncVersion(out string) (RsyncVersion, bool) {
 }
 
 // CheckFetchRsync checks that the rsync first in PATH — the one Fetch
-// runs — takes FetchFlags: it asks `rsync --version` and wants
+// runs — takes FetchFlags: it asks `rsync --version` (stdout and
+// stderr, rsyncVersionOutput) and wants
 // minFetchRsync or newer. Every failure is one line wrapping ErrRsync
 // that names what was found (the version and the binary's path, the
 // output when no version can be read from it, or that there is no
@@ -106,14 +108,9 @@ func CheckFetchRsync(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("%w: no rsync in PATH; %s", ErrRsync, rsyncNeed)
 	}
-	ctx, cancel := context.WithTimeout(ctx, rsyncVersionTimeout)
-	defer cancel()
-	out, err := runLocal(ctx, path, "--version")
+	out, err := rsyncVersionOutput(ctx, path)
 	if err != nil {
-		// runLocal appends stderr after ": "; an rsync that failed
-		// silently leaves that separator dangling.
-		return fmt.Errorf("%w: %s --version failed: %s; %s", ErrRsync, path,
-			strings.TrimSuffix(err.Error(), ": "), rsyncNeed)
+		return fmt.Errorf("%w: %s --version failed: %w; %s", ErrRsync, path, err, rsyncNeed)
 	}
 	v, ok := ParseRsyncVersion(string(out))
 	if !ok {
@@ -124,6 +121,31 @@ func CheckFetchRsync(ctx context.Context) error {
 		return fmt.Errorf("%w %s (%s) is too old: %s", ErrRsync, v, path, rsyncNeed)
 	}
 	return nil
+}
+
+// rsyncVersionOutput runs `path --version` under rsyncVersionTimeout
+// and returns what it printed, stdout and stderr together: openrsync
+// is said to print its version to stderr and exit 0, and read from
+// stdout alone it would pass for an rsync that says nothing. A failure
+// is the exit status, or the timeout named as such (the kill alone
+// would read "signal: killed"); the output is not part of it, so the
+// error stays one line.
+func rsyncVersionOutput(ctx context.Context, path string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, rsyncVersionTimeout)
+	defer cancel()
+	var out bytes.Buffer
+	cmd := exec.CommandContext(ctx, path, "--version")
+	cmd.Stdout, cmd.Stderr = &out, &out
+	// As in runLocal: never wait on a child that kept the pipe open.
+	cmd.WaitDelay = waitDelay
+	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil
+	}
+	if err != nil && ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
+		err = fmt.Errorf("%w (%w)", ctx.Err(), err)
+	}
+	return out.Bytes(), err
 }
 
 // firstLine is the first non-blank line of out, cut to limit bytes at a

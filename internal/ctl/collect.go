@@ -74,10 +74,16 @@ type collectTarget struct {
 // collector syncs projects' ready/ folders into the store. db is the
 // service database whose host pins file a pod's store directory is
 // pinned in (pods.go), the default one when empty.
+//
+// beforeFetch, when set, runs before a host project's fetch once its
+// ready/ is known to exist: rm's check of the controller's rsync, which
+// must wait until a fetch is certain (remover.rsyncReady). collect and
+// ensure check up front instead (all), and leave it nil.
 type collector struct {
-	e     env
-	store string
-	db    string
+	e           env
+	store       string
+	db          string
+	beforeFetch func(ctx context.Context) error
 }
 
 // projectList is the repeatable -project flag: one project, or several
@@ -301,6 +307,11 @@ func (c collector) project(ctx context.Context, t federate.Transport, host, name
 		_, _ = fmt.Fprintf(c.e.stdout, "%s: project %s: no %s yet, nothing to collect\n", safe(host), safe(name),
 			safe(remote))
 		return nil
+	}
+	if c.beforeFetch != nil {
+		if err := c.beforeFetch(ctx); err != nil {
+			return err
+		}
 	}
 	return c.fetch(ctx, t, host, host, name, remote)
 }

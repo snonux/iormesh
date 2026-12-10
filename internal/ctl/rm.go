@@ -24,9 +24,11 @@ import (
 //  2. test -x /opt/iormesh/bin/iormesh — a host without the tracer (exit
 //     status 1) has nothing to stop, sync or uninstall; any other failure
 //     is an error, never "not installed";
-//     Before step 3 the controller's rsync is checked (fetchReady,
-//     rsync_check.go): one too old to fetch fails rm with nothing
-//     stopped;
+//     The controller's rsync is checked (rsyncReady) once a fetch is
+//     certain and before it or a stop: before the first stop of a live
+//     session, else before the first fetch of an existing ready/. One
+//     too old to fetch then fails rm with nothing stopped; a host with
+//     nothing to fetch needs no rsync;
 //  3. per removed project: stop its session if live (sudo iormesh stop,
 //     which publishes the last segment and fails when the run did not
 //     end cleanly), then collect it as collect does;
@@ -96,6 +98,7 @@ func rmCommand(args []string, e env) error {
 		return err
 	}
 	r := remover{collector: c, force: *force, known: sc.known}
+	r.beforeFetch = func(ctx context.Context) error { return r.rsyncReady(ctx, host) }
 	// Bounded like collect's hosts (env.onHost): a host stalled after
 	// the probe fails the teardown and the registry stays as it was.
 	err = r.e.onHost(r.e.root(), func(ctx context.Context) error {
@@ -221,13 +224,6 @@ func (r remover) teardown(ctx context.Context, host string, projects []string, u
 		_, _ = fmt.Fprintf(r.e.stdout, "%s: no tracer installed, nothing to stop, sync or uninstall\n", safe(host))
 		return nil
 	}
-	// Steps 3 and 4 fetch: a controller rsync too old for that fails rm
-	// here, before a session is stopped (fetchReady), -force or not —
-	// -force does not excuse a failed sync. It comes after steps 1 and
-	// 2, which need no rsync: a host that is gone is still forgotten.
-	if err := r.e.fetchReady(ctx, []collectTarget{{host: host}}); err != nil {
-		return err
-	}
 	if err := r.syncProjects(ctx, t, host, projects); err != nil {
 		return err
 	}
@@ -258,12 +254,30 @@ func (r remover) syncProjects(ctx context.Context, t federate.Transport, host st
 	return nil
 }
 
+// rsyncReady checks the controller's rsync (env.fetchReady) for a fetch
+// from host. rm runs it only once a fetch is certain — a live session
+// about to be stopped (stopProject), or a ready/ about to be fetched
+// (collector.beforeFetch) — and before either: a host with nothing to
+// fetch is removed whatever the controller's rsync is, and one too old
+// fails rm with nothing stopped, -force or not (-force does not excuse a
+// failed sync). `rsync --version` is cheap, so it is simply asked again
+// for each project that needs it.
+func (r remover) rsyncReady(ctx context.Context, host string) error {
+	return r.e.fetchReady(ctx, []collectTarget{{host: host}})
+}
+
 // stopProject stops the project's session if it is live, so its last
 // segment is published before the sync (stop waits for that). A stop
 // whose run did not end cleanly fails, unless -force.
 func (r remover) stopProject(ctx context.Context, t federate.Transport, host, name string) error {
 	live, err := unitLive(ctx, t, name)
 	if err != nil || !live {
+		return err
+	}
+	// A stop publishes the session's last segment, so a fetch follows
+	// for certain: check the controller's rsync before stopping, not
+	// after (rsyncReady).
+	if err := r.rsyncReady(ctx, host); err != nil {
 		return err
 	}
 	out, err := t.Run(ctx, sudoTracer("stop", "-project", name)...)

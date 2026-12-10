@@ -116,23 +116,34 @@ func TestRefreshChecksRsync(t *testing.T) {
 	checkLog(t, f.log)
 }
 
-// TestRmChecksRsync: rm fetches before it uninstalls, so a too old
-// rsync fails it after the probe and the tracer check, with no session
-// stopped and the registry as it was, -force or not (-force does not
-// excuse a failed sync). A host that is gone is still forgotten: that
-// path needs no rsync.
+// TestRmChecksRsync: rm checks the controller's rsync only once a fetch
+// is certain — a published ready/ to sync, or a live session whose stop
+// publishes one — and then before anything is stopped or fetched, with
+// the registry as it was, -force or not (-force does not excuse a failed
+// sync). A host that is gone is still forgotten: that path needs no
+// rsync.
 func TestRmChecksRsync(t *testing.T) {
-	for _, args := range [][]string{{"rm", "app2"}, {"rm", "-force", "app2"}} {
-		f := newDeployFixture(t)
-		f.fakeRsync(t, "rsync  version 3.2.3  protocol version 31")
-		if code := f.run(args...); code != exitError {
-			t.Fatalf("%v: exit %d: %s", args, code, f.stderr)
+	for _, live := range []bool{false, true} {
+		for _, args := range [][]string{{"rm", "app2"}, {"rm", "-force", "app2"}} {
+			f := newDeployFixture(t)
+			f.fakeRsync(t, "rsync  version 3.2.3  protocol version 31")
+			if live {
+				f.answers["app2 systemctl show"] = reply{out: "active\n"}
+			}
+			if code := f.run(args...); code != exitError {
+				t.Fatalf("%v live=%v: exit %d: %s", args, live, code, f.stderr)
+			}
+			assertOldRsyncLine(t, f.stderr.String(), "3.2.3")
+			if !strings.Contains(f.stderr.String(), "registry unchanged") {
+				t.Errorf("stderr: %s", f.stderr)
+			}
+			for _, c := range f.log {
+				if line := strings.Join(c, " "); c[1] == "fetch" || strings.Contains(line, " stop ") ||
+					strings.Contains(line, "uninstall") {
+					t.Errorf("%v live=%v: ran %q after the rsync check failed", args, live, line)
+				}
+			}
 		}
-		assertOldRsyncLine(t, f.stderr.String(), "3.2.3")
-		if !strings.Contains(f.stderr.String(), "registry unchanged") {
-			t.Errorf("stderr: %s", f.stderr)
-		}
-		checkLog(t, f.log, [][]string{probeCall("app2"), call("app2", "run", "test", "-x", installedTracer)})
 	}
 	f := newDeployFixture(t)
 	f.fakeRsync(t, "rsync  version 3.2.3  protocol version 31")
@@ -140,6 +151,22 @@ func TestRmChecksRsync(t *testing.T) {
 	f.mustRun(t, "rm", "app2")
 	if !strings.Contains(f.stderr.String(), "dropping it from the registry only") {
 		t.Errorf("stderr: %s", f.stderr)
+	}
+}
+
+// TestRmWithoutFetchNeedsNoRsync: a host with the tracer but no live
+// session and no ready/ has nothing to fetch, so rm uninstalls and
+// unregisters it whatever the controller's rsync is (task jv4 review:
+// the check must not refuse an rm that never runs rsync).
+func TestRmWithoutFetchNeedsNoRsync(t *testing.T) {
+	f := newDeployFixture(t)
+	f.fakeRsync(t, "rsync  version 3.1.3  protocol version 31")
+	f.answers["app2 test -d "] = reply{err: exitStatus(t, 1)}
+	if code := f.run("rm", "app2"); code != exitOK {
+		t.Fatalf("exit %d: %s", code, f.stderr)
+	}
+	if !strings.Contains(f.stdout.String(), "removed app2") || strings.Contains(f.stderr.String(), "controller rsync") {
+		t.Errorf("stdout: %s\nstderr: %s", f.stdout, f.stderr)
 	}
 }
 
