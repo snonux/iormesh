@@ -1,0 +1,44 @@
+== before removal
+ls: cannot access '/run/iormesh': No such file or directory
+/opt/iormesh-wv4
+/tmp/hsperfdata_root
+== after removal 2026-12-10 22:27:45
+ls: cannot access '/opt/iormesh-*': No such file or directory
+ls: cannot access '/run/iormesh': No such file or directory
+/tmp/hsperfdata_root
+-- processes
+-- sleep loops of this task
+991426 bash -c echo "== before removal"; pgrep -a "internal.test|run.sh|trace.sh|bpftrace|iormesh" ; ls -d /opt/iormesh-wv4 /run/iormesh /tmp/hsperfdata_root 2>&1; rm -rf /opt/iormesh-wv4; echo "== after removal $(date +%F\ %T)"; ls -d /opt/iormesh-* /run/iormesh /tmp/hsperfdata_root 2>&1; echo "-- processes"; pgrep -a "internal.test|run.sh|trace.sh|bpftrace|iormesh"; echo "-- sleep loops of this task"; pgrep -af "iormesh-wv4"; echo "-- bpf pins"; ls -A /sys/fs/bpf; echo "-- bpf programs of the tracer or bpftrace"; bpftool prog show | grep -c "handle_\|iormesh\|kprobe"; echo "-- bpf maps named by the object"; bpftool map show | grep -c "sock_owner\|event_map\|target_map"; echo "-- cgroups"; find /sys/fs/cgroup -maxdepth 3 -iname "*iormesh*"; echo "-- network namespaces"; ip netns list; lsns -t net | tail -n +2 | wc -l; echo "-- tmp"; ls /tmp | grep -i "iormesh\|go-build\|Test" ; echo "-- rps on lo"; cat /sys/class/net/lo/queues/rx-0/rps_cpus; echo "-- tcp_fin_timeout"; cat /proc/sys/net/ipv4/tcp_fin_timeout; echo "-- mounts"; grep -c "iormesh\|TestDrain" /proc/mounts; uname -r; getenforce; uptime
+-- bpf pins
+-- bpf programs of the tracer or bpftrace
+0
+-- bpf maps named by the object
+0
+-- cgroups
+-- network namespaces
+2
+-- tmp
+-- rps on lo
+0
+-- tcp_fin_timeout
+60
+-- mounts
+0
+5.14.0-741.29.1.el9_9.x86_64
+Enforcing
+ 22:27:45 up 2 days, 11:14,  0 users,  load average: 0.34, 1.27, 1.32
+== second check 2026-12-10 22:27:52
+-- hsperfdata_root holds
+total 12
+drwxr-xr-x.  2 root root      6 Dec 10 22:25 .
+drwxrwxrwt. 14 root root 131072 Dec 10 22:26 ..
+-- removing it (no JVM runs)
+ls: cannot access '/tmp/hsperfdata_root': No such file or directory
+-- network namespaces
+        NS TYPE NPROCS   PID USER    NETNSID NSFS COMMAND
+4026531840 net     299     1 root unassigned      /usr/lib/systemd/systemd --switched-root --system --deserialize 31
+4026532197 net       1 48541 root unassigned      /usr/sbin/irqbalance
+-- /tmp entries newer than the first run
+/tmp
+-- /opt
+rh

@@ -1,0 +1,11 @@
+// Every arming of a TCP socket's keepalive timer while the drain test
+// runs: who, on which CPU, for how long (jiffies), whether the socket is
+// owned by a task (sk_lock.owned) and dead (SOCK_DEAD is bit 0 of the
+// flags), its state, and the kernel stack.
+kprobe:inet_csk_reset_keepalive_timer
+{
+	$sk = (struct sock *)arg0;
+	printf("%llu cpu%d %s sk=%p len=%lu owned=%d dead=%d state=%d\n%s\n",
+	    nsecs, cpu, comm, arg0, arg1, $sk->sk_lock.owned,
+	    $sk->__sk_common.skc_flags & 1, $sk->__sk_common.skc_state, kstack);
+}

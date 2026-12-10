@@ -1,0 +1,34 @@
+head whole-1 exit=1 load_before=0.86 1.01 0.83 load_after=1.71 1.19 0.98 18:51:41
+head whole-2 exit=1 load_before=1.71 1.19 0.98 load_after=1.39 1.42 1.17 18:59:35
+head whole-3 exit=0 load_before=1.39 1.42 1.17 load_after=1.04 1.26 1.19 19:06:55
+done head whole 19:06:55
+diag alone-1 exit=1 load_before=0.96 1.23 1.18 load_after=0.30 0.30 0.49 19:27:28
+done diag alone 19:27:28
+diag traced exit=1 load_before=0.00 0.09 0.33 load_after=0.14 0.15 0.30 19:36:51
+fin alone-1 exit=1 load_before=0.10 0.12 0.27 load_after=0.34 0.25 0.26 20:00:01
+done fin alone 20:00:01
+steer alone-1 exit=0 load_before=0.53 0.30 0.27 load_after=1.00 0.66 0.42 20:02:29
+done steer alone 20:02:29
+fix alone-1 exit=0 load_before=0.84 0.65 0.42 load_after=1.19 0.82 0.52 20:05:22
+done fix alone 20:05:22
+fix whole-1 exit=0 load_before=1.19 0.82 0.52 load_after=1.11 1.10 0.78 20:12:24
+fix whole-2 exit=0 load_before=1.11 1.10 0.78 load_after=1.04 1.14 0.95 20:19:28
+fix whole-3 exit=0 load_before=1.04 1.14 0.95 load_after=1.15 1.22 1.06 20:26:31
+fix whole-4 exit=1 load_before=1.15 1.22 1.06 load_after=1.52 1.22 1.11 20:33:35
+fix whole-5 exit=0 load_before=1.52 1.22 1.11 load_after=1.43 1.29 1.16 20:40:40
+fix whole-6 exit=0 load_before=1.43 1.29 1.16 load_after=0.97 1.13 1.14 20:47:44
+fix whole-7 exit=0 load_before=0.97 1.13 1.14 load_after=0.95 1.01 1.07 20:54:48
+fix whole-8 exit=0 load_before=0.95 1.01 1.07 load_after=1.50 1.18 1.11 21:01:52
+fix whole-9 exit=0 load_before=1.50 1.18 1.11 load_after=0.86 1.07 1.08 21:08:56
+fix whole-10 exit=1 load_before=0.86 1.07 1.08 load_after=0.98 1.03 1.06 21:15:59
+fix whole-11 exit=0 load_before=0.98 1.03 1.06 load_after=0.89 1.01 1.05 21:23:03
+fix whole-12 exit=0 load_before=0.89 1.01 1.05 load_after=1.16 1.08 1.06 21:30:08
+fix whole-13 exit=0 load_before=1.16 1.08 1.06 load_after=1.08 1.11 1.09 21:37:13
+fix whole-14 exit=1 load_before=1.08 1.11 1.09 load_after=1.37 1.43 1.23 21:44:17
+fix whole-15 exit=0 load_before=1.37 1.43 1.23 load_after=0.94 1.10 1.14 21:51:21
+fix whole-16 exit=0 load_before=0.94 1.10 1.14 load_after=0.90 1.00 1.08 21:58:26
+fix whole-17 exit=1 load_before=0.90 1.00 1.08 load_after=0.98 1.01 1.06 22:05:30
+fix whole-18 exit=0 load_before=0.98 1.01 1.06 load_after=0.88 1.03 1.06 22:12:34
+fix whole-19 exit=0 load_before=0.88 1.03 1.06 load_after=0.75 0.99 1.04 22:19:39
+fix whole-20 exit=0 load_before=0.75 0.99 1.04 load_after=0.81 1.53 1.41 22:26:44
+done fix whole 22:26:44

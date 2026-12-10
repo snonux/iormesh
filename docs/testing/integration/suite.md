@@ -63,7 +63,14 @@ ior source and what changed:
   has ended comes after everything it did while exiting with
   300 files and 100 connections open, and after its exit
   record. Both its processes are in a private network
-  namespace. The target's connections close on their own after
+  namespace, whose `tcp_fin_timeout` is 3 s, so that a socket the
+  kernel keeps in FIN_WAIT2 for that time closes within the
+  test's wait, and whose loopback's receive side is steered to
+  one CPU while the target runs on the others, so that the
+  connections' softirqs do not land on top of the target's own
+  closes and get skipped (task wv4,
+  [el9](../el9/drain-fin-wait2.md)). The target's connections
+  close on their own after
   the mark as well, and one stays in FIN_WAIT2 and is only in
   the final snapshot. The test waits up to 15 s for the other
   99 closes (task gq4), names each socket without one with its

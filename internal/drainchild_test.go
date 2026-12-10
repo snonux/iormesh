@@ -14,8 +14,12 @@ import (
 
 const (
 	// drainHoldEnv makes the test binary the untraced process of
-	// TestDrainMarkAfterEnd that has a network namespace of its own.
+	// TestDrainMarkAfterEnd that has a network namespace of its own. Its
+	// value is the CPU its loopback's receive side is steered to and an
+	// empty directory for the sysfs that takes, or drainNoSteering.
 	drainHoldEnv = "IORMESH_DRAIN_HOLD"
+	// drainNoSteering is drainHoldEnv's value on a host with one CPU.
+	drainNoSteering = "-"
 	// drainChildEnv makes it the test's target. Its value is the holder's
 	// pid and port.
 	drainChildEnv = "IORMESH_DRAIN_CHILD"
@@ -34,27 +38,72 @@ const (
 // __tcp_close).
 const drainLinger = 100
 
+// drainFinTimeout is the holder's namespace's tcp_fin_timeout, in seconds
+// (the kernel's default is 60): how long the kernel keeps a closed socket
+// in FIN_WAIT2 that it could not hand to a time-wait socket. That happens
+// to a connection whose FIN is acknowledged while its close() still owns
+// the socket (task wv4): the acknowledgement waits in the socket's backlog,
+// tcp_close's release_sock processes it, and tcp_rcv_state_process, seeing
+// the socket owned, only arms the keepalive timer for tcp_fin_timeout
+// (Linux 5.14 and 7.3, net/ipv4/tcp_input.c: "Bad case. We could lose such
+// FIN otherwise"). When the timer fires, the kernel resets and closes the
+// socket (tcp_keepalive_timer). On a Rocky 9.9 guest 35 of 78 attempts had
+// such a socket, which outlived the test's wait for the closes
+// (docs/testing/el9/drain-fin-wait2.md). With 3 s it closes, and reports
+// its close, well inside drainCloseMax. drainLinger's socket is not
+// touched: its own TCP_LINGER2 is above the setting.
+const drainFinTimeout = 3
+
+// drainFinTimeoutFile is the setting of the caller's network namespace.
+const drainFinTimeoutFile = "/proc/sys/net/ipv4/tcp_fin_timeout"
+
 func init() {
 	if os.Getenv(drainHoldEnv) != "" || os.Getenv(drainChildEnv) != "" {
 		runtime.LockOSThread() // the namespace is the main thread's
 	}
 }
 
-// drainHoldMain brings up its namespace's loopback device, prints a port
-// it listens on there, and never closes what it accepts until stdin ends.
-func drainHoldMain() error {
+// drainHoldSetup prepares the holder's network namespace: it brings up the
+// loopback device, shortens tcp_fin_timeout (drainFinTimeout) and, unless
+// arg is drainNoSteering, steers the loopback's receive side to the CPU
+// arg names, through a sysfs mounted on the directory it names
+// (steerOwnLoopback; the holder has a mount namespace of its own for it).
+// The returned function switches the steering off again.
+func drainHoldSetup(arg string) (func(), error) {
 	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ifr, err := unix.NewIfreq("lo")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	ifr.SetUint16(unix.IFF_UP)
 	if err := unix.IoctlIfreq(fd, unix.SIOCSIFFLAGS, ifr); err != nil {
-		return fmt.Errorf("bring up lo: %w", err)
+		return nil, fmt.Errorf("bring up lo: %w", err)
 	}
+	if err := os.WriteFile(drainFinTimeoutFile, []byte(strconv.Itoa(drainFinTimeout)), 0); err != nil {
+		return nil, fmt.Errorf("set the namespace's tcp_fin_timeout: %w", err)
+	}
+	if arg == drainNoSteering {
+		return func() {}, nil
+	}
+	var cpu int
+	var dir string
+	if _, err := fmt.Sscan(arg, &cpu, &dir); err != nil {
+		return nil, fmt.Errorf("the steering %q: %w", arg, err)
+	}
+	return steerOwnLoopback(cpu, dir)
+}
+
+// drainHoldMain prepares its namespace (drainHoldSetup), prints a port it
+// listens on there, and never closes what it accepts until stdin ends.
+func drainHoldMain(arg string) error {
+	unsteer, err := drainHoldSetup(arg)
+	if err != nil {
+		return err
+	}
+	defer unsteer()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return err
@@ -125,7 +174,7 @@ func drainProcess() {
 	case arg != "":
 		err = drainChildMain(arg)
 	case os.Getenv(drainHoldEnv) != "":
-		err = drainHoldMain()
+		err = drainHoldMain(os.Getenv(drainHoldEnv))
 	default:
 		return
 	}

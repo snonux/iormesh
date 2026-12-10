@@ -154,6 +154,13 @@ then open only the part you need.
     did not come back in 246 runs (73,800 rounds), half with the build
     before gv4: the cause stays unknown; `TestDrainMarkAfterEnd`
     failed in 3 of 6 whole-binary runs with both builds (task wv4).
+  - [`TestDrainMarkAfterEnd` on el9 (task wv4,
+    2026-12-10)](testing/el9/drain-fin-wait2.md) — why it failed
+    there: the kernel keeps a closed socket in FIN_WAIT2 for
+    `tcp_fin_timeout`, and softirqs on the exiting target's CPU are
+    skipped runs; both were the test's assumptions, and its setup now
+    rules them out. Also the first el9 runs of the handlers pinned to
+    Linux 7.3's tracepoints.
   - [The tracer's CPU with and without the file family (task qv4,
     2026-12-10)](testing/el9/network-only-tracer-cpu.md) — decision
     #25's method on a JVM's file burst in an el9 guest doing nothing

@@ -16,6 +16,7 @@ import (
 	ibpf "git.buetow.org/iormesh/internal/bpf"
 	proctarget "git.buetow.org/iormesh/internal/target"
 	"git.buetow.org/iormesh/internal/types"
+	"golang.org/x/sys/unix"
 )
 
 // TestDrainMarkAfterRecords (decision #45): the mark asked for after a
@@ -68,14 +69,18 @@ const (
 // Its connections may still change state on their own: the test waits for
 // all but one to close (task gq4). That one is left in FIN_WAIT2: it never
 // reports a close, and only the final snapshot shows it, still named after
-// the target.
+// the target. The kernel can keep another one there for the namespace's
+// tcp_fin_timeout, which the holder therefore shortens (drainFinTimeout,
+// task wv4): its close is waited for like the others'.
 //
 // Each attempt is the whole scenario in a subtest of its own. A second or
 // third one runs only after an inconclusive attempt (drainCloseVerdict):
 // closes missing while the kernel reported, in that attempt's window, at
 // least as many skipped runs of handle_inet_sock_set_state as closes are
-// missing. That is not a retry until it passes: no test can keep the
-// kernel from skipping a program, and such an attempt measured nothing.
+// missing. That is not a retry until it passes: the test keeps the
+// connections' softirqs off the target's CPUs (startDrainEnd), but no test
+// can keep the kernel from skipping a program altogether, and such an
+// attempt measured nothing.
 // Any other failure ends the test after its attempt. An inconclusive
 // attempt's subtest reports PASS; this test's log names its verdict.
 func TestDrainMarkAfterEnd(t *testing.T) {
@@ -176,13 +181,37 @@ func drainAttemptsPassed(verdicts []drainVerdict) bool {
 
 // startDrainEnd starts TestDrainMarkAfterEnd's holder and target, and a
 // tracer of the target, and returns the target's start.
+//
+// The two are kept off each other's CPU (task wv4). Unsteered, a loopback
+// segment is processed in a softirq on its sender's CPU, and the holder's
+// acknowledgement of a FIN is sent from a timer there: the socket's last
+// two state changes then land on top of whatever the exiting target does
+// on that CPU. On top of its close of another socket, inside
+// handle_inet_sock_set_state, the kernel skips both runs (decision #71's
+// guard), and the attempt is INCONCLUSIVE; on a Rocky 9.9 guest whose
+// clock is slow to read (hpet) that was 55 of 78 attempts, and 4 of 50
+// runs had three in a row. So the holder steers its loopback's receive
+// side to one CPU (steerOwnLoopback) and the target runs on the others:
+// the state changes a received segment causes are made on a CPU where the
+// target never runs the program. A host with one CPU runs unsteered, and
+// the test says so.
 func startDrainEnd(t *testing.T) (*target, *ibpf.Tracer, uint64) {
 	t.Helper()
-	holder := startDrainProcess(t, drainHoldEnv+"=1", &syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNET})
+	steering, cpus := drainNoSteering, (*unix.CPUSet)(nil)
+	switch cpu, others, ok, err := skipCPUs(); {
+	case err != nil:
+		t.Fatal(err)
+	case ok:
+		steering, cpus = fmt.Sprintf("%d %s", cpu, t.TempDir()), &others
+	default:
+		t.Log("one CPU: the holder's loopback is not steered away from the target")
+	}
+	holder := startDrainProcess(t, drainHoldEnv+"="+steering,
+		&syscall.SysProcAttr{Cloneflags: syscall.CLONE_NEWNET | syscall.CLONE_NEWNS}, nil)
 	if !holder.acks.Scan() {
 		t.Fatalf("the holder names no port: %v", holder.acks.Err())
 	}
-	tg := startDrainProcess(t, fmt.Sprintf("%s=%d %s", drainChildEnv, holder.pid(), holder.acks.Text()), nil)
+	tg := startDrainProcess(t, fmt.Sprintf("%s=%d %s", drainChildEnv, holder.pid(), holder.acks.Text()), nil, cpus)
 	st, err := proctarget.HostProcFS().Stat(tg.pid())
 	if err != nil {
 		t.Fatal(err)
@@ -235,8 +264,9 @@ func checkDrainLosses(t *testing.T, tr *ibpf.Tracer) {
 
 // drainCloseMax bounds the wait for the target's connections to close on
 // their own. Each closes once the holder's kernel has acknowledged its
-// FIN, which takes milliseconds; the bound only keeps a lost close from
-// hanging the test.
+// FIN, which takes milliseconds, or, if that came while its close() still
+// owned the socket, after drainFinTimeout; the bound only keeps a lost
+// close from hanging the test.
 const drainCloseMax = 15 * time.Second
 
 // waitCloses goes on collecting pid's records after the mark until all
@@ -398,9 +428,24 @@ func drainRuns(n uint64) string {
 	return fmt.Sprintf("%d runs", n)
 }
 
+// startOnCPUs starts cmd from a thread that may run on cpus only and ends
+// after the start. The new process inherits the thread's CPUs, and every
+// thread it makes does: no part of it, its exit included, runs elsewhere.
+func startOnCPUs(cmd *exec.Cmd, cpus *unix.CPUSet) error {
+	started := make(chan error)
+	go onThrowawayThread(func() {
+		err := unix.SchedSetaffinity(0, cpus)
+		if err == nil {
+			err = cmd.Start()
+		}
+		started <- err
+	})
+	return <-started
+}
+
 // startDrainProcess starts the test binary with env, as one of
-// TestDrainMarkAfterEnd's processes.
-func startDrainProcess(t *testing.T, env string, attr *syscall.SysProcAttr) *target {
+// TestDrainMarkAfterEnd's processes, on cpus only if they are given.
+func startDrainProcess(t *testing.T, env string, attr *syscall.SysProcAttr, cpus *unix.CPUSet) *target {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
 	cmd.Env = append(os.Environ(), env)
@@ -413,7 +458,11 @@ func startDrainProcess(t *testing.T, env string, attr *syscall.SysProcAttr) *tar
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := cmd.Start(); err != nil {
+	start := cmd.Start
+	if cpus != nil {
+		start = func() error { return startOnCPUs(cmd, cpus) }
+	}
+	if err := start(); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = stdin.Close(); _ = cmd.Wait() })

@@ -1,0 +1,7 @@
+5.14.0-741.29.1.el9_9.x86_64
+4
+ 18:15:13 up 2 days,  7:02,  0 users,  load average: 0.00, 0.01, 0.00
+ls: cannot access '/opt/iormesh-*': No such file or directory
+ls: cannot access '/run/iormesh': No such file or directory
+ls: cannot access '/tmp/hsperfdata_root': No such file or directory
+Enforcing

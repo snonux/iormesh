@@ -1,0 +1,501 @@
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 27 and 72
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d64fa8a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 39 and 60
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d327d8a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.82s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.82s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 72 and 27
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d242c8a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.88s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.88s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 32 and 67
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d327d8a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.81s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.81s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 12 and 87
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d31b93d80: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.86s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.86s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 31 and 68
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d85730000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 99 and 0
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d0cd98000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.86s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.86s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 38 and 61
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d2c450a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.83s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.83s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 99 and 0
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d4f548000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.87s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.87s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 41 and 58
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d3b4847c0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 36 and 63
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d33cd2900: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.87s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.87s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 52 and 47
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d33c83340: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 31 and 68
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d33c80000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 19 and 80
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d4e143340: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 36 and 63
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d84dc8000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.90s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.89s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 21 and 78
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d82d1f0c0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.86s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.86s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 14 and 85
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d1b935c40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.79s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.79s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 64 and 35
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d39de5c40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.89s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.89s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 26 and 73
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d391b8000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.83s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.83s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 88 and 11
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d31c69480: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 43 and 56
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d86e670c0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.88s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.88s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 27 and 72
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d0b5a6680: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 34 and 65
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d84dc8000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.87s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.87s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 22 and 77
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d33fb6680: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.86s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.86s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 44 and 55
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d1ae7b340: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.79s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.79s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 40 and 59
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d04f770c0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.80s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.80s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 55 and 44
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d33fb6680: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 30 and 69
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d23e58000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 33 and 66
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d23e59480: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.80s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.80s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 36 and 63
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d86e670c0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 44 and 55
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d2c1ca900: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 31 and 68
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d63600a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.83s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.83s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 50 and 49
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d327ddc40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.82s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.82s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 21 and 78
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1ceaa9e680: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 35 and 64
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d63605200: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.82s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.82s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 30 and 69
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d2983bd80: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.88s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.88s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 39 and 60
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d23e59ec0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 24 and 75
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1cc60f2900: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 36 and 63
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d1c879ec0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.81s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.81s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 25 and 74
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d3393f0c0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.86s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.86s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 27 and 72
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d394d1480: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.87s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.87s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 99 and 0
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d23ad8a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 40 and 59
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d31be0000: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 34 and 65
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d4d12a900: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.84s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.84s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 17 and 82
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d31c6f0c0: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.85s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 33 and 66
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d38f7e680: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.83s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.83s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 43 and 56
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d848adc40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.83s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.83s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 41 and 58
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d38f78a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.86s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.85s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 29 and 70
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d31a9dc40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.83s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.83s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:148: own records after the mark: 0; sockets closed on their own before and after it: 27 and 72
+    drainmark_root_test.go:149: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:150: socket 0xffff8e1d31cd8a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:150: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:91: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.86s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.86s)
+PASS

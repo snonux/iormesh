@@ -115,7 +115,8 @@ test (116 and 112):
 It passed in the other three runs, twice at its first attempt and
 once at its second (85 of 99 closes and 28 skipped runs in the
 first). It is older than gv4 (the control has it) and is not this
-task's: filed as task wv4, not diagnosed here.
+task's: filed as task wv4, not diagnosed here. Task wv4's diagnosis
+and fix are in [drain-fin-wait2.md](drain-fin-wait2.md).
 
 ## Removal
 

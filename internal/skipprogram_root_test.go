@@ -301,15 +301,24 @@ func steerLoopbackTo(rpsCPU int, dir string) (func(), error) {
 	if err := unix.Unshare(unix.CLONE_NEWNET | unix.CLONE_NEWNS); err != nil {
 		return nil, err
 	}
+	if out, err := exec.Command("ip", "link", "set", "lo", "up").CombinedOutput(); err != nil {
+		return nil, errors.New("ip link set lo up: " + err.Error() + ": " + string(out))
+	}
+	return steerOwnLoopback(rpsCPU, dir)
+}
+
+// steerOwnLoopback is steerLoopbackTo for a caller that already has a
+// network and a mount namespace of its own (TestDrainMarkAfterEnd's
+// holder, which is started in them): it mounts the sysfs on dir and sets
+// the steering of the namespace's loopback to rpsCPU alone. The returned
+// function switches the steering off again.
+func steerOwnLoopback(rpsCPU int, dir string) (func(), error) {
 	// Without this a mount below a shared mount would show on the host.
 	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
 		return nil, fmt.Errorf("making the namespace's mounts private: %w", err)
 	}
 	if err := unix.Mount("sysfs", dir, "sysfs", 0, ""); err != nil {
 		return nil, fmt.Errorf("mounting sysfs on %s: %w", dir, err)
-	}
-	if out, err := exec.Command("ip", "link", "set", "lo", "up").CombinedOutput(); err != nil {
-		return nil, errors.New("ip link set lo up: " + err.Error() + ": " + string(out))
 	}
 	rps := filepath.Join(dir, "class/net/lo/queues/rx-0/rps_cpus")
 	if err := os.WriteFile(rps, []byte(rpsMask(rpsCPU)), 0); err != nil {
