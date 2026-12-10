@@ -248,3 +248,78 @@ func TestApplierOneMachineTwoAddresses(t *testing.T) {
 		t.Errorf("dups %v, failed %v", a.dups, a.failed)
 	}
 }
+
+// setFlags rewrites the fixture's registry with flags on host's shop
+// entry, as `iormeshctl add … HOST flags` would have stored them.
+func (f *applyFixture) setFlags(t *testing.T, host string, flags ...string) {
+	t.Helper()
+	path, _ := f.e.registry()
+	r := f.registry(t)
+	for i, s := range r.Servers {
+		if s.Host == host {
+			r.Servers[i].Projects[0].Flags = flags
+		}
+	}
+	if err := r.Save(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestExpandApplyInheritsFamilies (decision #74): the database app1's
+// network-only shop revealed is registered network only — the family
+// flag and no other flag of app1's entry — the plan and the enrolled line
+// say so, its start carries the flag, and the entries of app1 and app2
+// are left as they were.
+func TestExpandApplyInheritsFamilies(t *testing.T) {
+	const db, noFile = "203.0.113.9", "-no-trace-families=file"
+	f := newApplyFixture(t, dbAllowed)
+	f.setFlags(t, "app1", "-duration", "8h", "--no-trace-families", "file")
+	before := slices.Clone(f.registry(t).Servers)
+	if code := f.apply(); code != exitOK {
+		t.Fatalf("exit %d: %s\n%s", code, f.stderr, f.stdout)
+	}
+	reg := f.registry(t)
+	srv, err := reg.Lookup(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := federate.Server{Host: db, Hop: 1, Projects: []federate.Project{{Name: "shop",
+		Target: federate.Target{ListenPort: 5432}, Flags: []string{noFile}}}}
+	if !serversEqual(srv, want) {
+		t.Errorf("registered %+v, want %+v", srv, want)
+	}
+	for i, s := range before {
+		if !serversEqual(reg.Servers[i], s) {
+			t.Errorf("entry %s changed: %+v, was %+v", s.Host, reg.Servers[i], s)
+		}
+	}
+	checkLog(t, f.log, [][]string{call(db, "run", "cat", "/etc/machine-id")}, preflightLog(db, "amd64"),
+		startLog(db, "shop", "start", "-project", "shop", "-listen-port=5432", noFile))
+	for _, line := range []string{"flags " + noFile + " (project shop)",
+		"enrolled " + db + " hop 1 project shop listen-port 5432 flags " + noFile + " ("} {
+		if !strings.Contains(f.stdout.String(), line) {
+			t.Errorf("stdout lacks %q:\n%s", line, f.stdout)
+		}
+	}
+}
+
+// TestExpandApplyNoFamilies: a revealing entry without family flags
+// hands nothing on, whatever else it carries — the enrolled host runs
+// with the defaults, as before decision #74.
+func TestExpandApplyNoFamilies(t *testing.T) {
+	f := newApplyFixture(t, dbAllowed)
+	f.setFlags(t, "app1", "-duration", "8h")
+	if code := f.apply(); code != exitOK {
+		t.Fatalf("exit %d: %s\n%s", code, f.stderr, f.stdout)
+	}
+	srv, err := f.registry(t).Lookup("203.0.113.9")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(srv.Projects) != 1 || len(srv.Projects[0].Flags) != 0 {
+		t.Errorf("registered %+v, want no flags", srv)
+	}
+	if strings.Contains(f.stdout.String(), "flags") {
+		t.Errorf("stdout names flags:\n%s", f.stdout)
+	}
+}

@@ -30,9 +30,12 @@ type Enrollment struct {
 // literal next round), with one project: the first project whose
 // connections revealed it, tracing whatever listens on the peer's port
 // (target spec: listening port, M2) — the server side of the edge, never
-// a client's ephemeral port. It carries no pass-through flags: the
-// confined defaults apply until the operator says otherwise. The entry
-// records the candidate's hop, so the next round's limit counts from it.
+// a client's ephemeral port. Of pass-through flags it carries the
+// candidate's family flags only (Candidate.Flags: those of the revealing
+// project, decision #74, families.go), so a network-only mesh stays
+// network only; for everything else the confined defaults apply until
+// the operator says otherwise. The entry records the candidate's hop, so
+// the next round's limit counts from it.
 //
 // A registry project has one listen port, and a host one entry, so of
 // several ports of one address the busiest (then the lowest) is enrolled
@@ -59,7 +62,8 @@ func Enroll(reg *federate.Registry, p Proposal, allow Allowlist) ([]Enrollment, 
 	out := make([]Enrollment, 0, len(picked))
 	for _, c := range picked {
 		host := c.Addr.String()
-		proj := federate.Project{Name: c.Projects[0], Target: federate.Target{ListenPort: c.Port}}
+		proj := federate.Project{Name: c.Projects[0], Target: federate.Target{ListenPort: c.Port},
+			Flags: slices.Clone(c.Flags)}
 		if err := next.AddHop(host, c.Hop, proj); err != nil {
 			return nil, nil, err
 		}
@@ -72,7 +76,9 @@ func Enroll(reg *federate.Registry, p Proposal, allow Allowlist) ([]Enrollment, 
 
 // checkPlanned is Plan's own verdict on c, re-derived: a routable IPv4
 // unicast address and a port, allowed, within the hop limit, revealed by
-// a project. Broadcast is refused too — the limited one and the
+// a project, carrying family flags only, as FamilyFlags writes them (no
+// proposal may hand a new host any other tracer flag). Broadcast is
+// refused too — the limited one and the
 // broadcast address of the allow rule's network — which Plan does not
 // see as a fact of its own: no host answers there, and a deploy to it
 // would reach whichever does.
@@ -88,6 +94,8 @@ func checkPlanned(c Candidate, lim Limits, allow Allowlist) error {
 		return fmt.Errorf("%w: %s at hop %d, limit %d", ErrNotPlanned, c.Addr, c.Hop, lim.MaxHops)
 	case len(c.Projects) == 0:
 		return fmt.Errorf("%w: %s revealed by no project", ErrNotPlanned, c.Addr)
+	case !slices.Equal(FamilyFlags(c.Flags), c.Flags):
+		return fmt.Errorf("%w: %s with flags %q, not family flags alone", ErrNotPlanned, c.Addr, c.Flags)
 	}
 	return nil
 }

@@ -528,6 +528,11 @@ out; the opt-in families still add (`-trace-families ipc`).
 - **Not filtered**: the opt-in `poll` and `zerocopy` families
   report what they always did, a file descriptor in an epoll set
   or a `sendfile` from a file included.
+- **It follows the mesh**: a host `iormeshctl expand -apply`
+  enrolls inherits the family flags of the project that revealed
+  it, so a network-only project's new peers are traced network
+  only (decision #74,
+  [guide chapter 10](guide/10-expand.md#apply-one-round)).
 
 Use it when only the service mesh matters, or when a target's
 file I/O is most of the volume ([loss and ring

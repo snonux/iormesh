@@ -32,6 +32,9 @@ type evidence struct {
 	apps map[string]string
 	// comms maps process node ids to their comm.
 	comms map[string]string
+	// families maps every registered server session to its family
+	// flags (FamilyFlags): what a host it reveals inherits (decision #74).
+	families map[entry][]string
 }
 
 // transportProc is the comm of the first of procs that is one of the
@@ -61,7 +64,7 @@ func (ev *evidence) transportProc(procs []string) string {
 func gather(in Input) evidence {
 	ev := evidence{dirs: in.HostDirs, hops: map[string]int{}, literal: map[netip.Addr]string{},
 		owned: map[netip.Addr]string{}, nat: map[netip.Addr]string{}, apps: appLabels(in.Merge.Graph),
-		comms: processComms(in.Merge.Graph)}
+		comms: processComms(in.Merge.Graph), families: entryFamilies(in.Registry)}
 	for _, s := range in.Registry.Servers {
 		ev.hops[s.Host] = s.Hop
 		if a, ok := registryAddr(s.Host); ok {

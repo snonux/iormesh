@@ -8,6 +8,18 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+### Changed
+
+- A host that `iormeshctl expand -apply` enrolls inherits the
+  family flags (`-trace-families`, `-no-trace-families`) of the
+  project that revealed it, so the peers of a network-only project
+  are traced network only (decision #74, task ov4); before, such a
+  host traced files. No other flag is inherited and no existing
+  entry is changed. The plan names the flags (`flags` in
+  `expand -json`), and a peer whose revealing hosts register the
+  project with different families is skipped as `family_conflict`
+  for the operator to add by hand.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

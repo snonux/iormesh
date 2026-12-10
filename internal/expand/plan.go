@@ -26,6 +26,7 @@ const (
 	ReasonNodeCap         = "node_cap"         // the mesh is full
 	ReasonTransport       = "transport"        // the controller's own SSH/rsync traffic
 	ReasonAnotherPort     = "another_port"     // expand -apply enrolls one port per host
+	ReasonFamilyConflict  = "family_conflict"  // its revealing hosts trace different families (#74)
 )
 
 // Input is what a plan reads: the merged build, which registry host each
@@ -76,6 +77,14 @@ type Candidate struct {
 	// Projects are the projects whose connections revealed it, sorted:
 	// expand -apply enrolls it under the first (Enroll).
 	Projects []string `json:"projects"`
+	// Flags are the family flags (-trace-families, -no-trace-families)
+	// its registry entry is written with: those of Projects[0] as the
+	// hosts that revealed it register that project (decision #74,
+	// families.go), in FamilyFlags' form. Empty when they set none.
+	Flags []string `json:"flags,omitempty"`
+	// conflict, when set, says how the revealing hosts' family flags
+	// disagree: split turns such a candidate into a family_conflict skip.
+	conflict string
 }
 
 // Skip is a peer left alone, the reason and the evidence for it.
@@ -115,6 +124,9 @@ type group struct {
 	hop      int
 	via      map[Via]int // Conns zero in the key
 	projects map[string]bool
+	// revealers maps each project to the hosts whose halves are in the
+	// group: whose family flags a candidate inherits (families.go).
+	revealers map[string]map[string]bool
 }
 
 // Plan decides which unresolved peers to enroll in one round, and says
@@ -122,7 +134,7 @@ type group struct {
 func Plan(in Input, allow Allowlist, lim Limits) Proposal {
 	ev := gather(in)
 	groups, ambiguous := ev.group(in, allow)
-	eligible, skipped := split(groups, ambiguous)
+	eligible, skipped := ev.split(groups, ambiguous)
 	p := Proposal{Limits: lim, Nodes: len(in.Registry.Servers)}
 	var capped []Skip
 	p.Deploy, capped = admit(eligible, lim, p.Nodes)
@@ -153,15 +165,25 @@ func (ev *evidence) group(in Input, allow Allowlist) (map[groupKey]*group, map[n
 		k := groupKey{v.addr, v.port, v.reason, v.evidence}
 		g := groups[k]
 		if g == nil {
-			g = &group{hop: v.hop, via: map[Via]int{}, projects: map[string]bool{}}
+			g = &group{hop: v.hop, via: map[Via]int{}, projects: map[string]bool{},
+				revealers: map[string]map[string]bool{}}
 			groups[k] = g
 		}
 		g.conns++
 		g.hop = min(g.hop, v.hop)
 		g.via[Via{Host: ev.host(u.Half.Host), App: ev.app(u.Half.Procs)}]++
 		g.projects[u.Half.Project] = true
+		g.reveal(u.Half.Project, ev.host(u.Half.Host))
 	}
 	return groups, ambiguous
+}
+
+// reveal records that host's traces of project hold a half of the group.
+func (g *group) reveal(project, host string) {
+	if g.revealers[project] == nil {
+		g.revealers[project] = map[string]bool{}
+	}
+	g.revealers[project][host] = true
 }
 
 // split turns the groups into candidates and skips, so that a peer is
@@ -170,8 +192,10 @@ func (ev *evidence) group(in Input, allow Allowlist) (map[groupKey]*group, map[n
 // the rest depend on the address alone. An ambiguous connection outranks
 // the candidate (its far end may be traced: the candidate becomes an
 // unjoined skip); any other per-connection skip is folded into the
-// candidate's Other count rather than listed beside it.
-func split(groups map[groupKey]*group, ambiguous map[netip.AddrPort]bool) ([]Candidate, []Skip) {
+// candidate's Other count rather than listed beside it. A candidate
+// whose revealing hosts disagree on the families to trace (ev.inherit)
+// ends as a family_conflict skip, with those counts.
+func (ev *evidence) split(groups map[groupKey]*group, ambiguous map[netip.AddrPort]bool) ([]Candidate, []Skip) {
 	keys := slices.SortedFunc(maps.Keys(groups), compareKeys)
 	cands := map[netip.AddrPort]*Candidate{}
 	var skipped []Skip
@@ -185,6 +209,7 @@ func split(groups map[groupKey]*group, ambiguous map[netip.AddrPort]bool) ([]Can
 		case k.reason == "":
 			cands[ap] = &Candidate{Peer: peer, Hop: g.hop, Rule: k.evidence,
 				Projects: slices.Sorted(maps.Keys(g.projects))}
+			ev.inherit(cands[ap], g.revealers)
 		}
 	}
 	for _, k := range keys {
@@ -201,6 +226,10 @@ func split(groups map[groupKey]*group, ambiguous map[netip.AddrPort]bool) ([]Can
 	}
 	eligible := make([]Candidate, 0, len(cands))
 	for _, c := range cands {
+		if c.conflict != "" {
+			skipped = append(skipped, Skip{Peer: c.Peer, Reason: ReasonFamilyConflict, Evidence: c.conflict})
+			continue
+		}
 		eligible = append(eligible, *c)
 	}
 	return eligible, skipped

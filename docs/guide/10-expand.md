@@ -44,11 +44,12 @@ it and either as a candidate or with the reason it is skipped:
 `node_cap` (`max_nodes` reached), `enrolled` (already registered
 or traced), `nat` (a fused connection proves it is NAT in front
 of a traced server), `transport` (the controller's own SSH or
-rsync), `local`, `inbound`, `ipv6` and a few more. Nothing is
-contacted. A peer reached only in the build's last minute may be
-`unjoined` (`merge: pending`): its far end may not be collected
-yet ([chapter 6](06-collect-build.md#build)); collect, build and
-plan again a minute later.
+rsync), `family_conflict` (see below), `local`, `inbound`, `ipv6`
+and a few more. Nothing is contacted. A peer reached only in the
+build's last minute may be `unjoined` (`merge: pending`): its far
+end may not be collected yet
+([chapter 6](06-collect-build.md#build)); collect, build and plan
+again a minute later.
 
 ## Apply one round
 
@@ -62,12 +63,30 @@ iormeshctl expand -apply          # -dist and -key as deploy's
 Each candidate becomes a registry host written as its address,
 under the first project whose connections revealed it, bound to
 its listening port; then deploy runs as in
-[chapter 5](05-deploy-status.md). The new entry carries no tracer
-flags of its own, so its session runs for the default 4h, not
-the revealing project's `-duration`, and traces file and socket
-I/O even when the revealing project is network only
-(`-no-trace-families=file`, decision #72); add flags to its
-registry entry and deploy again to change that. SSH reaches it by the
+[chapter 5](05-deploy-status.md). The new entry inherits the
+family flags of that project, `-trace-families` and
+`-no-trace-families`, as the hosts that revealed it register it
+(decision #74): a peer of a network-only project
+(`-no-trace-families=file`,
+[chapter 4](04-register-bootstrap.md#choosing-the-target)) is
+traced network only too. The plan then says so under the
+candidate, `flags -no-trace-families=file (project shop)`, and
+the `enrolled` line repeats it (`… listen-port 8443 flags
+-no-trace-families=file (…)`; the format the source prints, not a
+run). Nothing else is inherited: the session runs for the default
+4h, not the revealing project's `-duration`. To have it
+otherwise, `add` the host yourself before the round (expand then
+lists it as `enrolled`), or edit the flags of its entry in
+`servers.yaml` afterwards and deploy again. Expand never changes
+an entry that exists: a host enrolled by an earlier round, or by
+iormeshctl 0.3.0 or older, keeps the flags it has.
+
+When two hosts revealed the peer and register that project with
+different families, expand does not choose: the peer is skipped
+as `family_conflict`, with each host's flags and the `add`
+command to register it by hand with the flags it should have.
+
+SSH reaches a new host by the
 address, so `~/.ssh/known_hosts` needs the host's key under that
 address too (one under its name in `~/.ssh/config` with a
 `HostName` of that address is the same entry).

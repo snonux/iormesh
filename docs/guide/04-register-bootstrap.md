@@ -136,9 +136,9 @@ servers:
   It is set per project, so one host can trace one project whole
   and another network only. `file` is the only family that can be
   left out; `-trace-families ipc` and the other opt-in families
-  still add. A host that `expand` enrolls does not inherit it and
-  traces files ([chapter 10](10-expand.md)). What such a trace
-  holds and lacks:
+  still add. A host that `expand` enrolls inherits it from the
+  project that revealed it ([chapter 10](10-expand.md)). What such
+  a trace holds and lacks:
   [trace-scope.md](../trace-scope.md#network-only-runs).
 - For Java stacks, add `-spool` and `-agent` after HOST now
   ([chapter 8](08-java-query.md)); a project is registered once

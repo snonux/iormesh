@@ -5,15 +5,18 @@ import (
 	"fmt"
 	"io"
 	"net/netip"
+	"strings"
 
 	"git.buetow.org/iormesh/internal/termsafe"
 )
 
 // WriteText prints a proposal as `iormeshctl expand` shows it: the
 // candidates, then every skipped peer with its reason and evidence, each
-// with the traced apps that reached it. Host names, app labels and the
-// evidence quoting them come from the traces, so they pass through
-// termsafe: a compromised server's comm must not drive the terminal.
+// with the traced apps that reached it; a candidate that inherits family
+// flags (decision #74) names them and the project they come from. Host
+// names, app labels and the evidence quoting them come from the traces,
+// so they pass through termsafe: a compromised server's comm must not
+// drive the terminal.
 func WriteText(w io.Writer, p Proposal) error {
 	b := bufio.NewWriter(w)
 	_, _ = fmt.Fprintf(b, "expand: %d to deploy, %d skipped (hop limit %d, %d of %d nodes registered)\n",
@@ -23,6 +26,10 @@ func WriteText(w io.Writer, p Proposal) error {
 	}
 	for _, c := range p.Deploy {
 		_, _ = fmt.Fprintf(b, "  %-21s hop %d  %s  %s\n", addrPort(c.Peer), c.Hop, peerConns(c.Peer), c.Rule)
+		if len(c.Flags) > 0 {
+			_, _ = fmt.Fprintf(b, "      flags %s (project %s)\n", termsafe.String(strings.Join(c.Flags, " ")),
+				termsafe.String(c.Projects[0]))
+		}
 		writeVia(b, c.Via)
 	}
 	if len(p.Skipped) > 0 {

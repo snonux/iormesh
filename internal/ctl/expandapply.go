@@ -17,7 +17,9 @@ import (
 //
 //  1. expand.Enroll adds the candidates to the registry in memory — one
 //     host per address, written as that address, one project tracing
-//     whatever listens on the peer's port, its hop recorded — after
+//     whatever listens on the peer's port, its hop recorded, with the
+//     family flags of the project that revealed it and no other flag
+//     (decision #74: a network-only mesh stays network only) — after
 //     checking each against the allowlist and limits once more. Peers the
 //     plan skipped (outside the allowlist, past -hops or max_nodes,
 //     enrolled already, the controller's own traffic) are never touched.
@@ -73,8 +75,8 @@ func applyExpansion(ctx context.Context, e env, f expandFlags, x expansion) erro
 	for i, n := range enrolled {
 		servers[i] = n.Server
 		p := n.Server.Projects[0]
-		_, _ = fmt.Fprintf(e.stdout, "enrolled %s hop %d project %s listen-port %d (%s)\n", safe(n.Server.Host),
-			n.Server.Hop, safe(p.Name), p.Target.ListenPort, safe(x.regPath))
+		_, _ = fmt.Fprintf(e.stdout, "enrolled %s hop %d project %s listen-port %d%s (%s)\n", safe(n.Server.Host),
+			n.Server.Hop, safe(p.Name), p.Target.ListenPort, safe(inheritedText(p.Flags)), safe(x.regPath))
 	}
 	a := &applier{d: d, known: maps.Clone(x.hostIDs)}
 	deployErr := d.all(ctx, servers, recPath, a.host)
@@ -87,6 +89,16 @@ func applyExpansion(ctx context.Context, e env, f expandFlags, x expansion) erro
 			"iormeshctl rm HOST removes)", deployErr, strings.Join(a.failed, " "))
 	}
 	return deployErr
+}
+
+// inheritedText names, on an enrolled line, the family flags the new entry
+// inherited from its revealing project (decision #74); "" for none, so
+// the line reads as it always did. The caller quotes it (safe).
+func inheritedText(flags []string) string {
+	if len(flags) == 0 {
+		return ""
+	}
+	return " flags " + strings.Join(flags, " ")
 }
 
 // applier deploys to newly enrolled hosts, refusing a machine the store

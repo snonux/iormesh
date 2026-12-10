@@ -54,6 +54,10 @@
 //     IPv6 peers wait for an ssh_config alias (the registry takes no IPv6
 //     literal), and a half from a host no longer registered reveals
 //     nothing (via_unregistered): only the registry's hosts grow the mesh.
+//   - A candidate inherits the family flags of the project it is
+//     enrolled under, as its revealing hosts register it; hosts that
+//     disagree make it a family_conflict skip (decision #74,
+//     families.go).
 //   - What remains is matched against the allowlist (not_allowed), the
 //     hop limit (hop_limit: a peer is one hop further than the nearest
 //     registered host that reached it) and the node cap (node_cap: the

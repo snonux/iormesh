@@ -31,7 +31,7 @@ then open only the part you need.
     #16, #26, #43, #73.
   - [Test workload and overhead
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
-    #72.
+    #72, #74.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
     #60, #61, #62, #69, #70.
@@ -72,7 +72,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #74.
+next free number is #75.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -207,3 +207,6 @@ next free number is #74.
   out](decisions/decided/workload-overhead.md) — decided
 - **#73** [Deploy refuses, and ensure skips, hosts that share a
   machine-id](decisions/decided/storage-transport.md) — decided
+- **#74** [A host that expand enrolls inherits its revealing
+  project's family flags](decisions/decided/workload-overhead.md) —
+  decided

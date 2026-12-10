@@ -216,7 +216,9 @@ pods:
   the pod's network I/O without its file I/O, in both modes
   (decision #72,
   [trace-scope.md](trace-scope.md#network-only-runs)); write it
-  with `=`, as one list element.
+  with `=`, as one list element. Mesh expansion hands a pod's
+  flags to no host: a pod's traces propose no peer, and `expand`
+  enrolls no pod (decision #74).
 - **Java attribution.** In the scratch image the agent jar is at
   `/opt/iormesh/lib/iormesh-agent.jar`, and the spool goes on the
   emptyDir, as in the example. The tracer stages both inside the

@@ -162,8 +162,9 @@ Part of [Security & scope](../security.md).
     prints that hint when ssh refuses a key;
   - `Enroll` re-checks every candidate before the registry
     changes — allowlist, hops, `max_nodes`, a routable IPv4
-    unicast address, never a broadcast one — so it can never
-    widen what the plan allowed;
+    unicast address, never a broadcast one, and no tracer flag
+    but the inherited family flags (decision #74) — so it can
+    never widen what the plan allowed;
   - a host_id is what a server says it is: a hostile server can
     claim another machine's id, as its traces' host_id or its
     `/etc/machine-id`. That can only keep a real host from

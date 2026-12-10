@@ -384,9 +384,10 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   - *Controller.* `-no-trace-families=file` is a per-project tracer
     flag like any other (`iormeshctl add … HOST
     -no-trace-families=file`), passed to every start and to a pod's
-    run. A host that `expand` enrolls gets no pass-through flags,
-    this one included, as before: it traces files until the operator
-    registers it otherwise.
+    run. A host that `expand` enrolls inherits it from the project
+    that revealed it (#74, 2026-12-10; until then it got no
+    pass-through flags at all and traced files until the operator
+    registered it otherwise).
   - *Limits, documented rather than engineered away.* A descriptor
     passed over a unix socket or inherited is judged like any other,
     by what it is at the call. The opt-in `poll` and `zerocopy`
@@ -405,3 +406,55 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     `rwagg.c`), so a thread that blocks in a dropped read holds its
     socket sums until its next traced call. Reasoned from the code
     (task gv4 review), not measured.
+
+- **#74 A host that expand enrolls inherits its revealing project's
+  family flags** — task ov4, 2026-12-10, the owner's decision
+  ("a host enrolled by expand inherits the revealing project's
+  family flags"). It amends #72's controller rule, under which an
+  enrolled host got no pass-through flags and so traced files even
+  when the project that revealed it was network only: the mesh grew
+  out of the scope the operator had chosen, on hosts nobody had
+  looked at yet. Recorded before the code.
+  - *Which flags.* `-trace-families` and `-no-trace-families`, and
+    nothing else. Every other flag of the revealing entry
+    (`-duration`, `-spool`, `-agent`, the disk bounds) is about that
+    host and stays there: the new session still runs for the default
+    4h. The entry is written in one spelling whatever the revealing
+    one's (`-no-trace-families=file`; names lower-cased and sorted),
+    and the names are not checked: the revealing session already
+    runs with them.
+  - *Whose flags.* A peer is enrolled under one project, the first
+    by name of those whose connections revealed it (M6). That
+    project's flags count, as the registered hosts that revealed the
+    peer under it register it. A second revealing project gets no
+    session on the new host, so its families neither count nor
+    conflict. A revealing host that no longer registers the project
+    says nothing; when none says anything, the defaults apply, as
+    before.
+  - *Disagreement is not resolved.* When two hosts register that
+    project with different families and both revealed the peer, it
+    is not a candidate: `expand` lists it as `family_conflict` with
+    each host's flags, `-apply` leaves it alone, and it costs the
+    mesh no node. The operator adds it by hand with the flags it
+    should have. Rejected: the narrower selection (a whole project's
+    host would lose its file I/O unasked), the wider one (files
+    traced on a host of a network-only project, which is what this
+    decision ends), and the first host by name (an answer nobody
+    chose).
+  - *Only new entries.* Expansion never edits an entry: a registered
+    host is `enrolled`, not a candidate, so neither a host the
+    operator wrote nor one an earlier round enrolled changes — a
+    host enrolled before this decision keeps tracing files until its
+    entry is edited. Pods are not involved: a pod's traces reveal
+    nothing (`via_unregistered`, only the registry's servers grow
+    the mesh), and expansion never enrolls a pod.
+  - *Shown before it happens.* The plan names the inherited flags
+    under the candidate (`flags … (project …)`; `flags` in the
+    JSON), and `-apply` repeats them on its `enrolled` line. A
+    candidate that inherits none prints as before. `Enroll` refuses
+    a proposal whose candidate carries anything but family flags.
+  - *Override.* Before the round: `iormeshctl add` the host with the
+    flags wanted; expansion then finds it enrolled. After it: edit
+    the flags of its entry in `servers.yaml` and deploy again.
+    Rejected: an `expand` flag to turn inheritance off — one more
+    switch for what the registry already says.

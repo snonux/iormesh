@@ -123,7 +123,8 @@ Notes:
   no file I/O in the trace, put `-no-trace-families=file` after
   HOST in the `add` command; the default traces files and
   sockets. Ask when fact 3 does not say. Such a trace has no
-  file events: say so when you read it
+  file events: say so when you read it. A host `expand -apply`
+  enrolls inherits the flag from the project that revealed it
   ([ch. 4](../../guide/04-register-bootstrap.md#choosing-the-target)).
 - `bootstrap`, `deploy` read `./dist` unless `-dist` names the
   signed release directory.
