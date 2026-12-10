@@ -201,6 +201,12 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     (as its forged segments would get both left out of a
     build); it cannot make the controller do more than it was
     asked to.
+  - The reads cost one ssh per registered host, one after
+    another, before any target is handled. Each is bounded at 30
+    seconds (task kv4 review): a host hanging on a live
+    connection is left out of the comparison like an unreachable
+    one and cannot hold up the others for the host deadline's
+    hour.
 
   Rejected: identifying a host by machine-id plus FQDN, so that
   clones build — it weakens the forgery rule and is the owner's

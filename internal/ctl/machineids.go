@@ -6,14 +6,15 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"git.buetow.org/iormesh/internal/federate"
 )
 
 // deploy and ensure compare the registered hosts' machine-ids before
 // they start a tracer; deploy then refuses the whole command, ensure
-// only the restarts on the hosts concerned (decision #73, task kv4). A tracer stamps
-// /etc/machine-id as its host_id, and the build ties each host_id to one
+// only the restarts on the hosts concerned (decision #73, task kv4). A
+// tracer stamps /etc/machine-id as its host_id, and the build ties each host_id to one
 // store directory (federate.vetHosts): two registered hosts answering
 // one id — machines cloned from one image, or one machine under two
 // names — get their segments rejected, which an operator used to learn
@@ -60,6 +61,11 @@ func (e env) distinctMachineIDs(ctx context.Context, r federate.Registry, target
 // (unreachable, no file, an empty one) is left out of the comparison: it
 // is no reason to refuse the others, and when the command works on it,
 // it fails there on its own path. A cancelled ctx ends the reads.
+// machineIDTimeout bounds one host's machine-id read: a `cat` of a small
+// local file answers in the time a connection takes, and ssh's own
+// ConnectTimeout already ends an unreachable host sooner.
+const machineIDTimeout = 30 * time.Second
+
 func (e env) sharedMachineIDs(ctx context.Context, r federate.Registry, targets []string) ([]string, int, error) {
 	if len(targets) == 0 || len(r.Servers) < 2 {
 		return nil, 0, nil
@@ -91,11 +97,17 @@ func (e env) sharedMachineIDs(ctx context.Context, r federate.Registry, targets 
 
 // machineID is host's /etc/machine-id, trimmed as the tracer trims it:
 // the one unprivileged read expand -apply makes too (applier.check), no
-// sudo and nothing changed on the host. It runs under the host's
-// deadline (onHost), so a stalled host is skipped, not waited for.
+// sudo and nothing changed on the host. It runs under machineIDTimeout,
+// not only the host's hour-long deadline (onHost): the reads come one
+// after another before any target is handled, and they go to hosts the
+// command does not name too, so a host that hangs on a live connection
+// must not hold up the healthy ones' deploy or a timer's ensure. Such a
+// host is then left out of the comparison like an unreachable one.
 func (e env) machineID(ctx context.Context, host string) (string, error) {
 	var id string
 	err := e.onHost(ctx, func(ctx context.Context) error {
+		ctx, cancel := context.WithTimeout(ctx, machineIDTimeout)
+		defer cancel()
 		t, err := e.transport(host)
 		if err != nil {
 			return err

@@ -198,9 +198,12 @@ Part of [Security & scope](../security.md).
     sees in the tracer's `/proc/<pid>/cmdline`.
   - **`iormeshctl ensure`** (task zh4) runs only `status
     -json` and `start` with deploy's argv for the registry
-    entry through the rule, plus collect's unprivileged calls:
-    nothing is widened, and it never pushes or upgrades. In a
-    pod entry (task pk4) it makes only deploy's and collect's
+    entry through the rule, plus collect's unprivileged calls
+    and, first, an unprivileged `cat /etc/machine-id` on every
+    registered host, the ones it was not asked to ensure
+    included (decision #73): nothing is widened, and it never
+    pushes or upgrades. In a pod entry (task pk4) it makes only
+    deploy's and collect's
     kubectl calls (`get`, `debug` with the pinned image,
     `exec … iormesh ready`), so a cluster grants it nothing
     deploy does not already need.
