@@ -16,11 +16,22 @@ decisions; this file only summarises.
   `RELEASE_NOTES.md` with a Downloads table and the version's
   changes (docs/build/signing-releases.md, "Releases";
   decisions.md #32, amended).
+- `iormesh run -no-trace-families file` traces network I/O without
+  file I/O (decision #72, task gv4): the socket family attaches
+  alone, and `read`, `write`, `readv`, `writev`, `close`, `dup`,
+  `dup2`, `dup3` and `fcntl` on anything but a socket are dropped
+  in the kernel. The default is unchanged. The session header's
+  new optional `families` records it, and `iormeshctl show health`
+  prints it. Per project: `iormeshctl add … HOST
+  -no-trace-families=file`.
 
 ### Changed
 
 - One `SHA256SUMS` lists the archives and the controller-only
   binaries; 0.2.0 has a separate `SHA256SUMS-iormeshctl`.
+- The socket family holds `readv`, `writev`, `dup`, `dup2`, `dup3`
+  and `fcntl` too (they stay in the file family); the default
+  attach set is the same.
 
 ### Fixed
 
@@ -41,6 +52,9 @@ decisions; this file only summarises.
   `unrecognized option --fsync` once per host; version output
   that cannot be read is quoted, a missing rsync named (task
   jv4).
+- A trace segment whose footer names a compression codec other
+  than zstd or none is refused before it is decoded: a flipped
+  codec byte could make the reader allocate without bound.
 
 ## [0.2.0] - 2026-12-09
 

@@ -292,6 +292,21 @@ func (e *Event) validateSyntheticArgs() error {
 		if s.BootID == "" || s.FQDN == "" || s.Kernel == "" || s.Arch == "" {
 			return invalidf("session with an empty boot_id, fqdn, kernel or arch")
 		}
+		return validateFamilies(s.Families)
+	}
+	return nil
+}
+
+// validateFamilies keeps session.families (task gv4) to a list a reader
+// can act on: every name set and none twice. Which names exist is the
+// tracer's to say (internal/tracepoints), and a reader only asks for file.
+func validateFamilies(families []string) error {
+	seen := map[string]bool{}
+	for _, f := range families {
+		if f == "" || seen[f] {
+			return invalidf("session with an empty or repeated family in families %q", families)
+		}
+		seen[f] = true
 	}
 	return nil
 }

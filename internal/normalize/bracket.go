@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"git.buetow.org/iormesh/internal/schema"
 )
@@ -37,7 +38,7 @@ type span struct{ begin, end int }
 func cut(events []schema.Event, edges []schema.Edge, scenario string) ([]schema.Event, error) {
 	spans, err := findSpans(events, scenario)
 	if err != nil {
-		return nil, err
+		return nil, withoutFiles(err, events)
 	}
 	inheritSpans(spans, events, edges)
 	lo, hi := len(events), -1
@@ -53,6 +54,24 @@ func cut(events []schema.Event, edges []schema.Edge, scenario string) ([]schema.
 		}
 	}
 	return out, nil
+}
+
+// withoutFiles says why a trace has no bracket when it cannot have one: a
+// session that left the file family out (decision #72) recorded no open,
+// and the scenario markers are opens. The error still is ErrNoBracket;
+// any other error, and a trace that traced files, pass unchanged.
+func withoutFiles(err error, events []schema.Event) error {
+	if !errors.Is(err, ErrNoBracket) {
+		return err
+	}
+	for _, e := range events {
+		if e.Event == schema.KindSession && !e.Session.TracesFiles() {
+			return fmt.Errorf("%w: the trace has no file events, its session traced only the families %s "+
+				"(iormesh run -no-trace-families file), and a scenario's markers are opens; "+
+				"normalize it without -bracket", err, strings.Join(e.Session.Families, ", "))
+		}
+	}
+	return err
 }
 
 // inheritSpans gives a process without a bracket of its own the bracket

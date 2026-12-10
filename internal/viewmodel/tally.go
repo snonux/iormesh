@@ -56,6 +56,12 @@ func (t *Tally) Add(k SessionKey, segment string, ev *schema.Event) {
 		s.last = max(s.last, ev.WallNS)
 	}
 	switch ev.Event {
+	case schema.KindSession:
+		// The header says which families the session traced, when they
+		// are not the default pair (decision #72).
+		if ev.Session != nil {
+			s.Families = slices.Clone(ev.Session.Families)
+		}
 	case schema.KindDrop:
 		s.drop(ev.Args)
 	case schema.KindEnd:
@@ -78,6 +84,12 @@ func (t *Tally) session(k SessionKey) *sessionTally {
 		t.sessions[k] = s
 	}
 	return s
+}
+
+// tracesFiles reports whether s traced the file family
+// (schema.Session.TracesFiles).
+func (s Session) tracesFiles() bool {
+	return (&schema.Session{Families: s.Families}).TracesFiles()
 }
 
 // drop sorts a drop's count by its reason (schema Drop* constants).

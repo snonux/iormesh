@@ -1,7 +1,9 @@
 // Adapted from ior internal/generate/enterstate_fallback_test.go @ b21afc50328c.
 // Changes: the harness stubs iormesh_rw_flush (rwagg.c, M2 step 11), which
 // the enter hooks call; rwagg_harness_test.go drives the real one. The
-// restart fold's stand-ins are gone with restart.c (task pf4).
+// restart fold's stand-ins are gone with restart.c (task pf4). The harness
+// takes IORMESH_EMIT_FILTERED from maps.h and has a "filtered" command, a
+// scenario and a mutation for the descriptor filter's verdict (task gv4).
 
 package generate
 
@@ -223,6 +225,15 @@ int main(void) {
             printf("ok\n");
         } else if (!strcmp(cmd, "exectid") && scanf("%%llu %%llu %%llu", &a, &b, &c) == 3) {
             ior_on_exec_tid_change(a, b, c);
+            printf("ok\n");
+        } else if (!strcmp(cmd, "filtered") && scanf("%%llu %%llu", &a, &b) == 2) {
+            /* The verdict the descriptor filter leaves at the enter of a call
+             * it drops (iormesh_fd_filter_drops, fdfilter.c). */
+            __u32 k = a;
+            struct syscall_enter_state s = {0};
+            s.enter_trace_id = b;
+            s.emit_event = IORMESH_EMIT_FILTERED;
+            bpf_map_update_elem(&syscall_enter_state_map, &k, &s, BPF_ANY);
             printf("ok\n");
         } else if (!strcmp(cmd, "agg") && scanf("%%llu", &a) == 1) {
             print_aggregate(a);
@@ -476,6 +487,19 @@ var accountingScenarios = []accountingScenario{
 		{"exitf2 1 100 -2 6000", "emit=0 p1=4096 p2=8192"}, {"state 1", "nostate"},
 		{"agg 100", "count=1 errors=1 total=5000 min=5000 max=5000 hist=0,1,0,0,0,0,0,0"},
 	}},
+	// Decision #72: the exit of a call the descriptor filter dropped at its
+	// enter is neither sent nor counted, at any rate, and takes the verdict
+	// with it, so the thread's next call of that syscall is its own; a
+	// verdict left by another syscall is a foreign entry like any other.
+	{name: "filtered call is silent and uncounted", steps: []accountingStep{
+		{"rate 100 0", accOK},
+		{"filtered 1 200", accOK}, {"state 1", "state id=200 emit=2"},
+		{"exit 1 200 0 6000", accEmit0}, {"state 1", "nostate"}, {"agg 200", accAggNone},
+		{"exit 1 200 0 6000", accEmit1},
+		{"filtered 1 100", accOK}, {"exit 1 100 0 6000", accEmit0}, {"agg 100", accAggNone},
+		{"filtered 1 100", accOK}, {"exitf 1 100 0 6000", "emit=0 p1=0"}, {"state 1", "nostate"},
+		{"filtered 1 100", accOK}, {"exit 1 200 0 6000", accEmit1}, {"state 1", "nostate"},
+	}},
 	// A non-stateful rate-1 enter writes no entry (task 2s2), so there is
 	// nothing to stash into and nothing to take.
 	{name: "no pointers without a rate-1 entry", steps: []accountingStep{
@@ -603,6 +627,14 @@ func handleEnterTimeMutations() map[string][2]string {
 // counts: with and without an enter state, timed and untimed.
 func exitAccountingMutations() map[string][2]string {
 	return map[string][2]string{
+		"filtered verdict ignored": {
+			"if (state->emit_event == IORMESH_EMIT_FILTERED) {",
+			"if (0) {",
+		},
+		"filtered verdict left behind": {
+			"if (state->emit_event == IORMESH_EMIT_FILTERED) {\n        bpf_map_delete_elem(&syscall_enter_state_map, &tid);",
+			"if (state->emit_event == IORMESH_EMIT_FILTERED) {",
+		},
 		"stateless exit always emits": {
 			"if (!state)\n        return ior_stateless_exit_emits(enter_trace_id);",
 			"if (!state)\n        return 1;",
@@ -790,10 +822,15 @@ func readAccountingSources(t *testing.T) (string, string) {
 
 var cDefineRE = regexp.MustCompile(`(?m)^#define IOR_(HISTOGRAM_BUCKETS|MAX_ERRNO|E2BIG|ERESTARTSYS|ERESTARTNOINTR|ERESTARTNOHAND|ERESTART_RESTARTBLOCK) .*$`)
 
+// emitFilteredRE is maps.h's value of emit_event for a call the descriptor
+// filter dropped, which the exit hook tests.
+var emitFilteredRE = regexp.MustCompile(`(?m)^#define IORMESH_EMIT_FILTERED .*$`)
+
 // accountingHarnessSource assembles the harness from the defines and
 // functions of filter.c and the two state structs of maps.h.
 func accountingHarnessSource(filterC, mapsH string) (string, error) {
-	defines := strings.Join(cDefineRE.FindAllString(filterC, -1), "\n")
+	defines := strings.Join(append(cDefineRE.FindAllString(filterC, -1),
+		emitFilteredRE.FindAllString(mapsH, -1)...), "\n")
 	// Comments may hold braces that would derail extractCFunction.
 	code := stripCComments(filterC)
 	var structs []string

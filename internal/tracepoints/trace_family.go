@@ -54,7 +54,9 @@ var allFamilies = []TraceFamily{
 
 // familySyscalls lists each family's syscalls (bare tracepoint names).
 // read, write and close sit in file and in socket: they are the I/O of
-// every fd, so either family alone still sees a connection's data.
+// every fd, so either family alone still sees a connection's data. So do
+// readv, writev and the descriptor calls (socketDescriptorSyscalls): a
+// run without the file family (decision #72) needs them for its sockets.
 var familySyscalls = map[TraceFamily][]string{
 	FamilyFile:   append(m1FileSyscalls(), fileSurfaceSyscalls()...),
 	FamilySocket: socketSyscalls(),
@@ -78,26 +80,42 @@ func AllFamilies() []TraceFamily {
 // ParseTraceFamilies parses -trace-families: a comma-separated list of
 // family names, or "all". The result always holds the default families
 // first — the flag adds opt-in families, it cannot drop file or socket,
-// since the scenario markers are opens and the loopback join needs the
-// socket calls — then the named ones in documentation order, each once.
-// An empty value is the default set.
+// since the loopback join needs the socket calls and leaving file out is
+// -no-trace-families' to say (SelectFamilies) — then the named ones in
+// documentation order, each once. An empty value is the default set.
 func ParseTraceFamilies(raw string) ([]TraceFamily, error) {
-	want := map[TraceFamily]bool{}
-	all := false
+	want, all, err := namedFamilies(raw)
+	if err != nil {
+		return nil, err
+	}
+	return familiesOf(want, all), nil
+}
+
+// namedFamilies is the set of families raw names, and whether it says
+// "all". all is told apart from the set because SelectFamilies needs to
+// know whether file was asked for by name.
+func namedFamilies(raw string) (want map[TraceFamily]bool, all bool, err error) {
+	want = map[TraceFamily]bool{}
 	for _, name := range csvlist.Split(raw) {
 		name = strings.ToLower(name)
 		if name == "all" {
-			all = true // after the loop: "all,bogus" still names a bogus one
+			all = true // the loop goes on: "all,bogus" still names a bogus one
 			continue
 		}
 		f := TraceFamily(name)
 		if _, ok := familySyscalls[f]; !ok {
-			return nil, fmt.Errorf("unknown trace family %q (want %s or all)", name, familyNames())
+			return nil, false, fmt.Errorf("unknown trace family %q (want %s or all)", name, familyNames())
 		}
 		want[f] = true
 	}
+	return want, all, nil
+}
+
+// familiesOf is the selection of the named families: every family for
+// "all", else the defaults and the named ones, in documentation order.
+func familiesOf(want map[TraceFamily]bool, all bool) []TraceFamily {
 	if all {
-		return AllFamilies(), nil
+		return AllFamilies()
 	}
 	for _, f := range DefaultFamilies() {
 		want[f] = true
@@ -108,7 +126,65 @@ func ParseTraceFamilies(raw string) ([]TraceFamily, error) {
 			out = append(out, f)
 		}
 	}
-	return out, nil
+	return out
+}
+
+// SelectFamilies is the selection of a run: -trace-families (add) with the
+// families of -no-trace-families (leaveOut) taken out (decision #72). Only
+// file can be left out: it is the family a run that looks at the network
+// can do without, while a run without socket could not join anything.
+// Naming file on both flags is refused rather than resolved, since either
+// answer would surprise; "all" with file left out is every other family.
+// An empty leaveOut is ParseTraceFamilies(add), so a command line older
+// than the flag selects what it always did.
+func SelectFamilies(add, leaveOut string) ([]TraceFamily, error) {
+	want, all, err := namedFamilies(add)
+	if err != nil {
+		return nil, err
+	}
+	noFile := false
+	for _, name := range csvlist.Split(leaveOut) {
+		if TraceFamily(strings.ToLower(name)) != FamilyFile {
+			return nil, fmt.Errorf("cannot leave out trace family %q: only file can be left out", name)
+		}
+		noFile = true
+	}
+	if noFile && want[FamilyFile] {
+		return nil, fmt.Errorf("-trace-families names file and -no-trace-families leaves it out")
+	}
+	out := familiesOf(want, all)
+	if !noFile {
+		return out, nil
+	}
+	return slices.DeleteFunc(out, func(f TraceFamily) bool { return f == FamilyFile }), nil
+}
+
+// TracesFiles reports whether families holds the file family: whether
+// the run's trace can hold a file's I/O at all.
+func TracesFiles(families []TraceFamily) bool {
+	return slices.Contains(families, FamilyFile)
+}
+
+// Names returns the families' names, as the session header records them
+// (schema.Session.Families).
+func Names(families []TraceFamily) []string {
+	names := make([]string, len(families))
+	for i, f := range families {
+		names[i] = string(f)
+	}
+	return names
+}
+
+// FdFilteredSyscalls are the socket family's calls that any descriptor
+// can make: the stream calls and close (sharedFdSyscalls) and the
+// descriptor calls (socketDescriptorSyscalls). In a run without the file
+// family the kernel judges each of them by its descriptor and sends
+// nothing for one that is not a socket (internal/c/fdfilter.c; the
+// generator's fdFilterArgs names the same calls, which
+// internal/generate's TestFdFilterCoversTheSharedCalls holds). The rest
+// of the family takes a socket or fails with ENOTSOCK.
+func FdFilteredSyscalls() []string {
+	return append(sharedFdSyscalls(), socketDescriptorSyscalls()...)
 }
 
 // SyscallsFor returns the syscalls of the given families, each once, in
@@ -129,9 +205,5 @@ func SyscallsFor(families []TraceFamily) []string {
 
 // familyNames lists the family names for an error message.
 func familyNames() string {
-	names := make([]string, len(allFamilies))
-	for i, f := range allFamilies {
-		names[i] = string(f)
-	}
-	return strings.Join(names, ", ")
+	return strings.Join(Names(allFamilies), ", ")
 }

@@ -16,7 +16,9 @@ Each part is its own file; open only the one you need.
   trace-file segmentation, #26 cross-host join key, #43 a
   one-sided connection in a build's tail is pending.
 - [Test workload and overhead budget](decided/workload-overhead.md)
-  — #5 test workload scope, #25 tracer overhead and volume budget.
+  — #5 test workload scope, #25 tracer overhead and volume budget,
+  #66 the held queue is bounded, #72 a run can leave the file
+  family out.
 - [Runtime control, explorer and the Java
   agent](decided/runtime-java.md) — #19 runtime control, #11
   explorer form factor, #2 Java agent attach strategy, #6 Java

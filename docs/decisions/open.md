@@ -21,8 +21,10 @@ Part of [Decisions](../decisions.md).
   signal_generate), `poll` (epoll, poll) and `zerocopy`
   (sendfile, splice, tee, copy_file_range) opt-in through
   `iormesh run -trace-families ipc,signal,…|all`. The flag only
-  adds: file and socket cannot be turned off (the scenario
-  markers are opens). Task oh4 grows socket by the msghdr data
+  adds; socket cannot be turned off, and file only by
+  `-no-trace-families file` (#72, a network-only run, whose
+  trace then has no scenario markers: they are opens). Task oh4
+  grows socket by the msghdr data
   calls sendmsg, recvmsg, sendmmsg and recvmmsg — in socket,
   not a family of their own: an opt-in family would leave the
   clock proof's byte sums open to them by default (M4), and

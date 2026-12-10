@@ -51,7 +51,8 @@ type runConfig struct {
 	// takes seconds and a fixed sleep races.
 	ready string
 	// families are the event families to attach (-trace-families,
-	// decision #7): the defaults plus whatever opt-in ones were named.
+	// decision #7): the defaults plus whatever opt-in ones were named,
+	// without file when -no-trace-families left it out (decision #72).
 	families []tracepoints.TraceFamily
 	// cpuProfile, if set, is where run writes a pprof CPU profile of
 	// itself: how decision #25's per-event cost is found on a real trace
@@ -165,12 +166,15 @@ func processStart(pid uint32) uint64 {
 // what was set to the unit's run.
 type runFlags struct {
 	pids, pattern, project, out, ready, families, cpuProfile, spool, agent *string
-	port                                                                   *uint
-	duration, listenGrace                                                  *time.Duration
-	aggregate, nativeStacks                                                *bool
-	followLocal                                                            *optionalBool
-	followHops, followMax                                                  *int
-	seg                                                                    segmentFlags
+	// noFamilies is -no-trace-families: the default family a run leaves
+	// out (decision #72).
+	noFamilies              *string
+	port                    *uint
+	duration, listenGrace   *time.Duration
+	aggregate, nativeStacks *bool
+	followLocal             *optionalBool
+	followHops, followMax   *int
+	seg                     segmentFlags
 }
 
 // optionalBool is a boolean flag that knows whether it was given: a
@@ -359,6 +363,8 @@ func addRunFlags(fs *flag.FlagSet) runFlags {
 		ready:    fs.String("ready", "", "create this file once the probes are attached"),
 		families: fs.String("trace-families", "",
 			"opt-in event families to add to file and socket: ipc, signal, poll, zerocopy, or all"),
+		noFamilies: fs.String("no-trace-families", "",
+			"default event family to leave out: file (a network-only run; socket cannot be left out)"),
 		cpuProfile: fs.String("cpuprofile", "", "write a CPU profile of the tracer to this file"),
 		aggregate: fs.Bool("aggregate", true,
 			"fold hot read/write loops into one event with args.count (false: one event per call, for debugging)"),
@@ -388,17 +394,17 @@ func (f runFlags) config() (runConfig, error) {
 	if err != nil {
 		return runConfig{}, err
 	}
-	return parseRunLists(cfg, *f.pids, *f.families, *f.agent)
+	if cfg.families, err = tracepoints.SelectFamilies(*f.families, *f.noFamilies); err != nil {
+		return runConfig{}, fmt.Errorf("%w: -trace-families, -no-trace-families: %v", errUsage, err)
+	}
+	return parseRunLists(cfg, *f.pids, *f.agent)
 }
 
 // parseRunLists finishes parseRunFlags with the arguments that need more
-// than a copy: the PID list, the event families and the agent jar (whose
-// path, like the spool's, the JVM resolves: both become absolute).
-func parseRunLists(cfg runConfig, pids, families, agent string) (runConfig, error) {
+// than a copy: the PID list and the agent jar (whose path, like the
+// spool's, the JVM resolves: both become absolute).
+func parseRunLists(cfg runConfig, pids, agent string) (runConfig, error) {
 	var err error
-	if cfg.families, err = tracepoints.ParseTraceFamilies(families); err != nil {
-		return runConfig{}, fmt.Errorf("%w: -trace-families: %v", errUsage, err)
-	}
 	if pids != "" {
 		if cfg.spec.PIDs, err = parsePids(pids); err != nil {
 			return runConfig{}, err

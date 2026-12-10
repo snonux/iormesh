@@ -323,3 +323,45 @@ func TestTallyNamesSkippedPrograms(t *testing.T) {
 		t.Fatalf("health report lacks the program's line:\n%s", out.String())
 	}
 }
+
+// TestHealthNamesSessionFamilies (task gv4, decision #72): a session
+// whose header names its families shows them in the health report, and
+// one without the file family says its file I/O was not traced; a default
+// session's line stays as it was, and so does its JSON.
+func TestHealthNamesSessionFamilies(t *testing.T) {
+	tl := NewTally()
+	header := func(families []string) *schema.Event {
+		return &schema.Event{HostID: "ha", Event: schema.KindSession, WallNS: 5,
+			Session: &schema.Session{BootID: "b", FQDN: "f", Kernel: "k", Arch: "a", Families: families}}
+	}
+	tl.Add(SessionKey{Project: "shop", Host: "app1", FQDN: "a.example", ID: "1"}, "s/a/0", header([]string{"socket", "ipc"}))
+	tl.Add(SessionKey{Project: "shop", Host: "app2", FQDN: "b.example", ID: "2"}, "s/b/0", header(nil))
+	tl.Add(SessionKey{Project: "shop", Host: "app3", FQDN: "c.example", ID: "3"}, "s/c/0",
+		header([]string{"file", "socket", "poll"}))
+	m := New(Input{Tally: tl})
+	var out strings.Builder
+	if err := WriteHealth(&out, m); err != nil {
+		t.Fatal(err)
+	}
+	lines := map[string]string{}
+	for _, l := range strings.Split(out.String(), "\n") {
+		for _, host := range []string{"app1", "app2", "app3"} {
+			if strings.HasPrefix(l, "session    shop/"+host+" ") {
+				lines[host] = l
+			}
+		}
+	}
+	if !strings.HasSuffix(lines["app1"], ", families: socket,ipc (file I/O not traced)") {
+		t.Errorf("session without the file family: %q", lines["app1"])
+	}
+	if lines["app2"] == "" || strings.Contains(lines["app2"], "families") {
+		t.Errorf("default session: %q", lines["app2"])
+	}
+	if !strings.HasSuffix(lines["app3"], ", families: file,socket,poll") {
+		t.Errorf("session with an opt-in family: %q", lines["app3"])
+	}
+	data, err := json.Marshal(m.Health.Sessions[1])
+	if err != nil || strings.Contains(string(data), "families") {
+		t.Errorf("default session's JSON: %s, %v", data, err)
+	}
+}

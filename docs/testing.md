@@ -143,6 +143,12 @@ then open only the part you need.
     `./internal`; losses under plain loads as a classic and as a raw
     program; the trimmed el9 BTF files regenerated; why the object's
     checksum follows the build directory.
+  - [Network-only runs on el9 (task gv4, decision #72,
+    2026-12-09)](testing/el9/network-only.md) — the 5.14 verifier
+    takes the object with the descriptor filter off and on, on the
+    host and in a PID namespace; the four filter tests 6 of 6; the
+    records it saves and what a dropped call costs; a real client
+    and server traced both ways.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

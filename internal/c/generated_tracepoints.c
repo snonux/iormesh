@@ -9609,6 +9609,9 @@ int handle_sys_enter_dup3(struct trace_event_raw_sys_enter___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_DUP3, (__s32)ctx->args[0], (__s32)ctx->args[1], 1))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
     if (!ior_on_syscall_enter(tid, SYS_ENTER_DUP3, now))
         return 0;
@@ -9671,6 +9674,9 @@ int handle_sys_enter_dup2(struct trace_event_raw_sys_enter___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_DUP2, (__s32)ctx->args[0], (__s32)ctx->args[1], 1))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
     if (!ior_on_syscall_enter(tid, SYS_ENTER_DUP2, now))
         return 0;
@@ -9730,6 +9736,9 @@ SEC("tracepoint/syscalls/sys_enter_dup")
 int handle_sys_enter_dup(struct trace_event_raw_sys_enter___iormesh *ctx) {
     __u32 pid, tid;
     if (filter(&pid, &tid))
+        return 0;
+
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_DUP, (__s32)ctx->args[0], 0, 0))
         return 0;
 
     __u64 now = bpf_ktime_get_boot_ns();
@@ -10271,6 +10280,9 @@ SEC("tracepoint/syscalls/sys_enter_fcntl")
 int handle_sys_enter_fcntl(struct trace_event_raw_sys_enter___iormesh *ctx) {
     __u32 pid, tid;
     if (filter(&pid, &tid))
+        return 0;
+
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_FCNTL, (__s32)ctx->args[0], 0, 0))
         return 0;
 
     __u64 now = bpf_ktime_get_boot_ns();
@@ -12448,6 +12460,9 @@ int handle_sys_enter_read(struct trace_event_raw_sys_enter___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_READ, (__s32)ctx->args[0], 0, 0))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
     if (!ior_on_rw_syscall_enter(tid, SYS_ENTER_READ, now))
         return 0;
@@ -12515,6 +12530,9 @@ SEC("tracepoint/syscalls/sys_enter_write")
 int handle_sys_enter_write(struct trace_event_raw_sys_enter___iormesh *ctx) {
     __u32 pid, tid;
     if (filter(&pid, &tid))
+        return 0;
+
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_WRITE, (__s32)ctx->args[0], 0, 0))
         return 0;
 
     __u64 now = bpf_ktime_get_boot_ns();
@@ -12708,6 +12726,9 @@ int handle_sys_enter_readv(struct trace_event_raw_sys_enter___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_READV, (__s32)ctx->args[0], 0, 0))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
     if (!ior_on_syscall_enter(tid, SYS_ENTER_READV, now))
         return 0;
@@ -12770,6 +12791,9 @@ SEC("tracepoint/syscalls/sys_enter_writev")
 int handle_sys_enter_writev(struct trace_event_raw_sys_enter___iormesh *ctx) {
     __u32 pid, tid;
     if (filter(&pid, &tid))
+        return 0;
+
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_WRITEV, (__s32)ctx->args[0], 0, 0))
         return 0;
 
     __u64 now = bpf_ktime_get_boot_ns();
@@ -14791,6 +14815,9 @@ SEC("tracepoint/syscalls/sys_enter_close")
 int handle_sys_enter_close(struct trace_event_raw_sys_enter___iormesh *ctx) {
     __u32 pid, tid;
     if (filter(&pid, &tid))
+        return 0;
+
+    if (iormesh_fd_filter_drops(tid, SYS_ENTER_CLOSE, (__s32)ctx->args[0], 0, 0))
         return 0;
 
     __u64 now = bpf_ktime_get_boot_ns();

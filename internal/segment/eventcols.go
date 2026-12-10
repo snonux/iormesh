@@ -90,6 +90,7 @@ const (
 	colSessionFQDN
 	colSessionKernel
 	colSessionArch
+	colSessionFamilies
 	colStackID
 	colOtelTraceID
 	colOtelSpanID
@@ -153,7 +154,8 @@ var eventColumnSpecs = [numEventColumns]columnSpec{
 	colHTTPHeld:      {"http.held", kindBool},
 	colSessionBootID: {"session.boot_id", kindBytes}, colSessionFQDN: {"session.fqdn", kindBytes},
 	colSessionKernel: {"session.kernel", kindBytes}, colSessionArch: {"session.arch", kindBytes},
-	colStackID: {"stack_id", kindInt32}, colOtelTraceID: {"otel.trace_id", kindBytes},
+	colSessionFamilies: {"session.families.list.element", kindBytes},
+	colStackID:         {"stack_id", kindInt32}, colOtelTraceID: {"otel.trace_id", kindBytes},
 	colOtelSpanID: {"otel.span_id", kindBytes}, colDNSHost: {"dns.host", kindBytes},
 	colDNSAddrs:     {"dns.addrs.list.element", kindBytes},
 	colPodNamespace: {"pod.namespace", kindDict}, colPodName: {"pod.name", kindDict},
@@ -332,12 +334,15 @@ func (e *eventColumns) session(s *schema.Session) {
 		for i := colSessionBootID; i <= colSessionArch; i++ {
 			c[i].null(0)
 		}
+		c[colSessionFamilies].nullList(0)
 		return
 	}
 	c[colSessionBootID].optString(s.BootID, true, 0)
 	c[colSessionFQDN].optString(s.FQDN, true, 0)
 	c[colSessionKernel].optString(s.Kernel, true, 0)
 	c[colSessionArch].optString(s.Arch, true, 0)
+	// A default session names no families: a null list inside the object.
+	c[colSessionFamilies].listStrings(s.Families, 1)
 }
 
 func (e *eventColumns) otel(o *schema.Otel) {

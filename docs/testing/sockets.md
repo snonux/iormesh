@@ -21,6 +21,8 @@ then open only the part you need.
     2026-11-24)](sockets/data-calls.md#msg_peek-receives-task-ok4-2026-11-24)
   - [The msghdr calls' datagram peer (task nk4,
     2026-11-24)](sockets/data-calls.md#the-msghdr-calls-datagram-peer-task-nk4-2026-11-24)
+  - [The descriptor filter of a network-only run (task gv4,
+    2026-12-09)](sockets/data-calls.md#the-descriptor-filter-of-a-network-only-run-task-gv4-2026-12-09)
 - [Socket snapshots](sockets/snapshots.md) — the final socket snapshot
   and the connections open before the session (seeding), on the laptop
   and on el9, and what one seeding pass costs.

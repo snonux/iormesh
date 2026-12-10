@@ -194,6 +194,37 @@ func TestBracketErrors(t *testing.T) {
 	}
 }
 
+// TestBracketOfTraceWithoutFiles: a trace whose session left the file
+// family out (decision #72) can hold no marker, and -bracket says so -
+// the families it traced and what to do - instead of a bare "no begin
+// marker"; a trace that traced files and has no marker keeps the bare
+// error. Without -bracket the same trace normalizes.
+func TestBracketOfTraceWithoutFiles(t *testing.T) {
+	r := runA()
+	for _, tt := range []struct {
+		families []string
+		explains bool
+	}{{[]string{"socket", "ipc"}, true}, {[]string{"file", "socket", "ipc"}, false}, {nil, false}} {
+		b := &traceBuilder{r: r}
+		b.add(proc{}, 0, schema.KindSession, schema.NoFD, 0, func(e *schema.Event) {
+			e.Session = &schema.Session{BootID: "b", FQDN: "f", Kernel: "k", Arch: "a", Families: tt.families}
+		})
+		b.io(r.server, 1, schema.KindRead, 5, 1, 7)
+		_, err := Normalize(Trace{Events: b.events}, Options{Bracket: "s"})
+		if !errors.Is(err, ErrNoBracket) {
+			t.Fatalf("families %v: got %v, want ErrNoBracket", tt.families, err)
+		}
+		said := strings.Contains(err.Error(), "no file events") &&
+			strings.Contains(err.Error(), "socket, ipc") && strings.Contains(err.Error(), "-no-trace-families file")
+		if said != tt.explains {
+			t.Errorf("families %v: error %q, explains %v, want %v", tt.families, err, said, tt.explains)
+		}
+		if got, err := Normalize(Trace{Events: b.events}, Options{}); err != nil || len(got.Events) != 2 {
+			t.Errorf("families %v: without a bracket: %d events, %v", tt.families, len(got.Events), err)
+		}
+	}
+}
+
 // TestBracketKeepsHostEvents: a ring-buffer drop (PID 0) inside the
 // scenario window stays visible; one before it does not.
 func TestBracketKeepsHostEvents(t *testing.T) {

@@ -2,6 +2,7 @@ package tracepoints
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"git.buetow.org/iormesh/internal/schema"
@@ -80,5 +81,86 @@ func TestSyscallsForDeduplicates(t *testing.T) {
 			t.Errorf("%s listed twice", sc)
 		}
 		seen[sc] = true
+	}
+}
+
+// TestSelectFamilies: -no-trace-families leaves the file family out of
+// what -trace-families selected (decision #72), and nothing else: socket
+// cannot be left out, an unknown name is an error, and naming file on both
+// flags contradicts itself. Without it the selection is
+// ParseTraceFamilies', so every older command line keeps its meaning.
+func TestSelectFamilies(t *testing.T) {
+	tests := []struct {
+		add, leaveOut string
+		want          []TraceFamily
+		wantErr       string
+	}{
+		{want: []TraceFamily{FamilyFile, FamilySocket}},
+		{add: "ipc", want: []TraceFamily{FamilyFile, FamilySocket, FamilyIPC}},
+		{leaveOut: "file", want: []TraceFamily{FamilySocket}},
+		{leaveOut: " File , file ", want: []TraceFamily{FamilySocket}},
+		{add: "ipc", leaveOut: "file", want: []TraceFamily{FamilySocket, FamilyIPC}},
+		{add: "all", leaveOut: "file", want: AllFamilies()[1:]},
+		{leaveOut: "socket", wantErr: "only file can be left out"},
+		{leaveOut: "file,ipc", wantErr: "only file can be left out"},
+		{leaveOut: "bogus", wantErr: "only file can be left out"},
+		{leaveOut: "all", wantErr: "only file can be left out"},
+		{add: "file", leaveOut: "file", wantErr: "names file"},
+		{add: "ipc,FILE", leaveOut: "file", wantErr: "names file"},
+		{add: "bogus", leaveOut: "file", wantErr: "unknown trace family"},
+	}
+	for _, tt := range tests {
+		got, err := SelectFamilies(tt.add, tt.leaveOut)
+		if tt.wantErr != "" {
+			if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
+				t.Errorf("SelectFamilies(%q, %q) error %v, want one with %q", tt.add, tt.leaveOut, err, tt.wantErr)
+			}
+			continue
+		}
+		if err != nil || !slices.Equal(got, tt.want) {
+			t.Errorf("SelectFamilies(%q, %q) = %v, %v; want %v", tt.add, tt.leaveOut, got, err, tt.want)
+		}
+	}
+}
+
+// TestSocketFamilyAloneKeepsItsDescriptors: without the file family the
+// socket family still attaches the calls a socket's descriptor goes
+// through - its data (readv and writev besides read and write) and its
+// copies and close-on-exec flag (dup, dup2, dup3, fcntl), which the
+// correlator's fd table follows - and none of the file surface: no open
+// (so no scenario marker either), no stat, no positional I/O.
+func TestSocketFamilyAloneKeepsItsDescriptors(t *testing.T) {
+	got := SyscallsFor([]TraceFamily{FamilySocket})
+	for _, sc := range []string{"read", "write", "close", "readv", "writev", "dup", "dup2", "dup3", "fcntl",
+		"connect", "accept4", "sendmsg"} {
+		if !slices.Contains(got, sc) {
+			t.Errorf("the socket family alone lacks %s", sc)
+		}
+	}
+	for _, sc := range []string{"open", "openat", "openat2", "newfstat", "statx", "pread64", "pwrite64",
+		"preadv", "unlink", "rename"} {
+		if slices.Contains(got, sc) {
+			t.Errorf("the socket family alone attaches %s", sc)
+		}
+	}
+	if def, with := DefaultSyscalls(), SyscallsFor(DefaultFamilies()); !slices.Equal(def, with) {
+		t.Errorf("default set changed: %v", def)
+	}
+}
+
+// TestFdFilteredSyscallsAreSocketFamily: the calls the kernel judges by
+// descriptor in a run without the file family are exactly the socket
+// family's calls that any descriptor can make; the rest of the family
+// fails on a file (ENOTSOCK) and needs no judging.
+func TestFdFilteredSyscallsAreSocketFamily(t *testing.T) {
+	sock := SyscallsFor([]TraceFamily{FamilySocket})
+	for _, sc := range FdFilteredSyscalls() {
+		if !slices.Contains(sock, sc) {
+			t.Errorf("%s is judged by descriptor but not in the socket family", sc)
+		}
+	}
+	want := []string{"read", "write", "close", "readv", "writev", "dup", "dup2", "dup3", "fcntl"}
+	if got := FdFilteredSyscalls(); !slices.Equal(got, want) {
+		t.Errorf("FdFilteredSyscalls() = %v, want %v", got, want)
 	}
 }

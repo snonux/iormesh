@@ -20,8 +20,8 @@ import (
 // internal/claims_root_test.go, internal/lostfork_root_test.go,
 // internal/activation_root_test.go, internal/adoption_root_test.go,
 // internal/forkclass_root_test.go, internal/forkkinds_root_test.go,
-// internal/forkrows_root_test.go, internal/skipprogram_root_test.go and
-// internal/sockkept_root_test.go: they
+// internal/forkrows_root_test.go, internal/skipprogram_root_test.go,
+// internal/sockkept_root_test.go and internal/fdfilter_root_test.go: they
 // load the real BPF object, attach the TCP programs or the loader's default
 // probe set, and read the ring buffer (M1 steps 4 and 5; process-tree
 // following and the exec watch, M2 steps 1–2; every event family, M2 step
@@ -68,7 +68,9 @@ import (
 // target's child whose fork record a full ring lost, found by the
 // activation pass before a mark, task pq4; the exit of a read a target
 // was blocked in when the tracer attached, a call begun before tracing,
-// task 2s4). They
+// task 2s4; the descriptor filter of a run without the file family, by
+// both walks, with pipes kept for the ipc family, off by default and
+// through a folded loop, task gv4). They
 // skip for anybody but root, so `mage test` passes them by, and `mage
 // bpfRootTest` is the one place that runs them. The names are listed
 // rather than matched by a pattern so that a renamed test fails a gate
@@ -127,6 +129,10 @@ func RootBPFTests() []string {
 		"TestMsgCallsPeers",
 		"TestMmsgVerifierHeadroom",
 		"TestPeekCountedOnce",
+		"TestFdFilterSocketsOnly",
+		"TestFdFilterKeepsPipesWithIPC",
+		"TestFdFilterOffByDefault",
+		"TestFdFilterKeepsFolds",
 		"TestBlockedReadBegunBeforeTracing",
 		"TestDrainMarkAfterRecords",
 		"TestDrainMarkAfterEnd",

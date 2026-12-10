@@ -72,6 +72,10 @@ P, image I; attached, session S` (debug) or `sidecar running the
 pinned image; …` (sidecar), and after a collect the store holds
 `<project>/pod-<uid>/`.
 
+A pod entry traces network I/O only with
+`flags: ["-no-trace-families=file"]`, as a host's project does
+([chapter 4](04-register-bootstrap.md#choosing-the-target)).
+
 **If not:** the pod errors are in
 [kubernetes.md](../kubernetes.md#troubleshooting), SELinux on el9
 nodes in [kubernetes.md](../kubernetes.md#selinux), and the limits

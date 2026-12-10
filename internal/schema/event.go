@@ -1,5 +1,7 @@
 package schema
 
+import "slices"
+
 // Event kinds. A kind is either the traced syscall's name or one of the
 // synthetic kinds the correlator emits. The set only grows: M2 widens the
 // traced surface by appending kinds (the file surface in kinds_file.go),
@@ -348,6 +350,29 @@ type Session struct {
 	Kernel string `json:"kernel" parquet:"kernel"`
 	// Arch is the machine hardware name (uname -m), e.g. x86_64.
 	Arch string `json:"arch" parquet:"arch"`
+	// Families are the event families the session traced
+	// (docs/decisions.md #7), in documentation order, set only when they
+	// are not the default pair: a session with opt-in families, or one
+	// that left file out (decision #72, `iormesh run -no-trace-families
+	// file`), e.g. ["socket"]. Absent means file and socket - also in a
+	// trace older than the field, whose opt-in families it does not name.
+	// It is how a reader tells "file I/O was not traced" from "the
+	// process did no file I/O" (TracesFiles). An older strict reader
+	// rejects the unknown key, as for every appended field, so such a
+	// trace needs a reader of this version; a default session's header is
+	// what it was. Appended in task gv4.
+	Families []string `json:"families,omitempty" parquet:"families,list"`
+}
+
+// FamilyFile is the name of the file family in Session.Families
+// (internal/tracepoints' FamilyFile; this package cannot import it).
+const FamilyFile = "file"
+
+// TracesFiles reports whether the session traced the file family: true
+// unless its header names its families and file is not among them. A nil
+// session (a trace without a header) reads as the default, traced.
+func (s *Session) TracesFiles() bool {
+	return s == nil || len(s.Families) == 0 || slices.Contains(s.Families, FamilyFile)
 }
 
 // Java is the Java-side attribution of one event: the Java thread and

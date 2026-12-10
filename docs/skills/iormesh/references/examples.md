@@ -188,3 +188,28 @@ Check it against the template in SKILL.md, section 2: each label
 exactly as written at a line start (`Changes: on app2 only, …`,
 not `Changes on app2:`), each Commands item a command alone. Fix
 it and send the whole explanation again.
+
+## A project that traces network I/O only
+
+The user: "I only care which services talk to each other on
+app1, not what files they read." The `add` command of step 6
+takes the tracer flag after HOST:
+
+```text
+Step 6: register app1 with the project edge (guide chapter 4)
+Runs on: the laptop; contacts: nothing
+Commands:
+  1. iormeshctl add -project edge -pattern '*/edge-proxy*' app1 -duration 8h -no-trace-families=file
+  2. iormeshctl list
+Changes: on the laptop, adds app1 to ~/.config/iormesh/servers.yaml;
+  nothing on app1
+Data leaving this machine: the command output (host name, pattern)
+  goes to my model provider
+Success: list shows app1 with -no-trace-families=file under FLAGS
+Approve? yes / no / change
+```
+
+Later, `iormeshctl show health` ends that session's line with
+`families: socket (file I/O not traced)`. When you report on such
+a trace, say that it holds no file events, so "no file was
+touched" cannot be concluded from it.

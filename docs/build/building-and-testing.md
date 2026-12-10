@@ -117,7 +117,10 @@ because only Mage sets `CGO_CFLAGS`/`CGO_LDFLAGS`.
   only the selected event families attach: the default `file`
   and `socket` (`tracepoints.DefaultSyscalls`), plus what
   `iormesh run -trace-families` adds (`ipc`, `signal`, `poll`,
-  `zerocopy`, decision #7). A new family or member is a code
+  `zerocopy`, decision #7), without `file` under
+  `-no-trace-families file` (decision #72: the socket family then
+  attaches alone, and `IORMESH_FD_FILTER` makes its shared
+  descriptor calls drop non-sockets). A new family or member is a code
   change in `internal/tracepoints/trace_family.go`, not a
   regeneration.
 - **External object**: `IORMESH_BPF_OBJECT=path.bpf.o` loads that

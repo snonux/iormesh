@@ -30,7 +30,9 @@
 // target (decision #52, task oq4 and its review); after the drain switch a
 // followed creator passes on no class, and the fork hook's window for the
 // switch's root test (decision #53, task nq4); the exit drops its entries
-// again after it cleared the hint bit (task qu4).
+// again after it cleared the hint bit (task qu4); the thread exit forgets
+// the descriptor filter's verdict (iormesh_fd_filter_forget, fdfilter.c,
+// task gv4).
 
 //+build ignore
 
@@ -803,6 +805,9 @@ int handle_sched_process_exit(void *ctx) {
     // The thread's Java mark (javamark.c): a recycled tid must not inherit
     // the natives this thread was inside.
     iormesh_java_mark_forget((__u32)ids);
+    // The verdict of a filtered call the thread died in (fdfilter.c): a
+    // recycled tid must not inherit it. Pruned unless the run filters.
+    iormesh_fd_filter_forget((__u32)ids);
     if (in_scope)
         ior_emit_process_exit(pid, tid, group_dead);
     // After the scope check, which needs the entry to judge the exit, and

@@ -116,6 +116,30 @@ servers:
   by connecting, which processes it traces
   ([what it costs](../trace-scope.md#what-following-costs),
   [what a local user can cause](../security/following.md)).
+- **Network I/O only**: add `-no-trace-families=file` after HOST
+  (decision #72). The session then traces the project's sockets
+  and drops its file I/O in the kernel: connections, byte sums,
+  Java stacks and the mesh are as in a default session, and the
+  trace holds no file's path, no file node and no `opened` edge.
+  Use it when only the mesh matters or when file I/O is most of
+  a target's volume; the default traces both. Run for this guide
+  (scratch registry, 2026-12-09):
+
+  ```text
+  $ iormeshctl add -project edge -pattern '*/edge-proxy*' app1 -duration 8h -no-trace-families=file
+  added app1 project edge (/home/you/.config/iormesh/servers.yaml)
+  $ iormeshctl list
+  KIND  TARGET  PROJECT  TRACES                 FLAGS                                 NOTE
+  host  app1    edge     pattern */edge-proxy*  -duration 8h -no-trace-families=file  -
+  ```
+
+  It is set per project, so one host can trace one project whole
+  and another network only. `file` is the only family that can be
+  left out; `-trace-families ipc` and the other opt-in families
+  still add. A host that `expand` enrolls does not inherit it and
+  traces files ([chapter 10](10-expand.md)). What such a trace
+  holds and lacks:
+  [trace-scope.md](../trace-scope.md#network-only-runs).
 - For Java stacks, add `-spool` and `-agent` after HOST now
   ([chapter 8](08-java-query.md)); a project is registered once
   per host, and `add` refuses it again

@@ -119,6 +119,12 @@ Notes:
 - **Before writing the `add` commands**, check each service:
   one that restarts or changes pid gets `-pattern`, never a port
   ([ch. 4](../../guide/04-register-bootstrap.md#choosing-the-target)).
+- **Network I/O only**: when the user wants only the mesh, or
+  no file I/O in the trace, put `-no-trace-families=file` after
+  HOST in the `add` command; the default traces files and
+  sockets. Ask when fact 3 does not say. Such a trace has no
+  file events: say so when you read it
+  ([ch. 4](../../guide/04-register-bootstrap.md#choosing-the-target)).
 - `bootstrap`, `deploy` read `./dist` unless `-dist` names the
   signed release directory.
 - Name services. Every edge between traced services must read

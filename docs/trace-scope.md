@@ -10,7 +10,8 @@ Metadata only — nothing below is payload. Not all of it is on
 by default (decision #7): files, sockets (TCP, unix, UDP) and
 the lifecycle are; IPC, signals, poll/epoll and zero-copy are
 event families `iormesh run -trace-families` adds (see
-[schema.md](schema.md)).
+[schema.md](schema.md)). A run can also leave the file family
+out, [network only](#network-only-runs).
 
 - **Identity & lifecycle** — exec (exe, argv — redacted by
   policy), fork/clone, thread create/exit, comm/thread renames;
@@ -492,6 +493,46 @@ shared guard skipped it, and the program cannot fence its run
 against that (#71, "Measured again at full rate"). A test
 that needs a run without skips tries again on a skip, like the
 two-project tests do.
+
+## Network-only runs
+
+`iormesh run -no-trace-families file` traces a process's network
+I/O without its file I/O (decision #72). Only `file` can be left
+out; the opt-in families still add (`-trace-families ipc`).
+
+- **Attached**: the socket family (connect, the accepts, bind,
+  the datagram and msghdr calls, TCP state), `read`, `write`,
+  `readv`, `writev` and `close`, and the descriptor calls `dup`,
+  `dup2`, `dup3` and `fcntl`, through which a connection is
+  followed onto its copies. Not attached: the opens, the stat
+  family, positional I/O and the rest of the filesystem surface.
+- **Dropped in the kernel**: those nine shared calls on anything
+  that is no socket (with `ipc` on: no socket and no pipe) send no
+  record, so a JVM's or a database's file I/O costs the tracer one
+  small map write per call in place of two records. A call on a
+  number that is not open (EBADF) is dropped too. Nothing is
+  counted as lost for them.
+- **What the trace lacks**: every file's path (`exec` and `attach`
+  events still name the executable, a unix socket's `bind` and
+  `connect` its path), every file node and
+  `opened` edge, the scenario markers (so `iormesh normalize
+  -bracket` refuses such a trace, saying why), and a pattern
+  session's reads of its own configuration. Connections, their
+  byte sums, their Java stacks, the mesh and the merge's clock
+  bounds are what they are in a default run.
+- **The trace says so**: the session header names the families
+  ([schema](schema/envelope.md#host-level-events-session-drop-end)),
+  the run prints `not tracing file I/O (-no-trace-families file)`
+  when it starts, and `iormeshctl show health` ends the session's
+  line with `families: socket (file I/O not traced)`.
+- **Not filtered**: the opt-in `poll` and `zerocopy` families
+  report what they always did, a file descriptor in an epoll set
+  or a `sendfile` from a file included.
+
+Use it when only the service mesh matters, or when a target's
+file I/O is most of the volume ([loss and ring
+drops](troubleshooting.md#loss-and-ring-drops)); keep the default
+when you want to know which files a request touched.
 
 ## Not traced as built
 

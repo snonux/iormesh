@@ -13,6 +13,7 @@ import (
 	"time"
 
 	parquetgo "github.com/parquet-go/parquet-go"
+	"github.com/parquet-go/parquet-go/format"
 
 	"git.buetow.org/iormesh/internal/schema"
 )
@@ -32,7 +33,8 @@ const readBatch = 512
 // trusted (task ib4's review). The writer publishes at DefaultMaxBytes
 // plus at most one tick's events, so twice that is generous; its footer
 // is a few KiB. These bounds stop the footer allocations parquet-go
-// makes from declared lengths; page and decompression sizes inside a
+// makes from declared lengths, and checkCodecs the one decoder that
+// allocates without end; page and decompression sizes inside a
 // file are not bounded here — the controller decodes each collected
 // segment once in a memory-capped child process first (internal/ctl,
 // checkSegment) and reads in-process only what passed.
@@ -162,6 +164,10 @@ func nilEmptyLists(ev *schema.Event) {
 	}
 	if ev.DNS != nil && len(ev.DNS.Addrs) == 0 {
 		ev.DNS.Addrs = nil
+	}
+	// A default session names no families (schema.Session.Families).
+	if ev.Session != nil && len(ev.Session.Families) == 0 {
+		ev.Session.Families = nil
 	}
 }
 
@@ -312,8 +318,31 @@ func openParquet(f *os.File) (pf *parquetgo.File, err error) {
 			pf, err = nil, fmt.Errorf("unreadable footer: %v", p)
 		}
 	}()
-	return parquetgo.OpenFile(f, st.Size(), parquetgo.SkipPageIndex(true),
+	pf, err = parquetgo.OpenFile(f, st.Size(), parquetgo.SkipPageIndex(true),
 		parquetgo.SkipBloomFilters(true))
+	if err != nil {
+		return nil, err
+	}
+	return pf, checkCodecs(pf)
+}
+
+// checkCodecs refuses a file with a column chunk in any codec but the
+// writer's zstd, or none (a table written without compression). The
+// footer names each chunk's codec, so one flipped byte there hands the
+// chunk's bytes to another decoder, and parquet-go's LZ4_RAW decoder
+// doubles its output buffer for as long as the block does not decode:
+// zstd bytes read as LZ4 grew it without end (task gv4: a new column
+// moved TestReadHostileFile's flips onto such a byte, and the test took
+// 27 GB). No segment of ours has another codec, so nothing is lost.
+func checkCodecs(pf *parquetgo.File) error {
+	for _, rg := range pf.Metadata().RowGroups {
+		for _, c := range rg.Columns {
+			if codec := c.MetaData.Codec; codec != format.Zstd && codec != format.Uncompressed {
+				return fmt.Errorf("column %v in codec %v, a segment has zstd only", c.MetaData.PathInSchema, codec)
+			}
+		}
+	}
+	return nil
 }
 
 // checkBounds refuses a file larger than MaxFileSize and a footer

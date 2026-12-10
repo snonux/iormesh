@@ -58,6 +58,11 @@ type Config struct {
 	// the uprobe programs are not loaded and the handlers' lookup is
 	// pruned at load.
 	JavaMarks bool
+	// FdFilter is the descriptor filter of a run without the file family
+	// (FdFilterFor, decision #72): the nine calls any descriptor can make
+	// send nothing for one that is no socket (fdfilter.c). The zero value
+	// is off, and the handlers' walk is pruned at load.
+	FdFilter FdFilter
 	// TestWiden widens the activation's window between its record's
 	// reserve and its exchange, and the fork hook's between a followed
 	// creator's look at the drain switch and its reserve
@@ -239,7 +244,8 @@ func (t *Tracer) setGlobals(cfg Config) error {
 		return fmt.Errorf("set IOR_PID_FILTER: %w", err)
 	}
 	if err := errors.Join(setFlag(t.module, "IORMESH_EXEC_WATCH", cfg.ExecWatch),
-		setFlag(t.module, "IORMESH_RW_AGGREGATE", !cfg.NoAggregation)); err != nil {
+		setFlag(t.module, "IORMESH_RW_AGGREGATE", !cfg.NoAggregation),
+		setFdFilter(t.module, cfg.FdFilter)); err != nil {
 		return err
 	}
 	if err := t.setFollowed(cfg.Followed); err != nil {

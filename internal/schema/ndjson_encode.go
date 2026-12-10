@@ -69,6 +69,10 @@ func appendEventTail(dst []byte, ev *Event) []byte {
 		dst = appendStringField(dst, `,"fqdn":`, s.FQDN)
 		dst = appendStringField(dst, `,"kernel":`, s.Kernel)
 		dst = appendStringField(dst, `,"arch":`, s.Arch)
+		if len(s.Families) > 0 {
+			dst = append(dst, `,"families":`...)
+			dst = appendStringArray(dst, s.Families)
+		}
 		dst = append(dst, '}')
 	}
 	if ev.StackID != nil {

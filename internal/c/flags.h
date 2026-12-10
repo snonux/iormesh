@@ -4,7 +4,8 @@
 // (M2 step 11); IORMESH_NATIVE_STACKS added (M2 step 9); IORMESH_JAVA_MARK
 // added (javamark.c, task td4); the TID_FILTER* and IOR_FILE_IDENT comments
 // say iormesh's loader writes none of them (task gj4); IORMESH_TEST_WIDEN
-// added (task kq4), and widens the fork hook too (task nq4).
+// added (task kq4), and widens the fork hook too (task nq4);
+// IORMESH_FD_FILTER added (fdfilter.c, task gv4).
 
 //+build ignore
 
@@ -65,3 +66,13 @@ const volatile u32 IORMESH_JAVA_MARK = 0;
 // iormesh_widen, so a wrong order can show. 0 otherwise, and the verifier
 // prunes the loop.
 const volatile u32 IORMESH_TEST_WIDEN = 0;
+// IORMESH_FD_FILTER switches the descriptor filter of a run without the file
+// family on (fdfilter.c, decision #72; iormesh run -no-trace-families file).
+// Bits: 1 drops the shared descriptor calls (read, write, close, readv,
+// writev, dup, dup2, dup3, fcntl) on anything but a socket; 2 keeps FIFOs
+// as well, for a run with the ipc family; 4, for the root test only, takes
+// the probe-read walk on a kernel that has the typed one. 0 in every run
+// that traces files: a load-time constant like the switches above, so the
+// verifier prunes the walk from those nine handlers and the run pays
+// nothing for the filter.
+const volatile u32 IORMESH_FD_FILTER = 0;

@@ -99,6 +99,12 @@ loss       0 lost, 0 skipped runs, 0 unattributed, 0 attach gap
 session    iormesh-it/local host1 79d2d3d5: 1 segments, 5276 events, 2026-11-24 09:24:19 - 2026-11-24 09:24:25 UTC, end: targets_exited
 ```
 
+A session of a project registered with `-no-trace-families=file`
+([chapter 4](04-register-bootstrap.md#choosing-the-target)) ends
+its line with `, families: socket (file I/O not traced)`: the
+views then show its connections and no file, which says nothing
+about the files its processes touched.
+
 ### One conversation: `show sequence`
 
 `show sequence ID` (the newest without an ID) prints a

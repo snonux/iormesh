@@ -7,7 +7,7 @@
 // tcpseq.c added (task xe4); pidns.c added (M7, task 4f4); targethint.c
 // added (task 9f4); restart.c not included (task pf4); mmsg.c added (task
 // oh4); procstart.c added (task iq4); userop.c and activate.c added (task
-// kq4).
+// kq4); fdfilter.c added (task gv4).
 
 #include "vmlinux.h"
 #include <bpf/bpf_core_read.h>
@@ -69,6 +69,13 @@
 // back to pid/fd through the socket registered at connect/accept (iormesh).
 // The generated connect and accept handlers call its hooks.
 #include "sock.c"
+
+// The descriptor filter of a run without the file family (decision #72,
+// task gv4): the generated enter handlers of the calls any descriptor can
+// make drop those on a file. After fileident.c and sock.c, whose walks and
+// constants it uses, and before exec.c, whose thread-exit handler forgets a
+// dead thread's verdict.
+#include "fdfilter.c"
 
 // TCP sequence numbers of single sends and receives (M4, task xe4), parked
 // at the generated data calls' enters and sent at their exits; after sock.c

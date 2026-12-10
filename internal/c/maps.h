@@ -12,7 +12,8 @@
 // one word of state and time, and clock_map and activation_stat_map are
 // added (task kq4); follow_map's value carries a link to the creator
 // (struct iormesh_followed, task oq4); clock_map holds the drain switch,
-// and drain_sync_map is its barrier (task nq4).
+// and drain_sync_map is its barrier (task nq4); IORMESH_EMIT_FILTERED, the
+// descriptor filter's verdict in emit_event (fdfilter.c, task gv4).
 
 //+build ignore
 
@@ -255,6 +256,13 @@ struct {
 // 0 means "nothing to read" and is the state
 // ior_on_syscall_enter leaves behind for every other syscall (the struct is
 // zero-initialised there).
+//
+// emit_event is the enter's verdict for its exit: 1, both records are sent;
+// 0, sampling suppressed them and the exit counts the call in the kernel
+// aggregate; IORMESH_EMIT_FILTERED, the descriptor filter of a run without
+// the file family dropped the call (fdfilter.c, decision #72), and the exit
+// neither sends nor counts it.
+#define IORMESH_EMIT_FILTERED 2
 struct syscall_enter_state {
     __u64 start_ns;
     __u64 pending_filename;

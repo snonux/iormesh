@@ -139,6 +139,7 @@ func usage(w io.Writer) {
               [-out DIR] [-trace-dir DIR (default /opt/iormesh/traces without -out)]
               [-disk-limit 90] [-disk-min-free 256MiB] [-disk-max-bytes 0] [-ready-owner UID:GID]
               [-duration 4h] [-ready FILE] [-trace-families ipc,signal,poll,zerocopy|all]
+              [-no-trace-families file]
               [-cpuprofile FILE] [-aggregate=false] [-native-stacks] [-spool DIR [-agent JAR]]
               [-follow-local[=false] [-follow-local-hops N] [-follow-local-max N]]
   iormesh normalize [-bracket SCENARIO] [-tmp PREFIX] [-check expect.json] [-out DIR] TRACEDIR

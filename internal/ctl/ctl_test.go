@@ -127,6 +127,43 @@ func TestFollowOptOutKept(t *testing.T) {
 	}
 }
 
+// TestNetworkOnlyKept (decision #72, task gv4): -no-trace-families=file
+// is a per-project tracer flag like any other - add stores it in either
+// spelling, deploy and a pod accept it (checkDeployFlags, checkPodFlags),
+// and it is part of every start of the entry (startArgs) and of a pod's
+// run, next to an opt-in family; list shows it.
+func TestNetworkOnlyKept(t *testing.T) {
+	for _, flags := range [][]string{{"-no-trace-families=file"}, {"-no-trace-families", "file", "-trace-families=ipc"}} {
+		e, stdout, stderr, path := testEnv(t)
+		args := append([]string{"add", "-project", "shop", "-listen-port", "8080", "app1"}, flags...)
+		if code := run(args, e); code != exitOK {
+			t.Fatalf("add %q: exit %d, stderr %s", flags, code, stderr)
+		}
+		r, err := federate.LoadRegistry(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := r.Servers[0].Projects[0]
+		for name, argv := range map[string][]string{"registry": p.Flags, "start": startArgs(p), "pod": podRunArgs(p)} {
+			for _, f := range flags {
+				if !slices.Contains(argv, f) {
+					t.Errorf("%s: %q lacks %s", name, argv, f)
+				}
+			}
+		}
+		if err := checkDeployFlags(p); err != nil {
+			t.Errorf("deploy refuses %q: %v", flags, err)
+		}
+		if err := checkPodFlags(p); err != nil {
+			t.Errorf("a pod entry refuses %q: %v", flags, err)
+		}
+		stdout.Reset()
+		if code := run([]string{"list"}, e); code != exitOK || !strings.Contains(stdout.String(), flags[0]) {
+			t.Errorf("list: exit %d, stdout %q, stderr %s; want %s", code, stdout, stderr, flags[0])
+		}
+	}
+}
+
 // TestPodFollowRefused (review of phase 1): a pod is a deployed session
 // too, so its entry may turn following off but not on, nor limit it.
 // deploy and ensure refuse before they contact a pod.

@@ -30,7 +30,8 @@ then open only the part you need.
     key](decisions/decided/storage-transport.md) — #3, #4, #12, #39,
     #16, #26, #43.
   - [Test workload and overhead
-    budget](decisions/decided/workload-overhead.md) — #5, #25, #66.
+    budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
+    #72.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
     #60, #61, #62, #69, #70.
@@ -71,7 +72,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #72.
+next free number is #73.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -202,3 +203,5 @@ next free number is #72.
 - **#71** [The TCP state program is a raw tracepoint program; exec,
   exit and fork stay classic](decisions/decided/tcp-state-raw.md) —
   decided
+- **#72** [A run can leave the file family
+  out](decisions/decided/workload-overhead.md) — decided

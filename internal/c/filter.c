@@ -13,7 +13,8 @@
 // activate.c), and counts the gap of a pending entry only (task kq4); a
 // followed word counts as none once the drain switch is set
 // (iormesh_following, task nq4); ior_count_ringbuf_drop adds atomically
-// (task nu4).
+// (task nu4); the exit hook drops, unsent and uncounted, a call the
+// descriptor filter dropped at its enter (fdfilter.c, task gv4).
 
 //+build ignore
 
@@ -484,6 +485,16 @@ static __always_inline int ior_on_syscall_exit_impl(__u32 tid, __u32 enter_trace
     if (state->enter_trace_id != enter_trace_id) {
         bpf_map_delete_elem(&syscall_enter_state_map, &tid);
         return ior_stateless_exit_emits(enter_trace_id);
+    }
+
+    // A call the descriptor filter dropped at its enter (fdfilter.c, a run
+    // without the file family): its exit is not sent, and not counted in
+    // the aggregate either, which is for calls sampling suppressed. Such an
+    // entry is written only with the filter on, so every other run takes
+    // the branch never.
+    if (state->emit_event == IORMESH_EMIT_FILTERED) {
+        bpf_map_delete_elem(&syscall_enter_state_map, &tid);
+        return 0;
     }
 
     // The entry is ours: read the stashed pointers now, before the delete at

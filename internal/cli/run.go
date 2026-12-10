@@ -9,6 +9,8 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime/pprof"
+	"slices"
+	"strings"
 	"syscall"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"git.buetow.org/iormesh/internal/k8s"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/target"
+	"git.buetow.org/iormesh/internal/tracepoints"
 	"git.buetow.org/iormesh/internal/types"
 )
 
@@ -149,8 +152,9 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	cl, closeClaims := sessionClaims(cfg)
 	defer closeClaims()
 	tr, err := openTracer(bpf.Config{Pids: pids, ExecWatch: cfg.spec.Mode() == target.ModePattern,
-		Probes: bpf.ProbesFor(cfg.families), NoAggregation: cfg.noAggregation,
-		NativeStacks: cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg),
+		Probes: bpf.ProbesFor(cfg.families), FdFilter: bpf.FdFilterFor(cfg.families),
+		NoAggregation: cfg.noAggregation,
+		NativeStacks:  cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg),
 		TestLoseForks: cfg.loseForks})
 	if err != nil {
 		return err
@@ -197,6 +201,9 @@ func (s *session) run(ctx context.Context, cfg runConfig, out outputs, pids []ui
 	_, _ = fmt.Fprintf(stderr, "iormesh: attached, tracing %s (%d tracepoints missing on this kernel)\n",
 		describe(cfg.spec, pids), len(tr.Skipped()))
 	_, _ = fmt.Fprintf(stderr, "iormesh: %s\n", followText(cfg))
+	if text := noFilesText(cfg.families); text != "" {
+		_, _ = fmt.Fprintf(stderr, "iormesh: %s\n", text)
+	}
 	announcePidNS(tr.PidNS(), stderr)
 	announceTimeNS(boottime.Note(), stderr)
 	if err := s.startJava(ctx, cfg, stderr); err != nil {
@@ -280,6 +287,34 @@ type outputs struct {
 	activation func() string
 }
 
+// sessionFamilies is what the session header says about the run's
+// families (schema.Session.Families): nothing for the default pair, whose
+// header stays what readers older than the field accept, else their names
+// - a run without the file family above all (decision #72), so that a
+// reader can tell untraced file I/O from none.
+func sessionFamilies(families []tracepoints.TraceFamily) []string {
+	if slices.Equal(families, tracepoints.DefaultFamilies()) {
+		return nil
+	}
+	return tracepoints.Names(families)
+}
+
+// noFilesText is what a run without the file family says when it starts
+// (decision #72), so that nobody reads its trace's lack of file events as
+// a process that touched no file; "" for a run that traces files.
+func noFilesText(families []tracepoints.TraceFamily) string {
+	if tracepoints.TracesFiles(families) {
+		return ""
+	}
+	kept := "a socket"
+	if slices.Contains(families, tracepoints.FamilyIPC) {
+		kept += " or a pipe"
+	}
+	return "not tracing file I/O (-no-trace-families file): families " +
+		strings.Join(tracepoints.Names(families), ",") + "; calls on anything but " + kept +
+		" are dropped in the kernel"
+}
+
 // openOutputs describes the host — before any trace file is touched, so
 // a host it cannot describe leaves an old trace intact — then opens the
 // segment writer (named by the host's FQDN) and the tables, which write
@@ -290,6 +325,7 @@ func openOutputs(ctx context.Context, cfg runConfig, tr tracer, stderr io.Writer
 	if o.hostID, o.session, err = describeHost(ctx, podEnv); err != nil {
 		return o, err
 	}
+	o.session.Families = sessionFamilies(cfg.families)
 	o.pod = podOf(podEnv)
 	if o.seg, err = openSegments(cfg, o.session.FQDN, stderr); err != nil {
 		return o, err

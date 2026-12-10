@@ -168,6 +168,12 @@ type Session struct {
 	// End is the end event's reason; "" when no end was collected (the
 	// run is still going, or was cut short).
 	End string `json:"end"`
+	// Families are the event families the session's header names
+	// (schema.Session.Families, decision #72): absent for the default
+	// pair, file and socket. A session without "file" among them traced
+	// no file I/O, so the views' lack of files for its processes says
+	// nothing about what they did (WriteHealth says so).
+	Families []string `json:"families,omitempty"`
 }
 
 // Clock summarizes the clock bounds of one host pair (federate

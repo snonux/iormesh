@@ -1,5 +1,7 @@
 package tracepoints
 
+import "slices"
+
 // DefaultSyscalls returns the syscalls attached when -trace-families is
 // not given: those of DefaultFamilies (decision #7: file and socket on) —
 // M1's walking-skeleton set (docs/milestones.md, "M1 — Walking skeleton",
@@ -26,7 +28,9 @@ func m1FileSyscalls() []string {
 // a TCP socket to its fd, plus M2 step 7's bind (a unix socket's name, a
 // server's port) and the datagram calls, whose address argument is a UDP
 // peer (internal/c/sockaddr.c). read, write and close come along so the
-// family alone still sees a connection's data. sendmsg, recvmsg and their
+// family alone still sees a connection's data (sharedFdSyscalls), and so
+// do the calls a socket's descriptor goes through
+// (socketDescriptorSyscalls). sendmsg, recvmsg and their
 // mmsg forms are socket data calls too (task oh4): a stream's bytes that
 // went through them would escape the byte sums the merge's clock proof
 // trusts (docs/milestones.md M4), so they are on by default with the rest of
@@ -35,9 +39,42 @@ func m1FileSyscalls() []string {
 // peer from the msghdr's msg_name - the mmsg calls' first message's (task
 // nk4, internal/c/sockaddr.c).
 func socketSyscalls() []string {
-	return []string{"read", "write", "close",
-		"connect", "accept", "accept4", "bind", "sendto", "recvfrom",
-		"sendmsg", "recvmsg", "sendmmsg", "recvmmsg"}
+	return slices.Concat(sharedFdSyscalls(),
+		[]string{"connect", "accept", "accept4", "bind", "sendto", "recvfrom",
+			"sendmsg", "recvmsg", "sendmmsg", "recvmmsg"},
+		socketDescriptorSyscalls())
+}
+
+// sharedFdSyscalls are the I/O and the end of every descriptor, a file's
+// as a socket's: in the file family (m1FileSyscalls) and in the socket
+// family.
+func sharedFdSyscalls() []string {
+	return []string{"read", "write", "close"}
+}
+
+// socketDescriptorSyscalls are the calls of the file surface that a
+// socket's descriptor goes through as a file's does, so the socket family
+// holds them too and a run without the file family (decision #72) still
+// attaches them:
+//
+//   - readv and writev move a stream's bytes (schema.IsStreamSend and
+//     IsStreamReceive; tcpseq.c captures their tcp_seq). Without them a
+//     connection's byte sums, and the merge's clock proof over them
+//     (internal/federate), would have holes.
+//   - dup, dup2, dup3 and fcntl's F_DUPFD forms copy a descriptor, and
+//     the correlator copies the connection with it
+//     (internal/correlate/fdtable.go); dup2 and dup3 also close what the
+//     new number held. Unseen, a copied socket's I/O would belong to no
+//     connection, and a number reused through dup2 would keep the
+//     connection of the socket it replaced.
+//   - fcntl's F_SETFD and F_GETFD forms say which descriptors an exec
+//     closes.
+//
+// The positional calls (pread64, pwrite64, preadv, pwritev and their
+// second forms) are left to the file family: a socket fails them with
+// ESPIPE.
+func socketDescriptorSyscalls() []string {
+	return []string{"readv", "writev", "dup", "dup2", "dup3", "fcntl"}
 }
 
 // fileSurfaceSyscalls is M2 step 4's file surface, on by default

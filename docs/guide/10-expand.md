@@ -64,8 +64,10 @@ under the first project whose connections revealed it, bound to
 its listening port; then deploy runs as in
 [chapter 5](05-deploy-status.md). The new entry carries no tracer
 flags of its own, so its session runs for the default 4h, not
-the revealing project's `-duration`; add flags to its registry
-entry and deploy again to change that. SSH reaches it by the
+the revealing project's `-duration`, and traces file and socket
+I/O even when the revealing project is network only
+(`-no-trace-families=file`, decision #72); add flags to its
+registry entry and deploy again to change that. SSH reaches it by the
 address, so `~/.ssh/known_hosts` needs the host's key under that
 address too (one under its name in `~/.ssh/config` with a
 `HostName` of that address is the same entry).

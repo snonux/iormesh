@@ -86,6 +86,8 @@ type seqResult struct {
 	UDP     [2]int32
 	UDPAddr [2]string
 	Peers   *msgPeers `json:",omitempty"`
+	// Filter is the fdfilter scenarios' descriptors (fdfilter_child_test.go).
+	Filter *fdFilterFds `json:",omitempty"`
 }
 
 // seqSender is one sender thread: its tid and its write calls in order.
@@ -198,6 +200,10 @@ func runSeqChild(scenario string) error {
 		r.Peers, err = childMsgPeers()
 	case peekScenario:
 		err = childPeek(fd)
+	case fdFilterScenario:
+		r.Filter, err = childFdFilter(fd)
+	case fdFilterFoldScenario:
+		r.Filter, err = childFdFilterFold(fd)
 	default:
 		err = fmt.Errorf("unknown scenario %q", scenario)
 	}

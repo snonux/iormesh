@@ -191,7 +191,7 @@ the receive that consumes them (tasks ok4, cl4).
 | `read`, `write`, `close` | syscall pair |
 | `connect`, `accept`, `accept4` | syscall pair; args carry the 4-tuple |
 | `tcp_state` | `sock:inet_sock_set_state`, joined to the owning pid/fd; the accept snapshot at the accept exit; the initial (task cm4) and final (task sf4) snapshots at the session's start and end |
-| `marker` | an open of `/iormesh-marker/<scenario>/<edge>` |
+| `marker` | an open of `/iormesh-marker/<scenario>/<edge>`; none in a session without the file family (#72) |
 | `drop` | loss — gaps are explicit: ring-buffer and decoder loss, skipped program runs (possible loss), or a pattern session's attach gap (`drop_reason`) |
 | `session` | the per-trace header |
 | `end` | why the trace ended (duration, disk limit, stop, targets exited, error) |
@@ -348,6 +348,11 @@ families in `internal/tracepoints/trace_family.go`): `bind`,
 default-on socket family,
 the rest to opt-in ones — `iormesh run -trace-families
 ipc,signal,poll,zerocopy` (or `all`) adds them.
+`-no-trace-families file` leaves the file family out (decision
+#72): the opens, `marker` and the file surface's kinds are then
+not produced, and `read`, `write`, `readv`, `writev`, `close`,
+`dup`, `dup2`, `dup3` and `fcntl` only for a socket (with `ipc`,
+also a pipe). The session header's `families` records it.
 
 | Family | Kinds | fd | args |
 |--------|-------|----|------|
@@ -424,7 +429,7 @@ stays gap-free.
 
 - **`session`** is the first event (`seq` 1) of every
   `iormesh run` trace. Its `session` object is required there and
-  forbidden elsewhere; every key in it is required:
+  forbidden elsewhere; every key in it but `families` is required:
 
   | Key | Meaning |
   |-----|---------|
@@ -432,6 +437,16 @@ stays gap-free.
   | `fqdn` | the host's canonical name (`hostname -f`), or its hostname when it has none; in a pod `<pod name>.<namespace>.<first 8 hex digits of the pod UID>`, with no resolver lookup ([Pods](graph.md#pods-as-hosts-m7)) |
   | `kernel` | kernel release (`uname -r`) |
   | `arch` | machine hardware name (`uname -m`), e.g. `x86_64` |
+  | `families` | optional: the event families the session traced, in documentation order, e.g. `["socket"]` or `["file","socket","ipc"]`; set only when they are not the default pair `file` and `socket` (decisions #7, #72) |
+
+  A session without `families` traced `file` and `socket`. So does
+  a trace older than the key (task gv4), which does not say which
+  opt-in families it added. A session whose `families` lack `file`
+  ran with `iormesh run -no-trace-families file`: its trace holds
+  no file's event and no marker, and that says nothing about what
+  its processes did with files. A reader older than the key
+  rejects it like any unknown key, so such a trace needs a reader
+  of this version; a default session's header is unchanged.
 
 - **`drop`** reports loss: `args.lost` records — kernel
   ring-buffer reservations that failed plus records that arrived

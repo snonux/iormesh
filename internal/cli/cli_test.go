@@ -41,6 +41,18 @@ func fakeProcs(t *testing.T, pids ...uint32) {
 	})
 }
 
+// TestParseRunFlagsNetworkOnly: a network-only run (decision #72) leaves
+// the file family out and keeps what -trace-families adds.
+func TestParseRunFlagsNetworkOnly(t *testing.T) {
+	fakeProcs(t, 10)
+	cfg, err := parseRunFlags([]string{"-pid", "10", "-project", "p", "-out", "o",
+		"-no-trace-families", "file", "-trace-families", "ipc"}, &bytes.Buffer{})
+	want := []tracepoints.TraceFamily{tracepoints.FamilySocket, tracepoints.FamilyIPC}
+	if err != nil || !slices.Equal(cfg.families, want) {
+		t.Fatalf("-no-trace-families file: %v, %v", cfg.families, err)
+	}
+}
+
 func TestParseRunFlags(t *testing.T) {
 	fakeProcs(t, 10, 20)
 	cfg, err := parseRunFlags([]string{"-pid", "10, 20", "-project", "shop", "-out", "/tmp/t",
@@ -161,6 +173,10 @@ func TestParseRunFlagsRejects(t *testing.T) {
 		"stray argument":     {"-pid", "10", "-project", "p", "-out", "o", "extra"},
 		"unknown flag":       {"-pid", "10", "-project", "p", "-out", "o", "-bogus"},
 		"unknown family":     {"-pid", "10", "-project", "p", "-out", "o", "-trace-families", "FS"},
+		"no socket family":   {"-pid", "10", "-project", "p", "-out", "o", "-no-trace-families", "socket"},
+		"no unknown family":  {"-pid", "10", "-project", "p", "-out", "o", "-no-trace-families", "FS"},
+		"file on and off": {"-pid", "10", "-project", "p", "-out", "o", "-trace-families", "file",
+			"-no-trace-families", "file"},
 	}
 	for name, args := range cases {
 		if _, err := parseRunFlags(args, &bytes.Buffer{}); !errors.Is(err, errUsage) {

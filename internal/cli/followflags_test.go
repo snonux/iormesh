@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/tracepoints"
 )
 
 // TestFollowFlags: -follow-local's default, its values and its limits,
@@ -144,6 +145,44 @@ func TestStartForwardsFollowOff(t *testing.T) {
 	}
 	if _, err := c.parseStart([]string{"-project", "shop", "-pattern", "*app*", "-follow-local"}); !errors.Is(err, errUsage) {
 		t.Fatalf("start -follow-local: %v, want a refusal", err)
+	}
+}
+
+// TestStartForwardsNoFiles (decision #72, task gv4): start passes
+// -no-trace-families on to the unit's run with the opt-in families, a
+// confined session may use it (it names no file and widens nothing), and
+// both commands say that file I/O is not traced; a default run says
+// nothing of it.
+func TestStartForwardsNoFiles(t *testing.T) {
+	c, _ := testControl(nil, map[string]string{})
+	cfg, err := c.parseStart([]string{"-project", "shop", "-pattern", "*app*", "-no-trace-families", "file",
+		"-trace-families=ipc"})
+	if err != nil || !slices.Contains(cfg.runArgs, "-no-trace-families=file") ||
+		!slices.Contains(cfg.runArgs, "-trace-families=ipc") {
+		t.Fatalf("unit's run %q, %v; want both family flags", cfg.runArgs, err)
+	}
+	want := []tracepoints.TraceFamily{tracepoints.FamilySocket, tracepoints.FamilyIPC}
+	if !slices.Equal(cfg.run.families, want) {
+		t.Fatalf("start's own view of the families: %v", cfg.run.families)
+	}
+	if got := noFilesText(cfg.run.families); !strings.Contains(got, "not tracing file I/O") ||
+		!strings.Contains(got, "families socket,ipc") || !strings.Contains(got, "or a pipe") {
+		t.Errorf("start line %q", got)
+	}
+	if got := noFilesText([]tracepoints.TraceFamily{tracepoints.FamilySocket}); strings.Contains(got, "pipe") {
+		t.Errorf("without ipc: %q", got)
+	}
+	if got := noFilesText(tracepoints.DefaultFamilies()); got != "" {
+		t.Errorf("a default run says %q", got)
+	}
+	if _, err := c.parseStart([]string{"-project", "shop", "-pattern", "*app*", "-no-trace-families", "socket"}); !errors.Is(err, errUsage) {
+		t.Fatalf("start -no-trace-families socket: %v, want a usage error", err)
+	}
+	if got := sessionFamilies(cfg.run.families); !slices.Equal(got, []string{"socket", "ipc"}) {
+		t.Errorf("session header families %v", got)
+	}
+	if got := sessionFamilies(tracepoints.DefaultFamilies()); got != nil {
+		t.Errorf("a default session's header names families %v", got)
 	}
 }
 

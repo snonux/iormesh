@@ -63,6 +63,7 @@ func IntegrationTests() []string {
 		"TestUnixSocket",
 		"TestUDPLoopback",
 		"TestTCPFamilies",
+		"TestNetworkOnly",
 		"TestNonJavaPeer",
 		"TestNativeStacks",
 		"TestParquetSegments",

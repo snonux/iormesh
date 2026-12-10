@@ -2,6 +2,7 @@ package correlate
 
 import (
 	"errors"
+	"reflect"
 	"testing"
 
 	"git.buetow.org/iormesh/internal/schema"
@@ -30,7 +31,7 @@ func TestSessionIsFirstEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := sink.events[0]
-	if s.Event != schema.KindSession || s.Seq != 1 || *s.Session != testSession {
+	if s.Event != schema.KindSession || s.Seq != 1 || !reflect.DeepEqual(*s.Session, testSession) {
 		t.Fatalf("first event %+v, want the session header at seq 1", s)
 	}
 	if s.PID != 0 || s.TID != 0 || s.PIDInc != 0 || s.FD != schema.NoFD || s.BootNS != 500 {

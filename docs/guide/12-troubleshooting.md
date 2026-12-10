@@ -87,6 +87,7 @@ hold the rest:
 | ensure leaves a session down | [Ensure and stopped sessions](../troubleshooting.md#ensure-and-stopped-sessions) |
 | `END-REASON disk_limit` | [Disk limit](../troubleshooting.md#disk-limit) |
 | an empty build, nothing collected | [No events, nothing to see](../troubleshooting.md#no-events-nothing-to-see) |
+| connections but no files in the mesh | [No events, nothing to see](../troubleshooting.md#no-events-nothing-to-see) (`-no-trace-families file`) |
 | `lost` or `skipped runs` above 0 | [Loss and ring drops](../troubleshooting.md#loss-and-ring-drops) |
 | unresolved edges, no clock bound | [Unresolved edges and missing clock bounds](../troubleshooting.md#unresolved-edges-and-missing-clock-bounds) |
 | `-from`/`-to`/`-last`, `prune` refusals | [Windowed builds and prune](../troubleshooting.md#windowed-builds-and-prune) |

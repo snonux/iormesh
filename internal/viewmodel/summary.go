@@ -199,8 +199,8 @@ func WriteHealth(w io.Writer, m Model) error {
 		h.Lost, h.SkippedRuns, h.Unattributed, h.AttachGap)
 	writeSkipped(&b, h)
 	for _, s := range h.Sessions {
-		fmt.Fprintf(&b, "session    %s/%s %s %s: %d segments, %d events%s, end: %s\n", s.Project, s.Host,
-			s.FQDN, s.ID, s.Segments, s.Events, span(s.First, s.Last), dash(s.End))
+		fmt.Fprintf(&b, "session    %s/%s %s %s: %d segments, %d events%s, end: %s%s\n", s.Project, s.Host,
+			s.FQDN, s.ID, s.Segments, s.Events, span(s.First, s.Last), dash(s.End), familiesNote(s))
 	}
 	for _, c := range h.Clocks {
 		fmt.Fprintf(&b, "clock      %s ~ %s: %s\n", c.HostA, c.HostB, clockLine(c))
@@ -208,6 +208,22 @@ func WriteHealth(w io.Writer, m Model) error {
 	writeBad(&b, h)
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+// familiesNote is what a session's line says of its event families
+// (decision #72): nothing for the default pair, the names otherwise, and
+// for a session without the file family that its file I/O was not traced -
+// so that no reader takes the views' missing files for a process that
+// touched none.
+func familiesNote(s Session) string {
+	if len(s.Families) == 0 {
+		return ""
+	}
+	note := ", families: " + strings.Join(s.Families, ",")
+	if !s.tracesFiles() {
+		note += " (file I/O not traced)"
+	}
+	return note
 }
 
 // writeSkipped names each program the kernel skipped and what can be

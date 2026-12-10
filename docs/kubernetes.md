@@ -212,6 +212,11 @@ pods:
   `sizeLimit`). It may not set a `-trace-dir` other than the
   pod's emptyDir. It may not set the flags the entry owns itself
   (`-project`, `-pattern`, `-listen-port`, `-pid`, `-out`).
+- **Network only.** `flags: ["-no-trace-families=file"]` traces
+  the pod's network I/O without its file I/O, in both modes
+  (decision #72,
+  [trace-scope.md](trace-scope.md#network-only-runs)); write it
+  with `=`, as one list element.
 - **Java attribution.** In the scratch image the agent jar is at
   `/opt/iormesh/lib/iormesh-agent.jar`, and the spool goes on the
   emptyDir, as in the example. The tracer stages both inside the

@@ -30,7 +30,8 @@ import (
 // (task kq4), the promotion (task oq4), the drain switch (task nq4), what
 // one seeding pass costs (task mq4), the claims between sessions (task
 // qq4), the lost fork found before a mark (task pq4), the read blocked
-// across the tracer's start (task 2s4) and the tracer's own time
+// across the tracer's start (task 2s4), the descriptor filter of a run
+// without the file family (task gv4) and the tracer's own time
 // namespace offset (task su4, which loads no BPF object but needs root to
 // unshare), all in the one test binary of ./internal.
 var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_root_test.go",
@@ -49,7 +50,7 @@ var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_
 	"internal/drainswitch_root_test.go", "internal/seedcost_root_test.go", "internal/claims_root_test.go",
 	"internal/lostfork_root_test.go", "internal/inflight_root_test.go",
 	"internal/skipprogram_root_test.go", "internal/timens_root_test.go",
-	"internal/sockkept_root_test.go"}
+	"internal/sockkept_root_test.go", "internal/fdfilter_root_test.go"}
 
 // testFunctionsIn returns the names of the top-level Test functions of the Go
 // file at the repository path rel. Adapted from ior

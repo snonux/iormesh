@@ -16,7 +16,9 @@ text or as raw events.
   file and socket syscalls, the correlator joins each one to the
   Java stack of the thread that made it (through a small Java
   agent) and writes the result as trace segments on the host's
-  disk. It listens on nothing, opens no connection and holds no
+  disk. A project can leave the file calls out and trace network
+  I/O only ([chapter 4](04-register-bootstrap.md#choosing-the-target)).
+  It listens on nothing, opens no connection and holds no
   credentials.
 - **`iormeshctl`, the controller**, runs on your laptop (Linux or
   macOS), needs no eBPF and no root, and is a single pure-Go

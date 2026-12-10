@@ -161,6 +161,9 @@ func (c control) start(ctx context.Context, args []string) error {
 	_, _ = fmt.Fprintf(c.stdout, "iormesh: started %s: session %s on %s, pid %d, tracing %s until %s\n",
 		cfg.unit, st.Session, st.FQDN, st.PID, st.Targets, st.EndsBy.Format(time.RFC3339))
 	_, _ = fmt.Fprintf(c.stdout, "iormesh: %s\n", followText(cfg.run))
+	if text := noFilesText(cfg.run.families); text != "" {
+		_, _ = fmt.Fprintf(c.stdout, "iormesh: %s\n", text)
+	}
 	return nil
 }
 

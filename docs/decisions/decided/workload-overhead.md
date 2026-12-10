@@ -298,3 +298,99 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     (2.0–2.7 before the blocks), 400 003 held; capped 2.1–2.2 µs
     as before, its socket writes' own cost, and 2.3 MB of heap at
     the end where the slice left 43 MB.
+
+- **#72 A run can leave the file family out** — task gv4,
+  2026-12-09, the owner's request ("can iormesh be started to only
+  trace network I/O?") and choices: the default stays, the switch
+  opts out, and what is not wanted is dropped in the kernel.
+  Recorded before the code.
+  - *The switch.* `iormesh run -no-trace-families file` (ior's flag
+    name, next to `-trace-families`). Only `file` can be left out: a
+    run without `socket` could join nothing, and the opt-in families
+    are left out by not naming them. Any other name is a usage
+    error, and so is `file` on both flags. It composes with
+    `-trace-families` (`ipc`, or `all`, which then is every family
+    but file). Without the flag a command line selects what it
+    always did: #7's default, file and socket on, is unchanged.
+  - *What such a run attaches.* The socket family, which now holds,
+    besides its own calls and the shared `read`, `write` and
+    `close`, the calls a socket's descriptor goes through as a
+    file's does (`internal/tracepoints`,
+    `socketDescriptorSyscalls`): `readv` and `writev`, which move a
+    stream's bytes (without them the byte sums and #26's clock proof
+    would have holes), and `dup`, `dup2`, `dup3` and `fcntl`, by
+    which the correlator follows a connection through its copies and
+    learns which descriptors an exec closes. They were in the file
+    family only; the default set is the same set of syscalls. Not
+    attached: the opens, the stat family, the positional calls and
+    the rest of the file surface, so such a trace holds no file's
+    path. The lifecycle is always on: `exec` and `attach` events
+    still name the executable, and a unix socket's `bind` and
+    `connect` its path.
+  - *Dropped in the kernel.* Nine of those calls take any
+    descriptor. Their enter handlers judge it, right behind the
+    scope gate, and send nothing for one that is surely no socket
+    (`internal/c/fdfilter.c`); the exit of such a call sends nothing
+    either. With the `ipc` family on, a FIFO passes too, since a
+    pipe's read, write and close are how that family sees its data.
+    `dup2` and `dup3` pass when either descriptor does: the new
+    number may be a socket the call closes. Rejected: filtering in
+    the correlator, which the owner ruled out and which pays #25's
+    per-record cost for every file call first; attaching only
+    socket-specific calls, which loses every stream that uses
+    `read` and `write` (a JVM's).
+  - *Fail open, and no exit without its enter.* A call is dropped
+    only if its enter could judge the descriptor and could leave its
+    verdict for the exit; otherwise both records are sent. A number
+    with no file behind it (EBADF) counts as no socket. Nothing is
+    counted as lost for a dropped call: the run asked not to see it.
+  - *The verdict's way to the exit.* An exit sees only the return
+    value, so the enter writes the verdict under the thread's id into
+    the enter-state map every exit hook already looks up
+    (`emit_event` 2). A socket's call therefore pays the walk at its
+    enter and nothing more; a dropped call pays one hash write and
+    its delete in place of two ring records and their user-space
+    handling. Rejected: a map of its own (one more lookup on every
+    passing exit), the fold's per-thread state (read and write only,
+    and only with aggregation on), judging again at the exit (the
+    descriptor is not there, and after `close` neither is the file).
+    The three were weighed by what they add to a passing call, not
+    each built and timed.
+  - *Cost, measured* (2026-12-09, a busy laptop on 7.3 and a Rocky
+    9.9 guest on it;
+    [laptop](../../testing/sockets/data-calls.md#the-descriptor-filter-of-a-network-only-run-task-gv4-2026-12-09),
+    [el9](../../testing/el9/network-only.md)). Of a child's 300,000
+    file writes and 300,000 socket writes, unfolded, the default run
+    sends 1,280,027 records to user space and the network-only run
+    600,019, on both kernels, none lost. In the traced process a
+    dropped file write was 276 to 455 ns cheaper than a traced
+    unfolded one on the laptop (typed walk) and about equal on el9
+    (probe-read walk; the rounds spread by more than the modes
+    differ), and no cheaper than a folded one on either. A socket
+    write showed no difference outside the spread. So the gain is
+    the tracer's: records it no longer reads, correlates and writes.
+    Its CPU time per record was not measured again (#25 has it).
+  - *Markers.* The scenario markers are opens, so such a trace has
+    none. `iormesh normalize -bracket` on it fails saying that the
+    session traced no files; the suite's network-only test
+    normalizes the whole trace instead, which with files off holds
+    only the scenario's network I/O.
+  - *The trace says so.* The session header gains `families`, set
+    when the run's families are not the default pair (so a default
+    trace is what older readers accept). `iormeshctl show health`
+    prints them on the session's line with `file I/O not traced`,
+    and the run says it when it starts: no reader should take
+    missing file events for a process that touched no file.
+  - *Controller.* `-no-trace-families=file` is a per-project tracer
+    flag like any other (`iormeshctl add … HOST
+    -no-trace-families=file`), passed to every start and to a pod's
+    run. A host that `expand` enrolls gets no pass-through flags,
+    this one included, as before: it traces files until the operator
+    registers it otherwise.
+  - *Limits, documented rather than engineered away.* A descriptor
+    passed over a unix socket or inherited is judged like any other,
+    by what it is at the call. The opt-in `poll` and `zerocopy`
+    families are not filtered: `epoll_ctl` on a file descriptor and
+    `sendfile` from a file are reported as before. A verdict whose
+    exit the kernel skipped (#64) can cost the thread's next call of
+    that syscall its exit record.

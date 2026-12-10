@@ -219,7 +219,8 @@ func enterConstForHandler(name string, isEnter bool) string {
 }
 
 // renderHandlerPrologue writes everything ahead of the ring-buffer reserve: the
-// scope gate, the TCP socket registration of connect and accept
+// scope gate, the descriptor filter of a run without the file family
+// (renderFdFilterHook), the TCP socket registration of connect and accept
 // (renderSockOwnerHook), the per-tid enter/exit hook (for io_uring_register with its
 // registered-ring capture around it, renderRingFdsHook), and - for the
 // path-capturing kinds and the output-path and output-handle syscalls
@@ -244,6 +245,7 @@ func renderHandlerPrologue(b *strings.Builder, h handlerSpec) {
 	b.WriteString("    if (filter(&pid, &tid))\n")
 	b.WriteString("        return 0;\n")
 	b.WriteString("\n")
+	renderFdFilterHook(b, h)
 	renderSockOwnerHook(b, name)
 	renderSyscallHook(b, h)
 	b.WriteString("\n")

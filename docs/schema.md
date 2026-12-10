@@ -39,7 +39,10 @@ of this version; older traces have none and read as before. Task hs4
 appended the optional `args.program` of a `skipped_runs` drop (decision
 #64): a trace of a session whose kernel skipped program runs has it, so
 an older strict reader rejects that trace; a trace without skips has none
-and reads as before.
+and reads as before. Task gv4 appended the optional `families` of the
+session header (decision #72), set only by a session whose event
+families are not the default pair: an older strict reader rejects such a
+trace; a default session's header is unchanged.
 
 ## Parts
 
