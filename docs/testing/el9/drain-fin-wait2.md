@@ -145,8 +145,8 @@ assumption that failed.
 after 3 s, and the test still requires its close record with the
 other 98, inside the same 15 s. With this change alone (the fin
 build, 50 runs, `fin-alone-1.log`): no attempt of 100 left a second
-socket in FIN_WAIT2, against 35 of 78 before. 14 of the 50 runs still failed, each on three inconclusive
-attempts: cause 2.
+socket in FIN_WAIT2, against 35 of 78 before. 14 of the 50 runs
+still failed, each on three inconclusive attempts: cause 2.
 
 ## Cause 2: softirqs on top of the target's own runs
 
