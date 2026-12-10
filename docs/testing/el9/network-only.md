@@ -108,7 +108,9 @@ embedded. They were staged with `internal/testdata/btf/` under
    the default families with the filter off, and the change does not
    touch the accept snapshot; that the failure is older than this
    change was not shown, since no build without the change ran in
-   this guest.
+   this guest. Task pv4 ran that control in another el9 guest:
+   [no failure in 246 runs](sockseq-stress.md), with either build,
+   so the cause stays unknown.
 6. **A real client and server.** `python3 -m http.server` and a
    python client that fetches a file three times and reads a file
    itself, both targets of one `iormesh run -pid`, once by default

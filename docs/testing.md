@@ -149,6 +149,11 @@ then open only the part you need.
     host and in a PID namespace; the four filter tests 6 of 6; the
     records it saves and what a dropped call costs; a real client
     and server traced both ways.
+  - [`TestSockSeqStress` on el9, with a control (task pv4,
+    2026-12-10)](testing/el9/sockseq-stress.md) — gv4's one failure
+    did not come back in 246 runs (73,800 rounds), half with the build
+    before gv4: the cause stays unknown; `TestDrainMarkAfterEnd`
+    failed in 3 of 6 whole-binary runs with both builds (task wv4).
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.
