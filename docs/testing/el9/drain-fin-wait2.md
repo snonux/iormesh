@@ -25,8 +25,8 @@ cause can decide a run:
 **The guest**: a long-running Rocky 9.9 VM (bhyve), not a guest of
 this task's (nothing installed, started or reconfigured in it):
 kernel 5.14.0-741.29.1.el9_9.x86_64, 4 CPUs, SELinux enforcing
-(`guest-before.txt`), clocksource `hpet`
-([4.4 µs a read](network-only-tracer-cpu.md)). One run at a time;
+(`guest-before.txt`); its clocksource is `hpet`, as measured in
+[task qv4](network-only-tracer-cpu.md) (4.4 µs a read). One run at a time;
 the load averages before and after each series are in `series.log`.
 
 **The binaries**: the `./internal` test binary, built statically on
@@ -145,8 +145,7 @@ assumption that failed.
 after 3 s, and the test still requires its close record with the
 other 98, inside the same 15 s. With this change alone (the fin
 build, 50 runs, `fin-alone-1.log`): no attempt of 100 left a second
-socket in FIN_WAIT2, and in 44 of them 1 to 8 closes came after the
-mark. 14 of the 50 runs still failed, each on three inconclusive
+socket in FIN_WAIT2, against 35 of 78 before. 14 of the 50 runs still failed, each on three inconclusive
 attempts: cause 2.
 
 ## Cause 2: softirqs on top of the target's own runs
@@ -221,7 +220,8 @@ connect) and uw4 (the exit record's class).
 - Whether a run with the fix ever took cause 1's path: the test
   does not log how late a close came, and steering makes the window
   smaller (the acknowledgement is processed on another CPU). The fin
-  build's 44 attempts are the evidence that the setting works.
+  build's 100 attempts without a second FIN_WAIT2 socket, against
+  35 of 78 before, are the evidence that the setting works.
 - Cause 2's rate on other el9 hosts. A clock that is cheap to read
   (`tsc`, `kvm-clock`) makes the program's run short; decision #71
   has the figures of such hosts. The product is unchanged: an exit
@@ -234,7 +234,8 @@ connect) and uw4 (the exit record's class).
 - `mage testRace` under the laptop's 6 GiB cap: every package up to
   `internal/redact` passes, `./internal` among them, then
   `internal/release` is killed at the cap (alone, too; task ww4). It
-  builds nothing this change touches.
+  builds nothing this change touches. That run's output is not among
+  the kept logs.
 - aarch64.
 
 ## Removal

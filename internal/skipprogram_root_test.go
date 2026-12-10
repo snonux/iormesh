@@ -372,8 +372,9 @@ func connectsSteered(cpus *unix.CPUSet, rpsCPU int, dir string, timeout time.Dur
 
 // skipCPUs splits the CPUs the process may run on (its main thread's
 // affinity) into the one the receive side is steered to, the highest
-// (the state spinner's, or the guard holder's), and the others, for the
-// connecting thread. ok is false with fewer than two.
+// (the state spinner's, the guard holder's, or the drain test's
+// holder's), and the others, for the connecting thread or the drain
+// test's target. ok is false with fewer than two.
 func skipCPUs() (holder int, others unix.CPUSet, ok bool, err error) {
 	if err := unix.SchedGetaffinity(os.Getpid(), &others); err != nil {
 		return 0, others, false, err
