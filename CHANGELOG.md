@@ -8,6 +8,8 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Added
 
 - `mage release` also writes the four controller-only binaries,

@@ -79,7 +79,7 @@ func Artifacts(arch string) []string {
 	return release.Artifacts(arch)
 }
 
-// ArchiveName is arch's archive at ver, e.g. iormesh-0.2.0-amd64.tar.gz;
+// ArchiveName is arch's archive at ver, e.g. iormesh-0.3.0-amd64.tar.gz;
 // its entries sit under the same name without the suffix.
 func ArchiveName(ver, arch string) string {
 	return archiveDir(ver, arch) + ".tar.gz"
@@ -90,7 +90,7 @@ func archiveDir(ver, arch string) string {
 }
 
 // ControllerName is the controller-only download for goos and arch at
-// ver, e.g. iormeshctl-0.2.0-darwin-arm64: the archive's
+// ver, e.g. iormeshctl-0.3.0-darwin-arm64: the archive's
 // iormeshctl-<os>-<arch> with the version in its name, since outside an
 // archive nothing else says which release a lone binary is.
 func ControllerName(ver, goos, arch string) string {

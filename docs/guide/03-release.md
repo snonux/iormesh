@@ -19,9 +19,9 @@ is for which machine:
 
 | File | Holds | For |
 |---|---|---|
-| `iormesh-0.2.0-amd64.tar.gz` | tracer, agent jar, controllers | x86_64 Linux hosts; an x86_64 Linux or Intel Mac laptop |
-| `iormesh-0.2.0-arm64.tar.gz` | tracer, agent jar, controllers | arm64 Linux hosts; an arm64 Linux or Apple silicon laptop |
-| `iormeshctl-0.2.0-<os>-<arch>` | the controller only | a laptop: `linux` or `darwin` (macOS), `amd64` or `arm64` |
+| `iormesh-0.3.0-amd64.tar.gz` | tracer, agent jar, controllers | x86_64 Linux hosts; an x86_64 Linux or Intel Mac laptop |
+| `iormesh-0.3.0-arm64.tar.gz` | tracer, agent jar, controllers | arm64 Linux hosts; an arm64 Linux or Apple silicon laptop |
+| `iormeshctl-0.3.0-<os>-<arch>` | the controller only | a laptop: `linux` or `darwin` (macOS), `amd64` or `arm64` |
 | `SHA256SUMS` | checksums of all of these | |
 
 Take the archive of your hosts' arch: this chapter signs and
@@ -29,13 +29,13 @@ deploys from it. A controller-only binary is the same bytes as
 the one in the archive and cannot deploy by itself (no tracer, no
 agent jar); it is for a laptop of another OS or CPU than the
 archive's — an Apple silicon Mac driving x86_64 hosts takes the
-amd64 archive and `iormeshctl-0.2.0-darwin-arm64`. Then check and
+amd64 archive and `iormeshctl-0.3.0-darwin-arm64`. Then check and
 unpack (`tar` is a controller prerequisite,
 [chapter 2](02-prerequisites.md#the-laptop-the-controller)):
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS   # the files you have
-tar -xzf iormesh-0.2.0-amd64.tar.gz
+tar -xzf iormesh-0.3.0-amd64.tar.gz
 ```
 
 Run for this guide on the output of `mage releaseUntagged podman`
@@ -67,7 +67,7 @@ published jar's `Created-By` names, [build.md](../build/signing-releases.md#rele
 signature, next, is what deploy trusts from then on.
 
 **Checkpoint:** `sha256sum -c` prints `OK` for the archive;
-`iormesh-0.2.0-amd64/` holds `iormesh-linux-amd64`,
+`iormesh-0.3.0-amd64/` holds `iormesh-linux-amd64`,
 `iormesh-agent.jar`, `iormeshctl-{linux,darwin}-amd64`,
 `CHANGELOG.md` and `LICENSE`. An untagged test build (`mage
 releaseUntagged`, decisions.md #40) also holds an `UNTAGGED` note
@@ -88,7 +88,7 @@ never a release.
 With the controller you just unpacked, no terminal needed:
 
 ```sh
-cd iormesh-0.2.0-amd64
+cd iormesh-0.3.0-amd64
 ./iormeshctl-linux-amd64 keygen -key ~/.minisign/iormesh.key
 ```
 
@@ -186,7 +186,7 @@ next to it; `LICENSE` has none.
 
 Install the controller for your laptop (on an Apple silicon Mac,
 `iormeshctl-darwin-arm64` from the arm64 archive, or the
-controller-only download `iormeshctl-0.2.0-darwin-arm64`), then
+controller-only download `iormeshctl-0.3.0-darwin-arm64`), then
 check
 builds with it, still in the release directory:
 

@@ -62,8 +62,8 @@ Outputs come from three places, and each one says which:
 - **A test golden** — a file in `internal/ctl/testdata/` the test
   suite compares the program's real output against.
 
-A recorded output keeps the version its run printed: runs made
-before the first published release, 0.2.0, show `0.1.0`.
+A recorded output keeps the version its run printed, `0.1.0` or
+`0.2.0` for runs made before those releases' successors.
 
 Commands that contact a host (`bootstrap -apply`, `deploy`,
 `status`, `collect`, `ensure`, `rm`) were **not** run for this

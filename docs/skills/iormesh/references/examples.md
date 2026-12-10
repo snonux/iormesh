@@ -3,7 +3,7 @@
 Worked examples of the rule in [SKILL.md](../SKILL.md), section 2.
 Names follow the guide: the controller is the laptop, `app1` and
 `app2` are Rocky 9.9 hosts with the SSH user `ops`, the signed
-release is in `~/iormesh-0.2.0-amd64`. Use the user's names.
+release is in `~/iormesh-0.3.0-amd64`. Use the user's names.
 
 ## Automatic mode: deploy
 
@@ -13,7 +13,7 @@ You send:
 Step 8: start tracing on app1 and app2 (guide chapter 5)
 Runs on: the laptop; contacts: app1, app2 over SSH
 Commands:
-  1. iormeshctl deploy -dist ~/iormesh-0.2.0-amd64 app1 app2
+  1. iormeshctl deploy -dist ~/iormesh-0.3.0-amd64 app1 app2
   2. iormeshctl status
 Changes: on app1 and app2, may upgrade the installed tracer, and
   starts the root sessions iormesh-shop.service and
@@ -42,7 +42,7 @@ You send the same explanation, but end with what the user types:
 
 ```text
 Approve? If yes, type on the laptop:
-  iormeshctl deploy -dist ~/iormesh-0.2.0-amd64 app1 app2
+  iormeshctl deploy -dist ~/iormesh-0.3.0-amd64 app1 app2
   iormeshctl status
 and paste me the whole output of both.
 ```
@@ -59,7 +59,7 @@ the host:
 Step 7: the first install of the tracer on app1 (guide chapter 4)
 Runs on: the laptop; contacts: nothing (bootstrap only prints)
 Commands:
-  1. iormeshctl bootstrap -dist ~/iormesh-0.2.0-amd64 -user ops app1
+  1. iormeshctl bootstrap -dist ~/iormesh-0.3.0-amd64 -user ops app1
 Changes: nothing
 Data leaving this machine: the printed steps go to my model provider
 Success: a list of steps ending in "sudo -n /opt/iormesh/bin/iormesh status"
