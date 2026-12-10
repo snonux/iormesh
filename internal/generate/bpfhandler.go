@@ -6,7 +6,9 @@
 // hooks (renderTCPSeqHook, task xe4; the msghdr calls too, sendmmsg and
 // recvmmsg through mmsg.c, task oh4); handlers read their context as the
 // raw_syscalls record they are tail-called with (handlerCtxStruct, task lb4);
-// renderSyscallHook's comment no longer cites restart.c (task pf4).
+// renderSyscallHook's comment no longer cites restart.c (task pf4); the plain
+// exit hook is rendered by renderPlainExitHook (fdfilter.go), which puts the
+// descriptor filter's verdict ahead of the clock read (task xv4).
 
 package generate
 
@@ -258,6 +260,9 @@ func renderHandlerPrologue(b *strings.Builder, h handlerSpec) {
 // calling bpf_ktime_get_boot_ns(). The hook's duration and the pair's ev->time
 // delta are then the same two instants. (In ior the restart fold's RESUME
 // record also carries that time; iormesh does not lift the fold, task pf4.)
+// The exit of a call the descriptor filter judges asks for the enter's
+// verdict ahead of that read, so a dropped call reads no clock
+// (renderPlainExitHook, fdfilter.go; task xv4).
 func renderSyscallHook(b *strings.Builder, h handlerSpec) {
 	switch {
 	case h.ringFds != nil:
@@ -291,8 +296,7 @@ func renderSyscallHook(b *strings.Builder, h handlerSpec) {
 	case h.takesPendingFilename():
 		renderTakingExitHook(b, h)
 	default:
-		b.WriteString(clockReadLine)
-		fmt.Fprintf(b, "    if (!ior_on_syscall_exit(tid, %s, ctx->ret, now))\n", h.enterName)
+		fmt.Fprintf(b, "    if (!%s)\n", renderPlainExitHook(b, h))
 		b.WriteString("        return 0;\n")
 	}
 }

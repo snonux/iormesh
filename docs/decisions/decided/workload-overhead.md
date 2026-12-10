@@ -354,6 +354,17 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     passing exit), the fold's per-thread state (read and write only,
     and only with aggregation on), judging again at the exit (the
     descriptor is not there, and after `close` neither is the file).
+    Amended 2026-12-10 (task xv4): the exit handlers of the nine
+    calls do that lookup themselves, ahead of their clock read, and
+    return on the verdict, so a dropped call reads no clock at
+    either end; a call that passes goes on with the state the
+    lookup found and still pays one lookup. Its exit time is read
+    after the lookup, where it was read before it: still the
+    handler's one reading, taken before anything is sent. No record
+    of a trace changes. Before, a dropped call's exit read the
+    clock and then found the verdict, which is cheap where the
+    clocksource is `tsc` and was most of a dropped call's cost
+    where it is `hpet` (below).
     The three were weighed by what they add to a passing call, not
     each built and timed.
   - *Cost, measured* (2026-12-09, a busy laptop on 7.3 and a Rocky
@@ -383,9 +394,18 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     compare with no earlier run; there a dropped call also cost the
     JVM about 4 µs less than a traced one (7.4 against 11.4 µs added
     per call), which by the code is the enter handler's clock read
-    (inferred; the exit still reads the clock before it finds the
-    verdict, task xv4). A workload mixing file and socket I/O was
-    not measured.
+    (inferred). Task xv4 (2026-12-10) then took the exit's clock
+    read off a dropped call and measured both builds in that guest,
+    medians of 7 runs
+    ([record](../../testing/el9/dropped-exit-clock.md)): a dropped
+    call added 0.66 µs to the JVM where it had added 7.51 µs (1
+    thread; 0.66 against 6.55 µs at 4), the burst's wall time under
+    a network-only tracer was 1.6 times the untraced one where it
+    had been 7.5 times, and a traced call (11.5 µs), the tracer's
+    CPU and the events did not change. On a laptop with `tsc`
+    (kernel 7.3) the two builds did not differ outside the spread;
+    an el9 guest with `tsc` was not measured. A workload mixing
+    file and socket I/O was not measured.
   - *Markers.* The scenario markers are opens, so such a trace has
     none. `iormesh normalize -bracket` on it fails saying that the
     session traced no files; the suite's network-only test

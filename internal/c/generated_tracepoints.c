@@ -9646,8 +9646,12 @@ int handle_sys_exit_dup3(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_DUP3, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    if (!ior_on_syscall_exit(tid, SYS_ENTER_DUP3, ctx->ret, now))
+    if (!ior_on_syscall_exit_judged(tid, SYS_ENTER_DUP3, ctx->ret, now, state))
         return 0;
 
     struct ret_event *ev = bpf_ringbuf_reserve(&event_map, sizeof(struct ret_event), 0);
@@ -9710,8 +9714,12 @@ int handle_sys_exit_dup2(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_DUP2, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    if (!ior_on_syscall_exit(tid, SYS_ENTER_DUP2, ctx->ret, now))
+    if (!ior_on_syscall_exit_judged(tid, SYS_ENTER_DUP2, ctx->ret, now, state))
         return 0;
 
     struct ret_event *ev = bpf_ringbuf_reserve(&event_map, sizeof(struct ret_event), 0);
@@ -9774,8 +9782,12 @@ int handle_sys_exit_dup(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_DUP, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    if (!ior_on_syscall_exit(tid, SYS_ENTER_DUP, ctx->ret, now))
+    if (!ior_on_syscall_exit_judged(tid, SYS_ENTER_DUP, ctx->ret, now, state))
         return 0;
 
     struct ret_event *ev = bpf_ringbuf_reserve(&event_map, sizeof(struct ret_event), 0);
@@ -10319,8 +10331,12 @@ int handle_sys_exit_fcntl(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_FCNTL, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    if (!ior_on_syscall_exit(tid, SYS_ENTER_FCNTL, ctx->ret, now))
+    if (!ior_on_syscall_exit_judged(tid, SYS_ENTER_FCNTL, ctx->ret, now, state))
         return 0;
 
     struct ret_event *ev = bpf_ringbuf_reserve(&event_map, sizeof(struct ret_event), 0);
@@ -12501,8 +12517,12 @@ int handle_sys_exit_read(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_READ, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    int emits = ior_on_syscall_exit(tid, SYS_ENTER_READ, ctx->ret, now);
+    int emits = ior_on_syscall_exit_judged(tid, SYS_ENTER_READ, ctx->ret, now, state);
     if (!iormesh_rw_on_exit(ctx, pid, tid, SYS_ENTER_READ, ctx->ret, now, emits))
         return 0;
 
@@ -12573,8 +12593,12 @@ int handle_sys_exit_write(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_WRITE, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    int emits = ior_on_syscall_exit(tid, SYS_ENTER_WRITE, ctx->ret, now);
+    int emits = ior_on_syscall_exit_judged(tid, SYS_ENTER_WRITE, ctx->ret, now, state);
     if (!iormesh_rw_on_exit(ctx, pid, tid, SYS_ENTER_WRITE, ctx->ret, now, emits))
         return 0;
 
@@ -12763,8 +12787,12 @@ int handle_sys_exit_readv(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_READV, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    if (!ior_on_syscall_exit(tid, SYS_ENTER_READV, ctx->ret, now))
+    if (!ior_on_syscall_exit_judged(tid, SYS_ENTER_READV, ctx->ret, now, state))
         return 0;
 
     if (iormesh_seq_on_exit(pid, tid, SYS_EXIT_READV, now, ctx->ret, IORMESH_SEQ_RECV))
@@ -12830,8 +12858,12 @@ int handle_sys_exit_writev(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_WRITEV, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    if (!ior_on_syscall_exit(tid, SYS_ENTER_WRITEV, ctx->ret, now))
+    if (!ior_on_syscall_exit_judged(tid, SYS_ENTER_WRITEV, ctx->ret, now, state))
         return 0;
 
     if (iormesh_seq_on_exit(pid, tid, SYS_EXIT_WRITEV, now, ctx->ret, IORMESH_SEQ_SEND))
@@ -14918,8 +14950,12 @@ int handle_sys_exit_close(struct trace_event_raw_sys_exit___iormesh *ctx) {
     if (filter(&pid, &tid))
         return 0;
 
+    struct syscall_enter_state *state = ior_exit_enter_state(tid);
+    if (ior_exit_was_filtered(tid, SYS_ENTER_CLOSE, state))
+        return 0;
+
     __u64 now = bpf_ktime_get_boot_ns();
-    if (!ior_on_syscall_exit(tid, SYS_ENTER_CLOSE, ctx->ret, now))
+    if (!ior_on_syscall_exit_judged(tid, SYS_ENTER_CLOSE, ctx->ret, now, state))
         return 0;
 
     struct ret_event *ev = bpf_ringbuf_reserve(&event_map, sizeof(struct ret_event), 0);

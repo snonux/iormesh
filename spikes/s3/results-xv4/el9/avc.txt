@@ -1,0 +1,11 @@
+# captured 2026-12-10T23:22:39Z; the guest clock is two hours ahead of UTC, so its today began at 22:00 UTC, before the staging
+$ ausearch --input-logs -m avc -ts today | tail -3
+<no matches>
+
+$ ausearch --input-logs -m avc -ts today | grep -c type=AVC
+0
+
+$ ls /opt; ls -d /run/iormesh /tmp/hsperfdata_root
+rh
+ls: cannot access '/run/iormesh': No such file or directory
+ls: cannot access '/tmp/hsperfdata_root': No such file or directory

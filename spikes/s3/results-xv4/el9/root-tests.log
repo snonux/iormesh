@@ -1,0 +1,28 @@
+# captured 2026-12-10T22:53:13Z, kernel 5.14.0-741.29.1.el9_9.x86_64
+$ sha256sum internal.test
+9dea8c38f6314f12abc598107c67313c6734a5f7b3a9b09e3c032c813326272f  internal.test
+
+$ TMPDIR=/opt/iormesh-xv4/tmp ./internal.test -test.v -test.count=1 -test.run ^(TestFdFilterSocketsOnly|TestFdFilterKeepsPipesWithIPC|TestFdFilterOffByDefault|TestFdFilterKeepsFolds|TestEl9RecordLayout|TestLoaderAttachesEveryFamily)$
+=== RUN   TestEl9RecordLayout
+    btf_root_test.go:104: record loads with el9 BTF map[handle_raw_sys_enter:[16] handle_raw_sys_exit:[16] handle_sys_enter_close:[24] handle_sys_exit_close:[24]], with host BTF map[handle_raw_sys_enter:[16] handle_raw_sys_exit:[16] handle_sys_enter_close:[24] handle_sys_exit_close:[24]]
+--- PASS: TestEl9RecordLayout (0.64s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (4.97s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (2.46s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (2.51s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (4.98s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (2.52s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (2.46s)
+=== RUN   TestFdFilterOffByDefault
+--- PASS: TestFdFilterOffByDefault (2.49s)
+=== RUN   TestFdFilterKeepsFolds
+--- PASS: TestFdFilterKeepsFolds (2.60s)
+=== RUN   TestLoaderAttachesEveryFamily
+--- PASS: TestLoaderAttachesEveryFamily (2.25s)
+PASS
+exit=0

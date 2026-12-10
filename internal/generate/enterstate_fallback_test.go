@@ -3,7 +3,9 @@
 // the enter hooks call; rwagg_harness_test.go drives the real one. The
 // restart fold's stand-ins are gone with restart.c (task pf4). The harness
 // takes IORMESH_EMIT_FILTERED from maps.h and has a "filtered" command, a
-// scenario and a mutation for the descriptor filter's verdict (task gv4).
+// scenario and a mutation for the descriptor filter's verdict (task gv4);
+// "exitj" is the exit of the filtered calls, which asks for the verdict
+// before the hook (task xv4).
 
 package generate
 
@@ -45,8 +47,12 @@ var accountingFunctions = []string{
 	"ior_on_syscall_enter_impl",
 	"ior_on_syscall_enter",
 	"ior_on_syscall_enter_stateful",
+	"ior_exit_enter_state",
+	"ior_exit_was_filtered",
+	"ior_on_syscall_exit_state",
 	"ior_on_syscall_exit_impl",
 	"ior_on_syscall_exit",
+	"ior_on_syscall_exit_judged",
 	"ior_on_syscall_exit_take_filename",
 	"ior_on_syscall_exit_take_filenames",
 	"ior_on_syscall_exit_take_handle",
@@ -203,6 +209,16 @@ int main(void) {
             printf("emit=%%d\n", ior_on_syscall_enter_stateful(a, b, c));
         } else if (!strcmp(cmd, "exit") && scanf("%%llu %%llu %%lld %%llu", &a, &b, &ret, &d) == 4) {
             printf("emit=%%d\n", ior_on_syscall_exit(a, b, ret, d));
+        } else if (!strcmp(cmd, "exitj") && scanf("%%llu %%llu %%lld %%llu", &a, &b, &ret, &d) == 4) {
+            /* The exit of a call the descriptor filter judges, as its
+             * generated handler runs it: one lookup, the verdict, and only
+             * for a call that was not dropped the clock read (clock=1) and
+             * the hook on the state that lookup found. */
+            struct syscall_enter_state *s = ior_exit_enter_state(a);
+            if (ior_exit_was_filtered(a, b, s))
+                printf("dropped clock=0\n");
+            else
+                printf("emit=%%d clock=1\n", ior_on_syscall_exit_judged(a, b, ret, d, s));
         } else if (!strcmp(cmd, "exitf") && scanf("%%llu %%llu %%lld %%llu", &a, &b, &ret, &d) == 4) {
             /* The path handlers' exit: the out pointers start as garbage, so a
              * stateless or foreign-entry exit must write the 0 itself. */
@@ -500,6 +516,27 @@ var accountingScenarios = []accountingScenario{
 		{"filtered 1 100", accOK}, {"exitf 1 100 0 6000", "emit=0 p1=0"}, {"state 1", "nostate"},
 		{"filtered 1 100", accOK}, {"exit 1 200 0 6000", accEmit1}, {"state 1", "nostate"},
 	}},
+	// Task xv4: the exits of the filtered calls ask for the verdict before
+	// they read the clock. A dropped call returns there, unsent, uncounted
+	// and without a clock read, and takes the verdict with it; every other
+	// case goes on to the hook with the state that one lookup found and
+	// behaves as the plain exit does: no entry (rate 1, the stateless
+	// emit), a sampled entry of its own with its duration, and a foreign
+	// entry - another syscall's verdict too - dropped and stateless.
+	{name: "judged exit drops a filtered call before the clock", steps: []accountingStep{
+		{"rate 100 0", accOK}, {"rate 300 4", accOK},
+		{"filtered 1 200", accOK}, {"exitj 1 200 0 6000", "dropped clock=0"},
+		{"state 1", "nostate"}, {"agg 200", accAggNone},
+		{"exitj 1 200 0 6000", "emit=1 clock=1"},
+		{"filtered 1 100", accOK}, {"exitj 1 100 0 6000", "dropped clock=0"}, {"agg 100", accAggNone},
+		{"enter 1 100 1000", accEmit0}, {"exitj 1 100 -2 6000", "emit=0 clock=1"}, {"state 1", "nostate"},
+		{"agg 100", "count=1 errors=1 total=5000 min=5000 max=5000 hist=0,1,0,0,0,0,0,0"},
+		{"rand 0", accOK}, {"enter 1 300 1000", accEmit1}, {"exitj 1 300 0 6000", "emit=1 clock=1"},
+		{"agg 300", accAggNone},
+		{"filtered 1 100", accOK}, {"exitj 1 200 0 6000", "emit=1 clock=1"}, {"state 1", "nostate"},
+		{"filtered 1 200", accOK}, {"exitj 1 100 0 6000", "emit=0 clock=1"}, {"state 1", "nostate"},
+		{"agg 100", "count=1 errors=1 total=5000 min=5000 max=5000 hist=0,1,0,0,0,0,0,0"},
+	}},
 	// A non-stateful rate-1 enter writes no entry (task 2s2), so there is
 	// nothing to stash into and nothing to take.
 	{name: "no pointers without a rate-1 entry", steps: []accountingStep{
@@ -630,6 +667,22 @@ func exitAccountingMutations() map[string][2]string {
 		"filtered verdict ignored": {
 			"if (state->emit_event == IORMESH_EMIT_FILTERED) {",
 			"if (0) {",
+		},
+		"judged exit ignores the verdict": {
+			"state->emit_event != IORMESH_EMIT_FILTERED)\n        return 0;",
+			"state->emit_event != IORMESH_EMIT_FILTERED || 1)\n        return 0;",
+		},
+		"judged exit takes another call's verdict": {
+			"if (!state || state->enter_trace_id != enter_trace_id || state->emit_event",
+			"if (!state || state->emit_event",
+		},
+		"judged exit leaves the verdict behind": {
+			"        return 0;\n    bpf_map_delete_elem(&syscall_enter_state_map, &tid);\n    return 1;",
+			"        return 0;\n    return 1;",
+		},
+		"judged exit looks the state up again": {
+			"return ior_on_syscall_exit_state(tid, enter_trace_id, ret, now, state, 0, 0, 0);",
+			"return ior_on_syscall_exit_state(tid, enter_trace_id, ret, now, 0, 0, 0, 0);",
 		},
 		"filtered verdict left behind": {
 			"if (state->emit_event == IORMESH_EMIT_FILTERED) {\n        bpf_map_delete_elem(&syscall_enter_state_map, &tid);",

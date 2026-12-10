@@ -1,0 +1,77 @@
+# captured 2026-12-10T22:59:23Z
+$ uname -r
+7.3.4-300.fc45.x86_64
+
+$ nproc
+8
+
+$ sh -c grep -m1 'model name' /proc/cpuinfo
+model name	: 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz
+
+$ systemd-detect-virt
+none
+
+$ free -g
+               total        used        free      shared  buff/cache   available
+Mem:              31           5           2           0          23          25
+Swap:             15          13           2
+
+$ uptime -s
+2026-12-05 23:53:13
+
+$ cat /proc/loadavg
+2.58 3.06 3.51 3/2175 2879770
+
+$ getenforce
+Disabled
+
+$ sh -c java -version
+openjdk version "25.0.5" 2026-10-20
+OpenJDK Runtime Environment (Red_Hat-25.0.5.0.8-3) (build 25.0.5+8)
+OpenJDK 64-Bit Server VM (Red_Hat-25.0.5.0.8-3) (build 25.0.5+8, mixed mode, sharing)
+
+$ df --output=fstype,size,avail /home/paul/tmp/claude/claude-1001/s/387087971530/scratchpad/xv4/laptop
+Type  1K-blocks     Avail
+btrfs 998523904 186599028
+
+$ cat /sys/devices/system/clocksource/clocksource0/current_clocksource
+tsc
+
+$ cat /sys/devices/system/clocksource/clocksource0/available_clocksource
+tsc acpi_pm 
+
+$ sh -c journalctl -k -b --no-pager --no-hostname -o short-monotonic | grep -i 'clocksource\|tsc' | grep -i 'unstable\|switched\|watchdog'
+
+$ taskset -c 0 python3 /home/paul/tmp/claude/claude-1001/s/387087971530/scratchpad/xv4/laptop/clockcost.py
+calls 200000
+empty call loop ns/call 45
+empty lambda loop ns/call 44
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 85
+getppid ns/call, empty call loop taken off 151
+
+$ taskset -c 0 python3 /home/paul/tmp/claude/claude-1001/s/387087971530/scratchpad/xv4/laptop/clockcost.py
+calls 200000
+empty call loop ns/call 43
+empty lambda loop ns/call 42
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 130
+getppid ns/call, empty call loop taken off 171
+
+$ taskset -c 0 python3 /home/paul/tmp/claude/claude-1001/s/387087971530/scratchpad/xv4/laptop/clockcost.py
+calls 200000
+empty call loop ns/call 43
+empty lambda loop ns/call 44
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 72
+getppid ns/call, empty call loop taken off 138
+
+$ sh -c cd '/home/paul/tmp/claude/claude-1001/s/387087971530/scratchpad/xv4/laptop/repo/bin' && sha256sum iormesh-before iormesh-after workload.jar cputime
+91d9333496f2640af353c376c15d83b75c45a088045f4478cf278c03bf0f709d  iormesh-before
+cea2fab54a6f6ccb8931c5fe255e5c5fbf119a6d2de4806dfbf376bdd87c6209  iormesh-after
+0050858dd31f692b586987b4fbbe9176bfc82baf589013e54d861b6e3197a833  workload.jar
+8d2a2adcb1c1b44cf48355fb0a00e9c91274d8d11f1021dd12a3cfb60ca91752  cputime
+
+$ /home/paul/tmp/claude/claude-1001/s/387087971530/scratchpad/xv4/laptop/repo/bin/iormesh-before version
+iormesh 0.3.0
+
+$ /home/paul/tmp/claude/claude-1001/s/387087971530/scratchpad/xv4/laptop/repo/bin/iormesh-after version
+iormesh 0.3.0
+

@@ -139,7 +139,9 @@ startup gate to its result line, and the loops' wall time:
   traced one. *Inferred*: the enter handler drops the call before
   its clock read, the exit handler reads the clock before it finds
   the enter's verdict, so a dropped call keeps one of the two reads.
-  Task xv4 is to look the verdict up first and measure it.
+  Task xv4 looked the verdict up first and measured it in this
+  guest: a dropped call then added 0.7 µs
+  ([dropped-exit-clock.md](dropped-exit-clock.md)).
 - So on this guest the network-only run was cheaper for the traced
   process too, by a third. gv4 found the two about equal on el9 on a
   guest with its own clock and busy host; the two guests' results do

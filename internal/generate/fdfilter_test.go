@@ -30,7 +30,8 @@ func TestFdFilterCoversTheSharedCalls(t *testing.T) {
 // TestFdFilterHookInCommittedHandlers pins where the committed artifact
 // calls fdfilter.c's hook (decision #72, task gv4): once in the enter
 // handler of each filtered call and nowhere else - no exit handler, whose
-// verdict comes through the per-tid exit hook - right behind the scope
+// verdict comes through the per-tid enter state
+// (TestFdFilterVerdictBeforeTheExitClock) - right behind the scope
 // gate and ahead of the clock read and every other hook, so a dropped call
 // does none of their work; dup2 and dup3 pass both descriptors.
 func TestFdFilterHookInCommittedHandlers(t *testing.T) {
@@ -75,6 +76,47 @@ func TestFdFilterHookOnlyForSharedCalls(t *testing.T) {
 		renderFdFilterHook(&b, handlerSpec{name: name, isEnter: strings.HasPrefix(name, "sys_enter_")})
 		if b.Len() != 0 {
 			t.Errorf("%s renders %q, want nothing", name, b.String())
+		}
+	}
+}
+
+// TestFdFilterVerdictBeforeTheExitClock pins the exit side of the filter
+// in the committed artifact (task xv4): the exit handler of each filtered
+// call looks its enter's verdict up and returns for a dropped call before
+// it reads the clock, so a dropped call reads no clock at either end, and
+// what follows judges the state that one lookup found instead of looking
+// it up again. No other exit handler has the check: only these nine enters
+// can leave a verdict under their own trace id.
+func TestFdFilterVerdictBeforeTheExitClock(t *testing.T) {
+	artifact, err := readGeneratedTracepointsC()
+	if err != nil {
+		t.Fatalf("read generated tracepoints C: %v", err)
+	}
+	for _, call := range []string{"ior_exit_enter_state(", "ior_exit_was_filtered(", "ior_on_syscall_exit_judged("} {
+		if got := strings.Count(artifact, call); got != len(fdFilterArgs) {
+			t.Errorf("artifact calls %s %d times, want %d", call, got, len(fdFilterArgs))
+		}
+	}
+	for syscall := range fdFilterArgs {
+		name := "sys_exit_" + syscall
+		body := handlerBody(t, artifact, name)
+		enter := "SYS_ENTER_" + strings.ToUpper(syscall)
+		order := []string{
+			"if (filter(&pid, &tid))",
+			"    struct syscall_enter_state *state = ior_exit_enter_state(tid);\n",
+			"    if (ior_exit_was_filtered(tid, " + enter + ", state))\n        return 0;\n",
+			clockReadLine,
+			"ior_on_syscall_exit_judged(tid, " + enter + ", ctx->ret, now, state)",
+			"bpf_ringbuf_reserve(",
+		}
+		last := -1
+		for _, part := range order {
+			at := strings.Index(body, part)
+			if at < 0 || at < last {
+				t.Errorf("%s: %q is missing or out of order (at %d, after %d):\n%s", name, part, at, last, body)
+				break
+			}
+			last = at
 		}
 	}
 }

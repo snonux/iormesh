@@ -1,6 +1,8 @@
 // Adapted from ior internal/generate/clockread_test.go @ b21afc50328c.
 // Changes: the enter hook may be ior_on_rw_syscall_enter, the folded kinds'
-// variant (rwagg.c, M2 step 11).
+// variant (rwagg.c, M2 step 11); the exit hook may be
+// ior_on_syscall_exit_judged, whose handler looks the enter state up and
+// asks ior_exit_was_filtered before the clock read (task xv4).
 
 package generate
 
@@ -26,14 +28,16 @@ var handlerSplit = regexp.MustCompile(`(?m)^/// (sys_\w+) is a struct `)
 var enterHookCall = regexp.MustCompile(`ior_on_(rw_)?syscall_enter(_stateful)?\(`)
 
 // enterHookWithNow and exitHookWithNow match the enter/exit hook calls that
-// are passed the handler's single timestamp. The exit hook has three variants:
-// the plain one, and the two that also hand back the pending filename(s) from
-// their single enter-state lookup (the argument after now is then an out
-// pointer, not the closing parenthesis).
+// are passed the handler's single timestamp. The exit hook has these
+// variants: the plain one, those that also hand back the pending filename(s)
+// or handle from their single enter-state lookup (the argument after now is
+// then an out pointer, not the closing parenthesis), and the one of the
+// descriptor filter's calls, which is handed the enter state its handler
+// looked up ahead of the clock read (ior_on_syscall_exit_judged, task xv4).
 var (
 	enterHookWithNow = regexp.MustCompile(`ior_on_(rw_)?syscall_enter(_stateful)?\(tid, \w+, now\)`)
-	exitHookCall     = regexp.MustCompile(`ior_on_syscall_exit(_take_filenames?|_take_handle)?\(`)
-	exitHookWithNow  = regexp.MustCompile(`ior_on_syscall_exit(_take_filenames?|_take_handle)?\(tid, \w+, ctx->ret, now[,)]`)
+	exitHookCall     = regexp.MustCompile(`ior_on_syscall_exit(_take_filenames?|_take_handle|_judged)?\(`)
+	exitHookWithNow  = regexp.MustCompile(`ior_on_syscall_exit(_take_filenames?|_take_handle|_judged)?\(tid, \w+, ctx->ret, now[,)]`)
 )
 
 // splitGeneratedHandlers returns each generated handler body keyed by its
@@ -101,15 +105,40 @@ func checkHandlerClockRead(name, body string) error {
 		if !exitHookWithNow.MatchString(body) {
 			return fmt.Errorf("%s: exit hook must be passed the handler's timestamp", name)
 		}
+		return checkExitVerdictBeforeClock(name, body, clockAt)
 	default:
 		return fmt.Errorf("%s: no enter/exit hook call", name)
 	}
 	return nil
 }
 
+// checkExitVerdictBeforeClock is the exit handlers' part of the contract
+// that the descriptor filter adds (task xv4): a handler that is handed the
+// enter state (ior_on_syscall_exit_judged) must have looked it up and
+// returned for a dropped call before its clock read, at clockAt, so that
+// a dropped call reads no clock; any other exit handler has neither call.
+func checkExitVerdictBeforeClock(name, body string, clockAt int) error {
+	lookupAt := strings.Index(body, "ior_exit_enter_state(tid)")
+	verdictAt := strings.Index(body, "    if (ior_exit_was_filtered(tid, ")
+	if !strings.Contains(body, "ior_on_syscall_exit_judged(") {
+		if lookupAt >= 0 || verdictAt >= 0 {
+			return fmt.Errorf("%s: looks the enter state up without handing it to the exit hook", name)
+		}
+		return nil
+	}
+	if lookupAt < 0 || verdictAt < lookupAt {
+		return fmt.Errorf("%s: the exit hook is handed a state no verdict was asked of", name)
+	}
+	if verdictAt > clockAt {
+		return fmt.Errorf("%s: the clock is read before the enter's verdict is known", name)
+	}
+	return nil
+}
+
 // TestGenerateHandlersReadTheClockOnce checks freshly generated output for
-// every hook variant: returning enter, exit, noreturn enter and the open
-// kinds with faulted-filename recovery.
+// every hook variant: returning enter, exit (read's and close's ask the
+// descriptor filter's verdict first, mmap's is the plain one), noreturn
+// enter and the open kinds with faulted-filename recovery.
 func TestGenerateHandlersReadTheClockOnce(t *testing.T) {
 	pairs := []struct{ enter, exit string }{
 		{FormatRead, FormatExitRead},
@@ -175,6 +204,11 @@ func TestSyscallHooksDoNotReadTheClock(t *testing.T) {
 		"ior_on_syscall_enter_impl":     "(__u32 tid, __u32 enter_trace_id, __u64 now, int keep_state)",
 		"ior_on_noreturn_syscall_enter": "(__u32 enter_trace_id)",
 		"ior_on_syscall_exit":           "(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now)",
+		"ior_on_syscall_exit_state": "(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now, " +
+			"struct syscall_enter_state *state, __u64 *pending_filename, __u64 *pending_filename2, __u64 *enter_ns)",
+		"ior_on_syscall_exit_judged": "(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now, " +
+			"struct syscall_enter_state *state)",
+		"ior_exit_was_filtered": "(__u32 tid, __u32 enter_trace_id, struct syscall_enter_state *state)",
 		"ior_on_syscall_exit_impl": "(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now, " +
 			"__u64 *pending_filename, __u64 *pending_filename2, __u64 *enter_ns)",
 		"ior_on_syscall_exit_take_filename": "(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now, " +
@@ -222,6 +256,9 @@ func TestCheckHandlerClockReadRejectsViolations(t *testing.T) {
 	if enter == "" || exit == "" || noreturn == "" || taking == "" {
 		t.Fatal("fixture is missing the enter, exit or noreturn handler")
 	}
+	if !strings.Contains(exit, "ior_on_syscall_exit_judged(") || strings.Contains(taking, "_judged(") {
+		t.Fatal("fixture shape changed: read's exit is the judged one, openat's is not")
+	}
 	for name, body := range handlers {
 		if err := checkHandlerClockRead(name, body); err != nil {
 			t.Fatalf("fixture is not valid to begin with: %v", err)
@@ -249,15 +286,27 @@ type clockReadViolation struct {
 // clockReadViolations is the mutation table of
 // TestCheckHandlerClockReadRejectsViolations, kept apart from the test so the
 // test body stays short. Each entry rewrites one of the four valid fixture
-// handlers (a plain enter, a plain exit, a noreturn enter and a
-// pointer-taking exit) into a shape the checker must reject; a mutation whose
+// handlers (a plain enter, the exit of a call the descriptor filter judges,
+// a noreturn enter and a pointer-taking exit) into a shape the checker must
+// reject; a mutation whose
 // anchor text no longer matches returns the handler unchanged, which the test
 // reports as a fixture change rather than as an accepted violation.
 func clockReadViolations(enter, exit, noreturn, taking string) []clockReadViolation {
 	return []clockReadViolation{
 		{"second read for ev->time", strings.Replace(enter, "ev->time = now;", "ev->time = bpf_ktime_get_boot_ns();", 1)},
 		{"no clock read at all", strings.Replace(exit, clockReadLine, "    __u64 now = 0;\n", 1)},
-		{"hook not given the timestamp", strings.Replace(exit, "ctx->ret, now)", "ctx->ret)", 1)},
+		{"hook not given the timestamp", strings.Replace(exit, "ctx->ret, now, state)", "ctx->ret, state)", 1)},
+		{"verdict asked after the clock read", strings.Replace(
+			strings.Replace(exit, clockReadLine, "", 1),
+			"    struct syscall_enter_state *state", clockReadLine+"    struct syscall_enter_state *state", 1)},
+		{"clock read between the lookup and the verdict", strings.Replace(
+			strings.Replace(exit, clockReadLine, "", 1),
+			"    if (ior_exit_was_filtered(", clockReadLine+"    if (ior_exit_was_filtered(", 1)},
+		{"judged hook without the verdict", strings.Replace(exit,
+			"    if (ior_exit_was_filtered(tid, SYS_ENTER_READ, state))\n        return 0;\n\n", "", 1)},
+		{"plain hook after a lookup", strings.Replace(exit,
+			"ior_on_syscall_exit_judged(tid, SYS_ENTER_READ, ctx->ret, now, state)",
+			"ior_on_syscall_exit(tid, SYS_ENTER_READ, ctx->ret, now)", 1)},
 		{"pointer-taking hook not given the timestamp", strings.Replace(taking, "ctx->ret, now, &", "ctx->ret, 0, &", 1)},
 		{"pointer-taking hook before the clock read", strings.Replace(
 			strings.Replace(taking, clockReadLine, "", 1),
@@ -265,7 +314,7 @@ func clockReadViolations(enter, exit, noreturn, taking string) []clockReadViolat
 		{"enter hook not given the timestamp", strings.Replace(enter, ", now)", ")", 1)},
 		{"clock read after the hook", strings.Replace(
 			strings.Replace(exit, clockReadLine, "", 1),
-			"        return 0;\n\n    struct", "        return 0;\n"+clockReadLine+"\n    struct", 1)},
+			"        return 0;\n\n    if (iormesh_seq_on_exit", "        return 0;\n"+clockReadLine+"\n    if (iormesh_seq_on_exit", 1)},
 		{"clock read before filter", strings.Replace(
 			strings.Replace(enter, clockReadLine, "", 1),
 			"    __u32 pid, tid;\n", "    __u32 pid, tid;\n"+clockReadLine, 1)},

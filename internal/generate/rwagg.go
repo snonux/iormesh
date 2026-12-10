@@ -44,10 +44,12 @@ func renderRWEnterHook(b *strings.Builder, h handlerSpec) {
 // in-flight markers whatever it is, then folds a held call (no exit record)
 // or lets the exit through, having sent a held call's owed enter first. It
 // takes ctx because that owed enter sends the stack and Java mark records
-// the enter handler skipped when it held the call (task ti4).
+// the enter handler skipped when it held the call (task ti4). A call the
+// descriptor filter dropped at its enter returns before all of this and
+// before the clock read (renderPlainExitHook): its enter never reached
+// iormesh_rw_on_enter, so there are no markers of it to clear.
 func renderRWExitHook(b *strings.Builder, h handlerSpec) {
-	b.WriteString(clockReadLine)
-	fmt.Fprintf(b, "    int emits = ior_on_syscall_exit(tid, %s, ctx->ret, now);\n", h.enterName)
+	fmt.Fprintf(b, "    int emits = %s;\n", renderPlainExitHook(b, h))
 	fmt.Fprintf(b, "    if (!iormesh_rw_on_exit(ctx, pid, tid, %s, ctx->ret, now, emits))\n", h.enterName)
 	b.WriteString("        return 0;\n")
 }

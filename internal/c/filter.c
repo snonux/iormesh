@@ -14,7 +14,10 @@
 // followed word counts as none once the drain switch is set
 // (iormesh_following, task nq4); ior_count_ringbuf_drop adds atomically
 // (task nu4); the exit hook drops, unsent and uncounted, a call the
-// descriptor filter dropped at its enter (fdfilter.c, task gv4).
+// descriptor filter dropped at its enter (fdfilter.c, task gv4); the exit
+// hook is split into its lookup (ior_exit_enter_state) and its work on the
+// state (ior_on_syscall_exit_state), so that the filtered calls' exits can
+// ask ior_exit_was_filtered before they read the clock (task xv4).
 
 //+build ignore
 
@@ -440,9 +443,41 @@ static __always_inline int ior_on_noreturn_syscall_enter(__u32 enter_trace_id) {
     return 0;
 }
 
-// ior_on_syscall_exit_impl is the one exit hook. It looks the per-tid enter
-// state up exactly once and, when the caller passes pending_filename /
-// pending_filename2 (the path-capturing handlers), hands the stashed user
+// ior_exit_enter_state is the exit side's one lookup of the per-tid enter
+// state, for the exit handlers that must know the enter's verdict before
+// they read the clock (the nine calls of the descriptor filter, below).
+// Every other exit handler calls a hook that does the lookup itself
+// (ior_on_syscall_exit_impl).
+static __always_inline struct syscall_enter_state *ior_exit_enter_state(__u32 tid) {
+    return bpf_map_lookup_elem(&syscall_enter_state_map, &tid);
+}
+
+// ior_exit_was_filtered reports whether state, which ior_exit_enter_state
+// found for tid, is the verdict of a call the descriptor filter dropped at
+// its enter (fdfilter.c, a run without the file family; decision #72), and
+// takes the verdict with it. The exit handlers of the nine filtered calls
+// ask it before they read the clock (internal/generate/fdfilter.go, task
+// xv4): a dropped call sends nothing, so it needs no time, and where a
+// clock read is dear (an hpet clocksource: microseconds) that read was
+// most of what a dropped call cost the traced process. The exit is not
+// counted in the aggregate either, which is for calls sampling suppressed.
+//
+// Only an entry of this syscall counts. A verdict another syscall left is a
+// foreign entry like any other and stays for ior_on_syscall_exit_judged,
+// which drops it and treats the exit as stateless. Such an entry is written
+// only with the filter on, so in every other run this is a NULL test (rate
+// 1 writes no state for these calls) or two compares.
+static __always_inline int ior_exit_was_filtered(__u32 tid, __u32 enter_trace_id,
+                                                 struct syscall_enter_state *state) {
+    if (!state || state->enter_trace_id != enter_trace_id || state->emit_event != IORMESH_EMIT_FILTERED)
+        return 0;
+    bpf_map_delete_elem(&syscall_enter_state_map, &tid);
+    return 1;
+}
+
+// ior_on_syscall_exit_state is the exit hook's work on the enter state its
+// caller looked up (NULL: none). When the caller passes pending_filename /
+// pending_filename2 (the path-capturing handlers), it hands the stashed user
 // pointers back from that same lookup, so a path-capturing exit costs one
 // syscall_enter_state_map lookup instead of one for the hook plus one per
 // stash slot (task 0t2).
@@ -462,12 +497,12 @@ static __always_inline int ior_on_noreturn_syscall_enter(__u32 enter_trace_id) {
 // clock read the enter handler also stamped its enter record with. Only
 // name_to_handle_at's exit asks (ior_on_syscall_exit_take_handle); it is 0 on
 // the stateless path, like the pointers.
-static __always_inline int ior_on_syscall_exit_impl(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now,
-                                                    __u64 *pending_filename, __u64 *pending_filename2,
-                                                    __u64 *enter_ns) {
+static __always_inline int ior_on_syscall_exit_state(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now,
+                                                     struct syscall_enter_state *state,
+                                                     __u64 *pending_filename, __u64 *pending_filename2,
+                                                     __u64 *enter_ns) {
     __u64 duration;
     __u8 emit_event = 1;
-    struct syscall_enter_state *state;
 
     if (pending_filename)
         *pending_filename = 0;
@@ -476,7 +511,6 @@ static __always_inline int ior_on_syscall_exit_impl(__u32 tid, __u32 enter_trace
     if (enter_ns)
         *enter_ns = 0;
 
-    state = bpf_map_lookup_elem(&syscall_enter_state_map, &tid);
     if (!state)
         return ior_stateless_exit_emits(enter_trace_id);
     // A different syscall's leftover entry says nothing about this one: drop
@@ -491,7 +525,9 @@ static __always_inline int ior_on_syscall_exit_impl(__u32 tid, __u32 enter_trace
     // without the file family): its exit is not sent, and not counted in
     // the aggregate either, which is for calls sampling suppressed. Such an
     // entry is written only with the filter on, so every other run takes
-    // the branch never.
+    // the branch never. The generated exit handlers of the filtered calls
+    // have returned on it before they came here (ior_exit_was_filtered);
+    // the branch stays for any caller that did not ask first.
     if (state->emit_event == IORMESH_EMIT_FILTERED) {
         bpf_map_delete_elem(&syscall_enter_state_map, &tid);
         return 0;
@@ -544,10 +580,33 @@ static __always_inline int ior_on_syscall_exit_impl(__u32 tid, __u32 enter_trace
     return emit_event != 0;
 }
 
+// ior_on_syscall_exit_impl is the one exit hook of the handlers that read
+// the clock first: it looks the per-tid enter state up exactly once and
+// hands it to ior_on_syscall_exit_state, which see for the out pointers.
+static __always_inline int ior_on_syscall_exit_impl(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now,
+                                                    __u64 *pending_filename, __u64 *pending_filename2,
+                                                    __u64 *enter_ns) {
+    return ior_on_syscall_exit_state(tid, enter_trace_id, ret, now, ior_exit_enter_state(tid),
+                                     pending_filename, pending_filename2, enter_ns);
+}
+
 // ior_on_syscall_exit is the exit hook of every handler that recovers no
 // pending filename.
 static __always_inline int ior_on_syscall_exit(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now) {
     return ior_on_syscall_exit_impl(tid, enter_trace_id, ret, now, 0, 0, 0);
+}
+
+// ior_on_syscall_exit_judged is ior_on_syscall_exit for the exit handlers of
+// the descriptor filter's nine calls, which looked the enter state up
+// themselves (ior_exit_enter_state) and returned for a dropped call
+// (ior_exit_was_filtered) before they read the clock: it goes on with that
+// state, so such an exit still costs one lookup. now is read after the
+// lookup there, not before it as in every other exit handler; it is still
+// the handler's one clock read, taken before anything is sent, and both the
+// duration here and ev->time use it.
+static __always_inline int ior_on_syscall_exit_judged(__u32 tid, __u32 enter_trace_id, __s64 ret, __u64 now,
+                                                      struct syscall_enter_state *state) {
+    return ior_on_syscall_exit_state(tid, enter_trace_id, ret, now, state, 0, 0, 0);
 }
 
 // ior_on_syscall_exit_take_filename is the exit hook of the path-capturing

@@ -10,6 +10,14 @@ decisions; this file only summarises.
 
 ### Changed
 
+- In a run with `-no-trace-families file`, the exit of a call the
+  descriptor filter dropped no longer reads the clock: its handler
+  looks the enter's verdict up first (decision #72, amended; task
+  xv4). No trace changes. On an el9 guest whose clocksource is
+  `hpet` a dropped file read or write added 0.7 µs to the traced
+  JVM where it had added 6.6 to 7.5 µs; on a laptop with `tsc` the
+  two builds did not differ outside the runs' spread
+  (docs/testing/el9/dropped-exit-clock.md).
 - A host that `iormeshctl expand -apply` enrolls inherits the
   family flags (`-trace-families`, `-no-trace-families`) of the
   project that revealed it, so the peers of a network-only project

@@ -167,6 +167,12 @@ then open only the part you need.
     else: 1.80 µs of tracer CPU per event by default, unfolded, and
     0.09 s in all for the network-only run's 3 events; the guest's
     `hpet` clock makes the absolute figures its own.
+  - [A dropped call's exit reads no clock (task xv4,
+    2026-12-10)](testing/el9/dropped-exit-clock.md) — the exit of a
+    call the descriptor filter dropped looks the verdict up before
+    its clock read: in the same guest a dropped call then added
+    0.66 µs to the JVM where it had added 7.51 µs; no difference
+    outside the spread on a laptop with `tsc`.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

@@ -19,14 +19,23 @@
 // The exit of such a call must stay silent too, and an exit handler sees
 // only the return value. The verdict therefore travels by tid in
 // syscall_enter_state_map, as an entry whose emit_event is
-// IORMESH_EMIT_FILTERED (maps.h): every exit hook already looks that map up
-// once (ior_on_syscall_exit_impl, filter.c), so a call that passes the
-// filter - a socket's - pays the walk at its enter and nothing at its exit,
-// and a dropped one pays one hash write, and the delete at its exit, in
-// place of two ring records. A map of its own would have added a lookup to
-// every passing exit. The exit hook neither sends nor counts a filtered
-// call (the kernel aggregate is for calls sampling suppressed), and nothing
-// is counted as lost: the run asked not to see it.
+// IORMESH_EMIT_FILTERED (maps.h): every exit handler already looks that map
+// up once (filter.c), so a call that passes the filter - a socket's - pays
+// the walk at its enter and nothing at its exit, and a dropped one pays one
+// hash write, and the lookup and delete at its exit, in place of two ring
+// records. A map of its own would have added a lookup to every passing
+// exit. The exit neither sends nor counts a filtered call (the kernel
+// aggregate is for calls sampling suppressed), and nothing is counted as
+// lost: the run asked not to see it.
+//
+// The exit of a dropped call reads no clock either (task xv4). The nine
+// exit handlers do that lookup themselves, ahead of their clock read, and
+// return on the verdict (ior_exit_enter_state and ior_exit_was_filtered,
+// filter.c); a call that passes goes on with the state the lookup found
+// (ior_on_syscall_exit_judged), so it still pays one lookup. A dropped read
+// or write returns before iormesh_rw_on_exit as well: its enter returned
+// before iormesh_rw_on_enter, so the fold has nothing of this call to
+// settle or clear.
 //
 // Fail open. A call is dropped only when both sides hold: the enter could
 // judge the descriptor, and its verdict was written. A walk that cannot say

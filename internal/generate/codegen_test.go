@@ -1,6 +1,9 @@
 // Adapted from ior internal/generate/codegen_test.go @ b21afc50328c.
 // Changes: the openat2 test no longer checks ior's docs/output.md; a comment
-// names iormesh.bpf.c; handlers take the raw_syscalls ctx flavor (task lb4).
+// names iormesh.bpf.c; handlers take the raw_syscalls ctx flavor (task lb4);
+// read's exit hook is ior_on_syscall_exit_judged, and the exit hook's work
+// is checked in ior_on_syscall_exit_state, its lookup in the callers (task
+// xv4).
 
 package generate
 
@@ -3012,8 +3015,11 @@ func TestEnterConstForHandler(t *testing.T) {
 func TestExitHandlerPassesEnterTraceID(t *testing.T) {
 	output := generateFromPair(t, FormatRead, FormatExitRead)
 
-	requireContains(t, output, "ior_on_syscall_exit(tid, SYS_ENTER_READ, ctx->ret, now)")
-	if strings.Contains(output, "ior_on_syscall_exit(tid, SYS_EXIT_READ") {
+	// read is one of the descriptor filter's calls: its exit asks for the
+	// enter's verdict and hands the state on (task xv4), both by the enter ID.
+	requireContains(t, output, "ior_exit_was_filtered(tid, SYS_ENTER_READ, state)")
+	requireContains(t, output, "ior_on_syscall_exit_judged(tid, SYS_ENTER_READ, ctx->ret, now, state)")
+	if strings.Contains(output, "(tid, SYS_EXIT_READ") {
 		t.Error("exit handler must pass the enter trace ID, not the exit trace ID")
 	}
 }
@@ -3039,10 +3045,10 @@ func TestExitHandlerDoesNotRelyOnIDAdjacency(t *testing.T) {
 	}
 
 	output := GenerateTracepointsC(formats)
-	if strings.Contains(output, "ior_on_syscall_exit(tid, SYS_EXIT_") {
+	if strings.Contains(output, "(tid, SYS_EXIT_") {
 		t.Error("generated exit handler passes exit trace ID; should pass enter trace ID to avoid adjacency dependency")
 	}
-	requireContains(t, output, "ior_on_syscall_exit(tid, SYS_ENTER_READ, ctx->ret, now)")
+	requireContains(t, output, "ior_on_syscall_exit_judged(tid, SYS_ENTER_READ, ctx->ret, now, state)")
 }
 
 func syntheticPair(syscall string) string {
@@ -4270,34 +4276,39 @@ func checkFixupRecordLayout(t *testing.T, typesH string) {
 	}
 }
 
-// checkExitHookTakesPendingPointers pins the take inside ior_on_syscall_exit_impl
-// (task 0t2). It does the one enter-state lookup, and the contract that the
+// checkExitHookTakesPendingPointers pins the take inside the exit hook (task
+// 0t2). The hook does the one enter-state lookup, and the contract that the
 // former standalone take helpers had must hold inside it: a stale enter-state
 // entry belonging to a different syscall must not graft a foreign path onto
 // this pair, so the pointers are copied only after the enter_trace_id guard
 // (the mismatch branch leaves both outputs at their zero initialisation); they
 // are copied BEFORE the final bpf_map_delete_elem that removes the entry; and
-// the whole hook still does exactly one lookup. The zeroing is measured
-// against that lookup call, not against the guard: the missing-entry return
-// (`if (!state) return ...`) sits between the two, so zeroing placed after it
-// would still precede the guard while leaving a stateless exit's outputs
-// uninitialised.
+// the whole hook still does exactly one lookup.
+//
+// Since task xv4 the hook is two functions: ior_on_syscall_exit_impl looks
+// the state up (through ior_exit_enter_state, once) and
+// ior_on_syscall_exit_state works on it and looks nothing up, so that the
+// exits of the descriptor filter's calls can do the lookup themselves. The
+// zeroing is measured against the missing-entry return (`if (!state)`), not
+// against the guard: zeroing placed after that return would still precede
+// the guard while leaving a stateless exit's outputs uninitialised.
 func checkExitHookTakesPendingPointers(t *testing.T, filterC string) {
 	t.Helper()
-	start := strings.Index(filterC, "static __always_inline int ior_on_syscall_exit_impl(")
-	if start < 0 {
-		t.Fatal("filter.c must define ior_on_syscall_exit_impl")
+	code := stripCComments(filterC)
+	impl := extractCFunction(code, "ior_on_syscall_exit_impl")
+	lookup := extractCFunction(code, "ior_exit_enter_state")
+	body := extractCFunction(code, "ior_on_syscall_exit_state")
+	if impl == "" || lookup == "" || body == "" {
+		t.Fatal("filter.c must define ior_on_syscall_exit_impl, ior_exit_enter_state and ior_on_syscall_exit_state")
 	}
-	end := strings.Index(filterC[start:], "\n}\n")
-	if end < 0 {
-		t.Fatal("could not isolate ior_on_syscall_exit_impl")
+	const lookupCall = "bpf_map_lookup_elem(&syscall_enter_state_map"
+	if strings.Count(lookup, lookupCall) != 1 || strings.Count(impl, "ior_exit_enter_state(tid)") != 1 ||
+		strings.Contains(impl, lookupCall) || strings.Contains(body, lookupCall) ||
+		strings.Contains(body, "ior_exit_enter_state(") {
+		t.Errorf("the exit hook must do exactly one enter-state lookup, in ior_on_syscall_exit_impl:\n%s\n%s",
+			impl, lookup)
 	}
-	body := filterC[start : start+end]
-
-	if got := strings.Count(body, "bpf_map_lookup_elem(&syscall_enter_state_map"); got != 1 {
-		t.Errorf("ior_on_syscall_exit_impl does %d enter-state lookups, want exactly 1", got)
-	}
-	lookupAt := strings.Index(body, "bpf_map_lookup_elem(")
+	missingAt := strings.Index(body, "if (!state)")
 	guardAt := strings.Index(body, "if (state->enter_trace_id != enter_trace_id) {")
 	zeroAt := strings.Index(body, "*pending_filename = 0;")
 	zero2At := strings.Index(body, "*pending_filename2 = 0;")
@@ -4306,12 +4317,13 @@ func checkExitHookTakesPendingPointers(t *testing.T, filterC string) {
 	zeroNsAt := strings.Index(body, "*enter_ns = 0;")
 	takeNsAt := strings.Index(body, "*enter_ns = state->start_ns;")
 	deleteAt := strings.LastIndex(body, "bpf_map_delete_elem(&syscall_enter_state_map, &tid);")
-	if lookupAt < 0 || guardAt < 0 || zeroAt < 0 || zero2At < 0 || takeAt < 0 || take2At < 0 || deleteAt < 0 ||
+	if missingAt < 0 || guardAt < 0 || zeroAt < 0 || zero2At < 0 || takeAt < 0 || take2At < 0 || deleteAt < 0 ||
 		zeroNsAt < 0 || takeNsAt < 0 {
-		t.Fatalf("ior_on_syscall_exit_impl lacks the lookup, the guard, the zeroing, the takes or the delete:\n%s", body)
+		t.Fatalf("ior_on_syscall_exit_state lacks the missing-entry return, the guard, the zeroing, the takes "+
+			"or the delete:\n%s", body)
 	}
-	if zeroAt > lookupAt || zero2At > lookupAt || zeroNsAt > lookupAt {
-		t.Error("the pending outputs must be zeroed before the lookup so a stateless exit yields 0")
+	if zeroAt > missingAt || zero2At > missingAt || zeroNsAt > missingAt {
+		t.Error("the pending outputs must be zeroed before the missing-entry return so a stateless exit yields 0")
 	}
 	for _, at := range []int{takeAt, take2At, takeNsAt} {
 		if at < guardAt {

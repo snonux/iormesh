@@ -1,0 +1,83 @@
+# captured 2026-12-10T22:28:12Z
+$ uname -r
+5.14.0-741.29.1.el9_9.x86_64
+
+$ nproc
+4
+
+$ sh -c grep -m1 'model name' /proc/cpuinfo
+model name	: Intel(R) N100
+
+$ systemd-detect-virt
+bhyve
+
+$ free -g
+               total        used        free      shared  buff/cache   available
+Mem:              11           0           9           0           1          10
+Swap:              6           0           6
+
+$ uptime -s
+2026-12-08 11:12:56
+
+$ cat /proc/loadavg
+0.00 0.00 0.00 1/156 992263
+
+$ getenforce
+Enforcing
+
+$ sh -c java -version
+openjdk version "27.0.1.1" 2026-11-17
+OpenJDK Runtime Environment (Red_Hat-27.0.1.4.4-1) (build 27.0.1.1+4)
+OpenJDK 64-Bit Server VM (Red_Hat-27.0.1.4.4-1) (build 27.0.1.1+4, mixed mode, sharing)
+
+$ df --output=fstype,size,avail /opt/iormesh-xv4
+Type 1K-blocks    Avail
+xfs   64417792 43354804
+
+$ cat /sys/devices/system/clocksource/clocksource0/current_clocksource
+hpet
+
+$ cat /sys/devices/system/clocksource/clocksource0/available_clocksource
+hpet acpi_pm 
+
+$ sh -c journalctl -k -b --no-pager --no-hostname -o short-monotonic | grep -i 'clocksource\|tsc' | grep -i 'unstable\|switched\|watchdog'
+[    0.502535] kernel: clocksource: Switched to clocksource tsc-early
+[    3.712730] kernel: clocksource: Switched to clocksource tsc
+[    6.776439] kernel: clocksource: timekeeping watchdog on CPU0: Marking clocksource 'tsc' as unstable because the skew is too large:
+[    6.777725] kernel: tsc: Marking TSC unstable due to clocksource watchdog
+[    6.778081] kernel: TSC found unstable after boot, most likely due to broken BIOS. Use 'tsc=unstable'.
+[    7.461292] kernel: clocksource: Switched to clocksource hpet
+
+$ taskset -c 0 python3 /opt/iormesh-xv4/clockcost.py
+calls 200000
+empty call loop ns/call 64
+empty lambda loop ns/call 63
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 4275
+getppid ns/call, empty call loop taken off 453
+
+$ taskset -c 0 python3 /opt/iormesh-xv4/clockcost.py
+calls 200000
+empty call loop ns/call 63
+empty lambda loop ns/call 63
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 4314
+getppid ns/call, empty call loop taken off 444
+
+$ taskset -c 0 python3 /opt/iormesh-xv4/clockcost.py
+calls 200000
+empty call loop ns/call 63
+empty lambda loop ns/call 63
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 4306
+getppid ns/call, empty call loop taken off 436
+
+$ sh -c cd '/opt/iormesh-xv4/repo/bin' && sha256sum iormesh-before iormesh-after workload.jar cputime
+91d9333496f2640af353c376c15d83b75c45a088045f4478cf278c03bf0f709d  iormesh-before
+cea2fab54a6f6ccb8931c5fe255e5c5fbf119a6d2de4806dfbf376bdd87c6209  iormesh-after
+0050858dd31f692b586987b4fbbe9176bfc82baf589013e54d861b6e3197a833  workload.jar
+8d2a2adcb1c1b44cf48355fb0a00e9c91274d8d11f1021dd12a3cfb60ca91752  cputime
+
+$ /opt/iormesh-xv4/repo/bin/iormesh-before version
+iormesh 0.3.0
+
+$ /opt/iormesh-xv4/repo/bin/iormesh-after version
+iormesh 0.3.0
+

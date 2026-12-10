@@ -1,0 +1,50 @@
+# captured 2026-12-10T23:05:35Z
+$ ls /opt
+rh
+
+$ sh -c ls -d /run/iormesh /tmp/hsperfdata_root
+ls: cannot access '/run/iormesh': No such file or directory
+ls: cannot access '/tmp/hsperfdata_root': No such file or directory
+
+$ sh -c ls -A /tmp | wc -l
+12
+
+$ sh -c find /sys/fs/bpf -mindepth 1 | wc -l
+0
+
+$ sh -c bpftool prog show | grep -c '^[0-9]'
+12
+
+$ sh -c bpftool prog show | grep '^[0-9]' | cut -d' ' -f1-3
+3814627: cgroup_device 
+3814628: cgroup_skb 
+3814629: cgroup_skb 
+3814630: cgroup_device 
+3814631: cgroup_device 
+3814634: cgroup_skb 
+3814635: cgroup_skb 
+3814636: cgroup_device 
+3814637: cgroup_skb 
+3814638: cgroup_skb 
+3814639: cgroup_skb 
+3814640: cgroup_skb 
+
+$ sh -c pgrep -c 'iormesh|java|cputime|measure'
+0
+
+$ findmnt -n -o TARGET -t sysfs,bpf
+/sys
+└─/sys/fs/bpf
+
+$ getenforce
+Enforcing
+
+$ sysctl kernel.bpf_stats_enabled
+kernel.bpf_stats_enabled = 0
+
+$ cat /sys/devices/system/clocksource/clocksource0/current_clocksource
+hpet
+
+$ cat /proc/loadavg
+0.12 0.28 0.57 1/155 1100632
+

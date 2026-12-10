@@ -1,0 +1,27 @@
+# captured 2026-12-10T23:15:48Z; the guest clock is EET, two hours ahead of UTC
+$ uname -r; uptime -s
+5.14.0-741.29.1.el9_9.x86_64
+2026-12-08 11:12:56
+
+$ rpm -qa --last | head -12
+rpm-sign-4.16.1.3-45.el9_9.x86_64             Fri 11 Dec 2026 00:57:24 EET
+rpm-plugin-systemd-inhibit-4.16.1.3-45.el9_9.x86_64 Fri 11 Dec 2026 00:57:24 EET
+rpm-plugin-selinux-4.16.1.3-45.el9_9.x86_64   Fri 11 Dec 2026 00:57:24 EET
+rpm-plugin-audit-4.16.1.3-45.el9_9.x86_64     Fri 11 Dec 2026 00:57:24 EET
+rpm-devel-4.16.1.3-45.el9_9.x86_64            Fri 11 Dec 2026 00:57:24 EET
+rpm-build-4.16.1.3-45.el9_9.x86_64            Fri 11 Dec 2026 00:57:24 EET
+python3-rpm-4.16.1.3-45.el9_9.x86_64          Fri 11 Dec 2026 00:57:24 EET
+openssl-3.5.10-1.el9_9.x86_64                 Fri 11 Dec 2026 00:57:24 EET
+kernel-5.14.0-741.33.1.el9_9.x86_64           Fri 11 Dec 2026 00:57:24 EET
+cups-libs-2.3.3op2-42.el9_9.x86_64            Fri 11 Dec 2026 00:57:24 EET
+kernel-devel-5.14.0-741.33.1.el9_9.x86_64     Fri 11 Dec 2026 00:56:21 EET
+kernel-tools-5.14.0-741.33.1.el9_9.x86_64     Fri 11 Dec 2026 00:56:02 EET
+
+$ rpm -qa --last | grep -c "11 Dec 2026"
+30
+
+$ journalctl --no-hostname --since "2026-12-11 00:20:00" --until "2026-12-11 01:10:00" --no-pager -o short-iso | grep "Starting Unattended upgrade\|systemd\[1\]: Reexecuting\|systemd\[1\]: Reloading\|Finished Unattended upgrade"
+2026-12-11T00:55:01+0200 systemd[1]: Starting Unattended upgrade (Rocky daily mode)...
+2026-12-11T00:55:20+0200 systemd[1]: Reexecuting.
+2026-12-11T00:59:07+0200 systemd[1]: Reloading.
+2026-12-11T00:59:12+0200 systemd[1]: Finished Unattended upgrade (Rocky daily mode).

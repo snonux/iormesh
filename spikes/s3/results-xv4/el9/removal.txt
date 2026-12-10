@@ -1,0 +1,19 @@
+# before the removal, 2026-12-10T23:01:31Z
+$ ls -lA /run/iormesh /tmp/hsperfdata_root /opt/iormesh-xv4/tmp
+/opt/iormesh-xv4/tmp:
+total 0
+
+/run/iormesh:
+total 0
+-rw-------. 1 root root 0 Dec 11 00:28 follow.lock
+
+/tmp/hsperfdata_root:
+total 0
+
+$ pgrep -c iormesh|java|cputime|measure|internal.test
+0
+
+$ ausearch -m avc -ts today | tail -3
+
+$ rm -rf /opt/iormesh-xv4 /run/iormesh /tmp/hsperfdata_root
+exit=0

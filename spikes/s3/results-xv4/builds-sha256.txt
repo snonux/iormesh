@@ -1,0 +1,18 @@
+# sha256sum of the files staged on both hosts (repo/bin/) and of the BPF
+# objects the two tracers embed: internal/c/iormesh.bpf.o of a clean
+# worktree at 1776a2d (before) and of this tree (after).
+$ sha256sum cputime iormesh-after iormesh-before workload.jar
+8d2a2adcb1c1b44cf48355fb0a00e9c91274d8d11f1021dd12a3cfb60ca91752  cputime
+cea2fab54a6f6ccb8931c5fe255e5c5fbf119a6d2de4806dfbf376bdd87c6209  iormesh-after
+91d9333496f2640af353c376c15d83b75c45a088045f4478cf278c03bf0f709d  iormesh-before
+0050858dd31f692b586987b4fbbe9176bfc82baf589013e54d861b6e3197a833  workload.jar
+
+$ sha256sum bin/iormesh-static   # this tree, built again after the gates
+cea2fab54a6f6ccb8931c5fe255e5c5fbf119a6d2de4806dfbf376bdd87c6209  bin/iormesh-static
+
+$ sha256sum internal/c/iormesh.bpf.o   # before, then after
+78c86bdddc523ca83617818220964837b09aa6c8780e7ef37f97a361ff3fbc33  internal/c/iormesh.bpf.o
+f4f9f5b218858776d84833840e763b452569b8114f1ed46f75f04014fae646ab  internal/c/iormesh.bpf.o
+
+$ sha256sum bin/internal-static.test   # the root tests run in the guest
+9dea8c38f6314f12abc598107c67313c6734a5f7b3a9b09e3c032c813326272f  bin/internal-static.test
