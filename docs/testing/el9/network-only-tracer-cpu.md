@@ -12,25 +12,35 @@ decision #25's method. **On `syscall-burst` (1,000,000 file reads and
 writes) the default run's tracer spent 1.80 µs of CPU per event
 unfolded (1.44 µs at 4 threads); the network-only run's tracer got 3
 events and spent 0.09 s where the default spent 1.80 s. The guest's
-clock is `hpet`, at 4.3 µs a read, so the absolute figures are this
+clock is `hpet`, at 4.4 µs a read, so the absolute figures are this
 guest's and compare with no earlier run; the two modes compare with
 each other.**
 
 **The guest**: the long-running Rocky 9.9 VM the owner named for
-tasks pv4 and qv4 (bhyve, Intel N100, 4 vCPUs, 12 GiB, kernel
-5.14.0-741.29.1.el9_9.x86_64, preemption `voluntary`, SELinux
+tasks pv4 and qv4 (bhyve, Intel N100, 4 vCPUs, 11 GiB by `free -g`,
+kernel 5.14.0-741.29.1.el9_9.x86_64, preemption `voluntary`, SELinux
 enforcing, OpenJDK 27.0.1, work directory on xfs). Nothing was
-installed or changed in it. Its load average was 0.12 when the series
-began (pv4's runs had ended four minutes before) and 0.37 to 1.97
-during it, all of that the series' own burst and tracer.
+installed or changed in it. These facts and the clock's below are
+the output kept in `spikes/s3/results-qv4/guest-facts.txt`, taken
+again at 16:06 UTC the same day, three hours after the series, the
+guest not rebooted in between (up since 2026-12-08). Its load
+average was 0.12 when the series began (pv4's runs had ended four
+minutes before) and 0.37 to 1.97 during it, all of that the series'
+own burst and tracer (`log.txt` and the samples; pv4's end is in
+`pv4-log.txt`).
 
 **The clock.** The guest runs on the `hpet` clocksource: its kernel
-marked the TSC unstable at boot (`clocksource: Switched to
-clocksource hpet`; `available_clocksource` lists `hpet acpi_pm`
-only). A `clock_gettime(CLOCK_MONOTONIC)` from python cost 4.3 µs
-here and a `getppid` 0.5 µs (200,000 calls each, the loop's own time
-taken off). Every traced syscall's two handlers read the clock, so
-the traced process pays for it twice a call. The clocksource was not
+marked the TSC unstable seven seconds into the boot (`tsc: Marking
+TSC unstable due to clocksource watchdog`, then `clocksource:
+Switched to clocksource hpet`), and `available_clocksource` lists
+`hpet acpi_pm` only. A `clock_gettime(CLOCK_MONOTONIC)` from python
+cost 4.34, 4.37 and 4.41 µs in three runs and a `getppid` 0.43 to
+0.44 µs (`clockcost.py` beside the samples: 200,000 calls each, the
+empty loop's time taken off; load average 0.13). That is the
+measurement of 16:06; the one taken right after the series read
+4.3 µs and was not kept. Every traced syscall's two handlers read
+the clock, so the traced process pays for it twice a call. The
+clocksource was not
 changed: the guest is not this task's.
 
 **Method**: `spikes/s3/measure.sh`, mode `traced`, as task
@@ -40,8 +50,9 @@ script, `S3_TIME` a static build of `spikes/s3/cputime.c`, the tracer
 pinned to CPU 3 and the burst JVM to CPUs 0 to 2 (`S3_TRACER_CPU=3
 S3_LOAD_CPUS=0-2`). The tracer's figure is its own user and system
 CPU time from its ready file to its exit, load and attach left out
-(3.0 to 3.8 s of CPU here); its resolution is 10 ms, one clock tick of
-the `/proc` reading at the ready file. Four configurations in turn
+(3.0 to 3.8 s of CPU here). The reading at the ready file is
+`/proc`'s, in 10 ms ticks; the total is `cputime`'s `getrusage`,
+which is finer (one sample reads 1859 ms). Four configurations in turn
 per round, 7 rounds, so each figure below is the median of 7 runs
 with the range behind it:
 
@@ -53,10 +64,12 @@ with the range behind it:
 | network-only, folded | `-no-trace-families file` |
 
 The tracer is the static build of 1ddbed0 (SHA-256
-`64395d07...0a41d`), the workload jar `mage workloadBuild`'s of the
-same commit (`1204e79a...26e20`), both built on the 7.3 laptop,
-staged under `/opt/iormesh-pq4/repo` and their checksums compared in
-the guest. The samples are in `spikes/s3/results-qv4/` (one
+`64395d07...0a41d` as the build printed it, the line kept in
+`guest-facts.txt`), the workload jar `mage workloadBuild`'s of the
+same commit, both built on the 7.3 laptop and staged under
+`/opt/iormesh-pq4/repo`. Both files are gone; their comparison in
+the guest was read off the terminal and not kept. The samples are in
+`spikes/s3/results-qv4/` (one
 `samples.txt` per configuration, the rounds' files concatenated;
 `log.txt` has the load average before each call).
 
@@ -77,7 +90,7 @@ the guest. The samples are in `spikes/s3/results-qv4/` (one
   1,000,000 calls and the network-only trace holds 3 events in every
   run. A per-event figure means nothing there; the tracer's 0.06 to
   0.12 s is what it spends from ready to exit with nothing to read,
-  over a burst of 2.7 to 9.7 s. What that time is made of was not
+  over a burst of 2.6 to 9.7 s. What that time is made of was not
   measured.
 - Unfolded, the tracer's whole per-event cost goes with the file
   family: 1.80 s against 0.09 s at 1 thread, 1.44 s against 0.07 s
@@ -119,10 +132,10 @@ startup gate to its result line, and the loops' wall time:
 - A traced call cost the JVM 11.1 to 11.6 µs more than an untraced
   one, where ak4 measured a wall slowdown of 1.64× for the same
   burst: this guest's figure is its clock's. *Inferred* from the
-  code and the 4.3 µs a read: the enter and the exit handler each
+  code and the 4.4 µs a read: the enter and the exit handler each
   read the clock once (`bpf_ktime_get_boot_ns`, the generated
   handlers).
-- A dropped call still cost 6.5 to 7.4 µs, about 4 µs less than a
+- A dropped call still cost 6.5 to 7.4 µs, 4 to 5 µs less than a
   traced one. *Inferred*: the enter handler drops the call before
   its clock read, the exit handler reads the clock before it finds
   the enter's verdict, so a dropped call keeps one of the two reads.
@@ -149,23 +162,32 @@ startup gate to its result line, and the loops' wall time:
 After the last run `/opt/iormesh-pq4` was removed (binaries, logs,
 work directories), and with it two things the runs had made outside
 it: `/run/iormesh/follow.lock`, the tracer's lock file, with its
-directory, and the JVMs' empty `/tmp/hsperfdata_root`. The guest was
-then compared with what was noted before task pv4's first run:
+directory, and the JVMs' empty `/tmp/hsperfdata_root`. The checks
+made then, and the notes taken before task pv4's first run, were
+read off the terminal and not kept. What is kept is the state of the
+same checks at 16:06 UTC, after the review's clock measurement had
+staged `clockcost.py` under `/opt/iormesh-pq4` and removed it again
+(`guest-facts.txt`, "State after removal"):
 
-| Check | Before | After |
-|---|---|---|
-| `ls /opt` | `rh` | `rh` |
-| Entries under `/sys/fs/bpf` | 0 | 0 |
-| `bpftool prog show` | ids 47 to 58, `cgroup_device` and `cgroup_skb` | the same twelve |
-| `pgrep -c 'iormesh\|java\|internal.test\|cputime'` | | 0 |
-| `lo/queues/rx-0/rps_cpus` | `0` | `0` |
-| `findmnt -t sysfs,bpf` | `/sys`, `/sys/fs/bpf` | the same two |
-| Top-level cgroups | the systemd units and slices | the same, none named for iormesh |
-| Entries in `/tmp` | 10, `hsperfdata_root` among them | 9 |
-| `getenforce`, AVC denials today (`ausearch -m avc -ts today`) | `Enforcing` | `Enforcing`, 0 |
-| Load average | 0.00 | 0.26 one minute after, falling |
+| Check | At 16:06 UTC |
+|---|---|
+| `ls /opt` | `rh` |
+| Entries under `/sys/fs/bpf` | 0 |
+| `bpftool prog show` | twelve programs, ids 47 to 58, `cgroup_device` and `cgroup_skb` |
+| `pgrep -c 'iormesh\|java\|internal.test\|cputime'` | 0 |
+| `lo/queues/rx-0/rps_cpus` | `0` |
+| `findmnt -t sysfs,bpf` | `/sys` and `/sys/fs/bpf` |
+| Top-level cgroups | systemd's mounts, `init.scope`, `system.slice`, `user.slice` |
+| `/run/iormesh`, `/tmp/hsperfdata_root` | neither exists |
+| Entries in `/tmp` | 9 |
+| `getenforce`; AVC denials today (`ausearch -m avc -ts today`) | `Enforcing`; none |
+| `kernel.bpf_stats_enabled` | 0 |
+| Load average | 0.10 0.09 0.02 |
 
-No sysctl, SELinux setting, package or service was touched; the
+The program ids are those systemd loaded: the guest booted on
+2026-12-08 and nothing of the runs' is among them. That they are the
+same twelve as before the first run is the worker's note, not a kept
+log. No sysctl, SELinux setting, package or service was touched. The
 whole-binary runs of pv4 mount a sysfs in a mount namespace of their
-own and set `rps_cpus` on the loopback for one test, and both were
-back as before.
+own and one test sets `rps_cpus` on the loopback; the table shows
+`rps_cpus` at `0` and one sysfs mount.

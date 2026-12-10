@@ -1,0 +1,141 @@
+# Facts of the el9 guest of tasks pv4 and qv4, taken again for the review
+# of both (2026-12-10, some three hours after the measurements; the guest
+# had not been rebooted, see uptime -s). Raw output of the commands shown,
+# except that the guest's host name is cut from the journal lines and from
+# the volume's name. clockcost.py is beside this file.
+# captured 2026-12-10T16:06:11Z
+
+## The guest
+$ uname -r
+5.14.0-741.29.1.el9_9.x86_64
+
+$ nproc
+4
+
+$ sh -c grep -m1 'model name' /proc/cpuinfo
+model name	: Intel(R) N100
+
+$ systemd-detect-virt
+bhyve
+
+$ free -g
+               total        used        free      shared  buff/cache   available
+Mem:              11           0           9           0           1          10
+Swap:              6           0           6
+
+$ uptime
+ 18:06:11 up 2 days,  6:53,  0 users,  load average: 0.13, 0.09, 0.03
+
+$ uptime -s
+2026-12-08 11:12:56
+
+$ cat /sys/kernel/debug/sched/preempt
+none (voluntary) full 
+
+$ getenforce
+Enforcing
+
+$ sh -c java -version
+openjdk version "27.0.1.1" 2026-11-17
+OpenJDK Runtime Environment (Red_Hat-27.0.1.4.4-1) (build 27.0.1.1+4)
+OpenJDK 64-Bit Server VM (Red_Hat-27.0.1.4.4-1) (build 27.0.1.1+4, mixed mode, sharing)
+
+$ df -T /opt
+Filesystem                 Type 1K-blocks     Used Available Use% Mounted on
+/dev/mapper/rlm_<host>-root xfs   64417792 20992052  43425740  33% /
+
+## The clock
+$ cat /sys/devices/system/clocksource/clocksource0/current_clocksource
+hpet
+
+$ cat /sys/devices/system/clocksource/clocksource0/available_clocksource
+hpet acpi_pm 
+
+$ sh -c journalctl -k -b --no-pager -o short-monotonic | grep -i 'clocksource\|tsc' | grep -i 'unstable\|switched\|watchdog'
+[    0.502535] kernel: clocksource: Switched to clocksource tsc-early
+[    3.712730] kernel: clocksource: Switched to clocksource tsc
+[    6.776439] kernel: clocksource: timekeeping watchdog on CPU0: Marking clocksource 'tsc' as unstable because the skew is too large:
+[    6.777725] kernel: tsc: Marking TSC unstable due to clocksource watchdog
+[    6.778081] kernel: TSC found unstable after boot, most likely due to broken BIOS. Use 'tsc=unstable'.
+[    7.461292] kernel: clocksource: Switched to clocksource hpet
+
+$ cat /proc/loadavg
+0.13 0.09 0.03 1/156 256880
+
+$ taskset -c 0 python3 /opt/iormesh-pq4/clockcost.py
+calls 200000
+empty call loop ns/call 63
+empty lambda loop ns/call 63
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 4367
+getppid ns/call, empty call loop taken off 429
+
+$ cat /proc/loadavg
+0.13 0.09 0.03 1/156 256882
+
+$ taskset -c 0 python3 /opt/iormesh-pq4/clockcost.py
+calls 200000
+empty call loop ns/call 64
+empty lambda loop ns/call 63
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 4340
+getppid ns/call, empty call loop taken off 425
+
+$ cat /proc/loadavg
+0.13 0.09 0.03 1/156 256884
+
+$ taskset -c 0 python3 /opt/iormesh-pq4/clockcost.py
+calls 200000
+empty call loop ns/call 64
+empty lambda loop ns/call 63
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 4408
+getppid ns/call, empty call loop taken off 438
+
+## State after removal, captured 2026-12-10T16:06:27Z
+
+$ ls /opt
+rh
+
+$ sh -c ls -A /sys/fs/bpf | wc -l
+0
+
+$ sh -c bpftool prog show | grep '^[0-9]' | awk '{print $1 $2}' | tr '\n' ' '
+47:cgroup_device 48:cgroup_skb 49:cgroup_skb 50:cgroup_device 51:cgroup_device 52:cgroup_device 53:cgroup_skb 54:cgroup_skb 55:cgroup_skb 56:cgroup_skb 57:cgroup_skb 58:cgroup_skb 
+$ sh -c pgrep -c 'iormesh|java|internal.test|cputime'
+0
+
+$ cat /sys/class/net/lo/queues/rx-0/rps_cpus
+0
+
+$ sh -c findmnt -t sysfs,bpf -n
+/sys          sysfs  sysfs  rw,nosuid,nodev,noexec,relatime,seclabel
+└─/sys/fs/bpf bpf    bpf    rw,nosuid,nodev,noexec,relatime,mode=700
+
+$ sh -c ls /sys/fs/cgroup | grep -v '^cgroup\.\|^cpu\|^io\.\|^memory\.\|^misc\.' | tr '\n' ' '
+dev-hugepages.mount dev-mqueue.mount init.scope proc-sys-fs-binfmt_misc.mount sys-fs-fuse-connections.mount sys-kernel-config.mount sys-kernel-debug.mount sys-kernel-tracing.mount system.slice user.slice 
+$ sh -c ls -d /run/iormesh /tmp/hsperfdata_root
+ls: cannot access '/run/iormesh': No such file or directory
+ls: cannot access '/tmp/hsperfdata_root': No such file or directory
+
+$ sh -c ls /tmp | wc -l
+9
+
+$ getenforce
+Enforcing
+
+$ sh -c ausearch -m avc -ts today </dev/null | grep -c 'type=AVC'
+<no matches>
+0
+
+$ sysctl kernel.bpf_stats_enabled
+kernel.bpf_stats_enabled = 0
+
+$ cat /proc/loadavg
+0.10 0.09 0.02 1/158 257079
+
+
+## The laptop's build output of 2026-12-10 (sha256sum at the end of each
+## build, kept in the build's log; paths cut to the build's output dir)
+
+1e41ff807352b4a48e85d91734e18208c55989611fa0d00d3896a25015e5ff28  out/head/internal.test
+64395d076bfd11e2dc989b97b9ab5b8beaeceb3c623c8992fad5f7fdd9b0a41d  out/head/iormesh
+a394788bfb729c0a1df0a21413d94efd704bef23a79acaf36ea921f6fce5964f  out/ctl/internal.test
+0815d76af5a6b134725e0d8eeea0c1f2515709f7e3259186feedfabe9b7f41d0  out/ctl/iormesh

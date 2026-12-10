@@ -379,7 +379,7 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     none lost); the network-only run's trace held 3 events and its
     tracer spent 0.09 s and 0.07 s. Folded, the default: 0.20 s and
     0.40 s against 0.09 s and 0.09 s. That guest's clocksource is
-    `hpet` (4.3 µs a read), so the absolute figures are its own and
+    `hpet` (4.4 µs a read), so the absolute figures are its own and
     compare with no earlier run; there a dropped call also cost the
     JVM about 4 µs less than a traced one (7.4 against 11.4 µs added
     per call), which by the code is the enter handler's clock read

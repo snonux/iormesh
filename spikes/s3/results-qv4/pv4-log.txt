@@ -1,0 +1,10 @@
+head group exit=0 load_before=0.34 0.78 0.56 load_after=1.12 0.95 0.77 11:42:48
+ctl group exit=0 load_before=1.12 0.95 0.77 load_after=1.00 0.98 0.90 11:54:25
+ctl whole-1 exit=0 load_before=1.00 0.98 0.90 load_after=2.15 2.07 1.40 12:01:11
+head whole-2 exit=1 load_before=2.15 2.07 1.40 load_after=1.15 1.36 1.29 12:08:46
+ctl whole-2 exit=0 load_before=1.15 1.36 1.29 load_after=1.06 1.21 1.24 12:15:30
+head whole-3 exit=1 load_before=1.06 1.21 1.24 load_after=1.06 1.05 1.15 12:22:45
+ctl whole-3 exit=1 load_before=1.06 1.05 1.15 load_after=1.67 1.41 1.25 12:29:46
+head loaded exit=0 load_before=1.67 1.41 1.25 load_after=8.91 5.32 2.86 12:33:15
+ctl loaded exit=0 load_before=8.91 5.32 2.86 load_after=9.06 7.27 4.16 12:36:50
+done 12:36:50
