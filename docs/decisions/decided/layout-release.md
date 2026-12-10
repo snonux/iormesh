@@ -314,7 +314,7 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     host").
   - **Syscall numbers newer than x/sys.** The dispatch tables take
     their numbers from `golang.org/x/sys` at go.mod's version,
-    which ends at `listns` (470), as its v0.51.0 does. A syscall
+    which ends at `rseq_slice_yield` (471), as v0.51.0 does. A syscall
     no x/sys release has gets its number from
     `syscallNumbersBeyondXSys` (`internal/generate/sysnum.go`):
     `fchroot` is 472 on both arches, read from the laptop's

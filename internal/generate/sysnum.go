@@ -45,7 +45,7 @@ var syscallAliases = map[string]string{
 //
 //   - fchroot, 472: Linux 7.3, read from the generation host's
 //     asm/unistd_64.h and asm-generic/unistd.h (the arm64 table); x/sys
-//     v0.51.0 ends at listns, 470.
+//     v0.51.0 ends at rseq_slice_yield, 471.
 var syscallNumbersBeyondXSys = map[string]int{
 	"fchroot": 472,
 }
