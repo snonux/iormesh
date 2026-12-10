@@ -21,7 +21,9 @@ decisions; this file only summarises.
   alone, and `read`, `write`, `readv`, `writev`, `close`, `dup`,
   `dup2`, `dup3` and `fcntl` on anything but a socket are dropped
   in the kernel. The default is unchanged. The session header's
-  new optional `families` records it, and `iormeshctl show health`
+  new optional `families` records it (also for a session with
+  opt-in families such as `-trace-families ipc`; an older strict
+  NDJSON reader rejects the key), and `iormeshctl show health`
   prints it. Per project: `iormeshctl add … HOST
   -no-trace-families=file`.
 

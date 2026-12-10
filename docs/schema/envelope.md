@@ -444,9 +444,12 @@ stays gap-free.
   opt-in families it added. A session whose `families` lack `file`
   ran with `iormesh run -no-trace-families file`: its trace holds
   no file's event and no marker, and that says nothing about what
-  its processes did with files. A reader older than the key
-  rejects it like any unknown key, so such a trace needs a reader
-  of this version; a default session's header is unchanged.
+  its processes did with files. An NDJSON reader older than the
+  key rejects it like any unknown key, so such a trace needs a
+  reader of this version; an older segment (parquet) reader reads
+  the segment and drops the column without a word, so an older
+  `iormeshctl` shows such a session without "file I/O not
+  traced". A default session's header is unchanged.
 
 - **`drop`** reports loss: `args.lost` records — kernel
   ring-buffer reservations that failed plus records that arrived

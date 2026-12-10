@@ -391,6 +391,17 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     passed over a unix socket or inherited is judged like any other,
     by what it is at the call. The opt-in `poll` and `zerocopy`
     families are not filtered: `epoll_ctl` on a file descriptor and
-    `sendfile` from a file are reported as before. A verdict whose
-    exit the kernel skipped (#64) can cost the thread's next call of
-    that syscall its exit record.
+    `sendfile` from a file are reported as before; but `read`,
+    `close` and `dup` of an epoll descriptor are dropped with the
+    file descriptors (an anonymous inode is no socket). A verdict
+    whose exit the kernel skipped (#64) can cost the thread's next
+    call of that syscall its exit record. The verdict is taken at
+    the enter: a program that races on its own descriptors (another
+    thread puts a socket at the number between the walk and the
+    call) loses that call's records, and a `close` judged a file's
+    that then closes a socket leaves the correlator the old binding
+    until the number is bound again. A dropped call is no flush
+    point for folded writes (as an untraced call is not,
+    `rwagg.c`), so a thread that blocks in a dropped read holds its
+    socket sums until its next traced call. Reasoned from the code
+    (task gv4 review), not measured.
