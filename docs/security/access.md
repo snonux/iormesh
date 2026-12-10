@@ -171,12 +171,14 @@ Part of [Security & scope](../security.md).
     the deploy boundary, which the allowlist and registry draw.
 - **Deploy and ensure compare machine-ids first** (decision #73).
   Before they start anything they make the same unprivileged
-  read of `/etc/machine-id` on every registered host, and refuse
-  hosts that share one: the build would reject their segments
+  read of `/etc/machine-id` on every registered host; deploy
+  refuses hosts that share one, ensure does not restart them:
+  the build would reject their segments
   (it ties a host identity to one store directory, and cannot
   tell a cloned machine from a forged segment). No new sudo
   path. A hostile host answering another's id can get the
-  deploy of both refused, nothing more.
+  deploy of both refused and their sessions left without a
+  restart, nothing more.
 - **Rehearsed first.** Expansion rules — allowlist, hop limit,
   cycle termination — are proven against the test workload in a
   sandbox before they are ever used on real hosts.

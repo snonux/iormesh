@@ -174,34 +174,77 @@ func TestSharedMachineIDTerminalSafe(t *testing.T) {
 	}
 }
 
-// TestEnsureRefusesSharedMachineID: ensure restarts tracers too, so it
-// compares first as deploy does: no status read, no start, no collect.
-// With ids of their own the hosts are ensured after the reads.
-func TestEnsureRefusesSharedMachineID(t *testing.T) {
+// TestEnsureSkipsSharedMachineID: ensure runs from a timer over days, so
+// two hosts sharing an id must not stop it for the others. The healthy
+// host beside the pair is ensured as ever (status, restart, collect);
+// the pair gets no status read and no start, is still collected, and
+// the run exits 1 with the group line and both fixes. Ensuring only the
+// healthy host passes; with ids of their own all are ensured again.
+func TestEnsureSkipsSharedMachineID(t *testing.T) {
 	f := newDeployFixture(t)
-	for _, h := range []string{"app1", "app2"} {
+	f.mustRun(t, "add", "-project", "shop", "-pattern", "*orders*", "app3")
+	for _, h := range []string{"app1", "app2", "app3"} {
 		f.answers[h+" "+strings.Join(sudoTr, " ")+" status -json"] = reply{out: statusJSON(
 			ended("shop", "duration", "false", 0))}
 	}
-	f.shareID("clone", "app1", "app2")
-	if code := f.run("ensure", "app2"); code != exitError {
+	f.shareID("clone", "app2", "app3")
+	if code := f.run("ensure"); code != exitError {
 		t.Fatalf("exit %d, want %d: %s", code, exitError, f.stderr)
 	}
-	if want := [][]string{idRead("app1"), idRead("app2")}; !slices.EqualFunc(f.log, want, slices.Equal) {
-		t.Errorf("calls %q, want only %q", f.log, want)
+	want := slices.Concat([][]string{idRead("app1"), idRead("app2"), idRead("app3"),
+		sudoCall("app1", "status", "-json"),
+		sudoCall("app1", "start", "-project", "shop", "-pattern=*orders*", "-duration", "1h")},
+		collectLog(f, "app1", "shop", "billing"), collectLog(f, "app2", "shop"), collectLog(f, "app3", "shop"))
+	if !slices.EqualFunc(f.log, want, slices.Equal) {
+		t.Errorf("calls\n got %q\nwant %q", f.log, want)
 	}
-	for _, want := range append([]string{"iormeshctl: app1 and app2 share machine-id clone: "}, sharedIDFix...) {
+	whole := "iormeshctl: app2 and app3 share machine-id clone: " + sharedIDFix[0] + "\n" +
+		"iormeshctl: registered hosts share a machine-id (1 listed above) and iormeshctl build would " +
+		"reject their segments: give each machine its own (on el9: sudo rm /etc/machine-id && sudo " +
+		"systemd-machine-id-setup, then reboot), or iormeshctl rm the second name of one machine; " +
+		"no session restarted on app2 app3, their segments still collected, registry unchanged " +
+		"(docs/troubleshooting.md, \"Damaged segments\")\n"
+	if f.stderr.String() != whole {
+		t.Errorf("stderr\n got %s\nwant %s", f.stderr, whole)
+	}
+	for _, want := range []string{"app1: project shop: ended (duration), restarted",
+		"app2: project shop: the host shares its machine-id, not restarted, only collected",
+		"app3: project shop: the host shares its machine-id, not restarted, only collected"} {
+		if !strings.Contains(f.stdout.String(), want) {
+			t.Errorf("stdout lacks %q:\n%s", want, f.stdout)
+		}
+	}
+	if code := f.run("ensure", "app1"); code != exitOK || f.stderr.Len() != 0 {
+		t.Errorf("ensure of the healthy host alone: exit %d: %s", code, f.stderr)
+	}
+	f.shareID("other", "app3")
+	if code := f.run("ensure", "app3"); code != exitOK {
+		t.Fatalf("own ids: exit %d: %s", code, f.stderr)
+	}
+	want = slices.Concat([][]string{idRead("app1"), idRead("app2"), idRead("app3"),
+		sudoCall("app3", "status", "-json"),
+		sudoCall("app3", "start", "-project", "shop", "-pattern=*orders*")}, collectLog(f, "app3", "shop"))
+	if !slices.EqualFunc(f.log, want, slices.Equal) {
+		t.Errorf("calls\n got %q\nwant %q", f.log, want)
+	}
+}
+
+// TestEnsureSharedMachineIDAndFailure: a failed collect on a skipped host
+// and the shared id are one error line, the host named in both.
+func TestEnsureSharedMachineIDAndFailure(t *testing.T) {
+	f := newDeployFixture(t)
+	f.shareID("clone", "app1", "app2")
+	f.fetchErrs["app2 /opt/iormesh/traces/shop/ready"] = errors.New("rsync: connection lost")
+	if code := f.run("ensure", "app2"); code != exitError {
+		t.Fatalf("exit %d: %s", code, f.stderr)
+	}
+	for _, want := range []string{"no session restarted on app2, their segments still collected",
+		"; ensure failed on 1 of 1 targets: app2\n", "rsync: connection lost"} {
 		if !strings.Contains(f.stderr.String(), want) {
 			t.Errorf("stderr lacks %q:\n%s", want, f.stderr)
 		}
 	}
-	f.shareID("other", "app2")
-	if code := f.run("ensure", "app2"); code != exitOK {
-		t.Fatalf("own ids: exit %d: %s", code, f.stderr)
-	}
-	want := slices.Concat([][]string{idRead("app1"), idRead("app2"), sudoCall("app2", "status", "-json"),
-		sudoCall("app2", "start", "-project", "shop", "-pattern=*orders*")}, collectLog(f, "app2", "shop"))
-	if !slices.EqualFunc(f.log, want, slices.Equal) {
-		t.Errorf("calls\n got %q\nwant %q", f.log, want)
+	if slices.ContainsFunc(f.log, func(c []string) bool { return slices.Contains(c, "start") }) {
+		t.Errorf("a host sharing its id was started: %q", f.log)
 	}
 }

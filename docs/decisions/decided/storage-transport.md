@@ -147,12 +147,26 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   rejects their segments. The operator learned that only after
   tracing and collecting. Now `iormeshctl deploy` and `ensure`
   read `/etc/machine-id` of every registered SSH host before
-  they start, upgrade or collect anything, and refuse when a host
+  they start, upgrade or collect anything, and act when a host
   they work on shares its id with another registered host: one
   line per group naming the hosts and the id, then the two fixes
   (an id of its own for each machine; `iormeshctl rm` for one
-  machine under two names), nothing started, registry unchanged,
-  exit 1. The build's rule is unchanged.
+  machine under two names), registry unchanged, exit 1. The
+  build's rule is unchanged.
+  - **Deploy refuses the whole command**: nothing is started,
+    upgraded or pushed on any host, pods included. The operator
+    is there, and a mesh started without some of its hosts
+    would have to be started again anyway.
+  - **Ensure skips only the hosts concerned** (coordinator,
+    2026-12-10): it runs from a timer over days, and failing the
+    whole run would stop restarts and collects for the hosts
+    with an id of their own too. A host sharing its id gets no
+    status read and no restart; every other target is ensured as
+    before; the run exits 1 at its end, naming the hosts left
+    without a restart. Such a host is still collected:
+    collecting starts nothing, keeps a session that is still
+    running from filling the host's disk with segments, and the
+    operator may want them to build that host alone.
   - **The read** is the one `expand -apply` already makes:
     `cat /etc/machine-id` over the same Transport, unprivileged,
     changing nothing on the host. No new sudo path.
@@ -164,9 +178,10 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     and a host the command was not asked about is contacted (it
     is registered, principle #3). With a single registered host
     nothing is read.
-  - **Only a group holding a host of the command refuses it.**
+  - **Only a group holding a host of the command counts.**
     Two other hosts sharing an id do not keep a host with its
-    own from being deployed: its segments build.
+    own from being deployed, nor fail an ensure of it: its
+    segments build.
   - **A host whose id cannot be read** (unreachable, no file, an
     empty one) is left out of the comparison, with a note when
     the command does not work on it; one it works on fails on
@@ -181,7 +196,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     host and bootstrap starts no tracer; the deploy that follows
     does.
   - The id is what a host answers. A hostile host claiming
-    another's id can get the deploy or ensure of both refused
+    another's id can get the deploy of both refused and
+    their sessions left without a restart
     (as its forged segments would get both left out of a
     build); it cannot make the controller do more than it was
     asked to.
@@ -191,4 +207,6 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   to decide; comparing only the hosts a command names — clones
   deployed one command at a time would never meet; a warning
   instead of a refusal — the sessions it starts produce segments
-  no build uses.
+  no build uses; ensure refusing its whole run like deploy — a
+  timer's healthy hosts would lose their restarts and fill their
+  disks over two other machines' ids.
