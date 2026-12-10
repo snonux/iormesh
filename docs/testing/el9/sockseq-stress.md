@@ -20,7 +20,7 @@ SELinux enforcing, OpenJDK 27.0.1 on the PATH. Those facts were taken
 again after the runs, the guest not rebooted in between, and are kept
 in `spikes/s3/results-qv4/guest-facts.txt`. The guest was idle before
 the first run by a look at its load average, which was not logged;
-the logged ones are in `pv4-log.txt` beside that file, from the third
+the logged ones are in `pv4-log.txt` beside that file, from the group
 series on. gv4's guest was a 4-CPU QEMU guest on a laptop at load 7
 to 8, kernel 741.22.1: a busy hypervisor is the one condition of the
 failing run that was not reproduced.
