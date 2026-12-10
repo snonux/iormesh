@@ -17,7 +17,10 @@ Per host, ensure reads each session's status, starts again every
 session that ended on its own (`duration`, `targets_exited`,
 `error`, a reboot, a crash), then collects. It never upgrades,
 never starts a project the host never ran, and never undoes an
-operator's stop, so it is safe from a timer. It prints one line
+operator's stop, so it is safe from a timer. Like deploy, it
+first compares the registered hosts' machine-ids and refuses
+hosts that share one, with nothing restarted or collected
+([chapter 5](05-deploy-status.md#deploy)). It prints one line
 per project, then the collect's lines. Run on Rocky 9.9 (task
 4k4): `shortshop` registered with `-duration 1m` and ended by it,
 `billing` stopped by hand on `iom2`, home cut to `~`:

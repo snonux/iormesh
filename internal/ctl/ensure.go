@@ -16,7 +16,9 @@ import (
 // management plane", task zh4): keep tracing over days. A session ends
 // after its -duration (4h by default, 7 days at most), and its transient
 // unit has no Restart=, so a reboot, an OOM kill or a disk-limit trip
-// ends it for good. Per host, ensure
+// ends it for good. After comparing the registered hosts' machine-ids
+// (machineids.go; hosts sharing one are refused, nothing started or
+// collected), per host, ensure
 //
 //  1. reads the installed tracer's `status -json` (hostReports, as
 //     status does);
@@ -103,9 +105,15 @@ func ensureCommand(args []string, e env) error {
 // (env.onHost), so a target that stalls is reported and the next still
 // ensured; the command then fails naming the failed targets. Ensure
 // collects from every host it handles, so the controller's rsync is
-// checked first (fetchReady), before a tracer is started or restarted.
+// checked first (fetchReady), before a tracer is started or restarted;
+// so are the registered hosts' machine-ids (machineids.go, decision
+// #73): a restart on hosts sharing one would only trace segments the
+// build rejects.
 func (en ensurer) all(ctx context.Context, targets []collectTarget) error {
 	if err := en.e.fetchReady(ctx, targets); err != nil {
+		return err
+	}
+	if err := en.e.distinctMachineIDs(ctx, en.r, hostTargets(targets)); err != nil {
 		return err
 	}
 	var failed []string

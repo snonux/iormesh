@@ -28,7 +28,7 @@ then open only the part you need.
   own, by area.
   - [Storage, transport and the join
     key](decisions/decided/storage-transport.md) — #3, #4, #12, #39,
-    #16, #26, #43.
+    #16, #26, #43, #73.
   - [Test workload and overhead
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72.
@@ -205,3 +205,5 @@ next free number is #73.
   decided
 - **#72** [A run can leave the file family
   out](decisions/decided/workload-overhead.md) — decided
+- **#73** [Deploy and ensure refuse hosts that share a
+  machine-id](decisions/decided/storage-transport.md) — decided

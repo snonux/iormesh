@@ -29,6 +29,17 @@ decisions; this file only summarises.
 
 ### Changed
 
+- `iormeshctl deploy` and `ensure` read `/etc/machine-id` of
+  every registered host first (one unprivileged `cat` each, also
+  on hosts the command does not name; none with a single
+  registered host) and refuse hosts that share one, before any
+  tracer is started: `app1 and app2 share machine-id …: one
+  machine under two names, or machines cloned with one
+  /etc/machine-id`, then the fix, exit 1. Until now the operator
+  learned it at the build, which rejects such segments (that rule
+  is unchanged). A host that cannot be asked is left out of the
+  comparison; pod entries are not compared (decision #73, task
+  kv4).
 - One `SHA256SUMS` lists the archives and the controller-only
   binaries; 0.2.0 has a separate `SHA256SUMS-iormeshctl`.
 - The socket family holds `readv`, `writev`, `dup`, `dup2`, `dup3`

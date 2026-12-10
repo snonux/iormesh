@@ -103,7 +103,9 @@ type deployer struct {
 // then pod by pod (pods_deploy.go). A failed host or pod is reported and
 // the next one still deployed; the command then fails. The signed build
 // and the pinned key are needed only for hosts: a pod's tracer is the
-// image's, pinned by digest.
+// image's, pinned by digest. Before the first host is deployed to, the
+// registered hosts' machine-ids are compared (machineids.go): hosts
+// sharing one are refused with nothing started, pods included.
 func deployCommand(args []string, e env) error {
 	fs := newFlagSet("deploy", e.stderr)
 	name := fs.String("project", "", "deploy only this project (default: every project of the host)")
@@ -143,9 +145,21 @@ func deployCommand(args []string, e env) error {
 		if err != nil {
 			return err
 		}
+		if err := e.distinctMachineIDs(ctx, r, serverNames(servers)); err != nil {
+			return err
+		}
 		hostErr = d.all(ctx, servers, recPath, d.host)
 	}
 	return errors.Join(hostErr, deployPods(ctx, e, pods, *attach))
+}
+
+// serverNames are the hosts of servers.
+func serverNames(servers []federate.Server) []string {
+	names := make([]string, len(servers))
+	for i, s := range servers {
+		names[i] = s.Host
+	}
+	return names
 }
 
 // newDeployer reads the pinned key and the deploy record, and returns a

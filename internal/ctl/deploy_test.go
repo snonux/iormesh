@@ -133,6 +133,10 @@ func (f *deployFixture) respond(host string, argv []string) ([]byte, error) {
 		return []byte(home + "\n"), nil
 	case "systemctl":
 		return []byte("inactive\n"), nil
+	case "cat":
+		// The only cat is the machine-id read (machineids.go): every
+		// host its own id, as real machines have.
+		return []byte("id-of-" + host + "\n"), nil
 	}
 	return nil, nil
 }
@@ -188,9 +192,21 @@ func startLog(host, project string, start ...string) [][]string {
 		sudoCall(host, "status", "-project", project)}
 }
 
+// isIDRead reports a machine-id read. deploy and ensure open with one
+// per registered host (machineids.go); checkLog leaves them out unless
+// the test expects one (expand -apply's own read), so each test states
+// the calls of its own subject, and machineids_test.go asserts the
+// reads, their order and their place before everything else.
+func isIDRead(c []string) bool {
+	return slices.Equal(c[1:], []string{"run", "cat", "/etc/machine-id"})
+}
+
 func checkLog(t *testing.T, got [][]string, want ...[][]string) {
 	t.Helper()
 	w := slices.Concat(want...)
+	if !slices.ContainsFunc(w, isIDRead) {
+		got = slices.DeleteFunc(slices.Clone(got), isIDRead)
+	}
 	if !slices.EqualFunc(got, w, slices.Equal) {
 		t.Errorf("calls\n got %q\nwant %q", got, w)
 	}
@@ -502,10 +518,16 @@ func TestDeployVerifiesPerHost(t *testing.T) {
 	f := newDeployFixture(t)
 	bin := filepath.Join(f.dist, "iormesh-linux-amd64")
 	f.e.transport = func(host string) (federate.Transport, error) {
-		if host == "app2" {
-			writeFile(t, bin, []byte("changed"), 0o755)
+		tr := f.transport(host)
+		// Spoiled at the first call of app2's own deploy: its transport
+		// is made earlier, for the machine-id read before app1's deploy.
+		tr.respond = func(host string, argv []string) ([]byte, error) {
+			if host == "app2" && argv[0] == "uname" {
+				writeFile(t, bin, []byte("changed"), 0o755)
+			}
+			return f.respond(host, argv)
 		}
-		return f.transport(host), nil
+		return tr, nil
 	}
 	if code := f.run("deploy", "-dist", f.dist, "app1", "app2"); code != exitError ||
 		!strings.Contains(f.stderr.String(), "app2: local build, nothing pushed") {

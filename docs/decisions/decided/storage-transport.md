@@ -139,3 +139,56 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   change; leaving the tail unresolved and teaching the reader to
   rebuild — every build has a new tail, so an edge between two
   traced services could read mixed at any time.
+- **#73 Deploy and ensure refuse hosts that share a machine-id**
+  — task kv4 (2026-12-10), from task hv4: machines cloned from
+  one image keep its `/etc/machine-id`, every tracer stamps it as
+  `host_id`, and the build, which ties a host identity to one
+  store directory and cannot tell a clone from a forged segment,
+  rejects their segments. The operator learned that only after
+  tracing and collecting. Now `iormeshctl deploy` and `ensure`
+  read `/etc/machine-id` of every registered SSH host before
+  they start, upgrade or collect anything, and refuse when a host
+  they work on shares its id with another registered host: one
+  line per group naming the hosts and the id, then the two fixes
+  (an id of its own for each machine; `iormeshctl rm` for one
+  machine under two names), nothing started, registry unchanged,
+  exit 1. The build's rule is unchanged.
+  - **The read** is the one `expand -apply` already makes:
+    `cat /etc/machine-id` over the same Transport, unprivileged,
+    changing nothing on the host. No new sudo path.
+  - **Every registered host is read**, also one the command does
+    not name and whatever its projects: hosts are usually
+    deployed one command at a time, a build takes the store's
+    projects together, and its pins hold an id to one directory
+    across them. That is one more ssh call per registered host,
+    and a host the command was not asked about is contacted (it
+    is registered, principle #3). With a single registered host
+    nothing is read.
+  - **Only a group holding a host of the command refuses it.**
+    Two other hosts sharing an id do not keep a host with its
+    own from being deployed: its segments build.
+  - **A host whose id cannot be read** (unreachable, no file, an
+    empty one) is left out of the comparison, with a note when
+    the command does not work on it; one it works on fails on
+    its own path. It never refuses the others.
+  - **Pod entries are not compared**: an in-pod tracer's
+    `host_id` is `pod-<uid>`, never a machine-id.
+  - **A shared FQDN**, which the build rejects too, is not
+    looked for: the tracer resolves its own name, and asking for
+    it would be a new remote command. It still shows at the
+    build.
+  - **`bootstrap` and `add` do not check**: `add` contacts no
+    host and bootstrap starts no tracer; the deploy that follows
+    does.
+  - The id is what a host answers. A hostile host claiming
+    another's id can get the deploy or ensure of both refused
+    (as its forged segments would get both left out of a
+    build); it cannot make the controller do more than it was
+    asked to.
+
+  Rejected: identifying a host by machine-id plus FQDN, so that
+  clones build — it weakens the forgery rule and is the owner's
+  to decide; comparing only the hosts a command names — clones
+  deployed one command at a time would never meet; a warning
+  instead of a refusal — the sessions it starts produce segments
+  no build uses.

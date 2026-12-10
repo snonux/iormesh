@@ -74,6 +74,26 @@ A host that fails is reported (`iormeshctl: app1: <error>`) and
 the next host is still deployed; the command then exits 1
 (`deploy failed on 1 of 2 hosts: app1`).
 
+Before the first host, deploy reads `/etc/machine-id` of every
+registered host, also of one the command does not name (one
+unprivileged `cat` each; with a single registered host, none).
+A tracer stamps that id on every event, and machines cloned from
+one image share it, which makes `build` reject the segments of
+all of them. So deploy refuses hosts that share one, with
+nothing started on any host (decision #73). The shape of the
+refusal, as the source prints it (not run for this guide):
+
+```text
+$ iormeshctl deploy app1 app2
+iormeshctl: app1 and app2 share machine-id <id>: one machine under two names, or machines cloned with one /etc/machine-id
+iormeshctl: registered hosts share a machine-id (1 listed above) and iormeshctl build would reject their segments: give each machine its own (on el9: sudo rm /etc/machine-id && sudo systemd-machine-id-setup, then reboot), or iormeshctl rm the second name of one machine; nothing started, registry unchanged (docs/troubleshooting.md, "Damaged segments")
+[exit status 1]
+```
+
+Give each machine its own id, or `rm` the
+second name of one machine, then deploy again
+([troubleshooting.md](../troubleshooting.md#deploy-and-the-sudoers-rule)).
+
 Deploying again with the same build and flags leaves a running
 session alone (`app1: project shop already running this build
 with these flags, left alone (-restart restarts it)`).
