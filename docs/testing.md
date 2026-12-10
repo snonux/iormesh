@@ -154,6 +154,12 @@ then open only the part you need.
     did not come back in 246 runs (73,800 rounds), half with the build
     before gv4: the cause stays unknown; `TestDrainMarkAfterEnd`
     failed in 3 of 6 whole-binary runs with both builds (task wv4).
+  - [The tracer's CPU with and without the file family (task qv4,
+    2026-12-10)](testing/el9/network-only-tracer-cpu.md) — decision
+    #25's method on a JVM's file burst in an el9 guest doing nothing
+    else: 1.80 µs of tracer CPU per event by default, unfolded, and
+    0.09 s in all for the network-only run's 3 events; the guest's
+    `hpet` clock makes the absolute figures its own.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

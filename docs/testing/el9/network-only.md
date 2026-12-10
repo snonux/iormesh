@@ -96,7 +96,8 @@ embedded. They were staged with `internal/testdata/btf/` under
    more than a folded one (on 5.14 the walk is five probe reads, and
    the verdict a hash write and its delete). So on el9 the saving is
    in the records the tracer no longer handles, not in the traced
-   process's calls. The tracer's CPU time was not measured.
+   process's calls. The tracer's CPU time was not measured here
+   (task qv4 did: [network-only-tracer-cpu.md](network-only-tracer-cpu.md)).
 5. **The whole binary**, `-test.v -test.count=1`, no `-test.run`
    (the scratch test skipped): 116 tests, 113 pass, none skipped.
    `TestJavaMarkNamesTheNative` and `TestJavaMarkOnHeldRead` fail
@@ -130,7 +131,9 @@ embedded. They were staged with `internal/testdata/btf/` under
 - A JVM or any other real workload under a network-only run on el9.
 - The typed walk on el9 (5.14 has no kfunc for it) and an aarch64
   el9 guest.
-- An idle-host measurement, and the tracer's CPU time per record.
+- An idle-host measurement, and the tracer's CPU time per record:
+  task qv4 took both later, on a JVM's file burst in another el9
+  guest ([network-only-tracer-cpu.md](network-only-tracer-cpu.md)).
 
 ## Removal
 

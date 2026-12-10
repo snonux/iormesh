@@ -369,7 +369,23 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     differ), and no cheaper than a folded one on either. A socket
     write showed no difference outside the spread. So the gain is
     the tracer's: records it no longer reads, correlates and writes.
-    Its CPU time per record was not measured again (#25 has it).
+    Its CPU time per record was not measured then. Task qv4
+    (2026-12-10) measured it by #25's method on an el9 guest doing
+    nothing else, for `syscall-burst`, a JVM's 1,000,000 file reads
+    and writes, medians of 7 runs
+    ([record](../../testing/el9/network-only-tracer-cpu.md)): by
+    default and unfolded the tracer spent 1.80 µs of CPU per event at
+    1 thread and 1.44 µs at 4 (1.80 s and 1.44 s from ready to exit,
+    none lost); the network-only run's trace held 3 events and its
+    tracer spent 0.09 s and 0.07 s. Folded, the default: 0.20 s and
+    0.40 s against 0.09 s and 0.09 s. That guest's clocksource is
+    `hpet` (4.3 µs a read), so the absolute figures are its own and
+    compare with no earlier run; there a dropped call also cost the
+    JVM about 4 µs less than a traced one (7.4 against 11.4 µs added
+    per call), which by the code is the enter handler's clock read
+    (inferred; the exit still reads the clock before it finds the
+    verdict, task xv4). A workload mixing file and socket I/O was
+    not measured.
   - *Markers.* The scenario markers are opens, so such a trace has
     none. `iormesh normalize -bracket` on it fails saying that the
     session traced no files; the suite's network-only test
