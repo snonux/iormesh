@@ -129,7 +129,10 @@ func TestCheckFetchRsyncUnreadable(t *testing.T) {
 	t.Run("long output is cut", func(t *testing.T) {
 		fakeRsync(t, strings.Repeat("x", 500), "0")
 		err := CheckFetchRsync(context.Background())
-		if !errors.Is(err, ErrRsync) || len(err.Error()) > 400 || !strings.Contains(err.Error(), "x…") {
+		// Not the whole error's length: it quotes the fake rsync's path,
+		// which is as long as the test's temp directory (task ov4).
+		if !errors.Is(err, ErrRsync) || strings.Contains(err.Error(), strings.Repeat("x", 300)) ||
+			!strings.Contains(err.Error(), "x…") {
 			t.Errorf("err = %v", err)
 		}
 	})
