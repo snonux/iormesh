@@ -8,6 +8,8 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
 ### Changed
 
 - Machines cloned from one image — one `/etc/machine-id`,

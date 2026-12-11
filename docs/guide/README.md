@@ -63,7 +63,8 @@ Outputs come from three places, and each one says which:
   suite compares the program's real output against.
 
 A recorded output keeps the version its run printed, `0.1.0`,
-`0.2.0` or `0.3.0` for runs made before those releases' successors.
+`0.2.0`, `0.3.0` or `0.4.0` for runs made before those releases'
+successors.
 
 Commands that contact a host (`bootstrap -apply`, `deploy`,
 `status`, `collect`, `ensure`, `rm`) were **not** run for this
