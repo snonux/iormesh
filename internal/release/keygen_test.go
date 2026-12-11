@@ -30,7 +30,9 @@ func keygenPaths(t *testing.T) (secret, pub string) {
 // secret half with the password, ReadKeyFile pins the public half, and a
 // signature by one verifies under the other, with the minisign CLI too
 // when it is installed. Both files are 0600, every directory it made 0700.
+// Not under -race: it runs scrypt twice (skipScryptUnderRace).
 func TestKeygenPairSignsAndVerifies(t *testing.T) {
+	skipScryptUnderRace(t)
 	secret, pubPath := keygenPaths(t)
 	pub, err := WriteKeyPair(secret, pubPath, keygenPassword, os.Getuid())
 	if err != nil {

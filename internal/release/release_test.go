@@ -23,6 +23,19 @@ func newKey(t *testing.T) (minisign.PublicKey, minisign.PrivateKey) {
 	return pub, priv
 }
 
+// skipScryptUnderRace skips a test that encrypts or decrypts a secret key
+// when the binary is built with -race (race_on_test.go has the measured
+// cost). Nothing is lost to the detector: the key code starts no
+// goroutine, and the test runs whole in `mage test`. The cost cannot be
+// lowered instead, since minisign.EncryptKey fixes it and it is the very
+// cost `minisign -G` writes, which these tests are about.
+func skipScryptUnderRace(t *testing.T) {
+	t.Helper()
+	if raceEnabled {
+		t.Skip("scrypt at minisign's limits needs 6.2 GiB under -race (task ww4); runs in mage test")
+	}
+}
+
 var testTime = time.Unix(1_700_000_000, 0)
 
 func TestSignVerify(t *testing.T) {

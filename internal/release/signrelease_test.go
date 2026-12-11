@@ -171,7 +171,12 @@ func encryptedKeyFile(t *testing.T, priv minisign.PrivateKey, password, path str
 	}
 }
 
+// TestReadSecretKey: the right password decrypts the key, a wrong one
+// does not, and a key of another owner, behind a symlink or readable by
+// group or other is refused. Not under -race: it runs scrypt three times
+// (skipScryptUnderRace).
 func TestReadSecretKey(t *testing.T) {
+	skipScryptUnderRace(t)
 	_, priv, err := minisign.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)

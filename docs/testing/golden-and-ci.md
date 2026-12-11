@@ -87,7 +87,18 @@ while the run does), and `internal/segment`'s
 build-tagged constant): there parquet-go's `unsafe.Slice(nil,
 n)` on a flipped footer is a fatal runtime throw, not the
 panic the reader recovers, so it would kill the test binary.
-It still runs in `mage test`. The root suites
+It still runs in `mage test`. `internal/release` skips two
+tests the same way, `TestKeygenPairSignsAndVerifies` and
+`TestReadSecretKey` (task ww4): they encrypt and decrypt a
+secret key, and minisign's scrypt works at libsodium's
+sensitive limits, one 1 GiB buffer per call. With the
+detector's shadow memory one such test alone peaked at 6.2 GiB
+and the package at 8.4 GiB (2026-12-11, the peak of a
+`systemd-run` scope), so the gate was killed under a 6G memory
+cap; with the two skipped a run of the package, its build
+included, peaks at 0.2 GiB. The key code starts no goroutine. `internal/ctl`'s sign
+and keygen tests pay the same scrypt cost, one more reason it
+stays out of this gate. The root suites
 (`mage bpfRootTest`, `mage integrationTest`) are not run under
 `-race`.
 
