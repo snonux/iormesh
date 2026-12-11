@@ -1,0 +1,58 @@
+diff --git a/internal/fdfilter_root_test.go b/internal/fdfilter_root_test.go
+index d8ff972..587d965 100644
+--- a/internal/fdfilter_root_test.go
++++ b/internal/fdfilter_root_test.go
+@@ -131,6 +131,12 @@ func requireSocketEvents(t *testing.T, r fdFilterRun) {
+ 		schema.KindRead, schema.KindReadv, schema.KindWrite, schema.KindWritev}
+ 	if got := r.kindsOn(r.sock); !slices.Equal(got, want) {
+ 		t.Errorf("events on the socket: %v, want %v", got, want)
++		for _, e := range r.evs {
++			if e.FD == r.sock {
++				t.Logf("DIAG %s pid=%d tid=%d boot_ns=%d latency_ns=%d ret=%d err=%q fd_gen=%d conn=%q bytes=%d",
++					e.Event, e.PID, e.TID, e.BootNS, e.LatencyNS, e.Ret, e.Err, e.FDGen, e.ConnID, e.Bytes)
++			}
++		}
+ 	}
+ 	sent, received := r.streamBytes()
+ 	if sent != uint64(sum(fdFilterSends)) || received != uint64(sum(fdFilterRecvs)) {
+diff --git a/internal/forkkinds_root_test.go b/internal/forkkinds_root_test.go
+index aa71799..a93d4d3 100644
+--- a/internal/forkkinds_root_test.go
++++ b/internal/forkkinds_root_test.go
+@@ -13,6 +13,7 @@ import (
+ 	"math/bits"
+ 	"os"
+ 	"reflect"
++	"strings"
+ 	"testing"
+ 	"time"
+ 	"unsafe"
+@@ -87,6 +88,7 @@ type classEvents struct {
+ 	forks   map[uint32]types.TaskNewtaskEvent
+ 	threads []types.TaskNewtaskEvent
+ 	exits   map[uint32]types.Class
++	diag    []string
+ }
+ 
+ func (e *classEvents) add(rec any) {
+@@ -98,6 +100,8 @@ func (e *classEvents) add(rec any) {
+ 			e.forks[r.Pid] = *r
+ 		}
+ 	case *types.ProcessExitEvent:
++		e.diag = append(e.diag, fmt.Sprintf("DIAG exit pid=%d tid=%d group_dead=%d class=%d flags=%#x time=%d leader_start=%d",
++			r.Pid, r.Tid, r.GroupDead, r.Class(), r.ExitFlags, r.Time, r.LeaderStart))
+ 		if r.GroupDead == 1 {
+ 			e.exits[r.Pid] = r.Class()
+ 		}
+@@ -242,6 +246,11 @@ func (e *classEvents) kinds(worker uint32, pids map[string]uint32, class types.C
+ 	}
+ 	if got := e.exits[worker]; got != class {
+ 		errs = errors.Join(errs, fmt.Errorf("the exit record of %d has class %d", worker, got))
++		for _, d := range e.diag {
++			if strings.Contains(d, fmt.Sprintf("pid=%d ", worker)) {
++				errs = errors.Join(errs, errors.New(d))
++			}
++		}
+ 	}
+ 	return errs
+ }

@@ -1,0 +1,1232 @@
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.52s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.23s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.28s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.76s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.36s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.40s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.77s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.33s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.44s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.75s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.34s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.41s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (7.00s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.45s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.55s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.96s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.58s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.38s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (7.00s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.40s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.60s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.71s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.45s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.26s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.34s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.18s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.16s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.15s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.08s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.17s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.07s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.10s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.10s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.05s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.05s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.18s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.07s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.10s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.56s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.48s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.30s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.13s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.17s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.14s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.09s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.06s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.13s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.10s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.03s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.12s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.05s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.07s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.16s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.09s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.07s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.15s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.13s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.01s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.16s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.07s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.67s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.43s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.24s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.63s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.23s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.40s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.74s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.44s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.30s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.98s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.46s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.52s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.72s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.33s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.39s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.94s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.39s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.55s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.11s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.51s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.60s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (8.55s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.33s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.22s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.37s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.19s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.18s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.27s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.17s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.11s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.24s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.18s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.06s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (8.10s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.06s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.04s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.18s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.10s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.10s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.00s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.10s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.09s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.04s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.05s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.17s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.09s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.08s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.21s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.13s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.09s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.22s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.13s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.15s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.07s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.07s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.23s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.05s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.17s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.48s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.27s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.21s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.61s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.33s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.28s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.83s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.35s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.47s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.76s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.34s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.41s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.00s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.42s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.58s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.97s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.54s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.43s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.96s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.49s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.47s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.56s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.28s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.28s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.37s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.22s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.15s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.30s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.17s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.13s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.71s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.06s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.65s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (10.39s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (5.31s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (5.08s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.47s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.31s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.16s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (8.25s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.16s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.10s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.21s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.13s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.08s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (8.15s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.06s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.04s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.04s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.08s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.02s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.06s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.07s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.01s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.12s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.08s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.05s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.21s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.14s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.45s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.20s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.25s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.60s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.29s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.31s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.84s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.33s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.51s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.73s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.40s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.33s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.97s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.46s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.51s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+    fdfilter_root_test.go:208: events on the socket: [close connect fcntl fcntl read read readv write writev], want [close connect fcntl fcntl read readv write writev]
+    fdfilter_root_test.go:208: DIAG tcp_state pid=3185906 tid=0 boot_ns=441517107086009 latency_ns=0 ret=0 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG tcp_state pid=3185906 tid=0 boot_ns=441517107148818 latency_ns=0 ret=0 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG connect pid=3185906 tid=3185906 boot_ns=441517107075756 latency_ns=86910 ret=0 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG write pid=3185906 tid=3185906 boot_ns=441517124597808 latency_ns=52040 ret=5 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=5
+    fdfilter_root_test.go:208: DIAG writev pid=3185906 tid=3185906 boot_ns=441517124651280 latency_ns=7400 ret=11 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=11
+    fdfilter_root_test.go:208: DIAG fcntl pid=3185906 tid=3185906 boot_ns=441517124659320 latency_ns=506 ret=230 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG fcntl pid=3185906 tid=3185906 boot_ns=441517124664207 latency_ns=177 ret=0 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG read pid=3185906 tid=3185906 boot_ns=441517124664957 latency_ns=8608 ret=-512 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG read pid=3185906 tid=3185906 boot_ns=441517124679497 latency_ns=16666 ret=7 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=7
+    fdfilter_root_test.go:208: DIAG readv pid=3185906 tid=3185906 boot_ns=441517124760837 latency_ns=20805482 ret=6 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=6
+    fdfilter_root_test.go:208: DIAG tcp_state pid=3185906 tid=0 boot_ns=441517145831246 latency_ns=0 ret=0 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG close pid=3185906 tid=3185906 boot_ns=441517145827791 latency_ns=28559 ret=0 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG tcp_state pid=3185906 tid=0 boot_ns=441517187477609 latency_ns=0 ret=0 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+    fdfilter_root_test.go:208: DIAG tcp_state pid=3185906 tid=0 boot_ns=441517187485552 latency_ns=0 ret=0 err="" fd_gen=0 conn="9e5d42006873e1c6" bytes=0
+--- FAIL: TestFdFilterKeepsPipesWithIPC (6.96s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.54s)
+    --- FAIL: TestFdFilterKeepsPipesWithIPC/probe_walk (3.42s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.94s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.41s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.53s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.34s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.00s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.34s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.44s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.26s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.18s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.28s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.20s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.08s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.24s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.15s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.37s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.20s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.17s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.28s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.14s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.14s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.17s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.11s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.06s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.20s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.11s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.24s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.16s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.07s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.20s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.06s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.14s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.22s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.11s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.11s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.45s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.35s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.29s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.19s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.10s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.14s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.07s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.06s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.10s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.06s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.04s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.18s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.11s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.07s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.13s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.04s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.09s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.17s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.06s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.11s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.86s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.07s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.80s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.59s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.28s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.31s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.69s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.25s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.44s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.88s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.43s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.45s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.78s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.36s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.42s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (7.11s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.58s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.53s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.70s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.49s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.21s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.48s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.27s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.21s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.31s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.18s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.13s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.27s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.14s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.13s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.26s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.12s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.13s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.12s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.07s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.05s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.14s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.09s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.04s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.21s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.14s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.07s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.17s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.09s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.11s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.04s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.07s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.11s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.07s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.04s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.10s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.05s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.05s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.09s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.04s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.05s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.04s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.03s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.00s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.30s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.03s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.26s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.64s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.23s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.41s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.63s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.30s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.33s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.84s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.45s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.38s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.81s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.39s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.42s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.91s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.41s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.50s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.02s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.50s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.52s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (7.34s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.48s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.87s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.61s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.36s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.25s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.30s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.15s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.15s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.29s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.16s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.13s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (8.20s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.11s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.34s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.26s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.26s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.14s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.12s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.16s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.09s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.30s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.09s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.21s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.31s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.12s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.18s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.14s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.10s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.04s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.05s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.04s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.01s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.11s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.07s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.04s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.09s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.06s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.03s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.75s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.55s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.21s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.65s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.35s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.30s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.74s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.43s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.31s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.89s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.40s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.49s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.96s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.47s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.49s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.01s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.45s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.56s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (7.32s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.60s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.72s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.59s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.32s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.26s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.39s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.22s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.17s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.25s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.14s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.11s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (8.44s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.10s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.33s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.31s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.16s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.14s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.07s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.04s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.04s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.10s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.04s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.06s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.16s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.07s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.14s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.06s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.12s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.10s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.02s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.15s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.09s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.06s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.18s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.09s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.08s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.06s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.02s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.15s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.05s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.54s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.24s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.31s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.65s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.28s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.38s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.73s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.34s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.39s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (6.81s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.49s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.32s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.92s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.34s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.58s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+    fdfilter_root_test.go:189: events on the socket: [close connect connect fcntl fcntl read readv write writev], want [close connect fcntl fcntl read readv write writev]
+    fdfilter_root_test.go:189: DIAG tcp_state pid=3191197 tid=0 boot_ns=442195218667999 latency_ns=0 ret=0 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG tcp_state pid=3191197 tid=0 boot_ns=442195218731467 latency_ns=0 ret=0 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG connect pid=3191197 tid=3191197 boot_ns=442195218655503 latency_ns=89525 ret=-512 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG connect pid=3191197 tid=3191197 boot_ns=442195218755138 latency_ns=698 ret=0 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG write pid=3191197 tid=3191197 boot_ns=442195224605948 latency_ns=59828 ret=5 err="" fd_gen=0 conn="c91f06be284c8077" bytes=5
+    fdfilter_root_test.go:189: DIAG writev pid=3191197 tid=3191197 boot_ns=442195224668771 latency_ns=7733 ret=11 err="" fd_gen=0 conn="c91f06be284c8077" bytes=11
+    fdfilter_root_test.go:189: DIAG fcntl pid=3191197 tid=3191197 boot_ns=442195224677177 latency_ns=533 ret=230 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG fcntl pid=3191197 tid=3191197 boot_ns=442195224682883 latency_ns=157 ret=0 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG read pid=3191197 tid=3191197 boot_ns=442195224683558 latency_ns=19877 ret=7 err="" fd_gen=0 conn="c91f06be284c8077" bytes=7
+    fdfilter_root_test.go:189: DIAG readv pid=3191197 tid=3191197 boot_ns=442195224704379 latency_ns=20455261 ret=6 err="" fd_gen=0 conn="c91f06be284c8077" bytes=6
+    fdfilter_root_test.go:189: DIAG tcp_state pid=3191197 tid=0 boot_ns=442195245467843 latency_ns=0 ret=0 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG close pid=3191197 tid=3191197 boot_ns=442195245464058 latency_ns=20278 ret=0 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG tcp_state pid=3191197 tid=0 boot_ns=442195286598302 latency_ns=0 ret=0 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+    fdfilter_root_test.go:189: DIAG tcp_state pid=3191197 tid=0 boot_ns=442195286604886 latency_ns=0 ret=0 err="" fd_gen=0 conn="c91f06be284c8077" bytes=0
+--- FAIL: TestFdFilterSocketsOnly (6.96s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.42s)
+    --- FAIL: TestFdFilterSocketsOnly/probe_walk (3.54s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.60s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.43s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.16s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.54s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.31s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.22s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.30s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.18s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.12s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.31s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.13s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.19s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.44s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.30s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.14s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.39s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.31s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.08s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.25s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.10s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.15s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.14s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.08s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.06s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.17s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.10s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.07s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.20s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.05s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.14s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.19s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.11s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.08s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.11s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.03s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.08s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.10s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.06s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.04s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.15s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.06s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.09s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.13s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.10s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.03s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.99s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.76s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.22s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.48s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.23s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.25s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.81s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.37s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.43s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.05s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.51s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.54s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.81s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.45s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.36s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.95s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.47s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.49s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (7.05s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.56s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.49s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.86s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.51s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.34s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.58s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.34s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.23s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.33s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.19s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.14s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.25s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.13s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.11s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.14s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.06s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.08s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.26s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.12s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.15s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.19s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.12s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.07s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.26s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.13s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.13s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.11s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.10s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.01s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.15s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.08s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.07s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.23s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.11s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.12s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.16s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.06s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.10s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.14s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.07s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.07s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (8.20s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (4.04s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (4.16s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (8.18s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.09s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (4.09s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.63s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.33s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.30s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.50s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.22s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.28s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (6.74s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.29s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.45s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.91s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.40s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.50s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (6.83s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.39s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.44s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (6.96s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (3.45s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.51s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+--- PASS: TestFdFilterSocketsOnly (7.14s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (3.56s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (3.58s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (7.54s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (3.43s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (4.11s)
+FAIL
+exit=1 7.3.4-300.fc45.x86_64 00:48:58

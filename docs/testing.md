@@ -173,6 +173,12 @@ then open only the part you need.
     its clock read: in the same guest a dropped call then added
     0.66 µs to the JVM where it had added 7.51 µs; no difference
     outside the spread on a laptop with `tsc`.
+  - [A second `connect` in the fd-filter tests (task tw4,
+    2026-12-11)](testing/el9/restarted-call.md) — the Go runtime's
+    preemption signal met the child's blocking `connect`, the kernel
+    ran the call again, and the trace has both runs, as decided; the
+    seq child now runs without that signal, and the test counts a
+    restarted call once. On 7.3 too.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

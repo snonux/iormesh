@@ -1,0 +1,16 @@
+// restart.bt: which signal interrupts a call of the test binary that the
+// kernel then restarts. Prints every syscall exit of a thread of
+// internal.test with a restart code (-512 to -516) and every signal
+// delivered to such a thread, with the handler's flags (SA_RESTART is
+// 0x10000000). Run beside a series; a delivery follows its exit at once.
+tracepoint:raw_syscalls:sys_exit
+/comm == "internal.test" && args->ret <= -512 && args->ret >= -516/
+{
+    printf("%llu exit pid=%d tid=%d syscall=%d ret=%d\n", nsecs, pid, tid, args->id, args->ret);
+}
+
+tracepoint:signal:signal_deliver
+/comm == "internal.test"/
+{
+    printf("%llu deliver pid=%d tid=%d sig=%d code=%d sa_flags=%#lx\n", nsecs, pid, tid, args->sig, args->code, args->sa_flags);
+}

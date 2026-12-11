@@ -79,17 +79,40 @@ func serveFdFilter(t *testing.T) func(*seqChild) {
 // kindsOn are the kinds of the calls made on descriptor fd, sorted: the
 // events that name it, without those of what made the descriptor or of the
 // kernel's own (an open and a pipe2 name the number they return, a
-// tcp_state record its socket's), which are no calls on it.
+// tcp_state record its socket's), which are no calls on it, and without a
+// restarted call's first rows (restartedOn), which are no calls of the
+// child's.
 func (r fdFilterRun) kindsOn(fd int32) []string {
 	made := []string{schema.KindOpenat, schema.KindPipe2, schema.KindTCPState}
 	var kinds []string
 	for _, e := range r.evs {
-		if e.FD == fd && !slices.Contains(made, e.Event) {
+		if e.FD == fd && !slices.Contains(made, e.Event) && !restarted(e) {
 			kinds = append(kinds, e.Event)
 		}
 	}
 	slices.Sort(kinds)
 	return kinds
+}
+
+// restarted says that e is a call a signal interrupted and the kernel ran
+// again: its exit has one of the kernel's restart codes, -ERESTARTSYS (512)
+// to -ERESTART_RESTARTBLOCK (516), which the program never sees. Such a
+// call stays two rows, the first with that code (decisions.md #7), so
+// one call of the child's can be more rows than one. The child's blocking
+// connect was such a call when the Go runtime signalled its thread
+// meanwhile (task tw4); startSeqChild turns that signal off, and this
+// holds for any other.
+func restarted(e schema.Event) bool { return e.Ret <= -512 && e.Ret >= -516 }
+
+// restartedOn are the restarted calls' first rows on descriptor fd.
+func (r fdFilterRun) restartedOn(fd int32) []schema.Event {
+	var rows []schema.Event
+	for _, e := range r.evs {
+		if e.FD == fd && restarted(e) {
+			rows = append(rows, e)
+		}
+	}
+	return rows
 }
 
 // streamBytes sums the sends and receives of the connection the child's
@@ -124,9 +147,13 @@ func dupKind(evs []schema.Event) string {
 // requireSocketEvents holds a filtered or unfiltered run to what the
 // socket and its copy must show either way: every call once, as a
 // complete pair (an event), the connection's bytes exact, and no exit
-// without its enter.
+// without its enter. A call the kernel restarted counts once (kindsOn);
+// its first row is logged, so a series shows how often that was.
 func requireSocketEvents(t *testing.T, r fdFilterRun) {
 	t.Helper()
+	for _, e := range r.restartedOn(r.sock) {
+		t.Logf("a restarted %s on the socket: ret %d after %d ns, then the call again", e.Event, e.Ret, e.LatencyNS)
+	}
 	want := []string{schema.KindClose, schema.KindConnect, schema.KindFcntl, schema.KindFcntl,
 		schema.KindRead, schema.KindReadv, schema.KindWrite, schema.KindWritev}
 	if got := r.kindsOn(r.sock); !slices.Equal(got, want) {

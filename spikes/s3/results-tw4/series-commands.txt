@@ -1,0 +1,19 @@
+# run.sh's arguments of each series in the guest, in the order they ran
+# (<build> <series> <runs> <test args...>); series.log has their times.
+diag kinds 1 -test.v -test.count=100 -test.run '^TestForkClassPidNS$'
+diag fdfilter 1 -test.v -test.count=100 -test.run '^(TestFdFilterSocketsOnly|TestFdFilterKeepsPipesWithIPC)$'
+diag traced 1 -test.v -test.count=60 -test.run '^(TestFdFilterSocketsOnly|TestFdFilterKeepsPipesWithIPC)$'   # beside bpftrace restart.bt
+diag storm 1 -test.v -test.count=50 -test.run '^(TestExitStorm|TestForkOrderObject|TestForkOrder|TestForkClassPidNS)$'
+diag whole 20 -test.v -test.count=1
+storm storm 1 -test.v -test.count=30 -test.run '^TestExitStorm$'
+tol fdfilter 1 -test.v -test.count=100 -test.run '^(TestFdFilterSocketsOnly|TestFdFilterKeepsPipesWithIPC)$'
+race kinds 1 -test.v -test.count=50 -test.run '^TestForkClassPidNS$'
+race storm 1 -test.v -test.count=10 -test.run '^TestExitStorm$'
+racefix kinds 1 -test.v -test.count=50 -test.run '^TestForkClassPidNS$'
+racefix storm 1 -test.v -test.count=10 -test.run '^TestExitStorm$'
+fix fdfilter 1 -test.v -test.count=100 -test.run '^(TestFdFilterSocketsOnly|TestFdFilterKeepsPipesWithIPC)$'
+fix kinds 1 -test.v -test.count=100 -test.run '^TestForkClassPidNS$'
+fix whole 20 -test.v -test.count=1
+# the guest was restarted by its owner here (5.14.0-741.33.1, clocksource tsc)
+fix senders 1 -test.v -test.count=50 -test.run '^TestStreamSeqConcurrentSenders$'
+diag senders 1 -test.v -test.count=50 -test.run '^TestStreamSeqConcurrentSenders$'

@@ -1,0 +1,63 @@
+# captured 2026-12-11T06:38:59Z
+$ uname -r
+5.14.0-741.33.1.el9_9.x86_64
+
+$ ls /opt
+rh
+
+$ sh -c ls -d /run/iormesh /tmp/hsperfdata_root
+ls: cannot access '/run/iormesh': No such file or directory
+ls: cannot access '/tmp/hsperfdata_root': No such file or directory
+
+$ sh -c ls -A /tmp | wc -l
+14
+
+$ sh -c find /sys/fs/bpf -mindepth 1 | wc -l
+0
+
+$ sh -c bpftool prog show | grep -c '^[0-9]'
+12
+
+$ sh -c bpftool prog show | grep '^[0-9]' | cut -d' ' -f1-3
+16: cgroup_device 
+17: cgroup_skb 
+18: cgroup_skb 
+19: cgroup_skb 
+20: cgroup_skb 
+21: cgroup_device 
+22: cgroup_device 
+23: cgroup_skb 
+24: cgroup_skb 
+25: cgroup_device 
+26: cgroup_skb 
+27: cgroup_skb 
+
+$ sh -c pgrep -c 'iormesh|internal.test|java'
+0
+
+$ findmnt -n -o TARGET -t sysfs,bpf
+/sys
+└─/sys/fs/bpf
+
+$ sh -c lsns -t net -n -o NS,COMMAND | cut -c1-60
+4026531840 /usr/lib/systemd/systemd --switched-root --system
+4026532197 /usr/sbin/irqbalance
+
+$ sh -c lsns -t pid -n -o NS,COMMAND | cut -c1-60
+4026531836 /usr/lib/systemd/systemd --switched-root --system
+
+$ cat /sys/class/net/lo/queues/rx-0/rps_cpus
+0
+
+$ sysctl net.ipv4.tcp_fin_timeout
+net.ipv4.tcp_fin_timeout = 60
+
+$ getenforce
+Enforcing
+
+$ cat /sys/devices/system/clocksource/clocksource0/current_clocksource
+tsc
+
+$ cat /proc/loadavg
+0.64 0.61 0.29 1/175 7079
+

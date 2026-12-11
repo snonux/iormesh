@@ -58,7 +58,16 @@ func startSeqChild(t *testing.T, scenario string) *seqChild {
 		t.Fatalf("listen: %v", err)
 	}
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
-	cmd.Env = append(os.Environ(), seqChildEnv+"="+scenario, seqAddrEnv+"="+ln.Addr().String())
+	// No asynchronous preemption: the Go runtime then sends the child's
+	// threads no signal (SIGURG) of its own. One that arrives in a
+	// blocking call makes the kernel run the call again, which is two
+	// rows in the trace, the first with the restart code (decisions.md
+	// #7), where the scenarios count on one row for each call they
+	// make. The fdfilter scenario's connect was restarted so in 7 of 400
+	// runs on el9, and a read of its in one of 400 on 7.3 (task tw4,
+	// docs/testing/el9/restarted-call.md).
+	cmd.Env = append(os.Environ(), seqChildEnv+"="+scenario, seqAddrEnv+"="+ln.Addr().String(),
+		"GODEBUG=asyncpreemptoff=1")
 	cmd.Stderr = os.Stderr
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
