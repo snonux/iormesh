@@ -104,6 +104,17 @@ func (r fdFilterRun) kindsOn(fd int32) []string {
 // holds for any other.
 func restarted(e schema.Event) bool { return e.Ret <= -512 && e.Ret >= -516 }
 
+// rowsOn are the kinds of every row on descriptor fd, a restarted call's
+// first rows too: what a check that wants none on a descriptor reads, for
+// a row the filter let through is a leak whatever its return value.
+func (r fdFilterRun) rowsOn(fd int32) []string {
+	kinds := r.kindsOn(fd)
+	for _, e := range r.restartedOn(fd) {
+		kinds = append(kinds, e.Event)
+	}
+	return kinds
+}
+
 // restartedOn are the restarted calls' first rows on descriptor fd.
 func (r fdFilterRun) restartedOn(fd int32) []schema.Event {
 	var rows []schema.Event
@@ -182,7 +193,7 @@ func requireNoFileEvents(t *testing.T, r fdFilterRun) {
 	}
 	for name, fd := range map[string]int32{"dup": f.FileDup, "dup2": f.FileDup2, "dup3": f.FileDup3,
 		"fcntl": f.FileFcntl, "never open": f.Bad} {
-		if got := r.kindsOn(fd); len(got) != 0 {
+		if got := r.rowsOn(fd); len(got) != 0 {
 			t.Errorf("events on descriptor %d (the file's %s): %v, want none", fd, name, got)
 		}
 	}
@@ -210,7 +221,7 @@ func TestFdFilterSocketsOnly(t *testing.T) {
 			requireSocketEvents(t, r)
 			requireNoFileEvents(t, r)
 			for _, fd := range []int32{r.fds.PipeR, r.fds.PipeW} {
-				if got := r.kindsOn(fd); len(got) != 0 {
+				if got := r.rowsOn(fd); len(got) != 0 {
 					t.Errorf("events on pipe descriptor %d without the ipc family: %v", fd, got)
 				}
 			}
@@ -304,7 +315,7 @@ func TestFdFilterKeepsFolds(t *testing.T) {
 		t.Errorf("the socket's write events moved %d bytes in %d folded events, want %d bytes, some folded",
 			moved, folded, total)
 	}
-	if got := r.kindsOn(r.fds.File); len(got) != 0 {
+	if got := r.rowsOn(r.fds.File); len(got) != 0 {
 		t.Errorf("%d events on the file, want none", len(got))
 	}
 	if r.unpaired != 0 {

@@ -164,7 +164,7 @@ times, with and without the change (`-test.count=50`):
 | Where | Build | Passed | Writes of 200 with `tcp_seq`: least, median, most |
 |---|---|---|---|
 | el9, after its restart (below) | diag (`diag-senders-1.log`) | 49 of 50 | 65, 150, 200 |
-| | fix (`fix-senders-1.log`) | 50 of 50 | 98, 157, 199 |
+| | fix (`fix-senders-1.log`) | 50 of 50 | 98, 160, 199 |
 | 7.3 laptop | diag (`laptop-diag-senders-1.log`) | 50 of 50 | 32, 59, 164 |
 | | fix (`laptop-fix-senders-1.log`) | 50 of 50 | 18, 60, 140 |
 
@@ -198,18 +198,19 @@ last whole-binary run of the fix build (`series.log`: 08:31:15 by
 the guest's clock) and before the two
 `TestStreamSeqConcurrentSenders` series, which therefore ran on
 its new kernel, 5.14.0-741.33.1.el9_9, with the clocksource `tsc`.
-Every other series here ran on 741.29.1 with `hpet`. The run that
-was starting when the guest went down was started again
-afterwards. `guest-after.txt`, taken after the
+Every other series here ran on 741.29.1 with `hpet`. (The run
+that was starting when the guest went down was started again
+afterwards; no kept log shows that.) `guest-after.txt`, taken
+after the
 removal, differs from `guest-before.txt` in what a restart changes
 (kernel, clocksource, the ids of the guest's own 12 cgroup
 programs, the namespaces' numbers) and in two more entries in
-`/tmp` (14 for 12). No command of this task wrote to `/tmp`, and
-the one thing its tests are known to have left there is the
-directory removed; a listing of it, not among the kept logs, had
-names of other users' sessions. Which two are new since the first
-check was not established: the state check counts the entries and
-does not name them, and the connection was closed by then. No
+`/tmp` (14 for 12). The root tests make their `t.TempDir()`
+directories in `/tmp` and remove them, and the Java tests leave
+`hsperfdata_root` there, which was removed. Which two entries are
+new since the first check, and so whether they are this task's,
+was not established: the state check counts the entries and does
+not name them, and the connection was closed by then. No
 process of the runs, nothing pinned in `/sys/fs/bpf`, no program
 but the guest's own, the loopback unsteered, `tcp_fin_timeout` 60.
 
