@@ -18,25 +18,56 @@ import (
 // testPassword is the throwaway key's password; no output may hold it.
 const testPassword = "s3cret-pw-5m4"
 
-// signFixture is an unpacked release for amd64 at ver, a password-
-// encrypted throwaway secret key (0600) and its public key pinned in a
-// config dir, as an operator has them before `iormeshctl sign`.
+// skipScryptUnderRace skips a test that encrypts or decrypts a secret key
+// when the binary is built with -race (race_on_test.go has the measured
+// cost). Nothing is lost to the detector: the key code starts no
+// goroutine, and the test runs whole in `mage test`.
+func skipScryptUnderRace(t *testing.T) {
+	t.Helper()
+	if raceEnabled {
+		t.Skip("scrypt at minisign's limits needs over 6 GiB under -race (task yw4); runs in mage test")
+	}
+}
+
+// signFixture is an unpacked release for amd64 at ver, a secret key file
+// (0600) and its public key pinned in a config dir, as an operator has
+// them before `iormeshctl sign`.
 type signFixture struct {
 	dir, secret, pubPath string
 	pub                  minisign.PublicKey
 }
 
+// newSignFixture is a fixture whose secret key is a password-encrypted
+// throwaway key. Encrypting it runs scrypt, and so does every sign that
+// reads it, so the test skips under -race (skipScryptUnderRace).
 func newSignFixture(t *testing.T, ver string) signFixture {
 	t.Helper()
+	skipScryptUnderRace(t)
 	pub, priv := genKey(t)
-	f := signFixture{dir: t.TempDir(), pub: pub}
-	keys := t.TempDir()
-	f.secret = filepath.Join(keys, "iormesh.key")
 	enc, err := minisign.EncryptKey(testPassword, priv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, f.secret, enc, 0o600)
+	return fixtureWithKey(t, ver, pub, enc)
+}
+
+// newKeylessFixture is a fixture whose secret key file holds no key: for
+// the refusals that come before the key is decrypted, which need no
+// scrypt and so run under -race too.
+func newKeylessFixture(t *testing.T, ver string) signFixture {
+	t.Helper()
+	pub, _ := genKey(t)
+	return fixtureWithKey(t, ver, pub, []byte("not a key\n"))
+}
+
+// fixtureWithKey writes the release, the secret key file's content and
+// the public key.
+func fixtureWithKey(t *testing.T, ver string, pub minisign.PublicKey, secret []byte) signFixture {
+	t.Helper()
+	f := signFixture{dir: t.TempDir(), pub: pub}
+	keys := t.TempDir()
+	f.secret = filepath.Join(keys, "iormesh.key")
+	writeFile(t, f.secret, secret, 0o600)
 	f.pubPath = filepath.Join(keys, keyFileName)
 	text, _ := pub.MarshalText()
 	writeFile(t, f.pubPath, text, 0o600)
@@ -86,7 +117,8 @@ func (f signFixture) run(t *testing.T, args ...string) (int, string, string) {
 
 // TestSign signs an unpacked release and checks it the ways deploy and
 // an operator do: iormeshctl verify -key, deploy's tracer and agent
-// checks; a wrong key fails all of them.
+// checks; a wrong key fails all of them. Skipped under -race, as every
+// test that takes newSignFixture is.
 func TestSign(t *testing.T) {
 	f := newSignFixture(t, version.Version)
 	code, stdout, stderr := f.run(t, "sign", "-key", f.secret, f.dir)
@@ -147,14 +179,11 @@ func TestSignVersionFlag(t *testing.T) {
 	}
 }
 
-// TestSignRefuses: a wrong password, a key others may read, a symlinked
-// key and a missing key or directory sign nothing.
+// TestSignRefuses: a wrong password and a directory without a release
+// sign nothing. Both come after the key file is read, so they need a
+// real key and its scrypt (skipped under -race, newSignFixture).
 func TestSignRefuses(t *testing.T) {
 	f := newSignFixture(t, version.Version)
-	link := filepath.Join(t.TempDir(), "link.key")
-	if err := os.Symlink(f.secret, link); err != nil {
-		t.Fatal(err)
-	}
 	t.Run("wrong password", func(t *testing.T) {
 		t.Setenv(signPasswordEnv, "wrong")
 		var stdout, stderr bytes.Buffer
@@ -163,6 +192,22 @@ func TestSignRefuses(t *testing.T) {
 			t.Errorf("exit %d, %s", code, stderr.String())
 		}
 	})
+	if code, _, _ := f.run(t, "sign", "-key", f.secret, t.TempDir()); code != exitError {
+		t.Errorf("empty directory: exit %d, want %d", code, exitError)
+	}
+	f.noSignatures(t)
+}
+
+// TestSignRefusesBeforeKey: a key others may read, a symlinked key and
+// bad arguments sign nothing. These refusals come before the key is
+// decrypted, so the key file holds no key, no scrypt runs and the test
+// runs under -race too (task yw4).
+func TestSignRefusesBeforeKey(t *testing.T) {
+	f := newKeylessFixture(t, version.Version)
+	link := filepath.Join(t.TempDir(), "link.key")
+	if err := os.Symlink(f.secret, link); err != nil {
+		t.Fatal(err)
+	}
 	t.Run("symlinked key", func(t *testing.T) {
 		if code, _, stderr := f.run(t, "sign", "-key", link, f.dir); code != exitError || !strings.Contains(stderr, "symlink") {
 			t.Errorf("exit %d, %s", code, stderr)
@@ -186,9 +231,13 @@ func TestSignRefuses(t *testing.T) {
 			t.Errorf("%v: exit %d, want %d", args, code, exitUsage)
 		}
 	}
-	if code, _, _ := f.run(t, "sign", "-key", f.secret, t.TempDir()); code != exitError {
-		t.Errorf("empty directory: exit %d, want %d", code, exitError)
-	}
+	f.noSignatures(t)
+}
+
+// noSignatures fails the test if a refused run left a signature in the
+// release directory.
+func (f signFixture) noSignatures(t *testing.T) {
+	t.Helper()
 	if sigs, _ := filepath.Glob(filepath.Join(f.dir, "*"+release.SigSuffix)); len(sigs) != 0 {
 		t.Errorf("refused runs left signatures %v", sigs)
 	}

@@ -14,7 +14,10 @@ import "slices"
 //     (2026-11-22). Its tests compile and run many small C harness
 //     programs and its Go code starts no goroutine, so the detector has
 //     nothing to watch there.
-//   - git.buetow.org/iormesh/internal/ctl took 947 s under -race. Its
+//   - git.buetow.org/iormesh/internal/ctl took 947 s under -race, and
+//     2060 s on a busy host on 2026-12-11 (task yw4; its peak memory
+//     was 0.45 GiB then, with the sign and keygen tests that run
+//     scrypt skipped under -race, where they alone took 6.4 GiB). Its
 //     code has no go statement of its own, and no test calls t.Parallel.
 //     Goroutines
 //     come only from the standard library: signal.NotifyContext and

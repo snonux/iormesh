@@ -99,8 +99,17 @@ cap; with the two skipped a run of the package, its build
 included, peaks at 0.2 GiB. The key code starts no goroutine,
 and the unsafe-file refusals, which need no scrypt, run under
 `-race` in a test of their own. `internal/ctl`'s sign and
-keygen tests pay the same scrypt cost, one more reason it stays
-out of this gate. The root suites (`mage bpfRootTest`,
+keygen tests paid the same cost, 6.4 GiB for those tests alone,
+and skip the same way (task yw4): `TestSign`,
+`TestSignVersionFlag`, `TestSignRefuses` and `TestKeygen`, each
+of which encrypts or decrypts a key; the refusals that come
+before the key is read (`TestSignRefusesBeforeKey`,
+`TestKeygenRefuses`) run. A manual `-race` run of the package
+then fits the cap: 0.45 GiB at its peak, all other tests
+passing. It took 2060 s though (2026-12-11, `go test -race`
+of the one package on a host busy with other gates; 947 s in
+the table above), so `internal/ctl` stays out of this gate for
+its duration, no longer for its memory. The root suites (`mage bpfRootTest`,
 `mage integrationTest`) are not run under `-race`.
 
 

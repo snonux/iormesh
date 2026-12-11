@@ -39,6 +39,8 @@ func keygenRun(t *testing.T, pubPath string, password *string, args ...string) (
 // terminal, from $IORMESH_MINISIGN_PASSWORD, at -key and the default
 // pinned key path; sign then signs a release with that secret key and the
 // same password, and verify accepts the result under the new public key.
+// Skipped under -race: the fixture, keygen and sign each run scrypt
+// (newSignFixture).
 func TestKeygen(t *testing.T) {
 	f := newSignFixture(t, version.Version)
 	keys := t.TempDir()
@@ -78,7 +80,7 @@ func TestKeygen(t *testing.T) {
 }
 
 // TestKeygenRefuses: no password in the environment, an empty one, and
-// bad arguments make no key.
+// bad arguments make no key. No key is encrypted, so it runs under -race.
 func TestKeygenRefuses(t *testing.T) {
 	keys := t.TempDir()
 	secret := filepath.Join(keys, "iormesh.key")
