@@ -45,6 +45,14 @@ decisions; this file only summarises.
   (decisions.md #75, docs/build/building-and-testing.md,
   "Generation host").
 
+### Fixed
+
+- The report no longer counts a file as changed by a call that
+  failed with a number the kernel has no name for (negative `ret`,
+  empty `err`, e.g. -524 `ENOTSUPP`): its op is listed with the
+  number, `rename -> NEW (-524)`, where it read as a success (task
+  wx4).
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

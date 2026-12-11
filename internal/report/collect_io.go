@@ -1,6 +1,7 @@
 package report
 
 import (
+	"cmp"
 	"strconv"
 
 	"git.buetow.org/iormesh/internal/schema"
@@ -158,13 +159,13 @@ func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 	}
 	newPath := ev.Args.NewPath
 	if newPath != nil && isRename(ev.Event) {
-		f.op("rename -> "+*newPath, ev.Err)
+		f.op("rename -> "+*newPath, ev)
 		if g := c.fileFor(p, *newPath); g != nil {
-			g.op("renamed from "+*ev.Args.Path, ev.Err)
+			g.op("renamed from "+*ev.Args.Path, ev)
 			g.method(method)
 		}
 	} else {
-		f.op(ev.Event, ev.Err)
+		f.op(ev.Event, ev)
 	}
 	f.method(method)
 	return true
@@ -186,12 +187,12 @@ func (c *Collector) open(p *procAcc, ev *schema.Event, method string) bool {
 	}
 	f.method(method)
 	if ev.Ret < 0 {
-		f.op("open", ev.Err)
+		f.op("open", ev)
 		return true
 	}
 	// creat(2) is open(O_CREAT|O_WRONLY|O_TRUNC) and records no flags.
 	if ev.Event == schema.KindCreat {
-		f.op(ev.Event, "")
+		f.op(ev.Event, ev)
 	}
 	if ev.Event == schema.KindCreat || (ev.Args.Flags != nil && *ev.Args.Flags&oAccMode != oRDOnly) {
 		f.WriteOpens++
@@ -221,7 +222,7 @@ func (c *Collector) fdEvent(p *procAcc, i int, ev *schema.Event, method string) 
 		delete(p.fds, fdKey{ev.FD, ev.FDGen})
 		c.tracked--
 	case changesFS(ev.Event):
-		f.op(ev.Event, ev.Err)
+		f.op(ev.Event, ev)
 	case ev.Ret < 0:
 	case isFileRead(ev.Event):
 		f.ReadBytes += ev.Bytes
@@ -244,11 +245,14 @@ func (c *Collector) fileFor(p *procAcc, path string) *fileAcc {
 	return f
 }
 
-// op records a structural change once, " (ERRNO)" appended when it
-// failed; past MaxFileOps distinct ops it is only counted.
-func (f *fileAcc) op(op, errno string) {
-	if errno != "" {
-		op += " (" + errno + ")"
+// op records a structural change once; past MaxFileOps distinct ops it
+// is only counted. ev's ret, not its err, says whether the call failed:
+// a failed op gets " (ERRNO)" appended, or the negative number when the
+// kernel's number has no name (err is empty then, e.g. " (-524)" for
+// ENOTSUPP), and does not mark the file changed.
+func (f *fileAcc) op(op string, ev *schema.Event) {
+	if ev.Ret < 0 {
+		op += " (" + cmp.Or(ev.Err, strconv.FormatInt(ev.Ret, 10)) + ")"
 	} else {
 		f.changed = true
 	}
