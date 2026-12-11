@@ -1,0 +1,24 @@
+clocksource kvm-clock
+bpf_ktime_get_boot_ns calls in the loaded 2-read program: 2
+no probe: syscall_getppid calls=2000000 wall_ns_per_call=163 cpu_ns_per_call=160
+round=1 kind=read n=0 syscall_getppid calls=2000000 wall_ns_per_call=260 cpu_ns_per_call=258
+round=1 kind=read n=1 syscall_getppid calls=2000000 wall_ns_per_call=338 cpu_ns_per_call=337
+round=1 kind=read n=2 syscall_getppid calls=2000000 wall_ns_per_call=439 cpu_ns_per_call=437
+round=1 kind=read n=4 syscall_getppid calls=2000000 wall_ns_per_call=677 cpu_ns_per_call=672
+round=1 kind=store n=1 syscall_getppid calls=2000000 wall_ns_per_call=339 cpu_ns_per_call=335
+round=1 kind=store n=2 syscall_getppid calls=2000000 wall_ns_per_call=415 cpu_ns_per_call=409
+round=1 kind=store n=4 syscall_getppid calls=2000000 wall_ns_per_call=528 cpu_ns_per_call=525
+round=2 kind=read n=0 syscall_getppid calls=2000000 wall_ns_per_call=246 cpu_ns_per_call=244
+round=2 kind=read n=1 syscall_getppid calls=2000000 wall_ns_per_call=343 cpu_ns_per_call=342
+round=2 kind=read n=2 syscall_getppid calls=2000000 wall_ns_per_call=421 cpu_ns_per_call=419
+round=2 kind=read n=4 syscall_getppid calls=2000000 wall_ns_per_call=614 cpu_ns_per_call=610
+round=2 kind=store n=1 syscall_getppid calls=2000000 wall_ns_per_call=336 cpu_ns_per_call=334
+round=2 kind=store n=2 syscall_getppid calls=2000000 wall_ns_per_call=446 cpu_ns_per_call=442
+round=2 kind=store n=4 syscall_getppid calls=2000000 wall_ns_per_call=493 cpu_ns_per_call=491
+round=3 kind=read n=0 syscall_getppid calls=2000000 wall_ns_per_call=238 cpu_ns_per_call=237
+round=3 kind=read n=1 syscall_getppid calls=2000000 wall_ns_per_call=327 cpu_ns_per_call=326
+round=3 kind=read n=2 syscall_getppid calls=2000000 wall_ns_per_call=477 cpu_ns_per_call=474
+round=3 kind=read n=4 syscall_getppid calls=2000000 wall_ns_per_call=618 cpu_ns_per_call=615
+round=3 kind=store n=1 syscall_getppid calls=2000000 wall_ns_per_call=365 cpu_ns_per_call=362
+round=3 kind=store n=2 syscall_getppid calls=2000000 wall_ns_per_call=371 cpu_ns_per_call=370
+round=3 kind=store n=4 syscall_getppid calls=2000000 wall_ns_per_call=589 cpu_ns_per_call=585

@@ -1,0 +1,31 @@
+# removal check of the temporary guest, 2026-12-11T08:00:31Z, run in the task's scratch directory
+$ tail -n 2 vm/serial.log   # the guest console, colour codes stripped
+[ 2648.492471] kvm: exiting hardware virtualization
+[ 2648.511548] reboot: Power down
+
+$ pgrep -a qemu-system-x86 | cut -c1-60   # any qemu system emulator, of any owner
+(exit 0)
+
+$ pgrep -c qemu-system-x86
+0
+(exit 1)
+
+$ ss -ltn | grep -c ':2229 '   # the forwarded ssh port
+0
+(exit 1)
+
+$ ls vm vm/img   # overlay, seed and key deleted; the base image stays
+vm:
+image-sha256.txt
+img
+serial.log
+ssh_config
+
+vm/img:
+Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2
+(exit 0)
+
+$ cd vm/img && sha256sum *.qcow2
+4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e  Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2
+(exit 0)
+

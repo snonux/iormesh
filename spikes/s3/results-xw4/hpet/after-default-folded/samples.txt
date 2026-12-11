@@ -1,0 +1,56 @@
+# S3 samples 2026-12-11T06:57:09Z commit xv4-after (no git checkout)
+# kernel 5.14.0-741.22.1.el9_9.x86_64; cpu 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz x4
+# java openjdk version "21.0.13.1" 2026-11-17 LTS; workdir fs xfs
+# ops=500000 threads=1 4 runs=1 pairs=10 modes=traced kind_ops=5000000 kind_call=getppid msg_loads=udp-mmsg netlink exec msg_ops=20000 tracer_cpu=3 load_cpus=0-2 tracer_flags= agent=0 perf=0 segment=0 tracer=/opt/iormesh-xw4/repo/bin/iormesh-after
+mode=untraced threads=1 ops=500000 run=1 elapsed_ns=573821046 burst_cpu_ms=640 load=1.29
+mode=traced threads=1 ops=500000 run=1 elapsed_ns=9095960893 burst_cpu_ms=8940 tracer_cpu_ms=2670 tracer_run_cpu_ms=100 lost=0 kernel_lost=0 skipped_runs=0 events=522 ndjson_bytes=170928 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.23
+mode=untraced threads=4 ops=500000 run=1 elapsed_ns=263325054 burst_cpu_ms=790 load=1.23
+mode=traced threads=4 ops=500000 run=1 elapsed_ns=2842060730 burst_cpu_ms=8110 tracer_cpu_ms=2830 tracer_run_cpu_ms=160 lost=0 kernel_lost=0 skipped_runs=0 events=3021 ndjson_bytes=971243 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.43
+# S3 samples 2026-12-11T06:59:35Z commit xv4-after (no git checkout)
+# kernel 5.14.0-741.22.1.el9_9.x86_64; cpu 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz x4
+# java openjdk version "21.0.13.1" 2026-11-17 LTS; workdir fs xfs
+# ops=500000 threads=1 4 runs=1 pairs=10 modes=traced kind_ops=5000000 kind_call=getppid msg_loads=udp-mmsg netlink exec msg_ops=20000 tracer_cpu=3 load_cpus=0-2 tracer_flags= agent=0 perf=0 segment=0 tracer=/opt/iormesh-xw4/repo/bin/iormesh-after
+mode=untraced threads=1 ops=500000 run=1 elapsed_ns=659087227 burst_cpu_ms=770 load=1.71
+mode=traced threads=1 ops=500000 run=1 elapsed_ns=9354178030 burst_cpu_ms=9150 tracer_cpu_ms=2990 tracer_run_cpu_ms=110 lost=0 kernel_lost=0 skipped_runs=0 events=669 ndjson_bytes=217751 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.40
+mode=untraced threads=4 ops=500000 run=1 elapsed_ns=335521292 burst_cpu_ms=940 load=1.40
+mode=traced threads=4 ops=500000 run=1 elapsed_ns=4324322772 burst_cpu_ms=10570 tracer_cpu_ms=3130 tracer_run_cpu_ms=230 lost=0 kernel_lost=0 skipped_runs=0 events=8171 ndjson_bytes=2620025 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.58
+# S3 samples 2026-12-11T07:02:53Z commit xv4-after (no git checkout)
+# kernel 5.14.0-741.22.1.el9_9.x86_64; cpu 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz x4
+# java openjdk version "21.0.13.1" 2026-11-17 LTS; workdir fs xfs
+# ops=500000 threads=1 4 runs=1 pairs=10 modes=traced kind_ops=5000000 kind_call=getppid msg_loads=udp-mmsg netlink exec msg_ops=20000 tracer_cpu=3 load_cpus=0-2 tracer_flags= agent=0 perf=0 segment=0 tracer=/opt/iormesh-xw4/repo/bin/iormesh-after
+mode=untraced threads=1 ops=500000 run=1 elapsed_ns=598464381 burst_cpu_ms=690 load=1.77
+mode=traced threads=1 ops=500000 run=1 elapsed_ns=8110994277 burst_cpu_ms=8050 tracer_cpu_ms=2620 tracer_run_cpu_ms=70 lost=0 kernel_lost=0 skipped_runs=0 events=261 ndjson_bytes=87573 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.60
+mode=untraced threads=4 ops=500000 run=1 elapsed_ns=263455162 burst_cpu_ms=800 load=1.60
+mode=traced threads=4 ops=500000 run=1 elapsed_ns=2713545239 burst_cpu_ms=7870 tracer_cpu_ms=2800 tracer_run_cpu_ms=140 lost=0 kernel_lost=0 skipped_runs=0 events=2956 ndjson_bytes=950181 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.43
+# S3 samples 2026-12-11T07:05:14Z commit xv4-after (no git checkout)
+# kernel 5.14.0-741.22.1.el9_9.x86_64; cpu 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz x4
+# java openjdk version "21.0.13.1" 2026-11-17 LTS; workdir fs xfs
+# ops=500000 threads=1 4 runs=1 pairs=10 modes=traced kind_ops=5000000 kind_call=getppid msg_loads=udp-mmsg netlink exec msg_ops=20000 tracer_cpu=3 load_cpus=0-2 tracer_flags= agent=0 perf=0 segment=0 tracer=/opt/iormesh-xw4/repo/bin/iormesh-after
+mode=untraced threads=1 ops=500000 run=1 elapsed_ns=598006231 burst_cpu_ms=700 load=1.90
+mode=traced threads=1 ops=500000 run=1 elapsed_ns=8156371701 burst_cpu_ms=8080 tracer_cpu_ms=2770 tracer_run_cpu_ms=90 lost=0 kernel_lost=0 skipped_runs=0 events=286 ndjson_bytes=95515 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.77
+mode=untraced threads=4 ops=500000 run=1 elapsed_ns=268434447 burst_cpu_ms=750 load=1.77
+mode=traced threads=4 ops=500000 run=1 elapsed_ns=2677457275 burst_cpu_ms=7930 tracer_cpu_ms=2760 tracer_run_cpu_ms=140 lost=0 kernel_lost=0 skipped_runs=0 events=2876 ndjson_bytes=924668 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.97
+# S3 samples 2026-12-11T07:08:19Z commit xv4-after (no git checkout)
+# kernel 5.14.0-741.22.1.el9_9.x86_64; cpu 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz x4
+# java openjdk version "21.0.13.1" 2026-11-17 LTS; workdir fs xfs
+# ops=500000 threads=1 4 runs=1 pairs=10 modes=traced kind_ops=5000000 kind_call=getppid msg_loads=udp-mmsg netlink exec msg_ops=20000 tracer_cpu=3 load_cpus=0-2 tracer_flags= agent=0 perf=0 segment=0 tracer=/opt/iormesh-xw4/repo/bin/iormesh-after
+mode=untraced threads=1 ops=500000 run=1 elapsed_ns=599807395 burst_cpu_ms=670 load=1.98
+mode=traced threads=1 ops=500000 run=1 elapsed_ns=8067205773 burst_cpu_ms=8060 tracer_cpu_ms=2730 tracer_run_cpu_ms=90 lost=0 kernel_lost=0 skipped_runs=0 events=256 ndjson_bytes=85913 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.69
+mode=untraced threads=4 ops=500000 run=1 elapsed_ns=236415834 burst_cpu_ms=730 load=1.69
+mode=traced threads=4 ops=500000 run=1 elapsed_ns=2779516454 burst_cpu_ms=8110 tracer_cpu_ms=2780 tracer_run_cpu_ms=160 lost=0 kernel_lost=0 skipped_runs=0 events=3054 ndjson_bytes=981727 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.98
+# S3 samples 2026-12-11T07:10:39Z commit xv4-after (no git checkout)
+# kernel 5.14.0-741.22.1.el9_9.x86_64; cpu 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz x4
+# java openjdk version "21.0.13.1" 2026-11-17 LTS; workdir fs xfs
+# ops=500000 threads=1 4 runs=1 pairs=10 modes=traced kind_ops=5000000 kind_call=getppid msg_loads=udp-mmsg netlink exec msg_ops=20000 tracer_cpu=3 load_cpus=0-2 tracer_flags= agent=0 perf=0 segment=0 tracer=/opt/iormesh-xw4/repo/bin/iormesh-after
+mode=untraced threads=1 ops=500000 run=1 elapsed_ns=590090444 burst_cpu_ms=710 load=1.61
+mode=traced threads=1 ops=500000 run=1 elapsed_ns=8102264283 burst_cpu_ms=8080 tracer_cpu_ms=2640 tracer_run_cpu_ms=90 lost=0 kernel_lost=0 skipped_runs=0 events=252 ndjson_bytes=85197 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.47
+mode=untraced threads=4 ops=500000 run=1 elapsed_ns=234762845 burst_cpu_ms=700 load=1.47
+mode=traced threads=4 ops=500000 run=1 elapsed_ns=2809616204 burst_cpu_ms=7920 tracer_cpu_ms=2730 tracer_run_cpu_ms=150 lost=0 kernel_lost=0 skipped_runs=0 events=2923 ndjson_bytes=945724 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.40
+# S3 samples 2026-12-11T07:13:47Z commit xv4-after (no git checkout)
+# kernel 5.14.0-741.22.1.el9_9.x86_64; cpu 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz x4
+# java openjdk version "21.0.13.1" 2026-11-17 LTS; workdir fs xfs
+# ops=500000 threads=1 4 runs=1 pairs=10 modes=traced kind_ops=5000000 kind_call=getppid msg_loads=udp-mmsg netlink exec msg_ops=20000 tracer_cpu=3 load_cpus=0-2 tracer_flags= agent=0 perf=0 segment=0 tracer=/opt/iormesh-xw4/repo/bin/iormesh-after
+mode=untraced threads=1 ops=500000 run=1 elapsed_ns=594738839 burst_cpu_ms=680 load=1.17
+mode=traced threads=1 ops=500000 run=1 elapsed_ns=8495130933 burst_cpu_ms=8450 tracer_cpu_ms=2770 tracer_run_cpu_ms=100 lost=0 kernel_lost=0 skipped_runs=0 events=396 ndjson_bytes=131336 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=1.13
+mode=untraced threads=4 ops=500000 run=1 elapsed_ns=235957763 burst_cpu_ms=730 load=1.13
+mode=traced threads=4 ops=500000 run=1 elapsed_ns=2869268842 burst_cpu_ms=8300 tracer_cpu_ms=2870 tracer_run_cpu_ms=160 lost=0 kernel_lost=0 skipped_runs=0 events=3024 ndjson_bytes=978290 attributed=0 insn_u=0 insn_k=0 cyc_u=0 cyc_k=0 load=0.96

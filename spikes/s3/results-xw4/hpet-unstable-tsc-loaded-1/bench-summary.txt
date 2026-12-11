@@ -1,0 +1,17 @@
+clockbench libc_clock_gettime_monotonic cpu_ns_per_call median=3641 (3568-4077) n=3
+clockbench libc_clock_gettime_boottime cpu_ns_per_call median=3619 (3576-4591) n=3
+clockbench syscall_clock_gettime_monotonic cpu_ns_per_call median=4012 (3588-4060) n=3
+clockbench syscall_clock_gettime_boottime cpu_ns_per_call median=4185 (3640-4248) n=3
+clockbench syscall_getppid cpu_ns_per_call median=137 (137-160) n=3
+clockbench syscall_clock_gettime_monotonic less syscall_getppid = 3875
+clockbench syscall_clock_gettime_boottime less syscall_getppid = 4048
+probe kind=read n=0 cpu_ns_per_call median=277 (266-336) rounds=3
+probe kind=read n=1 cpu_ns_per_call median=4222 (4166-4595) rounds=3
+probe kind=read n=2 cpu_ns_per_call median=8035 (7981-8738) rounds=3
+probe kind=read n=4 cpu_ns_per_call median=17683 (15007-17749) rounds=3
+probe kind=store n=1 cpu_ns_per_call median=354 (312-407) rounds=3
+probe kind=store n=2 cpu_ns_per_call median=407 (377-445) rounds=3
+probe kind=store n=4 cpu_ns_per_call median=540 (531-688) rounds=3
+probe read+store step (0 to 4 reads, over 4) = 4352
+probe store step (0 to 4 stores, over 4) = 66
+probe one bpf_ktime_get_boot_ns = 4286

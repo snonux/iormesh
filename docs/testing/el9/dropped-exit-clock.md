@@ -16,7 +16,10 @@ added 0.66 µs of CPU to the JVM where it added 7.51 µs (1 thread;
 network-only tracer fell from 7.5 to 1.6 times the untraced one. A
 traced call, the tracer's CPU and the events are unchanged. On a
 laptop whose clocksource is `tsc` (kernel 7.3, not el9) the two
-builds do not differ outside the runs' spread.**
+builds do not differ outside the runs' spread, and neither do they
+in an el9 guest on KVM whose clocksource is `kvm-clock` (0.31 to
+0.40 µs a dropped call after, 0.34 to 0.50 µs before; [task
+xw4](#an-el9-guest-on-kvm-kvm-clock-and-hpet-task-xw4-2026-12-11)).**
 
 ## The change
 
@@ -126,8 +129,10 @@ at the ready file is in 10 ms ticks):
 
 - A dropped call cost the JVM 5.9 to 6.9 µs less than before, nine
   tenths of what it cost. That is more than the 4.3 µs one
-  `clock_gettime` cost python in the same guest; why a read saved in
-  the exit handler is worth more than that was not measured.
+  `clock_gettime` cost python in the same guest. Task xw4 looked for
+  the reason in another guest and did not find the excess there
+  ([below](#why-the-saving-exceeded-one-clock-read-here)); for this
+  guest it stays unexplained.
 - What remains, 0.66 to 0.73 µs a call, is the two dispatchers, the
   scope gate, the enter's walk to the file's type, the hash write
   and the exit's lookup and delete. Its parts were not measured.
@@ -152,8 +157,9 @@ at the ready file is in 10 ms ticks):
 
 ## A laptop with `tsc` (kernel 7.3, not el9)
 
-The guest offers `hpet` and `acpi_pm` only, so no el9 figure for
-`tsc` exists. The same series, same binaries and jar, ran on the
+The guest offers `hpet` and `acpi_pm` only, so it gives no figure
+for a cheap clock (an el9 guest with `kvm-clock` followed, next
+section). The same series, same binaries and jar, ran on the
 laptop that built them: Intel i7-1185G7, 8 CPUs, kernel
 7.3.4-300.fc45.x86_64, clocksource `tsc`, OpenJDK 25.0.5, work
 directories on btrfs (`laptop-tsc/host-facts.txt`). A
@@ -179,8 +185,150 @@ script; 22:59 to 23:15 UTC), and its ranges show it:
   1,405,054 with the one after, summed over the 7 runs; decision
   #25's known loss of an unfolded burst), so its row is left out;
   its samples are in the directory.
-- An el9 guest whose clocksource is `tsc` or `kvm-clock` was not
-  measured.
+- An el9 guest whose clocksource is `kvm-clock` was measured by
+  task xw4 (next section); one whose clocksource is `tsc` got the
+  clock benchmarks there, not the series.
+
+## An el9 guest on KVM (`kvm-clock` and `hpet`) (task xw4, 2026-12-11)
+
+A Rocky 9.9 guest on KVM on the laptop (removed afterwards): QEMU
+11.1.3, `-cpu host`, 4 vCPUs on the laptop's CPUs 0 to 3, 6 GiB,
+the image `Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2`
+downloaded again, its SHA-256 equal to Rocky's CHECKSUM file
+(`guest-launch.txt`; the file's signature was not checked again),
+kernel 5.14.0-741.22.1.el9_9.x86_64, SELinux enforcing, work
+directories on xfs. The guest offers `kvm-clock` (its default),
+`tsc`, `hpet` and `acpi_pm`. Installed in it: `bpftrace`, `perf`,
+`bpftool` and `java-21-openjdk-headless` (OpenJDK 21.0.13, where
+the bhyve guest ran 27) with their dependencies; the kernel was not
+updated (`guest-install.txt`), and `dnf-makecache.timer` was
+disabled.
+
+The series is the one above (`results-xv4/series.sh`, unchanged, 7
+rounds, 56 calls, all with exit status 0, the builds alternating),
+with two new static builds from clean clones on the laptop
+(`mage releaseTracer`): **before** at b3ec1dd, the parent of the
+change, and **after** at 5310085, the change. Their checksums are
+in `builds-sha256.txt` and differ from task xv4's builds, which
+were linked without `-trimpath` and from another commit. The
+laptop's gate lock was held during each series, which keeps this
+repository's gates away but not the laptop's other work: its load
+average was 3.6 before the `kvm-clock` series and 2.9 after it
+(06:40 to 06:53 UTC), 2.3 and 1.9 around the `hpet` series (06:54
+to 07:14 UTC; `laptop-load.txt`). Everything is in
+`spikes/s3/results-xw4/`, per clocksource as above, with
+`hostrun.sh` (what ran), `clockbench.c`, `kernelclock.sh` and
+`benchsummary.py`.
+
+### `kvm-clock`
+
+A `clock_gettime` cost a C loop 27 ns through the vDSO, and one
+`bpf_ktime_get_boot_ns` in a BPF program 22 ns
+(`kvm-clock/bench-summary.txt`). A dropped call (network-only; 3
+events in every run, none lost):
+
+| Configuration | Threads | Added per call, before | after | Wall over untraced, before | after |
+|---|--:|--:|--:|--:|--:|
+| unfolded | 1 | 0.41 µs (0.33–0.54) | 0.38 µs (0.35–0.82) | 1.68× | 1.64× |
+| unfolded | 4 | 0.34 µs (0.20–0.50) | 0.31 µs (0.11–0.71) | 1.54× | 1.47× |
+| folded | 1 | 0.44 µs (0.40–0.69) | 0.35 µs (0.34–0.38) | 1.71× | 1.61× |
+| folded | 4 | 0.50 µs (0.34–0.58) | 0.40 µs (0.34–0.52) | 1.80× | 1.66× |
+
+A traced call (default; none lost in these rows):
+
+| Configuration | Threads | Added per call, before | after | Tracer CPU, before | after |
+|---|--:|--:|--:|--:|--:|
+| unfolded | 1 | 0.34 µs (0.25–0.37) | 0.35 µs (0.34–0.40) | 0.94 s (0.93–0.95) | 0.96 s (0.93–0.99) |
+| folded | 1 | 0.32 µs (0.27–0.41) | 0.31 µs (0.25–0.34) | 0.03 s (0.03–0.03) | 0.03 s (0.02–0.04) |
+| folded | 4 | 0.36 µs (0.28–0.46) | 0.36 µs (0.35–0.46) | 0.03 s (0.02–0.05) | 0.03 s (0.02–0.05) |
+
+- With `kvm-clock` the change neither pays nor costs anything this
+  method shows. The medians after are lower in all four dropped
+  rows, by 0.03 to 0.10 µs, and every pair of ranges overlaps; one
+  read is 0.02 µs, below that.
+- A dropped call costs the JVM about what a traced one does here
+  (0.3 to 0.5 µs): with a cheap clock the saving of a network-only
+  run is the tracer's CPU, 0.03 s where the default unfolded run
+  spent 0.94 s.
+- The default unfolded run at 4 threads lost records with both
+  builds (4,668,147 before and 4,462,706 after, summed over the 7
+  runs; decision #25's known loss), so its row is left out; its
+  samples are in the directory.
+
+### `hpet`, the same guest
+
+The clocksource was switched to `hpet` in the running guest
+(`/sys/devices/system/clocksource/clocksource0/current_clocksource`)
+and the series ran again. A dropped call:
+
+| Configuration | Threads | Added per call, before | after | Wall over untraced, before | after |
+|---|--:|--:|--:|--:|--:|
+| unfolded | 1 | 4.23 µs (4.14–4.68) | **0.36 µs** (0.27–0.42) | 8.25× | 1.60× |
+| unfolded | 4 | 3.81 µs (3.69–4.06) | **0.39 µs** (0.26–0.56) | 6.44× | 1.67× |
+| folded | 1 | 4.12 µs (4.06–5.21) | **0.37 µs** (0.33–0.39) | 8.18× | 1.60× |
+| folded | 4 | 3.97 µs (3.76–4.50) | **0.33 µs** (0.26–0.37) | 6.99× | 1.47× |
+
+A traced call added 7.3 to 8.0 µs with both builds in all four
+default rows (none lost; the medians of a pair differ by 0.02 to
+0.30 µs, inside the ranges), and the default unfolded tracer spent
+1.2 to 1.3 s. A dropped call after the change costs what it costs
+with `kvm-clock`.
+
+### Why the saving exceeded one clock read here
+
+In this guest it does not. With `hpet`, on the laptop's QEMU
+(`hpet/bench-summary.txt`, `hpet/guest-facts.txt`):
+
+| What | Cost |
+|---|--:|
+| The saving of a dropped call (before less after, four rows) | 3.42 to 3.87 µs |
+| One `bpf_ktime_get_boot_ns` in a BPF program on `raw_syscalls:sys_exit` | 3.31 µs |
+| A `clock_gettime` system call less a `getppid`, C loop | 3.34 µs (boot clock 3.35) |
+| `clock_gettime` from python (`clockcost.py`, three runs) | 3.87, 3.99, 3.91 µs |
+
+The in-program figure is `kernelclock.sh`'s: a `getppid` loop under
+a bpftrace probe that reads the boot clock 0 to 4 times a call, the
+rise per read less that of the same probes storing a constant (the
+loaded program holds the helper call once per read, by bpftool's
+dump). So:
+
+- The exit handler read the clock once before the change: the
+  saving is one read (1.0 to 1.2 times the in-program cost), as the
+  code says.
+- A read inside a BPF program costs what the kernel's part of
+  `clock_gettime` costs; the helper is not the dearer path on 5.14.
+- A traced call's two reads fit as well: 7.3 to 8.0 µs less the
+  0.3 to 0.4 µs of a dropped call is 3.5 to 3.8 µs a read.
+
+In the bhyve guest the same sums give more than python's 4.3 µs: a
+dropped call's exit read 5.9 to 6.9 µs, a traced call's two reads
+5.4 µs each (11.5 less 0.7, halved). **That excess is not
+reproduced here and stays unexplained**: there, a clock read from
+the JVM under the tracer cost 1.3 to 1.6 times one from an idle
+python loop, and what differs between the two cases in that guest
+(its hypervisor's HPET emulation, its unstable TSC, the JVM's other
+threads) was not separated; that guest is not this task's to
+change.
+
+One attempt to come closer failed. The KVM guest was booted with
+`tsc=unstable no-kvmclock`, which leaves it `hpet` and `acpi_pm`
+like the bhyve guest, and 3 rounds ran twice. Both runs are spoilt
+by other work on the laptop (load average 4.4 rising to 7.4, then
+6.8 rising to 24.6), the ranges of a single cell reach from 5.1 to
+14.3 µs, and nothing is concluded from them
+(`hpet-unstable-tsc-loaded-1/` and `-2/`). They do show that an
+emulated HPET read gets dearer for the guest when its host is busy,
+since the host serves each read. Whether the bhyve host was busy
+during task xv4's series is not known.
+
+Not measured: the series with `tsc` in the guest (only the
+benchmarks: 22 ns a read, `tsc/bench-summary.txt`), `acpi_pm`, and
+`perf` on the read path.
+
+The guest was powered off, no QEMU process was left, the forwarded
+port was closed, and the overlay, the seed and the key were deleted
+(`removal.txt`); the base image stays in the task's scratch
+directory.
 
 ## Removal
 

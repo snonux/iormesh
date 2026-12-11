@@ -1,0 +1,14 @@
+# sha256sum of the files staged in the guest (repo/bin/, clockbench) and of the
+# BPF objects the two tracers embed, taken on the laptop that built them:
+# clean clones at b3ec1dd (before, 5310085~1) and 5310085 (after), each
+# "mage releaseTracer workloadBuild"; the jar and cputime are the after tree's.
+$ sha256sum iormesh-before iormesh-after workload.jar cputime ../../clockbench
+5f94ff8bf227e0f2d8832ed7bbfceaba0c43a877bfae1e72991278178d3083cf  iormesh-before
+a469fd22d088438fecfd12397179675f301059857f9054733576e4571c4ead80  iormesh-after
+a514218315561ae07ad7154ee299e462cfcff73d087e8b6ff0c9b92c3f77399f  workload.jar
+8d2a2adcb1c1b44cf48355fb0a00e9c91274d8d11f1021dd12a3cfb60ca91752  cputime
+17397bb89d2b36eafe01c12c897dd71c09e94d6ac87564401ec9eedfa1a01bf3  ../../clockbench
+
+$ sha256sum internal/c/iormesh.bpf.o   # before, then after
+112e82a5efb7955cab531629b90bec6f49b1702e2cd4571c882e51f2551cef8d  internal/c/iormesh.bpf.o
+48395d33e8170e61d78d1c1a6900256a7f99bd76fdfb83c48ba6e6398f3e3396  internal/c/iormesh.bpf.o

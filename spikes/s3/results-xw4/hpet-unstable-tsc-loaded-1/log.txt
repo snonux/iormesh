@@ -1,0 +1,26 @@
+start 2026-12-11T07:23:14Z rounds=3 tracer_cpu=3 load_cpus=0-2
+round=1 cfg=netonly-unfolded build=before exit=0 load_before=0.72 0.22 0.08 07:23:37
+round=1 cfg=netonly-unfolded build=after exit=0 load_before=0.96 0.31 0.11 07:24:05
+round=1 cfg=netonly-folded build=before exit=0 load_before=0.99 0.38 0.14 07:24:45
+round=1 cfg=netonly-folded build=after exit=0 load_before=1.47 0.57 0.22 07:25:10
+round=1 cfg=default-unfolded build=before exit=0 load_before=1.68 0.69 0.27 07:26:23
+round=1 cfg=default-unfolded build=after exit=0 load_before=2.36 1.07 0.43 07:27:23
+round=1 cfg=default-folded build=before exit=0 load_before=2.90 1.41 0.58 07:28:22
+round=1 cfg=default-folded build=after exit=0 load_before=3.00 1.65 0.72 07:29:22
+round=2 cfg=netonly-unfolded build=after exit=0 load_before=2.46 1.73 0.81 07:29:55
+round=2 cfg=netonly-unfolded build=before exit=0 load_before=2.40 1.79 0.86 07:30:34
+round=2 cfg=netonly-folded build=after exit=0 load_before=2.60 1.90 0.94 07:30:54
+round=2 cfg=netonly-folded build=before exit=0 load_before=2.20 1.86 0.95 07:31:34
+round=2 cfg=default-unfolded build=after exit=0 load_before=2.05 1.85 0.98 07:32:09
+round=2 cfg=default-unfolded build=before exit=0 load_before=1.53 1.75 0.98 07:32:36
+round=2 cfg=default-folded build=after exit=0 load_before=1.73 1.77 1.01 07:33:10
+round=2 cfg=default-folded build=before exit=0 load_before=1.59 1.74 1.03 07:33:42
+round=3 cfg=netonly-unfolded build=before exit=0 load_before=1.60 1.71 1.04 07:34:03
+round=3 cfg=netonly-unfolded build=after exit=0 load_before=1.49 1.68 1.05 07:34:18
+round=3 cfg=netonly-folded build=before exit=0 load_before=1.31 1.63 1.04 07:34:41
+round=3 cfg=netonly-folded build=after exit=0 load_before=1.38 1.62 1.05 07:35:02
+round=3 cfg=default-unfolded build=before exit=0 load_before=1.49 1.62 1.06 07:35:39
+round=3 cfg=default-unfolded build=after exit=0 load_before=1.36 1.58 1.07 07:36:06
+round=3 cfg=default-folded build=before exit=0 load_before=1.50 1.58 1.08 07:36:36
+round=3 cfg=default-folded build=after exit=0 load_before=1.69 1.61 1.11 07:37:19
+done 07:37:19

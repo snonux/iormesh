@@ -1,0 +1,81 @@
+# captured 2026-12-11T07:37:34Z
+$ uname -r
+5.14.0-741.22.1.el9_9.x86_64
+
+$ nproc
+4
+
+$ sh -c grep -m1 'model name' /proc/cpuinfo
+model name	: 11th Gen Intel(R) Core(TM) i7-1185G7 @ 3.00GHz
+
+$ systemd-detect-virt
+kvm
+
+$ free -g
+               total        used        free      shared  buff/cache   available
+Mem:               5           0           4           0           0           5
+Swap:              0           0           0
+
+$ uptime -s
+2026-12-11 07:16:04
+
+$ cat /proc/loadavg
+1.04 1.45 1.08 1/145 31769
+
+$ getenforce
+Enforcing
+
+$ sh -c java -version
+openjdk version "21.0.13.1" 2026-11-17 LTS
+OpenJDK Runtime Environment (Red_Hat-21.0.13.1.2-1) (build 21.0.13.1+2-LTS)
+OpenJDK 64-Bit Server VM (Red_Hat-21.0.13.1.2-1) (build 21.0.13.1+2-LTS, mixed mode, sharing)
+
+$ df --output=fstype,size,avail /opt/iormesh-xw4
+Type 1K-blocks    Avail
+xfs   30262252 27745784
+
+$ cat /sys/devices/system/clocksource/clocksource0/current_clocksource
+hpet
+
+$ cat /sys/devices/system/clocksource/clocksource0/available_clocksource
+hpet acpi_pm 
+
+$ sh -c journalctl -k -b --no-pager --no-hostname -o short-monotonic | grep -i 'clocksource\|tsc' | grep -i 'unstable\|switched\|watchdog'
+[    0.000000] kernel: Command line: BOOT_IMAGE=(hd0,gpt3)/vmlinuz-5.14.0-741.22.1.el9_9.x86_64 console=ttyS0,115200n8 no_timer_check crashkernel=1G-4G:192M,4G-64G:256M,64G-:512M net.ifnames=0 root=UUID=4b883d19-3310-42e5-914d-1e815228e12a tsc=unstable no-kvmclock
+[    0.020242] kernel: Kernel command line: BOOT_IMAGE=(hd0,gpt3)/vmlinuz-5.14.0-741.22.1.el9_9.x86_64 console=ttyS0,115200n8 no_timer_check crashkernel=1G-4G:192M,4G-64G:256M,64G-:512M net.ifnames=0 root=UUID=4b883d19-3310-42e5-914d-1e815228e12a tsc=unstable no-kvmclock
+[    0.020317] kernel: tsc: Marking TSC unstable due to boot parameter
+[    0.280850] kernel: clocksource: Switched to clocksource hpet
+
+$ taskset -c 0 python3 /opt/iormesh-xw4/clockcost.py
+calls 200000
+empty call loop ns/call 76
+empty lambda loop ns/call 54
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 4506
+getppid ns/call, empty call loop taken off 137
+
+$ taskset -c 0 python3 /opt/iormesh-xw4/clockcost.py
+calls 200000
+empty call loop ns/call 54
+empty lambda loop ns/call 56
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 5057
+getppid ns/call, empty call loop taken off 154
+
+$ taskset -c 0 python3 /opt/iormesh-xw4/clockcost.py
+calls 200000
+empty call loop ns/call 59
+empty lambda loop ns/call 51
+clock_gettime(CLOCK_MONOTONIC) ns/call, lambda loop taken off 4384
+getppid ns/call, empty call loop taken off 194
+
+$ sh -c cd '/opt/iormesh-xw4/repo/bin' && sha256sum iormesh-before iormesh-after workload.jar cputime
+5f94ff8bf227e0f2d8832ed7bbfceaba0c43a877bfae1e72991278178d3083cf  iormesh-before
+a469fd22d088438fecfd12397179675f301059857f9054733576e4571c4ead80  iormesh-after
+a514218315561ae07ad7154ee299e462cfcff73d087e8b6ff0c9b92c3f77399f  workload.jar
+8d2a2adcb1c1b44cf48355fb0a00e9c91274d8d11f1021dd12a3cfb60ca91752  cputime
+
+$ /opt/iormesh-xw4/repo/bin/iormesh-before version
+iormesh 0.3.0
+
+$ /opt/iormesh-xw4/repo/bin/iormesh-after version
+iormesh 0.3.0
+

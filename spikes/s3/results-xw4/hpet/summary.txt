@@ -1,0 +1,25 @@
+netonly-unfolded threads=1 build=before n=7 untraced_cpu_ms=690 (660-700) traced_cpu_ms=4920 (4800-5350) added_ns_per_call=4230 (4140-4680) wall_ratio=8.25 (8.13-9.45) tracer_run_cpu_ms=60 (50-70) events=3 (3-3) lost=0
+netonly-unfolded threads=4 build=before n=7 untraced_cpu_ms=760 (690-830) traced_cpu_ms=4570 (4520-4880) added_ns_per_call=3810 (3690-4060) wall_ratio=6.44 (6.04-7.46) tracer_run_cpu_ms=40 (30-60) events=3 (3-3) lost=0
+netonly-unfolded threads=1 build=after n=7 untraced_cpu_ms=690 (640-730) traced_cpu_ms=1050 (990-1130) added_ns_per_call=360 (270-420) wall_ratio=1.60 (1.52-1.65) tracer_run_cpu_ms=40 (30-50) events=3 (3-3) lost=0
+netonly-unfolded threads=4 build=after n=7 untraced_cpu_ms=690 (660-810) traced_cpu_ms=1080 (1060-1250) added_ns_per_call=390 (260-560) wall_ratio=1.67 (1.37-1.92) tracer_run_cpu_ms=30 (29-40) events=3 (3-3) lost=0
+netonly-folded threads=1 build=before n=7 untraced_cpu_ms=710 (640-730) traced_cpu_ms=4830 (4740-5910) added_ns_per_call=4120 (4060-5210) wall_ratio=8.18 (7.58-10.50) tracer_run_cpu_ms=50 (40-80) events=3 (3-3) lost=0
+netonly-folded threads=4 build=before n=7 untraced_cpu_ms=800 (670-850) traced_cpu_ms=4640 (4560-5300) added_ns_per_call=3970 (3760-4500) wall_ratio=6.99 (5.51-7.53) tracer_run_cpu_ms=50 (40-50) events=3 (3-3) lost=0
+netonly-folded threads=1 build=after n=7 untraced_cpu_ms=710 (660-730) traced_cpu_ms=1050 (1050-1090) added_ns_per_call=370 (330-390) wall_ratio=1.60 (1.56-1.63) tracer_run_cpu_ms=40 (40-50) events=3 (3-3) lost=0
+netonly-folded threads=4 build=after n=7 untraced_cpu_ms=800 (700-920) traced_cpu_ms=1110 (1040-1280) added_ns_per_call=330 (260-370) wall_ratio=1.47 (1.44-1.60) tracer_run_cpu_ms=29 (19-40) events=3 (3-3) lost=0
+default-unfolded threads=1 build=before n=7 untraced_cpu_ms=690 (670-850) traced_cpu_ms=8430 (8180-8810) added_ns_per_call=7750 (7440-8130) wall_ratio=13.90 (11.20-15.14) tracer_run_cpu_ms=1319 (1229-1670) events=1000061 (1000058-1000061) lost=0
+default-unfolded threads=4 build=before n=7 untraced_cpu_ms=710 (680-910) traced_cpu_ms=8740 (8420-9210) added_ns_per_call=7990 (7730-8300) wall_ratio=12.30 (10.92-12.98) tracer_run_cpu_ms=1220 (1110-1650) events=1000082 (1000082-1000082) lost=0
+default-unfolded threads=1 build=after n=7 untraced_cpu_ms=730 (660-780) traced_cpu_ms=8410 (8100-9250) added_ns_per_call=7640 (7340-8530) wall_ratio=13.29 (12.34-16.01) tracer_run_cpu_ms=1330 (1249-1630) events=1000058 (1000058-1000061) lost=0
+default-unfolded threads=4 build=after n=7 untraced_cpu_ms=770 (690-850) traced_cpu_ms=8810 (8390-9420) added_ns_per_call=7960 (7700-8610) wall_ratio=11.88 (11.11-13.24) tracer_run_cpu_ms=1290 (1160-1450) events=1000082 (1000082-1000082) lost=0
+default-folded threads=1 build=before n=7 untraced_cpu_ms=690 (660-790) traced_cpu_ms=8380 (8130-9510) added_ns_per_call=7690 (7440-8720) wall_ratio=14.01 (13.39-14.53) tracer_run_cpu_ms=90 (80-129) events=322 (232-829) lost=0
+default-folded threads=4 build=before n=7 untraced_cpu_ms=750 (660-860) traced_cpu_ms=8080 (7860-8600) added_ns_per_call=7340 (7090-7850) wall_ratio=11.72 (10.27-12.50) tracer_run_cpu_ms=150 (140-180) events=3001 (2789-4022) lost=0
+default-folded threads=1 build=after n=7 untraced_cpu_ms=690 (640-770) traced_cpu_ms=8080 (8050-9150) added_ns_per_call=7390 (7360-8380) wall_ratio=13.73 (13.45-15.85) tracer_run_cpu_ms=90 (70-110) events=286 (252-669) lost=0
+default-folded threads=4 build=after n=7 untraced_cpu_ms=750 (700-940) traced_cpu_ms=8110 (7870-10570) added_ns_per_call=7320 (7070-9630) wall_ratio=11.76 (9.97-12.89) tracer_run_cpu_ms=160 (140-230) events=3021 (2876-8171) lost=0
+
+default-folded threads=1 added_ns_per_call before=7690 after=7390 difference=300
+default-folded threads=4 added_ns_per_call before=7340 after=7320 difference=20
+default-unfolded threads=1 added_ns_per_call before=7750 after=7640 difference=110
+default-unfolded threads=4 added_ns_per_call before=7990 after=7960 difference=30
+netonly-folded threads=1 added_ns_per_call before=4120 after=370 difference=3750
+netonly-folded threads=4 added_ns_per_call before=3970 after=330 difference=3640
+netonly-unfolded threads=1 added_ns_per_call before=4230 after=360 difference=3870
+netonly-unfolded threads=4 added_ns_per_call before=3810 after=390 difference=3420

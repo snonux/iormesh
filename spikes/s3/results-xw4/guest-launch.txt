@@ -1,0 +1,13 @@
+# The temporary guest of task xw4: a Rocky 9.9 guest on KVM on the laptop.
+$ qemu-system-x86_64 --version
+QEMU emulator version 11.1.3 (qemu-11.1.3-1.fc45)
+
+# The command that started it, as typed (paths shortened to the scratch
+# directory; the process was confined to the laptop's CPUs 0 to 3):
+taskset -c 0-3 qemu-system-x86_64 -name xw4-el9 -enable-kvm -cpu host -smp 4 -m 6144 -display none -serial file:vm/serial.log -drive file=vm/overlay.qcow2,if=virtio -drive file=vm/seed.iso,if=virtio,format=raw,readonly=on -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2229-:22 -device virtio-net-pci,netdev=n0 -pidfile vm/qemu.pid -daemonize
+
+# The image, downloaded from dl.rockylinux.org/pub/rocky/9.9/images/x86_64/
+$ sha256sum Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2   # after the download
+4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e  Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2
+$ curl -s https://dl.rockylinux.org/pub/rocky/9.9/images/x86_64/CHECKSUM | grep "GenericCloud-Base-9.9-20261112.0.x86_64.qcow2)"
+SHA256 (Rocky-9-GenericCloud-Base-9.9-20261112.0.x86_64.qcow2) = 4f88f4209de50813d8054ab97309e7169a580206a0c4ea04f375d36c4846d50e
