@@ -96,11 +96,12 @@ detector's shadow memory one such test alone peaked at 6.2 GiB
 and the package at 8.4 GiB (2026-12-11, the peak of a
 `systemd-run` scope), so the gate was killed under a 6G memory
 cap; with the two skipped a run of the package, its build
-included, peaks at 0.2 GiB. The key code starts no goroutine. `internal/ctl`'s sign
-and keygen tests pay the same scrypt cost, one more reason it
-stays out of this gate. The root suites
-(`mage bpfRootTest`, `mage integrationTest`) are not run under
-`-race`.
+included, peaks at 0.2 GiB. The key code starts no goroutine,
+and the unsafe-file refusals, which need no scrypt, run under
+`-race` in a test of their own. `internal/ctl`'s sign and
+keygen tests pay the same scrypt cost, one more reason it stays
+out of this gate. The root suites (`mage bpfRootTest`,
+`mage integrationTest`) are not run under `-race`.
 
 
 ## Docs size gate (task sm4)

@@ -171,18 +171,16 @@ func encryptedKeyFile(t *testing.T, priv minisign.PrivateKey, password, path str
 	}
 }
 
-// TestReadSecretKey: the right password decrypts the key, a wrong one
-// does not, and a key of another owner, behind a symlink or readable by
-// group or other is refused. Not under -race: it runs scrypt three times
-// (skipScryptUnderRace).
+// TestReadSecretKey: the right password decrypts the key and a wrong
+// one does not. Not under -race: it runs scrypt three times, once to
+// encrypt and once for each password (skipScryptUnderRace).
 func TestReadSecretKey(t *testing.T) {
 	skipScryptUnderRace(t)
 	_, priv, err := minisign.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := t.TempDir()
-	path := filepath.Join(dir, "iormesh.key")
+	path := filepath.Join(t.TempDir(), "iormesh.key")
 	encryptedKeyFile(t, priv, "pw", path, 0o600)
 	got, err := ReadSecretKey(path, "pw", os.Getuid())
 	if err != nil || got.ID() != priv.ID() {
@@ -190,6 +188,18 @@ func TestReadSecretKey(t *testing.T) {
 	}
 	if _, err := ReadSecretKey(path, "wrong", os.Getuid()); err == nil {
 		t.Error("wrong password: ReadSecretKey succeeded")
+	}
+}
+
+// TestReadSecretKeyRefusesUnsafeFile: a key of another owner, behind a
+// symlink or readable or writable by group or other is refused. The
+// refusal comes before the key is decrypted, so the file holds no real
+// key, no scrypt runs and the test runs under -race too (task ww4).
+func TestReadSecretKeyRefusesUnsafeFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "iormesh.key")
+	if err := os.WriteFile(path, []byte("not a key\n"), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := ReadSecretKey(path, "pw", os.Getuid()+1); !errors.Is(err, ErrUnsafeFile) {
 		t.Errorf("foreign owner: err = %v, want ErrUnsafeFile", err)
