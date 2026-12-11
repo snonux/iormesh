@@ -102,10 +102,11 @@ The Go types are `internal/report`'s `Report`.
   `unlink`, `rmdir`, `rename -> NEW` / `renamed from OLD`, link,
   symlink, truncate, chmod, chown, utime, xattr changes) once each,
   ` (ERRNO)` when the call failed — a failed open is the op
-  `open (ENOENT)`. A call fails when its `ret` is negative; one
-  whose number has no name (empty `err`, [envelope.md](envelope.md))
-  shows the number instead, `rename -> NEW (-524)`, and a failed
-  op does not count the file as changed. An `open` with `O_CREAT`
+  `open (ENOENT)`. A call fails when its `ret` is negative (a
+  restart code too: the call run again is a later row,
+  [envelope.md](envelope.md)); one whose number has no name (empty
+  `err`) shows the number instead, `rename -> NEW (-524)`, and a
+  failed op does not count the file as changed. An `open` with `O_CREAT`
   is a write open, not an op: the record does not say whether the
   file existed before.
   Metadata reads (stat, readlink, getxattr) are left out.
