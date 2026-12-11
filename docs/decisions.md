@@ -28,7 +28,7 @@ then open only the part you need.
   own, by area.
   - [Storage, transport and the join
     key](decisions/decided/storage-transport.md) — #3, #4, #12, #39,
-    #16, #26, #43, #73.
+    #16, #26, #43, #73, #77.
   - [Test workload and overhead
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72, #74.
@@ -72,7 +72,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #77.
+next free number is #78.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open
 - **#2** [Java agent attach
@@ -206,7 +206,8 @@ next free number is #77.
 - **#72** [A run can leave the file family
   out](decisions/decided/workload-overhead.md) — decided
 - **#73** [Deploy refuses, and ensure skips, hosts that share a
-  machine-id](decisions/decided/storage-transport.md) — decided
+  machine-id](decisions/decided/storage-transport.md) — decided,
+  amended by #77
 - **#74** [A host that expand enrolls inherits its revealing
   project's family flags](decisions/decided/workload-overhead.md) —
   decided
@@ -214,3 +215,6 @@ next free number is #77.
   7.3's](decisions/decided/layout-release.md) — decided
 - **#76** [A restart code has its kernel name in
   `err`](decisions/decided/tracing-docs-agents.md) — decided
+- **#77** [Cloned hosts get a host identity from the controller,
+  from the machine-id and the
+  hostname](decisions/decided/storage-transport.md) — decided

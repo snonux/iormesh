@@ -8,6 +8,25 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+### Changed
+
+- Machines cloned from one image — one `/etc/machine-id`,
+  hostnames of their own — can now be traced and built together
+  (decision #77, amending #73, task 7y4). `iormeshctl deploy` and
+  `ensure` read the machine-id and the hostname of every
+  registered host in one unprivileged `cat`; each clone gets the
+  `host_id` `<machine-id>-<16 hex digits>` (from SHA-256 over the
+  two), recorded as `host_id:` in its registry entry and passed
+  to its tracer as the new `-host-id` flag of `iormesh run` and
+  `start`, which accepts only the id the host's own machine-id
+  and hostname derive, and none in a pod. Hosts with a
+  machine-id of their own are unchanged. Still refused: one
+  machine under two registry names (same machine-id and
+  hostname), a recorded `host_id` the host no longer derives,
+  and clones whose shared id is not 32 hex digits. `expand
+  -apply` still enrolls no clone of a traced machine. The
+  sudoers rule is unchanged.
+
 ## [0.4.0] - 2026-12-11
 
 ### Changed

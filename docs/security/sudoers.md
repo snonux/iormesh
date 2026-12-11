@@ -199,9 +199,10 @@ Part of [Security & scope](../security.md).
   - **`iormeshctl ensure`** (task zh4) runs only `status
     -json` and `start` with deploy's argv for the registry
     entry through the rule, plus collect's unprivileged calls
-    and, first, an unprivileged `cat /etc/machine-id` on every
-    registered host, the ones it was not asked to ensure
-    included (decision #73): nothing is widened, and it never
+    and, first, an unprivileged `cat /etc/machine-id
+    /proc/sys/kernel/hostname` on every registered host, the
+    ones it was not asked to ensure included (decisions #73 and
+    #77): nothing is widened, and it never
     pushes or upgrades. In a pod entry (task pk4) it makes only
     deploy's and collect's
     kubectl calls (`get`, `debug` with the pinned image,
@@ -277,6 +278,11 @@ Part of [Security & scope](../security.md).
     never signed. Since `start` is always confined, root's own
     `start` too takes only the installed jar; a jar of root's
     choice goes through `run` directly.
+  - `-host-id` (a cloned host's identity, decision #77) is
+    accepted only when the host's own `/etc/machine-id` and
+    hostname derive it, everywhere: the sudoers rule needs no
+    change for it, and a sudoer can only choose between the
+    machine-id and that one id, never another machine's.
   - following local peers (`-follow-local`, its limits and its
     default, decision #45) is off unless the server's root allows
     it (decision #59). Off, turning it on is refused, and

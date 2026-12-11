@@ -74,24 +74,38 @@ A host that fails is reported (`iormeshctl: app1: <error>`) and
 the next host is still deployed; the command then exits 1
 (`deploy failed on 1 of 2 hosts: app1`).
 
-Before the first host, deploy reads `/etc/machine-id` of every
-registered host, also of one the command does not name (one
-unprivileged `cat` each; with a single registered host, none).
-A tracer stamps that id on every event, and machines cloned from
-one image share it, which makes `build` reject the segments of
-all of them. So deploy refuses hosts that share one, with
-nothing started on any host (decision #73). The shape of the
-refusal, as the source prints it (not run for this guide):
+Before the first host, deploy reads `/etc/machine-id` and the
+hostname of every registered host, also of one the command does
+not name (one unprivileged `cat` each; with a single registered
+host, none). A tracer stamps that id on every event as its
+`host_id`, and `build` takes each `host_id` for one machine.
+Machines cloned from one image share the id: deploy gives each
+clone a `host_id` of its own, made from the machine-id and its
+hostname, records it as `host_id:` in the host's registry entry
+and starts its sessions with `-host-id` (decision #77). The
+lines, as the source prints them (not run for this guide):
 
 ```text
 $ iormeshctl deploy app1 app2
-iormeshctl: app1 and app2 share machine-id <id>: one machine under two names, or machines cloned with one /etc/machine-id
-iormeshctl: registered hosts share a machine-id (1 listed above) and iormeshctl build would reject their segments: give each machine its own (on el9: sudo rm /etc/machine-id && sudo systemd-machine-id-setup, then reboot), or iormeshctl rm the second name of one machine; nothing started, registry unchanged (docs/troubleshooting.md, "Damaged segments")
+app1: host_id <machine-id>-<16 hex digits> assigned: machine-id shared with app2, hostname node-a (decision #77)
+app2: host_id <machine-id>-<16 hex digits> assigned: machine-id shared with app1, hostname node-b (decision #77)
+recorded the host_id of app1 app2 (decision #77) (~/.config/iormesh/servers.yaml)
+```
+
+Later deploys and `ensure` pass the recorded id, also once the
+other clone is removed. Two registry names with one machine-id
+and one hostname are one machine under two names, and deploy
+refuses them, with nothing started on any host:
+
+```text
+$ iormeshctl deploy app1 app2
+iormeshctl: app1 and app2 are one machine under two names (machine-id <id>, hostname node): iormeshctl rm the second name
+iormeshctl: registered hosts have no host identity of their own (1 listed above) and iormeshctl build would reject their segments; nothing started, registry unchanged (docs/troubleshooting.md, "Deploy and the sudoers rule")
 [exit status 1]
 ```
 
-Give each machine its own id, or `rm` the
-second name of one machine, then deploy again
+`rm` the second name, then deploy again. A clone renamed after
+its id was recorded is refused the same way
 ([troubleshooting.md](../troubleshooting.md#deploy-and-the-sudoers-rule)).
 
 Deploying again with the same build and flags leaves a running

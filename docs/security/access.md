@@ -170,16 +170,19 @@ Part of [Security & scope](../security.md).
     `/etc/machine-id`. That can only keep a real host from
     being enrolled (it looks known already) — it cannot widen
     the deploy boundary, which the allowlist and registry draw.
-- **Deploy and ensure compare machine-ids first** (decision #73).
-  Before they start anything they make the same unprivileged
-  read of `/etc/machine-id` on every registered host; deploy
-  refuses hosts that share one, ensure does not restart them:
-  the build would reject their segments
-  (it ties a host identity to one store directory, and cannot
-  tell a cloned machine from a forged segment). No new sudo
-  path. A hostile host answering another's id can get the
-  deploy of both refused and their sessions left without a
-  restart, nothing more.
+- **Deploy and ensure identify hosts first** (decisions #73 and
+  #77). Before they start anything they read `/etc/machine-id`
+  and the kernel hostname on every registered host, unprivileged.
+  Clones (one machine-id, hostnames of their own) get a
+  `host_id` from the controller, the trusted side, recorded in
+  the registry; the tracer stamps it only when its own
+  machine-id and hostname derive it, so a sudoer on the host
+  cannot stamp another machine's identity. The build's rule is
+  unchanged: one identity per store directory, pinned. One
+  machine under two names is refused (deploy) or not restarted
+  (ensure). No new sudo path. A hostile host answering another's
+  facts can get the deploy of both refused and their sessions
+  left without a restart, nothing more.
 - **Rehearsed first.** Expansion rules — allowlist, hop limit,
   cycle termination — are proven against the test workload in a
   sandbox before they are ever used on real hosts.

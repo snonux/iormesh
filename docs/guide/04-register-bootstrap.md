@@ -53,6 +53,12 @@ servers:
           - 8h
 ```
 
+An entry may also carry `host_id:`, which `deploy` writes for a
+machine cloned from the image of another registered host
+([chapter 5](05-deploy-status.md#deploy), decision #77). Leave
+it as it is; deleting it is a fix for a renamed clone
+([troubleshooting.md](../troubleshooting.md#deploy-and-the-sudoers-rule)).
+
 ### Choosing the target
 
 - **`-pattern GLOB`** is matched against the whole command line

@@ -18,13 +18,14 @@ session that ended on its own (`duration`, `targets_exited`,
 `error`, a reboot, a crash), then collects. It never upgrades,
 never starts a project the host never ran, and never undoes an
 operator's stop, so it is safe from a timer. Like deploy, it
-first compares the registered hosts' machine-ids
-([chapter 5](05-deploy-status.md#deploy)), but it does not
-refuse the whole run: hosts that share one are not restarted,
-only collected (`app2: project billing: the host shares its
-machine-id, not restarted, only collected`), every other host
-is ensured as usual, and the run exits 1 until the ids are
-fixed. It prints one line
+first reads the registered hosts' machine-ids and hostnames
+([chapter 5](05-deploy-status.md#deploy)): a clone restarts with
+its `host_id`, assigned and recorded if it has none yet. It does
+not refuse the whole run for one machine under two names: those
+hosts are not restarted, only collected (`app2: project billing:
+no host identity of its own (above), not restarted, only
+collected`), every other host is ensured as usual, and the run
+exits 1 until that is fixed. It prints one line
 per project, then the collect's lines. Run on Rocky 9.9 (task
 4k4): `shortshop` registered with `-duration 1m` and ended by it,
 `billing` stopped by hand on `iom2`, home cut to `~`:

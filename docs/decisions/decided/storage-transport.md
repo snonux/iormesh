@@ -140,7 +140,13 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   rebuild — every build has a new tail, so an edge between two
   traced services could read mixed at any time.
 - **#73 Deploy refuses, and ensure skips, hosts that share a machine-id**
-  — task kv4 (2026-12-10), from task hv4: machines cloned from
+  — amended by #77 (2026-12-11): clones with hostnames of their
+  own now get a host identity from the controller, and what
+  stays refused is one machine under two names, a recorded
+  identity the machine no longer matches, and a host whose
+  machine-id or hostname cannot be read as below. The read is
+  #77's, of the machine-id and the hostname in one command.
+  Task kv4 (2026-12-10), from task hv4: machines cloned from
   one image keep its `/etc/machine-id`, every tracer stamps it as
   `host_id`, and the build, which ties a host identity to one
   store directory and cannot tell a clone from a forged segment,
@@ -210,9 +216,110 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
 
   Rejected: identifying a host by machine-id plus FQDN, so that
   clones build — it weakens the forgery rule and is the owner's
-  to decide; comparing only the hosts a command names — clones
+  to decide (the owner decided it in #77, with the kernel's
+  hostname, the controller choosing the id and the tracer
+  checking it); comparing only the hosts a command names — clones
   deployed one command at a time would never meet; a warning
   instead of a refusal — the sessions it starts produce segments
   no build uses; ensure refusing its whole run like deploy — a
   timer's healthy hosts would lose their restarts and fill their
   disks over two other machines' ids.
+- **#77 Cloned hosts get a host identity from the controller,
+  from the machine-id and the hostname** — task 7y4 (2026-12-11),
+  amends #73. The owner's cloned VMs have hostnames of their own
+  and one `/etc/machine-id`, so #73 refused them all. The owner
+  chose "controller assigns ids" and "also use the hostname for
+  identifying the machine, not just the machine ID".
+  - **The read**: `deploy` and `ensure` read, per registered SSH
+    host, `cat /etc/machine-id /proc/sys/kernel/hostname` — one
+    unprivileged command, two lines, the kernel's hostname (what
+    the tracer's `os.Hostname` returns), still bounded at 30
+    seconds. They read when two or more SSH hosts are registered,
+    or when a host they work on has a recorded identity (below).
+  - **A machine-id no other registered host has**: nothing
+    changes. Its `host_id` stays the machine-id, nothing is
+    recorded, no flag is passed. Existing hosts and stores are
+    not migrated.
+  - **One machine-id, different hostnames** (clones): each host
+    the command works on gets the `host_id`
+    `<machine-id>-<16 hex digits>`, the digits being the first 8
+    bytes of SHA-256 over the machine-id, a newline and the
+    hostname. The controller records it as `host_id:` in the
+    host's registry entry and starts the host's sessions with
+    `-host-id ID`; the tracer stamps it instead of the
+    machine-id. The record keeps the identity when the other
+    clone is removed later: a recorded `host_id` is passed
+    whenever the host is started, its clone registered or not.
+    `ensure` records too: a clone it restarts gets its id as
+    `deploy` would.
+  - **The format**: lowercase hex and one dash, 49 characters.
+    It holds no `:`, `/` or `@`, which the graph's node ids split
+    on (`proc:<host_id>/<pid>@<inc>`, `file:<host_id>:<path>`),
+    and never starts with `pod-`, so `k8sname.PodNamespace` and
+    the store's pod directories never take it for a pod. The
+    prefix is the shared machine-id, so a clone family reads as
+    one in `hosts.json` and the views; a hash of the hostname,
+    not the name itself, keeps the length and characters fixed
+    whatever name a host has. It is deterministic: the same
+    machine-id and hostname always give the same id, so a lost
+    record derives the same one again. Only a machine-id of
+    machine-id(5)'s form, 32 lowercase hex digits, is derived
+    from; clones whose shared id is not are refused as below.
+  - **Still refused** (`deploy`: the whole command, nothing
+    started, registry unchanged; `ensure`: the hosts concerned
+    are only collected, the run exits 1, as #73): one machine-id
+    and one hostname under two registry names — now told apart
+    from clones, and called one machine under two names; a
+    recorded `host_id` that the host's machine-id and hostname
+    no longer give (renamed, reinstalled, its id regenerated) —
+    the identity is never changed silently, since the build's
+    pins (`hosts.json`) would then reject the host's new
+    sessions; the fix is to restore the name, or to delete the
+    `host_id:` line, after which the next deploy assigns the new
+    identity and the old segments are handled as
+    [troubleshooting](../../troubleshooting.md#damaged-segments)
+    says. A host whose machine-id or hostname cannot be read is
+    treated as #73 treats an unreadable id: left out of the
+    comparison; one the command works on is started with its
+    recorded `host_id`, if any, and the tracer checks it.
+  - **The tracer checks the flag**: `iormesh run` and `start`
+    accept `-host-id` only in the format above and only when it
+    equals what the tracer derives from its own `/etc/machine-id`
+    and hostname; anything else is a usage error. In a pod it is
+    refused: a pod's `host_id` is `pod-<uid>`, never compared.
+    So the flag only picks between the two identities the machine
+    itself determines; it cannot name another machine.
+  - **Sudoers**: unchanged. The rule names the installed binary
+    with any arguments, and `start` forwards the run flags set on
+    its command line; the check above is what makes `-host-id`
+    safe for a confined session.
+  - **Forgery**: the build's rule is unchanged — one identity
+    per store directory, pinned. The identity is chosen by the
+    controller, the trusted side, from what the host answers,
+    and a hostile host could already answer anything (#73); a
+    sudoer on the host cannot stamp an id the machine does not
+    give, and changing the hostname takes root.
+  - **A host traced before its clone was registered** (or while
+    the clone could not be read) carried the plain machine-id;
+    once both are read it gets the derived id, and a build that
+    pinned the old one refuses its new sessions until the pin and
+    the old segments are dealt with
+    ([troubleshooting](../../troubleshooting.md#damaged-segments)).
+    Nothing is migrated: which clone wrote which old segment is
+    what the shared id cannot tell.
+  - **`expand -apply`** still reads only `/etc/machine-id` and
+    never assigns an identity: a candidate whose machine-id is a
+    traced host's `host_id`, or the prefix of one, is the same
+    machine or a clone and is unregistered again as before. A
+    clone is added by name and deployed.
+
+  Rejected: letting the first registered clone keep the
+  machine-id — its identity would depend on registry order and
+  history; a random id per host — the tracer could not check it,
+  so a sudoer could stamp any id; a boolean flag telling the
+  tracer to derive its id — a renamed host would change identity
+  silently, where a recorded id makes the tracer refuse; the
+  hostname itself as suffix — any length and characters, into
+  every node id; regenerating the clones' machine-ids from the
+  controller — root and a reboot on every clone, which the owner
+  did not choose.

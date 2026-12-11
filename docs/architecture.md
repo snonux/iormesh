@@ -402,8 +402,8 @@ cron line) and what it needs from the laptop's environment are in
 the guide,
 [9. Tracing for days](guide/09-tracing-for-days.md#from-a-systemd-user-timer).
 ensure exits 1 when a host or pod entry could not be reached, a
-start or collect failed, or hosts it works on share a machine-id
-(decision #73: those are not restarted), after trying every
+start or collect failed, or hosts it works on have no identity
+of their own (decision #77: not restarted), after trying every
 target; the next
 run retries. It only keeps the segments coming; `build` (or
 `refresh`) makes the picture.

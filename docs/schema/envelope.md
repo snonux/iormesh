@@ -11,7 +11,7 @@ Required fields are always present; a zero is a real zero.
 | `seq` | int | per-host sequence number from 1, gap-free except explicit `drop` events |
 | `boot_ns` | int | boot-clock time of the syscall's start |
 | `wall_ns` | int | the same instant on the wall clock (boot + offset measured once per session) |
-| `host_id` | string | `/etc/machine-id` on a host; `pod-<uid>` (the pod's UID, from the downward API's `POD_UID`) for an in-pod tracer, which never reads a machine-id ([Pods](graph.md#pods-as-hosts-m7)) |
+| `host_id` | string | `/etc/machine-id` on a host, or, on a host cloned from the image of another registered host, the `<machine-id>-<16 hex digits>` the controller assigned it (`-host-id`, [decision #77](../decisions/decided/storage-transport.md)); `pod-<uid>` (the pod's UID, from the downward API's `POD_UID`) for an in-pod tracer, which never reads a machine-id ([Pods](graph.md#pods-as-hosts-m7)) |
 | `pid` | int | process id (tgid), as the tracer's PID namespace numbers it — the host's on a host, the pod's for an in-pod tracer (M7, below) |
 | `pid_incarnation` | int | process start on the boot clock: a reused pid is another process |
 | `tid` | int | thread id; `0` for records with no task context (`tcp_state`) |
