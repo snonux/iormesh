@@ -52,6 +52,8 @@ decisions; this file only summarises.
   empty `err`, e.g. -524 `ENOTSUPP`): its op is listed with the
   number, `rename -> NEW (-524)`, where it read as a success (task
   wx4).
+- The sequence view labels such a call with the number too,
+  `unlink /srv/a (-524)`, where it said `(error)` (task yx4).
 
 ## [0.3.0] - 2026-12-10
 

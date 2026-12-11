@@ -168,7 +168,9 @@ func (r *Recorder) within(ev *schema.Event) (int, bool) {
 }
 
 // describe labels a file event: "read /etc/orders.conf @0", "rename a
-// -> b", with the error when the call failed. path is the file it names
+// -> b", with the error when the call failed: its errno name, or the
+// negative number when the kernel's number has none (empty err), as the
+// report's file ops show it (task yx4). path is the file it names
 // (the first of two); base is the label without the offset: what a run
 // of repeated calls folds on (File). Socket and pipe I/O, and an fd
 // whose open the trace never showed, are no file work it can name.
@@ -197,7 +199,7 @@ func (r *Recorder) describe(ev *schema.Event) (path, base, label string, ok bool
 	}
 	label = base + offset
 	if ev.Ret < 0 {
-		errno := " (" + cmp.Or(ev.Err, "error") + ")"
+		errno := " (" + cmp.Or(ev.Err, strconv.FormatInt(ev.Ret, 10)) + ")"
 		base, label = base+errno, label+errno
 	}
 	return path, base, label, true
