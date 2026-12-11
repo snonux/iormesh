@@ -44,13 +44,16 @@ directory of the same shape (`laptop-series.log`).
 | serial | 4663cc6 and `serial.patch` (not committed as code) | `314f44fb...6dc92` |
 | serial2 | 4663cc6 and `serial2.patch` (not committed as code) | `993cb65a...f5a36` |
 | fix1 | the fix's first form, `fix1.patch` on 4663cc6 | `791c585d...629ff` |
-| fix2 | this task's commit | `efda35c3...e1e879` |
-| fix2serial | this task's commit and `serial2.patch` | `2f6ef4db...1bc73` |
+| fix2 | the fix on 4663cc6 (the task's branch commit) | `efda35c3...e1e879` |
+| fix2serial | the same and `serial2.patch` | `2f6ef4db...1bc73` |
 | fixserial | fix1 and `serial2.patch` | `baf6febc...f84d0` |
 
-The commit's test file differs from fix2's in comment text only, on
-the same lines: a build of the commit has fix2's checksum
-(`builds-sha256.txt`, "final").
+The branch commit's test file differs from fix2's in comment text
+only, on the same lines: a build of it has fix2's checksum
+(`builds-sha256.txt`, "final"). On main the fix is 6428483, a
+cherry-pick onto later commits that change other files of the same
+binary, so its build has another checksum: main as merged was run on
+the laptop (the gates), not on el9.
 
 The logs named below are in `spikes/s3/results-zw4/`;
 `builds-sha256.txt` has the checksums, `run.sh` ran each series in
@@ -118,7 +121,7 @@ Writes with `tcp_seq` are left to the run as before: once the test
 reads, most writes find room and overlap nothing. The least in the
 series below is 20 of 200.
 
-The stream (12.8 MB) must not fit the connection's send and receive
+The stream (13.1 MB) must not fit the connection's send and receive
 buffers, or the senders finish instead of blocking; the test then
 fails after 10 s and says so. Here they were far from fitting: both
 senders slept 21 to 47 ms after the connect, the 20 ms included.
@@ -195,7 +198,8 @@ tell, and with the overlap forced the test no longer depends on it.
 ## Removal
 
 `/opt/iormesh-zw4` was removed after the last run, and the empty
-`/tmp/hsperfdata_root` the whole-binary runs' Java tests had left;
+`/tmp/hsperfdata_root` the whole-binary runs' Java tests had left
+(no kept file shows it there; both checks show it absent);
 `/run/iormesh` did not exist. `guest-after.txt`, taken after the
 removal, differs from `guest-before.txt` in the staging directory
 (the first check ran with it already made, empty but for the
