@@ -1,0 +1,115 @@
+--- a/internal/streamseq_root_test.go
++++ b/internal/streamseq_root_test.go
+@@ -4,10 +4,14 @@
+ 	"bufio"
+ 	"bytes"
+ 	"encoding/json"
++	"fmt"
+ 	"io"
++	"maps"
+ 	"net"
+ 	"os"
+ 	"os/exec"
++	"path/filepath"
++	"strings"
+ 	"sync"
+ 	"testing"
+ 	"time"
+@@ -28,7 +32,8 @@
+ // own process. TestStreamSeqValues pins every sent and received range of
+ // the seven data calls against the bytes moved and the ISNs; the
+ // concurrent senders test checks that a sequence number, when given, names
+-// exactly the calling thread's bytes; the folded test that a folded record
++// exactly the calling thread's bytes, and that writes it makes overlap get
++// none; the folded test that a folded record
+ // never carries one; the fin test that the read which also consumes the
+ // peer's FIN carries one, and its negative that a read skipping an urgent
+ // byte does not. Root only.
+@@ -428,11 +433,25 @@
+ // buffer slice the call wrote. Writes that interleaved carry none. Both
+ // kinds must occur: some writes with tcp_seq (the capture works under
+ // contention) and some without (the check really fired).
++//
++// The second kind is forced, not hoped for (task zw4: left to the
++// scheduler, a run on el9 had every write of one sender fall between two
++// of the other, 200 of 200 with tcp_seq, once in 20 whole-binary runs and
++// once in 50 of this test alone). The parent reads nothing until both
++// senders sleep inside a write, each waiting for buffer space
++// (waitSendersBlocked). Of those two calls, take the one that began
++// later: the earlier one still has bytes to queue, and so has the later
++// one. Whichever queues its next bytes first does so inside the other's
++// call, between that call's enter and exit, so write_seq moves there by
++// more than the call's own bytes and that call gets no tcp_seq
++// (tcpseq.c, "The race"). At least one write without is thus certain;
++// the writes before the buffers filled, and most after, still carry one.
+ func TestStreamSeqConcurrentSenders(t *testing.T) {
+ 	requireRoot(t)
+ 	child := startSeqChild(t, seqScenarioConcurrent)
+ 	log := collectRecords(openSeqTracer(t, child.pid(), false))
+ 	child.start(t)
++	waitSendersBlocked(t, child.pid())
+ 	stream := make([]byte, seqStreamBytes)
+ 	if _, err := io.ReadFull(child.conn, stream); err != nil {
+ 		t.Fatalf("read the stream: %v", err)
+@@ -457,6 +476,61 @@
+ 	}
+ }
+ 
++// seqBlockedWait is how long waitSendersBlocked waits for the senders to
++// fill the connection's buffers; seqBlockedHold how long both must then
++// stay in the same two calls.
++const (
++	seqBlockedWait = 10 * time.Second
++	seqBlockedHold = 20 * time.Millisecond
++)
++
++// waitSendersBlocked returns once seqSenders threads of pid sleep inside a
++// write syscall and are found in the same calls seqBlockedHold later: with
++// nobody reading the connection, that is every sender waiting for buffer
++// space in a call it has begun and not finished. The stream
++// (seqStreamBytes) must not fit the connection's send and receive buffers
++// for that; where it does (tcp_wmem and tcp_rmem raised far beyond their
++// defaults) the senders finish instead and the test fails here, saying so.
++func waitSendersBlocked(t *testing.T, pid uint32) {
++	t.Helper()
++	deadline := time.Now().Add(seqBlockedWait)
++	for time.Now().Before(deadline) {
++		before := sleepingWrites(pid)
++		if len(before) == seqSenders {
++			time.Sleep(seqBlockedHold)
++			if maps.Equal(before, sleepingWrites(pid)) {
++				return
++			}
++			continue
++		}
++		time.Sleep(time.Millisecond)
++	}
++	t.Fatalf("the child's %d senders did not all block in a write within %v of an unread "+
++		"connection (threads sleeping in a write now: %v): do %d bytes fit its socket buffers?",
++		seqSenders, seqBlockedWait, sleepingWrites(pid), seqStreamBytes)
++}
++
++// sleepingWrites returns the threads of pid that sleep inside a write
++// syscall, each with its /proc/<pid>/task/<tid>/syscall line: the
++// syscall's number, its six arguments (the buffer and the count among
++// them), the stack pointer and the program counter, which together tell
++// one call from the thread's next. A thread that runs, or is runnable,
++// reads "running" there and one outside any syscall -1, so neither is
++// returned; nor is a thread that exited meanwhile.
++func sleepingWrites(pid uint32) map[string]string {
++	dir := fmt.Sprintf("/proc/%d/task", pid)
++	ents, _ := os.ReadDir(dir)
++	prefix := fmt.Sprintf("%d ", unix.SYS_WRITE)
++	out := map[string]string{}
++	for _, e := range ents {
++		line, err := os.ReadFile(filepath.Join(dir, e.Name(), "syscall"))
++		if err == nil && strings.HasPrefix(string(line), prefix) {
++			out[e.Name()] = string(line)
++		}
++	}
++	return out
++}
++
+ // checkSender matches sender g's write events, in order, to its calls and
+ // checks each tcp_seq against the stream. It returns how many carried one
+ // and how many there were.

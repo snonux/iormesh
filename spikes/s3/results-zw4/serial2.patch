@@ -1,0 +1,30 @@
+diff --git a/internal/streamseq_child_test.go b/internal/streamseq_child_test.go
+index b377b2b..79b4cb1 100644
+--- a/internal/streamseq_child_test.go
++++ b/internal/streamseq_child_test.go
+@@ -295,13 +295,23 @@ func seqFile(n int) (*os.File, error) {
+ 	return f, nil
+ }
+ 
+-// childConcurrent runs the senders on their own OS threads at once.
++// childConcurrent runs the senders on their own OS threads, one after
++// the other (task zw4's red build: no two writes can overlap). Each
++// holds its thread from the start, so no two share one.
+ func childConcurrent(fd int) ([]seqSender, error) {
+ 	senders := make([]seqSender, seqSenders)
+ 	errs := make([]error, seqSenders)
+ 	var wg sync.WaitGroup
++	turn := make(chan struct{}, 1)
++	turn <- struct{}{}
+ 	for g := range senders {
+-		wg.Go(func() { errs[g] = sendTagged(fd, g, &senders[g]) })
++		wg.Go(func() {
++			runtime.LockOSThread()
++			defer runtime.UnlockOSThread()
++			<-turn
++			errs[g] = sendTagged(fd, g, &senders[g])
++			turn <- struct{}{}
++		})
+ 	}
+ 	wg.Wait()
+ 	for _, err := range errs {

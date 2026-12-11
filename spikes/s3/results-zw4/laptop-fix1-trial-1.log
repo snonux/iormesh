@@ -1,0 +1,10 @@
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:473: 52 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (3.29s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:473: 47 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (3.13s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:473: 50 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (3.19s)
+PASS

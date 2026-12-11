@@ -186,6 +186,13 @@ then open only the part you need.
     the first removed its entries; the test read the last record's
     class, and now the first's. Not reproduced as it is in 170 runs,
     8 of 50 with the race window widened.
+  - [`TestStreamSeqConcurrentSenders` forces its overlap (task zw4,
+    2026-12-11)](testing/el9/forced-overlap.md) — the test wanted
+    some of its two senders' writes to overlap and left that to the
+    scheduler; in one run none did, and every write rightly carried
+    `tcp_seq`. It now reads nothing until both senders sleep in a
+    `write`, which makes one write without `tcp_seq` certain. Not
+    reproduced in 200 runs, 40 of 40 with the senders serialized.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

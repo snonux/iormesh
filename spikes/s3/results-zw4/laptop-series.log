@@ -1,0 +1,7 @@
+laptop fix1 trial-1 exit=0 load_before=7.40 6.95 6.69 load_after=3.19 4.02 4.69 11:24:31 args: -test.v -test.count=3 -test.run ^TestStreamSeqConcurrentSenders$
+laptop head senders-1 exit=0 load_before=2.48 3.82 4.61 load_after=4.00 3.88 4.35 11:31:49 args: -test.v -test.count=100 -test.run ^TestStreamSeqConcurrentSenders$
+laptop serial2 senders-1 exit=1 load_before=4.00 3.88 4.35 load_after=11.87 5.76 4.39 11:48:02 args: -test.v -test.count=20 -test.run ^TestStreamSeqConcurrentSenders$
+laptop fix1 senders-1 exit=0 load_before=11.87 5.76 4.39 load_after=17.63 13.46 10.03 12:42:52 args: -test.v -test.count=100 -test.run ^TestStreamSeqConcurrentSenders$
+laptop fixserial senders-1 exit=1 load_before=18.05 13.69 10.14 load_after=19.49 20.69 17.04 12:58:36 args: -test.v -test.count=2 -test.run ^TestStreamSeqConcurrentSenders$
+laptop fix2 senders-1 exit=0 load_before=10.48 16.85 17.58 load_after=7.50 8.64 12.40 13:20:15 args: -test.v -test.count=100 -test.run ^TestStreamSeqConcurrentSenders$
+laptop fix2serial senders-1 exit=1 load_before=7.50 8.64 12.40 load_after=4.94 5.96 7.61 13:43:55 args: -test.v -test.count=2 -test.run ^TestStreamSeqConcurrentSenders$

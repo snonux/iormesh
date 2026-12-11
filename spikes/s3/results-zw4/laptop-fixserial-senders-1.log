@@ -1,0 +1,9 @@
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map[654225:1 0x3 0x25d773c8fec0 0x10000 0x0 0x0 0x0 0x25d773c8fd40 0xa5726e
+        ]): do 13107200 bytes fit its socket buffers?
+--- FAIL: TestStreamSeqConcurrentSenders (26.70s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map[654750:1 0x3 0x119c6958fec0 0x10000 0x0 0x0 0x0 0x119c6958fd40 0xa5726e
+        ]): do 13107200 bytes fit its socket buffers?
+--- FAIL: TestStreamSeqConcurrentSenders (25.45s)
+FAIL

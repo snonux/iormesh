@@ -1,0 +1,154 @@
+head-senders-1.log: passed 100, failed 0; counted 100 runs
+  with tcp_seq: least 101, median 158, most 195
+  waits not in ms: 0
+serial-senders-1.log: passed 0, failed 20; counted 13 runs
+  with tcp_seq: least 200, median 200, most 200
+  waits not in ms: 0
+     13 200 of 200 writes carried tcp_seq, want some but not all
+      7 sender 0 (tid N): 200 write events, want 100 calls
+serial2-senders-1.log: passed 0, failed 20; counted 20 runs
+  with tcp_seq: least 200, median 200, most 200
+  waits not in ms: 0
+     20 200 of 200 writes carried tcp_seq, want some but not all
+fix1-senders-1.log: passed 100, failed 0; counted 100 runs
+  with tcp_seq: least 118, median 157, most 185
+  waits not in ms: 0
+fixserial-senders-1.log: passed 0, failed 2; counted 0 runs
+  waits not in ms: 0
+      1 the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map[278571:1 0x3 0x76043b8fec0 0x10000 0x0 0x0 0x0 0x76043b8fd40 0xa5726e
+      1 the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map[278581:1 0x3 0x345a1a78fec0 0x10000 0x0 0x0 0x0 0x345a1a78fd40 0xa5726e
+fix2-senders-1.log: passed 100, failed 0; counted 100 runs
+  with tcp_seq: least 115, median 158, most 192
+  both senders asleep after (ms), 100 runs: least 21.321531, median 23.748513, most 47.277384
+  waits not in ms: 0
+fix2serial-senders-1.log: passed 0, failed 2; counted 0 runs
+  waits not in ms: 0
+      1 the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map["279734":"1 0x3 0x1f410c40fec0 0x10000 0x0 0x0 0x0 0x1f410c40fd40 0xa5726e voluntary_ctxt_switches: 5 nonvoluntary_ctxt_switches: 1"]): do 13107200 bytes fit its socket buffers?
+      1 the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map["279742":"1 0x3 0x239accd0fec0 0x10000 0x0 0x0 0x0 0x239accd0fd40 0xa5726e voluntary_ctxt_switches: 3 nonvoluntary_ctxt_switches: 0"]): do 13107200 bytes fit its socket buffers?
+laptop-head-senders-1.log: passed 100, failed 0; counted 100 runs
+  with tcp_seq: least 27, median 54, most 199
+  waits not in ms: 0
+laptop-serial2-senders-1.log: passed 0, failed 20; counted 20 runs
+  with tcp_seq: least 200, median 200, most 200
+  waits not in ms: 0
+     20 200 of 200 writes carried tcp_seq, want some but not all
+laptop-fix1-trial-1.log: passed 3, failed 0; counted 3 runs
+  with tcp_seq: least 47, median 50, most 52
+  waits not in ms: 0
+laptop-fix1-senders-1.log: passed 100, failed 0; counted 100 runs
+  with tcp_seq: least 20, median 162, most 199
+  waits not in ms: 0
+laptop-fixserial-senders-1.log: passed 0, failed 2; counted 0 runs
+  waits not in ms: 0
+      1 the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map[654225:1 0x3 0x25d773c8fec0 0x10000 0x0 0x0 0x0 0x25d773c8fd40 0xa5726e
+      1 the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map[654750:1 0x3 0x119c6958fec0 0x10000 0x0 0x0 0x0 0x119c6958fd40 0xa5726e
+laptop-fix2-senders-1.log: passed 100, failed 0; counted 100 runs
+  with tcp_seq: least 20, median 138, most 197
+  both senders asleep after (ms), 100 runs: least 21.727053, median 23.131747, most 42.2645
+  waits not in ms: 0
+laptop-fix2serial-senders-1.log: passed 0, failed 2; counted 0 runs
+  waits not in ms: 0
+      1 the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map["887786":"1 0x3 0x21875a70fec0 0x10000 0x0 0x0 0x0 0x21875a70fd40 0xa5726e voluntary_ctxt_switches: 2 nonvoluntary_ctxt_switches: 0"]): do 13107200 bytes fit its socket buffers?
+      1 the child's 2 senders did not all block in a write within 10s of an unread connection (threads sleeping in a write now: map["888073":"1 0x3 0x5f90600fec0 0x10000 0x0 0x0 0x0 0x5f90600fd40 0xa5726e voluntary_ctxt_switches: 2 nonvoluntary_ctxt_switches: 0"]): do 13107200 bytes fit its socket buffers?
+fix1-whole-10.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 168, median 168, most 168
+  waits not in ms: 0
+fix1-whole-1.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 175, median 175, most 175
+  waits not in ms: 0
+fix1-whole-2.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 155, median 155, most 155
+  waits not in ms: 0
+fix1-whole-3.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 174, median 174, most 174
+  waits not in ms: 0
+fix1-whole-4.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 127, median 127, most 127
+  waits not in ms: 0
+fix1-whole-5.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 185, median 185, most 185
+  waits not in ms: 0
+fix1-whole-6.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 168, median 168, most 168
+  waits not in ms: 0
+fix1-whole-7.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 174, median 174, most 174
+  waits not in ms: 0
+fix1-whole-8.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 153, median 153, most 153
+  waits not in ms: 0
+fix1-whole-9.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 186, median 186, most 186
+  waits not in ms: 0
+fix2-whole-10.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 168, median 168, most 168
+  both senders asleep after (ms), 1 runs: least 23.183021, median 23.183021, most 23.183021
+  waits not in ms: 0
+fix2-whole-1.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 173, median 173, most 173
+  both senders asleep after (ms), 1 runs: least 25.436103, median 25.436103, most 25.436103
+  waits not in ms: 0
+fix2-whole-2.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 153, median 153, most 153
+  both senders asleep after (ms), 1 runs: least 25.482198, median 25.482198, most 25.482198
+  waits not in ms: 0
+fix2-whole-3.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 189, median 189, most 189
+  both senders asleep after (ms), 1 runs: least 22.864235, median 22.864235, most 22.864235
+  waits not in ms: 0
+fix2-whole-4.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 153, median 153, most 153
+  both senders asleep after (ms), 1 runs: least 23.415886, median 23.415886, most 23.415886
+  waits not in ms: 0
+fix2-whole-5.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 183, median 183, most 183
+  both senders asleep after (ms), 1 runs: least 24.382446, median 24.382446, most 24.382446
+  waits not in ms: 0
+fix2-whole-6.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 173, median 173, most 173
+  both senders asleep after (ms), 1 runs: least 25.832149, median 25.832149, most 25.832149
+  waits not in ms: 0
+fix2-whole-7.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 147, median 147, most 147
+  both senders asleep after (ms), 1 runs: least 24.305238, median 24.305238, most 24.305238
+  waits not in ms: 0
+fix2-whole-8.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 177, median 177, most 177
+  both senders asleep after (ms), 1 runs: least 24.215957, median 24.215957, most 24.215957
+  waits not in ms: 0
+fix2-whole-9.log: passed 1, failed 0; counted 1 runs
+  with tcp_seq: least 167, median 167, most 167
+  both senders asleep after (ms), 1 runs: least 23.397886, median 23.397886, most 23.397886
+  waits not in ms: 0
+
+# run time of the test (s): least, median, most, runs
+head-senders-1.log: 2.39 2.44 2.51 100
+fix1-senders-1.log: 2.40 2.48 2.53 100
+fix2-senders-1.log: 2.41 2.49 2.82 100
+laptop-head-senders-1.log: 2.96 3.49 7.67 100
+laptop-fix1-senders-1.log: 4.90 7.72 20.81 100
+laptop-fix2-senders-1.log: 4.36 6.61 10.56 100
+
+# whole-binary runs: tests passed, failed, skipped, last line
+fix1-whole-10.log: 118 0 0 PASS
+fix1-whole-1.log: 118 0 0 PASS
+fix1-whole-2.log: 118 0 0 PASS
+fix1-whole-3.log: 118 0 0 PASS
+fix1-whole-4.log: 118 0 0 PASS
+fix1-whole-5.log: 118 0 0 PASS
+fix1-whole-6.log: 118 0 0 PASS
+fix1-whole-7.log: 118 0 0 PASS
+fix1-whole-8.log: 118 0 0 PASS
+fix1-whole-9.log: 118 0 0 PASS
+fix2-whole-10.log: 118 0 0 PASS
+fix2-whole-1.log: 118 0 0 PASS
+fix2-whole-2.log: 118 0 0 PASS
+fix2-whole-3.log: 118 0 0 PASS
+fix2-whole-4.log: 118 0 0 PASS
+fix2-whole-5.log: 118 0 0 PASS
+fix2-whole-6.log: 118 0 0 PASS
+fix2-whole-7.log: 118 0 0 PASS
+fix2-whole-8.log: 118 0 0 PASS
+fix2-whole-9.log: 118 0 0 PASS
+
+# lines with 'does not name its' in all logs: 0

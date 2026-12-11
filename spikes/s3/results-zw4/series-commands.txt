@@ -1,0 +1,17 @@
+# run.sh's arguments of each series in the guest, in the order they ran
+# (<build> <series> <runs> <test args...>); series.log has their times,
+# by the guest's clock. The serial and fix1 series, then fix2's three,
+# went through queue.sh.
+head senders 1 -test.v -test.count=100 -test.run '^TestStreamSeqConcurrentSenders$'
+serial senders 1 -test.v -test.count=20 -test.run '^TestStreamSeqConcurrentSenders$'
+fix1 senders 1 -test.v -test.count=100 -test.run '^TestStreamSeqConcurrentSenders$'
+fix1 whole 10 -test.v -test.count=1
+serial2 senders 1 -test.v -test.count=20 -test.run '^TestStreamSeqConcurrentSenders$'
+fixserial senders 1 -test.v -test.count=2 -test.run '^TestStreamSeqConcurrentSenders$'
+fix2 senders 1 -test.v -test.count=100 -test.run '^TestStreamSeqConcurrentSenders$'
+fix2serial senders 1 -test.v -test.count=2 -test.run '^TestStreamSeqConcurrentSenders$'
+fix2 whole 10 -test.v -test.count=1
+# On the laptop each series is one run of the same binary as root, from
+# <build>/internal, under the 6 GiB memory cap the gates run in;
+# laptop-series.log has each one's arguments, exit status and load.
+# fixserial is fix1 with serial2.patch (the negative of the first form).

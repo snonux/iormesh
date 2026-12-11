@@ -1,0 +1,40 @@
+# after the removal: the newest tasks (ps -eo pid,lstart,nlwp,comm --sort=start_time | tail -25),
+# the process and thread counts, the commonest thread names, /proc/loadavg.
+# Stripped: each kworker's number and work queue name.
+ 521781 Fri Dec 11 14:18:13 2026    1 kworker/2:<n>
+ 521782 Fri Dec 11 14:18:13 2026    1 kworker/2:<n>
+ 521783 Fri Dec 11 14:18:13 2026    1 kworker/2:<n>
+ 521784 Fri Dec 11 14:18:13 2026    1 kworker/2:<n>
+ 521785 Fri Dec 11 14:18:13 2026    1 kworker/2:<n>
+ 521786 Fri Dec 11 14:18:13 2026    1 kworker/2:<n>
+ 521787 Fri Dec 11 14:18:13 2026    1 kworker/2:<n>
+ 521788 Fri Dec 11 14:18:13 2026    1 kworker/2:<n>
+ 521789 Fri Dec 11 14:18:13 2026    1 kworker/3:<n>
+ 521790 Fri Dec 11 14:18:13 2026    1 kworker/3:<n>
+ 521791 Fri Dec 11 14:18:13 2026    1 kworker/3:<n>
+ 521792 Fri Dec 11 14:18:13 2026    1 kworker/3:<n>
+ 521832 Fri Dec 11 14:18:20 2026    1 kworker/3:<n>
+ 521833 Fri Dec 11 14:18:20 2026    1 kworker/2:<n>
+ 521835 Fri Dec 11 14:18:20 2026    1 kworker/3:<n>
+ 521881 Fri Dec 11 14:18:28 2026    1 kworker/2:<n>
+ 521882 Fri Dec 11 14:18:28 2026    1 kworker/2:<n>
+ 547614 Fri Dec 11 14:22:14 2026    1 kworker/3:<n>
+ 548905 Fri Dec 11 14:23:34 2026    1 kworker/2:<n>
+ 548906 Fri Dec 11 14:23:34 2026    1 kworker/1:<n>
+ 548907 Fri Dec 11 14:23:34 2026    1 kworker/1:<n>
+ 548908 Fri Dec 11 14:23:34 2026    1 kworker/1:<n>
+ 549463 Fri Dec 11 14:24:20 2026    1 bash
+ 549499 Fri Dec 11 14:24:20 2026    1 ps
+ 549500 Fri Dec 11 14:24:20 2026    1 tail
+
+247
+261
+      4 JS Helper
+      4 gmain
+      2 systemd
+      2 sshd-session
+      2 sort
+      2 polkitd
+      2 gdbus
+      2 auditd
+0.75 1.10 1.17 1/259 549509

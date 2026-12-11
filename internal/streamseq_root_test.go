@@ -4,10 +4,14 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -28,7 +32,8 @@ import (
 // own process. TestStreamSeqValues pins every sent and received range of
 // the seven data calls against the bytes moved and the ISNs; the
 // concurrent senders test checks that a sequence number, when given, names
-// exactly the calling thread's bytes; the folded test that a folded record
+// exactly the calling thread's bytes, and that writes it makes overlap get
+// none; the folded test that a folded record
 // never carries one; the fin test that the read which also consumes the
 // peer's FIN carries one, and its negative that a read skipping an urgent
 // byte does not. Root only.
@@ -428,11 +433,25 @@ func checkRanges(t *testing.T, what string, evs []schema.Event, kind func(string
 // buffer slice the call wrote. Writes that interleaved carry none. Both
 // kinds must occur: some writes with tcp_seq (the capture works under
 // contention) and some without (the check really fired).
+//
+// The second kind is forced, not hoped for (task zw4: left to the
+// scheduler, a run on el9 had no two writes overlap, 200 of 200 with
+// tcp_seq, once in 20 whole-binary runs and once in 50 of this test
+// alone). The parent reads nothing until both senders sleep inside a
+// write at once, each waiting for buffer space (waitSendersBlocked). Of
+// those two calls, take the one that began later: the earlier one still
+// has bytes to queue, and so has the later one. Whichever queues its next
+// bytes first does so inside the other's call, between that call's enter
+// and exit, so write_seq moves there by more than the call's own bytes
+// and that call gets no tcp_seq (tcpseq.c, "The race"). At least one
+// write without is thus certain. Once the parent reads, most writes
+// find room, overlap nothing and carry one, as before this wait.
 func TestStreamSeqConcurrentSenders(t *testing.T) {
 	requireRoot(t)
 	child := startSeqChild(t, seqScenarioConcurrent)
 	log := collectRecords(openSeqTracer(t, child.pid(), false))
 	child.start(t)
+	waitSendersBlocked(t, child.pid())
 	stream := make([]byte, seqStreamBytes)
 	if _, err := io.ReadFull(child.conn, stream); err != nil {
 		t.Fatalf("read the stream: %v", err)
@@ -455,6 +474,91 @@ func TestStreamSeqConcurrentSenders(t *testing.T) {
 	if with == 0 || with == total {
 		t.Errorf("%d of %d writes carried tcp_seq, want some but not all", with, total)
 	}
+}
+
+// seqBlockedWait is how long waitSendersBlocked waits for the senders to
+// fill the connection's buffers; seqBlockedHold how long both must then
+// sleep on without running.
+const (
+	seqBlockedWait = 10 * time.Second
+	seqBlockedHold = 20 * time.Millisecond
+)
+
+// waitSendersBlocked returns once seqSenders threads of pid sleep inside a
+// write syscall and, seqBlockedHold later, still do without having run in
+// between (sleepingWrites): each then slept through that time in one call
+// it has begun and not finished, and with nobody reading the connection
+// that is every sender waiting for buffer space (on el9 and 7.3 both
+// slept 21 to 47 ms after the connect, the hold included: task zw4). The
+// stream (seqStreamBytes) must not fit the connection's send and receive
+// buffers; where it does, the senders finish and the test fails here.
+func waitSendersBlocked(t *testing.T, pid uint32) {
+	t.Helper()
+	begin := time.Now()
+	for time.Since(begin) < seqBlockedWait {
+		before := sleepingWrites(pid)
+		if len(before) != seqSenders {
+			time.Sleep(time.Millisecond)
+			continue
+		}
+		time.Sleep(seqBlockedHold)
+		if maps.Equal(before, sleepingWrites(pid)) {
+			t.Logf("both senders slept in a write %v after the connect", time.Since(begin))
+			return
+		}
+	}
+	t.Fatalf("the child's %d senders did not all block in a write within %v of an unread "+
+		"connection (threads sleeping in a write now: %q): do %d bytes fit its socket buffers?",
+		seqSenders, seqBlockedWait, sleepingWrites(pid), seqStreamBytes)
+}
+
+// sleepingWrites returns the threads of pid that sleep inside a write
+// syscall, each with its /proc/<pid>/task/<tid>/syscall line and its two
+// context switch counts. A thread that runs, or is runnable, reads
+// "running" in that file and one outside any syscall -1, so neither is
+// returned; nor is a thread that exited meanwhile. The line alone does
+// not tell one call from the thread's next (a sender's writes have the
+// same arguments, its buffer being on its stack); the counts do: a thread
+// that ran between two samples was switched in and, to sleep again,
+// switched out, which counts. Equal values in two samples therefore mean
+// the thread slept in one call from the first to the second.
+func sleepingWrites(pid uint32) map[string]string {
+	dir := fmt.Sprintf("/proc/%d/task", pid)
+	ents, _ := os.ReadDir(dir)
+	prefix := fmt.Sprintf("%d ", unix.SYS_WRITE)
+	out := map[string]string{}
+	for _, e := range ents {
+		line, err := os.ReadFile(filepath.Join(dir, e.Name(), "syscall"))
+		if err != nil || !strings.HasPrefix(string(line), prefix) {
+			continue
+		}
+		switches, err := ctxtSwitches(filepath.Join(dir, e.Name(), "status"))
+		if err != nil {
+			continue
+		}
+		out[e.Name()] = strings.TrimSpace(string(line)) + " " + switches
+	}
+	return out
+}
+
+// ctxtSwitches returns the voluntary_ctxt_switches and
+// nonvoluntary_ctxt_switches lines of a thread's /proc status file, and
+// an error when the file is gone or has neither.
+func ctxtSwitches(status string) (string, error) {
+	data, err := os.ReadFile(status)
+	if err != nil {
+		return "", err
+	}
+	var found []string
+	for line := range strings.Lines(string(data)) {
+		if strings.Contains(line, "ctxt_switches:") {
+			found = append(found, strings.Join(strings.Fields(line), " "))
+		}
+	}
+	if len(found) != 2 {
+		return "", fmt.Errorf("%s: %d context switch counts, want 2", status, len(found))
+	}
+	return strings.Join(found, " "), nil
 }
 
 // checkSender matches sender g's write events, in order, to its calls and

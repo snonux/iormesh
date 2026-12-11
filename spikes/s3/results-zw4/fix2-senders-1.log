@@ -1,0 +1,401 @@
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.324604ms after the connect
+    streamseq_root_test.go:473: 165 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.78113ms after the connect
+    streamseq_root_test.go:473: 138 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.000223ms after the connect
+    streamseq_root_test.go:473: 172 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.552546ms after the connect
+    streamseq_root_test.go:473: 151 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.54s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.312969ms after the connect
+    streamseq_root_test.go:473: 187 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.090835ms after the connect
+    streamseq_root_test.go:473: 181 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.917539ms after the connect
+    streamseq_root_test.go:473: 142 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.866531ms after the connect
+    streamseq_root_test.go:473: 135 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.41s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.001402ms after the connect
+    streamseq_root_test.go:473: 153 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.53532ms after the connect
+    streamseq_root_test.go:473: 160 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.57s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 21.321531ms after the connect
+    streamseq_root_test.go:473: 138 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.57s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.761865ms after the connect
+    streamseq_root_test.go:473: 150 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.336454ms after the connect
+    streamseq_root_test.go:473: 174 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.978421ms after the connect
+    streamseq_root_test.go:473: 172 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 43.588811ms after the connect
+    streamseq_root_test.go:473: 152 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.51s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.57927ms after the connect
+    streamseq_root_test.go:473: 147 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 44.259899ms after the connect
+    streamseq_root_test.go:473: 156 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.55s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 26.275393ms after the connect
+    streamseq_root_test.go:473: 158 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.64s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.214171ms after the connect
+    streamseq_root_test.go:473: 158 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.591906ms after the connect
+    streamseq_root_test.go:473: 164 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.742625ms after the connect
+    streamseq_root_test.go:473: 119 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.866219ms after the connect
+    streamseq_root_test.go:473: 167 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.926599ms after the connect
+    streamseq_root_test.go:473: 155 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.616046ms after the connect
+    streamseq_root_test.go:473: 142 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.54s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 42.873913ms after the connect
+    streamseq_root_test.go:473: 167 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.216993ms after the connect
+    streamseq_root_test.go:473: 180 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.459073ms after the connect
+    streamseq_root_test.go:473: 176 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.734936ms after the connect
+    streamseq_root_test.go:473: 142 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.976654ms after the connect
+    streamseq_root_test.go:473: 161 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.632893ms after the connect
+    streamseq_root_test.go:473: 152 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.465437ms after the connect
+    streamseq_root_test.go:473: 161 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.035987ms after the connect
+    streamseq_root_test.go:473: 166 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.547467ms after the connect
+    streamseq_root_test.go:473: 132 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.216648ms after the connect
+    streamseq_root_test.go:473: 162 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.51s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.291287ms after the connect
+    streamseq_root_test.go:473: 141 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.535818ms after the connect
+    streamseq_root_test.go:473: 167 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.910519ms after the connect
+    streamseq_root_test.go:473: 156 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.51s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 26.416536ms after the connect
+    streamseq_root_test.go:473: 181 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.910949ms after the connect
+    streamseq_root_test.go:473: 151 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.696015ms after the connect
+    streamseq_root_test.go:473: 134 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.594363ms after the connect
+    streamseq_root_test.go:473: 143 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.98282ms after the connect
+    streamseq_root_test.go:473: 174 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.732791ms after the connect
+    streamseq_root_test.go:473: 149 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.294696ms after the connect
+    streamseq_root_test.go:473: 137 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.51s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.696313ms after the connect
+    streamseq_root_test.go:473: 155 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.285028ms after the connect
+    streamseq_root_test.go:473: 163 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.52s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.894996ms after the connect
+    streamseq_root_test.go:473: 164 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.257013ms after the connect
+    streamseq_root_test.go:473: 136 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.566851ms after the connect
+    streamseq_root_test.go:473: 162 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.51s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.296147ms after the connect
+    streamseq_root_test.go:473: 165 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.494432ms after the connect
+    streamseq_root_test.go:473: 152 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.438543ms after the connect
+    streamseq_root_test.go:473: 172 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.455259ms after the connect
+    streamseq_root_test.go:473: 166 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.525208ms after the connect
+    streamseq_root_test.go:473: 168 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.927924ms after the connect
+    streamseq_root_test.go:473: 187 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.854921ms after the connect
+    streamseq_root_test.go:473: 167 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.920128ms after the connect
+    streamseq_root_test.go:473: 163 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.684379ms after the connect
+    streamseq_root_test.go:473: 187 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.52s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.624966ms after the connect
+    streamseq_root_test.go:473: 150 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.79621ms after the connect
+    streamseq_root_test.go:473: 143 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.406191ms after the connect
+    streamseq_root_test.go:473: 151 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.373672ms after the connect
+    streamseq_root_test.go:473: 118 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.255391ms after the connect
+    streamseq_root_test.go:473: 182 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.625801ms after the connect
+    streamseq_root_test.go:473: 161 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.86467ms after the connect
+    streamseq_root_test.go:473: 148 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.931857ms after the connect
+    streamseq_root_test.go:473: 171 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.617157ms after the connect
+    streamseq_root_test.go:473: 138 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.628636ms after the connect
+    streamseq_root_test.go:473: 192 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.439344ms after the connect
+    streamseq_root_test.go:473: 182 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.913439ms after the connect
+    streamseq_root_test.go:473: 164 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.372587ms after the connect
+    streamseq_root_test.go:473: 130 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.325632ms after the connect
+    streamseq_root_test.go:473: 157 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.286862ms after the connect
+    streamseq_root_test.go:473: 177 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.52s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.306698ms after the connect
+    streamseq_root_test.go:473: 157 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.608324ms after the connect
+    streamseq_root_test.go:473: 120 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.463292ms after the connect
+    streamseq_root_test.go:473: 152 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.52s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.261067ms after the connect
+    streamseq_root_test.go:473: 162 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.385342ms after the connect
+    streamseq_root_test.go:473: 137 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.236139ms after the connect
+    streamseq_root_test.go:473: 181 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.514922ms after the connect
+    streamseq_root_test.go:473: 181 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.712009ms after the connect
+    streamseq_root_test.go:473: 160 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.006171ms after the connect
+    streamseq_root_test.go:473: 191 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.767839ms after the connect
+    streamseq_root_test.go:473: 115 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.680981ms after the connect
+    streamseq_root_test.go:473: 148 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.169097ms after the connect
+    streamseq_root_test.go:473: 156 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 26.523049ms after the connect
+    streamseq_root_test.go:473: 143 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.52s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.065074ms after the connect
+    streamseq_root_test.go:473: 163 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.52s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.34803ms after the connect
+    streamseq_root_test.go:473: 173 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.578117ms after the connect
+    streamseq_root_test.go:473: 148 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 47.277384ms after the connect
+    streamseq_root_test.go:473: 192 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.71s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.154971ms after the connect
+    streamseq_root_test.go:473: 164 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.82s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.991892ms after the connect
+    streamseq_root_test.go:473: 166 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 24.183329ms after the connect
+    streamseq_root_test.go:473: 155 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.529586ms after the connect
+    streamseq_root_test.go:473: 143 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.139294ms after the connect
+    streamseq_root_test.go:473: 138 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.858901ms after the connect
+    streamseq_root_test.go:473: 179 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.51s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.270756ms after the connect
+    streamseq_root_test.go:473: 163 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 25.585766ms after the connect
+    streamseq_root_test.go:473: 143 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.53s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.146089ms after the connect
+    streamseq_root_test.go:473: 139 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 23.748513ms after the connect
+    streamseq_root_test.go:473: 147 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+PASS

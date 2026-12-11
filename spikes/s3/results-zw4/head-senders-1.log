@@ -1,0 +1,301 @@
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 140 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.51s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 157 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 184 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 174 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 101 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 137 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 177 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.41s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 151 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 127 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 156 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 152 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 141 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 128 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 162 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 171 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 164 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 102 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 137 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 135 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 185 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 187 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 183 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 179 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 156 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 170 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 124 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 189 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 142 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 119 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 158 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 178 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 154 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 144 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.41s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 151 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 151 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.39s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 180 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 111 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 186 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 135 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 159 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 155 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 163 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 164 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 171 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.49s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 183 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 174 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.39s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 168 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.39s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 152 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 195 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 177 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 133 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 129 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 156 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 182 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 165 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 181 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 188 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 165 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 147 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 193 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 139 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 182 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.39s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 102 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 158 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 160 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 182 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 160 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 143 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.40s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 124 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 142 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.48s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 158 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 175 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 145 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.40s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 145 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 115 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 194 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.40s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 159 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 113 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 173 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 151 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.39s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 134 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 184 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 158 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.41s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 124 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 160 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 185 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 133 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.41s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 145 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.40s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 161 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 178 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 168 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 139 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 109 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 158 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 160 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 172 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.40s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 114 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 144 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 141 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 151 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.46s)
+PASS

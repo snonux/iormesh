@@ -158,7 +158,7 @@ So the second `connect` came in 2 of 20 runs before, as in wv4's 20,
 and in none of 20 after.
 
 `TestStreamSeqConcurrentSenders` runs the same child and wants some
-of its four senders' writes to interleave, so it was run alone, 50
+of its two senders' writes to interleave, so it was run alone, 50
 times, with and without the change (`-test.count=50`):
 
 | Where | Build | Passed | Writes of 200 with `tcp_seq`: least, median, most |
@@ -173,7 +173,7 @@ diag build's whole-binary series did, and one of its 50 runs here.
 In the whole-binary runs the counts were 127 to 200 with the diag
 build and 91 to 199 with the fix build. On el9 the test is close to
 that bound with or without the change, which does not move it;
-filed as task zw4.
+[task zw4](forced-overlap.md) made the test force the overlap.
 
 ## What is not shown
 

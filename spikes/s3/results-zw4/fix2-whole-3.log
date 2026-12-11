@@ -1,0 +1,371 @@
+=== RUN   TestSockLoopbackConnectTuple
+--- PASS: TestSockLoopbackConnectTuple (2.17s)
+=== RUN   TestSockNonTargetPidNoEvents
+--- PASS: TestSockNonTargetPidNoEvents (4.15s)
+=== RUN   TestSockFailedConnectUnregisters
+--- PASS: TestSockFailedConnectUnregisters (2.19s)
+=== RUN   TestSockResetBeforeAcceptNotRegistered
+--- PASS: TestSockResetBeforeAcceptNotRegistered (2.20s)
+=== RUN   TestSockSeqAbortClose
+=== RUN   TestSockSeqAbortClose/client_RST_after_exchange
+    sockclose_root_test.go:73: client 1 -> CLOSE: acked 6 received 7 rebuilds {client:3826121342 server:1606107025}
+    sockclose_root_test.go:73: server 1 -> CLOSE: acked 7 received 5 rebuilds {client:3826121342 server:1606107025}
+=== RUN   TestSockSeqAbortClose/client_RST_with_data_queued
+    sockclose_root_test.go:73: client 1 -> CLOSE: acked 32774 received 7 rebuilds {client:2599066392 server:2878990879}
+    sockclose_root_test.go:73: server 1 -> CLOSE: acked 7 received 32773 rebuilds {client:2599066392 server:2878990879}
+=== RUN   TestSockSeqAbortClose/server_RST
+    sockclose_root_test.go:73: client 1 -> CLOSE: acked 6 received 7 rebuilds {client:2044715549 server:3640491856}
+    sockclose_root_test.go:73: server 1 -> CLOSE: acked 7 received 5 rebuilds {client:2044715549 server:3640491856}
+--- PASS: TestSockSeqAbortClose (2.42s)
+    --- PASS: TestSockSeqAbortClose/client_RST_after_exchange (0.00s)
+    --- PASS: TestSockSeqAbortClose/client_RST_with_data_queued (0.30s)
+    --- PASS: TestSockSeqAbortClose/server_RST (0.00s)
+=== RUN   TestSockDualStackBoundConnect
+    sockclose_root_test.go:169: 7 -> 2 family 10 saddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:52227 daddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:35261
+    sockclose_root_test.go:169: 2 -> 1 family 10 saddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:52227 daddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:35261
+    sockclose_root_test.go:169: 1 -> 4 family 10 saddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:52227 daddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:35261
+    sockclose_root_test.go:169: 0 -> 8 family 2 saddr [127 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0]:35261 daddr [127 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0]:52227
+    sockclose_root_test.go:169: 8 -> 9 family 2 saddr [127 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0]:35261 daddr [127 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0]:52227
+    sockclose_root_test.go:169: 4 -> 5 family 10 saddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:52227 daddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:35261
+    sockclose_root_test.go:169: 5 -> 7 family 10 saddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:52227 daddr [0 0 0 0 0 0 0 0 0 0 255 255 127 0 0 1]:35261
+    sockclose_root_test.go:169: 9 -> 7 family 2 saddr [127 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0]:35261 daddr [127 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0]:52227
+    sockclose_root_test.go:173: unspecified local address reported: false
+--- PASS: TestSockDualStackBoundConnect (2.13s)
+=== RUN   TestSockFinalSnapshot
+--- PASS: TestSockFinalSnapshot (2.11s)
+=== RUN   TestSockReuseAfterLostClose
+    sockreuse_root_test.go:143: 64 of 64 stale entries met a reused struct sock and were dropped
+--- PASS: TestSockReuseAfterLostClose (3.62s)
+=== RUN   TestSockOwnerStartPair
+=== RUN   TestSockOwnerStartPair/own_start
+=== RUN   TestSockOwnerStartPair/own_start,_no_file
+=== RUN   TestSockOwnerStartPair/start_of_another_owner
+=== RUN   TestSockOwnerStartPair/pid_of_another_owner
+=== RUN   TestSockOwnerStartPair/check_of_an_owner_without_a_start
+=== RUN   TestSockOwnerStartPair/whole_owner_of_another_socket
+=== RUN   TestSockOwnerStartPair/later_process_with_the_same_pid,_of_another_socket
+=== RUN   TestSockOwnerStartPair/pid_and_address_cancel
+=== RUN   TestSockOwnerStartPair/start_and_address_cancel
+=== RUN   TestSockOwnerStartPair/pid_and_start_cancel
+--- PASS: TestSockOwnerStartPair (2.14s)
+    --- PASS: TestSockOwnerStartPair/own_start (0.00s)
+    --- PASS: TestSockOwnerStartPair/own_start,_no_file (0.01s)
+    --- PASS: TestSockOwnerStartPair/start_of_another_owner (0.00s)
+    --- PASS: TestSockOwnerStartPair/pid_of_another_owner (0.00s)
+    --- PASS: TestSockOwnerStartPair/check_of_an_owner_without_a_start (0.00s)
+    --- PASS: TestSockOwnerStartPair/whole_owner_of_another_socket (0.01s)
+    --- PASS: TestSockOwnerStartPair/later_process_with_the_same_pid,_of_another_socket (0.00s)
+    --- PASS: TestSockOwnerStartPair/pid_and_address_cancel (0.00s)
+    --- PASS: TestSockOwnerStartPair/start_and_address_cancel (0.00s)
+    --- PASS: TestSockOwnerStartPair/pid_and_start_cancel (0.00s)
+=== RUN   TestSockStaleOwnerOfLiveSocket
+--- PASS: TestSockStaleOwnerOfLiveSocket (2.80s)
+=== RUN   TestSockSeqFields
+--- PASS: TestSockSeqFields (2.15s)
+=== RUN   TestSockSeqStress
+    sockseq_root_test.go:222: 300 rounds, 0 snapshots marked torn
+--- PASS: TestSockSeqStress (2.27s)
+=== RUN   TestSockRefusedConnectNoSeq
+--- PASS: TestSockRefusedConnectNoSeq (2.15s)
+=== RUN   TestActivationFirst
+=== RUN   TestActivationFirst/class_2
+=== RUN   TestActivationFirst/class_3
+--- PASS: TestActivationFirst (6.81s)
+    --- PASS: TestActivationFirst/class_2 (3.42s)
+    --- PASS: TestActivationFirst/class_3 (3.39s)
+=== RUN   TestActivationRefused
+--- PASS: TestActivationRefused (3.36s)
+=== RUN   TestActivationBySignal
+    activation_root_test.go:247: signal: attempt 1 of 5 conclusive
+    activation_root_test.go:254: rename: attempt 1 of 5 inconclusive: records of other threads of pid 333331 between: [EventType:62 TraceId:unknown_trace_id_0 Time:17817775830847 Pid:333331 Tid:333338 Comm:internal.test CloneFlags:4001536 CreatorPid:333331 ScopeFlags:512 CreatorStart:17814603470545]
+    activation_root_test.go:254: rename: attempt 2 of 5 conclusive
+--- PASS: TestActivationBySignal (3.36s)
+=== RUN   TestActivationOrderRace
+--- PASS: TestActivationOrderRace (13.17s)
+=== RUN   TestActivationFullRing
+    activation_root_test.go:535: ring full: 1000 records lost after 333526 was taken on, its word in state 1
+--- PASS: TestActivationFullRing (3.37s)
+=== RUN   TestActivationSeedsBlocked
+--- PASS: TestActivationSeedsBlocked (2.23s)
+=== RUN   TestActivationOutsideCreator
+--- PASS: TestActivationOutsideCreator (3.77s)
+=== RUN   TestAdoptStranger
+--- PASS: TestAdoptStranger (3.82s)
+=== RUN   TestAdoptZombie
+--- PASS: TestAdoptZombie (3.75s)
+=== RUN   TestAdoptSkippedExit
+--- PASS: TestAdoptSkippedExit (3.69s)
+=== RUN   TestAdoptSharedBound
+--- PASS: TestAdoptSharedBound (3.68s)
+=== RUN   TestAdoptRaise
+--- PASS: TestAdoptRaise (3.71s)
+=== RUN   TestAdoptStartGone
+--- PASS: TestAdoptStartGone (3.69s)
+=== RUN   TestAdoptExactVerdict
+--- PASS: TestAdoptExactVerdict (3.67s)
+=== RUN   TestAdoptStaleExec
+--- PASS: TestAdoptStaleExec (3.64s)
+=== RUN   TestAdoptDismiss
+--- PASS: TestAdoptDismiss (3.73s)
+=== RUN   TestDismissedExecsHold
+--- PASS: TestDismissedExecsHold (3.79s)
+=== RUN   TestAdoptExitRace
+--- PASS: TestAdoptExitRace (5.03s)
+=== RUN   TestAdoptSweep
+--- PASS: TestAdoptSweep (3.71s)
+=== RUN   TestAdoptSweepTimeNS
+--- PASS: TestAdoptSweepTimeNS (3.73s)
+=== RUN   TestAdoptLink
+--- PASS: TestAdoptLink (3.72s)
+=== RUN   TestAdoptPromote
+--- PASS: TestAdoptPromote (3.71s)
+=== RUN   TestWatchKeepsTakenOn
+--- PASS: TestWatchKeepsTakenOn (3.31s)
+=== RUN   TestUnexpectedSkips
+--- PASS: TestUnexpectedSkips (0.00s)
+=== RUN   TestNegativeFdAcrossExec
+--- PASS: TestNegativeFdAcrossExec (2.52s)
+=== RUN   TestEl9RecordLayout
+    btf_root_test.go:104: record loads with el9 BTF map[handle_raw_sys_enter:[16] handle_raw_sys_exit:[16] handle_sys_enter_close:[24] handle_sys_exit_close:[24]], with host BTF map[handle_raw_sys_enter:[16] handle_raw_sys_exit:[16] handle_sys_enter_close:[24] handle_sys_exit_close:[24]]
+--- PASS: TestEl9RecordLayout (0.68s)
+=== RUN   TestStartFallback
+=== RUN   TestStartFallback/without_group_leader
+=== RUN   TestStartFallback/without_start_boottime
+=== RUN   TestStartFallback/without_sighand
+=== RUN   TestStartFallback/el9
+--- PASS: TestStartFallback (0.74s)
+    --- PASS: TestStartFallback/without_group_leader (0.16s)
+    --- PASS: TestStartFallback/without_start_boottime (0.16s)
+    --- PASS: TestStartFallback/without_sighand (0.16s)
+    --- PASS: TestStartFallback/el9 (0.12s)
+=== RUN   TestNetnsFallback
+--- PASS: TestNetnsFallback (0.42s)
+=== RUN   TestClaimsSeen
+    claims_root_test.go:165: signature map 79021 "target_map", value 16, room 16384, BTF 7466
+    claims_root_test.go:165: signature map 79022 "follow_map", value 32, room 16, BTF 7466
+    claims_root_test.go:165: signature map 79060 "target_map", value 16, room 16384, BTF 7478
+    claims_root_test.go:165: signature map 79061 "follow_map", value 32, room 1, BTF 7478
+    claims_root_test.go:165: 71 map ids known; [tracer 334705 (depth 0, same build true, follows true): maps [79021 79022] tracer 334716 (depth 0, same build true, follows false): maps [79060 79061]]
+    claims_root_test.go:165: maps on the host 71; fds of a tracer 805; first round 19.420759ms, next 180.006µs, one answer 35.344µs
+--- PASS: TestClaimsSeen (5.69s)
+=== RUN   TestClaimsKill9
+    claims_root_test.go:238: run 0: reaped after 211.611565ms; 35 map ids gone 23.485µs after the reap and the round
+    claims_root_test.go:238: run 1: reaped after 197.734758ms; 35 map ids gone 20.444µs after the reap and the round
+    claims_root_test.go:238: run 2: reaped after 209.087961ms; 35 map ids gone 25.451µs after the reap and the round
+    claims_root_test.go:238: run 3: reaped after 209.52558ms; 35 map ids gone 21.1µs after the reap and the round
+    claims_root_test.go:238: run 4: reaped after 200.084316ms; 35 map ids gone 28.313µs after the reap and the round
+    claims_root_test.go:238: run 5: reaped after 207.762532ms; 35 map ids gone 33.259µs after the reap and the round
+    claims_root_test.go:238: run 6: reaped after 216.802717ms; 35 map ids gone 14.484µs after the reap and the round
+    claims_root_test.go:238: run 7: reaped after 194.930595ms; 35 map ids gone 38.147µs after the reap and the round
+    claims_root_test.go:238: run 8: reaped after 218.369068ms; 35 map ids gone 23.186µs after the reap and the round
+    claims_root_test.go:238: run 9: reaped after 216.711939ms; 35 map ids gone 25.213µs after the reap and the round
+--- PASS: TestClaimsKill9 (36.24s)
+=== RUN   TestClaimsPidNS
+--- PASS: TestClaimsPidNS (3.75s)
+=== RUN   TestClaimsDomain
+    claims_root_test.go:373: cannot see what other iormesh sessions trace: iormesh pid 334927 follows without this session's lock file (another mount namespace, or an older iormesh)
+--- PASS: TestClaimsDomain (9.06s)
+=== RUN   TestClaimsUnprivileged
+    claims_root_test.go:393: [flock -n /tmp/TestClaimsUnprivileged2368809076/001/follow.lock true]: exit status 66: flock: cannot open lock file /tmp/TestClaimsUnprivileged2368809076/001/follow.lock: Permission denied
+    claims_root_test.go:393: [touch /tmp/TestClaimsUnprivileged2368809076/001/planted]: exit status 1: touch: cannot touch '/tmp/TestClaimsUnprivileged2368809076/001/planted': Permission denied
+    claims_root_test.go:393: [ln -s /etc/passwd /tmp/TestClaimsUnprivileged2368809076/001/follow.lock.new]: exit status 1: ln: failed to create symbolic link '/tmp/TestClaimsUnprivileged2368809076/001/follow.lock.new': Permission denied
+    claims_root_test.go:396: kernel.unprivileged_bpf_disabled = 2
+--- PASS: TestClaimsUnprivileged (0.05s)
+=== RUN   TestSharedCPUNotSkipped
+--- PASS: TestSharedCPUNotSkipped (5.22s)
+=== RUN   TestDispatchSeesSeveralKinds
+--- PASS: TestDispatchSeesSeveralKinds (2.11s)
+=== RUN   TestDrainMarkAfterRecords
+--- PASS: TestDrainMarkAfterRecords (2.19s)
+=== RUN   TestDrainMarkAfterEnd
+=== RUN   TestDrainMarkAfterEnd/attempt_1
+    drainmark_root_test.go:152: own records after the mark: 0; sockets closed on their own before and after it: 25 and 74
+    drainmark_root_test.go:153: losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0}
+    drainmark_root_test.go:154: socket 0xffff8cca06578a40: no close seen, in state 5 at the end
+    drainmark_root_test.go:154: closes seen: 99 of 99; runs skipped in the attempt's window, per program: map[handle_inet_sock_set_state:0 handle_raw_sys_enter:0 handle_raw_sys_exit:0]
+=== NAME  TestDrainMarkAfterEnd
+    drainmark_root_test.go:95: attempt 1: pass
+--- PASS: TestDrainMarkAfterEnd (2.82s)
+    --- PASS: TestDrainMarkAfterEnd/attempt_1 (2.82s)
+=== RUN   TestDrainSwitchStopsFollowed
+=== RUN   TestDrainSwitchStopsFollowed/widen=false
+=== RUN   TestDrainSwitchStopsFollowed/widen=true
+--- PASS: TestDrainSwitchStopsFollowed (33.79s)
+    --- PASS: TestDrainSwitchStopsFollowed/widen=false (5.06s)
+    --- PASS: TestDrainSwitchStopsFollowed/widen=true (28.73s)
+=== RUN   TestDrainSwitchKeepsMove
+--- PASS: TestDrainSwitchKeepsMove (3.38s)
+=== RUN   TestDrainSwitchNoActivation
+--- PASS: TestDrainSwitchNoActivation (4.46s)
+=== RUN   TestDrainCloseVerdict
+--- PASS: TestDrainCloseVerdict (0.00s)
+=== RUN   TestDrainCloseVerdictWords
+--- PASS: TestDrainCloseVerdictWords (0.00s)
+=== RUN   TestDrainAttempts
+--- PASS: TestDrainAttempts (0.00s)
+=== RUN   TestProcessExitGroupDead
+    exit_root_test.go:156: process 351374's exit records (tid:group_dead): [351376:0 351379:0 351374:0 351378:0 351380:0 351375:1]; sched_process_exit has group_dead: false
+--- PASS: TestProcessExitGroupDead (2.63s)
+=== RUN   TestFdFilterSocketsOnly
+=== RUN   TestFdFilterSocketsOnly/probe_walk
+=== RUN   TestFdFilterSocketsOnly/typed_walk
+--- PASS: TestFdFilterSocketsOnly (4.95s)
+    --- PASS: TestFdFilterSocketsOnly/probe_walk (2.46s)
+    --- PASS: TestFdFilterSocketsOnly/typed_walk (2.49s)
+=== RUN   TestFdFilterKeepsPipesWithIPC
+=== RUN   TestFdFilterKeepsPipesWithIPC/typed_walk
+=== RUN   TestFdFilterKeepsPipesWithIPC/probe_walk
+--- PASS: TestFdFilterKeepsPipesWithIPC (4.96s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/typed_walk (2.51s)
+    --- PASS: TestFdFilterKeepsPipesWithIPC/probe_walk (2.44s)
+=== RUN   TestFdFilterOffByDefault
+--- PASS: TestFdFilterOffByDefault (2.47s)
+=== RUN   TestFdFilterKeepsFolds
+--- PASS: TestFdFilterKeepsFolds (2.59s)
+=== RUN   TestFollowForkExec
+--- PASS: TestFollowForkExec (4.21s)
+=== RUN   TestUntracedForkNotFollowed
+--- PASS: TestUntracedForkNotFollowed (4.77s)
+=== RUN   TestExecWatchAdoptAndIgnore
+--- PASS: TestExecWatchAdoptAndIgnore (4.39s)
+=== RUN   TestExecWatchExitedBeforeAdopt
+--- PASS: TestExecWatchExitedBeforeAdopt (2.19s)
+=== RUN   TestForkClassInherited
+--- PASS: TestForkClassInherited (3.54s)
+=== RUN   TestFollowBudget
+--- PASS: TestFollowBudget (3.35s)
+=== RUN   TestPromotedFreesSlot
+--- PASS: TestPromotedFreesSlot (3.44s)
+=== RUN   TestFollowWalk
+--- PASS: TestFollowWalk (3.40s)
+=== RUN   TestFullTargetMapKeepsFollowed
+--- PASS: TestFullTargetMapKeepsFollowed (3.36s)
+=== RUN   TestFollowOffHasNoRoom
+--- PASS: TestFollowOffHasNoRoom (2.24s)
+=== RUN   TestForkClassKinds
+--- PASS: TestForkClassKinds (3.44s)
+=== RUN   TestFollowBudgetGrandchildren
+=== RUN   TestFollowBudgetGrandchildren/room_for_0
+=== RUN   TestFollowBudgetGrandchildren/room_for_1
+--- PASS: TestFollowBudgetGrandchildren (6.75s)
+    --- PASS: TestFollowBudgetGrandchildren/room_for_0 (3.41s)
+    --- PASS: TestFollowBudgetGrandchildren/room_for_1 (3.34s)
+=== RUN   TestPendingOnFollowed
+--- PASS: TestPendingOnFollowed (3.44s)
+=== RUN   TestExitStorm
+--- PASS: TestExitStorm (5.17s)
+=== RUN   TestForkOrderObject
+--- PASS: TestForkOrderObject (0.04s)
+=== RUN   TestForkOrder
+--- PASS: TestForkOrder (0.00s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532262, 32 rows
+--- PASS: TestForkClassPidNS (4.04s)
+=== RUN   TestPidNSLimit
+--- PASS: TestPidNSLimit (2.01s)
+=== RUN   TestBlockedReadBegunBeforeTracing
+--- PASS: TestBlockedReadBegunBeforeTracing (2.36s)
+=== RUN   TestJavaMarkNamesTheNative
+--- PASS: TestJavaMarkNamesTheNative (5.22s)
+=== RUN   TestJavaMarkOnHeldRead
+--- PASS: TestJavaMarkOnHeldRead (4.32s)
+=== RUN   TestLoaderDeliversRecords
+--- PASS: TestLoaderDeliversRecords (4.22s)
+=== RUN   TestLoaderAttachesEveryFamily
+--- PASS: TestLoaderAttachesEveryFamily (2.20s)
+=== RUN   TestKernelSignalHasNoSender
+--- PASS: TestKernelSignalHasNoSender (2.19s)
+=== RUN   TestLoaderTargetsOnlyTheMap
+--- PASS: TestLoaderTargetsOnlyTheMap (7.29s)
+=== RUN   TestLoaderCloseEndsRecords
+--- PASS: TestLoaderCloseEndsRecords (2.18s)
+=== RUN   TestCmpxchgProbe
+--- PASS: TestCmpxchgProbe (0.00s)
+=== RUN   TestLoaderRefusesEmptyAttach
+--- PASS: TestLoaderRefusesEmptyAttach (1.98s)
+=== RUN   TestNativeStacksOnlyWhenAsked
+--- PASS: TestNativeStacksOnlyWhenAsked (4.39s)
+=== RUN   TestLostForkFound
+--- PASS: TestLostForkFound (3.28s)
+=== RUN   TestMsgCallsTCP
+--- PASS: TestMsgCallsTCP (2.49s)
+=== RUN   TestMsgCallsUDP
+--- PASS: TestMsgCallsUDP (2.37s)
+=== RUN   TestMsgCallsPeers
+--- PASS: TestMsgCallsPeers (2.38s)
+=== RUN   TestMmsgVerifierHeadroom
+    msgcalls_root_test.go:184: handle_sys_enter_sendmmsg: 2182 instructions processed
+    msgcalls_root_test.go:184: handle_sys_exit_sendmmsg: 43863 instructions processed
+    msgcalls_root_test.go:184: handle_sys_enter_recvmmsg: 2181 instructions processed
+    msgcalls_root_test.go:184: handle_sys_exit_recvmmsg: 43887 instructions processed
+--- PASS: TestMmsgVerifierHeadroom (0.23s)
+=== RUN   TestPeekCountedOnce
+--- PASS: TestPeekCountedOnce (2.32s)
+=== RUN   TestPidNSTracerConfined
+    pidns_root_test.go:83: namespace tracer: ok: pidns 4026532264, same-namespace child 13, nested bash 12 forked [14]
+--- PASS: TestPidNSTracerConfined (4.91s)
+=== RUN   TestPidNSConnectEstablished
+    pidnsconnect_root_test.go:56: namespace tracer: ok: pidns 4026532263, pid 10, :50406 -> :45935 established
+--- PASS: TestPidNSConnectEstablished (2.48s)
+=== RUN   TestReachablePoison
+--- PASS: TestReachablePoison (0.00s)
+=== RUN   TestSeedPreopenedConnection
+--- PASS: TestSeedPreopenedConnection (2.40s)
+=== RUN   TestSeedPreopenedMPTCPListener
+--- PASS: TestSeedPreopenedMPTCPListener (2.38s)
+=== RUN   TestSeedFailedRegistrationCounted
+preopen child: wait for go: EOF
+--- PASS: TestSeedFailedRegistrationCounted (2.42s)
+=== RUN   TestKindsOnRestartedCall
+--- PASS: TestKindsOnRestartedCall (0.00s)
+=== RUN   TestClassEventsFirstGroupDead
+--- PASS: TestClassEventsFirstGroupDead (0.00s)
+=== RUN   TestRenameReflected
+--- PASS: TestRenameReflected (2.50s)
+=== RUN   TestSeedPassCost
+    seedcost_root_test.go:147: n=0 connections: first pass 854.731µs (seeded 0 sockets), later passes [618.637µs 654.638µs 648.558µs 611.962µs 976.325µs]
+    seedcost_root_test.go:147: n=500 connections: first pass 6.731931ms (seeded 1000 sockets), later passes [6.384734ms 6.568972ms 6.668512ms 6.859009ms 6.753925ms]
+    seedcost_root_test.go:147: n=2000 connections: first pass 25.282457ms (seeded 4000 sockets), later passes [26.268259ms 25.872305ms 25.826111ms 26.001886ms 25.873497ms]
+--- PASS: TestSeedPassCost (8.05s)
+=== RUN   TestSeedKeepsLinksBounded
+--- PASS: TestSeedKeepsLinksBounded (2.07s)
+=== RUN   TestSkippedProgramNamed
+    skipprogram_root_test.go:482: first skip of handle_inet_sock_set_state after 20.081ms and 3 connections
+    skipprogram_root_test.go:484: the state spinner on CPU 3 made 6693 rounds, 2.923µs each on average
+    skipprogram_root_test.go:486: handle_inet_sock_set_state skipped 1 times; all programs: [{Program:handle_inet_sock_set_state Runs:1}]
+    skipprogram_root_test.go:487: one loss poll: 13.713µs on average over 2000 polls
+--- PASS: TestSkippedProgramNamed (2.30s)
+=== RUN   TestSockStateKeptBesideGuardHolder
+    sockkept_root_test.go:190: 200 CLOSE records of 100 connections beside 30 batch calls of the guard holder on CPU 3 (58ms); skipped runs of handle_inet_sock_set_state: 0
+--- PASS: TestSockStateKeptBesideGuardHolder (2.28s)
+=== RUN   TestStartStamps
+--- PASS: TestStartStamps (2.32s)
+=== RUN   TestStartStampsPidNS
+    startstamp_root_test.go:55: namespace tracer: ok: pidns 4026532262
+--- PASS: TestStartStampsPidNS (2.63s)
+=== RUN   TestStartStampExecWatch
+--- PASS: TestStartStampExecWatch (2.20s)
+=== RUN   TestStreamSeqValues
+--- PASS: TestStreamSeqValues (2.43s)
+=== RUN   TestStreamSeqFinRead
+--- PASS: TestStreamSeqFinRead (2.42s)
+=== RUN   TestStreamSeqUrgentSkipNoSeq
+--- PASS: TestStreamSeqUrgentSkipNoSeq (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: both senders slept in a write 22.864235ms after the connect
+    streamseq_root_test.go:473: 189 of 200 writes carried tcp_seq; the rest interleaved
+--- PASS: TestStreamSeqConcurrentSenders (2.47s)
+=== RUN   TestStreamSeqFolded
+--- PASS: TestStreamSeqFolded (2.56s)
+=== RUN   TestTimeNSOwnOffset
+=== RUN   TestTimeNSOwnOffset/init_clock,_children's_namespace_an_hour_ahead
+    timens_root_test.go:63: ok: unshared, offset 0 ns
+=== RUN   TestTimeNSOwnOffset/forked_into_a_namespace_an_hour_ahead
+    timens_root_test.go:66: ok: forked, offset 3600000000000 ns
+=== RUN   TestTimeNSOwnOffset/in_that_namespace,_children's_two_hours_ahead
+    timens_root_test.go:69: ok: nested, offset 3600000000000 ns
+--- PASS: TestTimeNSOwnOffset (0.08s)
+    --- PASS: TestTimeNSOwnOffset/init_clock,_children's_namespace_an_hour_ahead (0.03s)
+    --- PASS: TestTimeNSOwnOffset/forked_into_a_namespace_an_hour_ahead (0.03s)
+    --- PASS: TestTimeNSOwnOffset/in_that_namespace,_children's_two_hours_ahead (0.02s)
+PASS

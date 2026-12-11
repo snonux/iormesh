@@ -1,0 +1,74 @@
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:451: sender 0 (tid 8888): 200 write events, want 100 calls
+--- FAIL: TestStreamSeqConcurrentSenders (2.52s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:451: sender 0 (tid 8894): 200 write events, want 100 calls
+--- FAIL: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:451: sender 0 (tid 8906): 200 write events, want 100 calls
+--- FAIL: TestStreamSeqConcurrentSenders (2.38s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:451: sender 0 (tid 8912): 200 write events, want 100 calls
+--- FAIL: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.44s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.43s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.50s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:451: sender 0 (tid 8952): 200 write events, want 100 calls
+--- FAIL: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:451: sender 0 (tid 8960): 200 write events, want 100 calls
+--- FAIL: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.84s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:451: sender 0 (tid 8974): 200 write events, want 100 calls
+--- FAIL: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.39s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.41s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.42s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.45s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.46s)
+=== RUN   TestStreamSeqConcurrentSenders
+    streamseq_root_test.go:454: 200 of 200 writes carried tcp_seq; the rest interleaved
+    streamseq_root_test.go:456: 200 of 200 writes carried tcp_seq, want some but not all
+--- FAIL: TestStreamSeqConcurrentSenders (2.44s)
+FAIL

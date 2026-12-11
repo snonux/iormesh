@@ -1,0 +1,39 @@
+head senders-1 exit=0 load_before=0.00 0.00 0.00 load_after=1.16 0.69 0.29 11:10:29
+done head senders 11:10:29
+serial senders-1 exit=1 load_before=0.29 0.48 0.26 load_after=0.97 0.63 0.32 11:13:22
+done serial senders 11:13:22
+fix1 senders-1 exit=0 load_before=0.97 0.63 0.32 load_after=0.66 0.78 0.47 11:17:30
+done fix1 senders 11:17:30
+queue done 11:17:30
+fix1 whole-1 exit=0 load_before=0.26 0.64 0.44 load_after=1.08 1.26 0.86 11:25:23
+fix1 whole-2 exit=0 load_before=1.08 1.26 0.86 load_after=0.81 1.10 0.98 11:32:23
+fix1 whole-3 exit=0 load_before=0.81 1.10 0.98 load_after=1.16 1.21 1.08 11:39:22
+fix1 whole-4 exit=0 load_before=1.16 1.21 1.08 load_after=0.75 1.06 1.07 11:46:23
+fix1 whole-5 exit=0 load_before=0.75 1.06 1.07 load_after=0.92 1.01 1.05 11:53:21
+fix1 whole-6 exit=0 load_before=0.92 1.01 1.05 load_after=1.29 1.32 1.17 12:00:21
+fix1 whole-7 exit=0 load_before=1.29 1.32 1.17 load_after=1.28 1.39 1.24 12:07:20
+fix1 whole-8 exit=0 load_before=1.28 1.39 1.24 load_after=0.97 1.18 1.19 12:14:19
+fix1 whole-9 exit=0 load_before=0.97 1.18 1.19 load_after=2.10 1.54 1.32 12:21:19
+fix1 whole-10 exit=0 load_before=2.10 1.54 1.32 load_after=0.93 1.14 1.21 12:28:19
+done fix1 whole 12:28:19
+serial2 senders-1 exit=1 load_before=0.93 1.14 1.21 load_after=1.02 1.14 1.20 12:29:09
+done serial2 senders 12:29:09
+queue done 12:29:09
+fixserial senders-1 exit=1 load_before=0.00 0.02 0.37 load_after=0.37 0.11 0.39 12:46:32
+done fixserial senders 12:46:32
+fix2 senders-1 exit=0 load_before=0.00 0.00 0.06 load_after=1.00 0.63 0.32 13:13:25
+done fix2 senders 13:13:25
+fix2serial senders-1 exit=1 load_before=1.00 0.63 0.32 load_after=0.99 0.66 0.34 13:13:50
+done fix2serial senders 13:13:50
+fix2 whole-1 exit=0 load_before=0.99 0.66 0.34 load_after=0.85 0.92 0.61 13:20:50
+fix2 whole-2 exit=0 load_before=0.85 0.92 0.61 load_after=1.17 1.21 0.89 13:27:51
+fix2 whole-3 exit=0 load_before=1.17 1.21 0.89 load_after=1.79 1.67 1.20 13:34:51
+fix2 whole-4 exit=0 load_before=1.79 1.67 1.20 load_after=1.27 1.48 1.27 13:41:52
+fix2 whole-5 exit=0 load_before=1.27 1.48 1.27 load_after=1.32 1.26 1.22 13:48:53
+fix2 whole-6 exit=0 load_before=1.32 1.26 1.22 load_after=1.06 1.15 1.18 13:55:54
+fix2 whole-7 exit=0 load_before=1.06 1.15 1.18 load_after=1.01 1.10 1.15 14:02:55
+fix2 whole-8 exit=0 load_before=1.01 1.10 1.15 load_after=1.45 1.21 1.17 14:09:56
+fix2 whole-9 exit=0 load_before=1.45 1.21 1.17 load_after=1.18 1.38 1.26 14:16:57
+fix2 whole-10 exit=0 load_before=1.18 1.38 1.26 load_after=1.14 1.19 1.20 14:23:58
+done fix2 whole 14:23:58
+queue done 14:23:58
