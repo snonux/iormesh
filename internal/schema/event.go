@@ -160,7 +160,7 @@ type Event struct {
 	// means the fd predates the trace (or there is no fd).
 	FDGen     uint32 `json:"fd_gen" parquet:"fd_gen"`
 	Ret       int64  `json:"ret" parquet:"ret"`
-	Err       string `json:"err,omitempty" parquet:"err,dict"` // errno name, only when ret < 0
+	Err       string `json:"err,omitempty" parquet:"err,dict"` // errno name or restart-code name (RestartName) when ret < 0; empty if the number has none
 	LatencyNS uint64 `json:"latency_ns" parquet:"latency_ns"`
 	Bytes     uint64 `json:"bytes" parquet:"bytes"`
 	Args      Args   `json:"args" parquet:"args"`

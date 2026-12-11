@@ -296,12 +296,12 @@ func TestRestartCodeIsNamed(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"ERESTARTSYS", "ERESTARTNOINTR", "ERESTARTNOHAND", "ERESTART_RESTARTBLOCK", "EINTR", ""}
+	if len(sink.events) != len(want) {
+		t.Fatalf("%d events, want %d", len(sink.events), len(want))
+	}
 	for i, ev := range sink.events {
 		if ev.Ret != rets[i] || ev.Err != want[i] {
 			t.Errorf("event %d: ret %d err %q, want ret %d err %q", i, ev.Ret, ev.Err, rets[i], want[i])
 		}
-	}
-	if len(sink.events) != len(rets) {
-		t.Fatalf("%d events, want %d", len(sink.events), len(rets))
 	}
 }

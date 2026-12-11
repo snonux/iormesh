@@ -124,7 +124,7 @@ The test's "every call once" was the assumption that failed.
    sequences, msghdr calls, `MSG_PEEK`, the fd filter), which all
    count on it.
 2. `fdFilterRun.kindsOn` no longer counts a restarted call's first
-   row (ret -512 to -516) as a call of the child's, and
+   row (ret -512 to -514, -516) as a call of the child's, and
    `requireSocketEvents` logs each such row. That is what a row with
    a restart code means whatever signal caused it;
    `TestKindsOnRestartedCall` pins it without root, and that a second
