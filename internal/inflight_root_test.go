@@ -27,7 +27,12 @@ import (
 // read, opens the tracer, and then lets the read return and the child
 // make a second read inside the session. The first read's exit counts as
 // a call begun before tracing, not as an unpaired exit, and makes no
-// event; the second pairs as always. Root only.
+// event; the second pairs as always. A read the kernel restarted after a
+// signal is a row of its own with a restart code (decision #76) and no
+// call of the child's, so it is not counted; the child runs without the
+// Go runtime's preemption signal, which caused one once (a release gate,
+// 2026-12-11: ret -512 ERESTARTSYS, then the read again with 3 bytes).
+// Root only.
 func TestBlockedReadBegunBeforeTracing(t *testing.T) {
 	requireRoot(t)
 	child := startInflightChild(t)
@@ -48,7 +53,7 @@ func TestBlockedReadBegunBeforeTracing(t *testing.T) {
 	}
 	var reads []schema.Event
 	for _, e := range evs {
-		if e.PID == child.pid() && e.TID == child.tid && e.Event == schema.KindRead {
+		if e.PID == child.pid() && e.TID == child.tid && e.Event == schema.KindRead && !schema.Restarted(e.Ret) {
 			reads = append(reads, e)
 		}
 	}
@@ -88,7 +93,7 @@ type inflightChild struct {
 func startInflightChild(t *testing.T) *inflightChild {
 	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^$")
-	cmd.Env = append(os.Environ(), inflightChildEnv+"=1")
+	cmd.Env = append(os.Environ(), inflightChildEnv+"=1", "GODEBUG=asyncpreemptoff=1")
 	cmd.Stderr = os.Stderr
 	r, w, err := os.Pipe()
 	if err != nil {
