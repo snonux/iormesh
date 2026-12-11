@@ -113,7 +113,7 @@ func TestFollowOptOutKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := r.Servers[0].Projects[0]
-	for name, argv := range map[string][]string{"registry": p.Flags, "start": startArgs(p), "pod": podRunArgs(p)} {
+	for name, argv := range map[string][]string{"registry": p.Flags, "start": startArgs(p, ""), "pod": podRunArgs(p)} {
 		if !slices.Contains(argv, off) {
 			t.Errorf("%s: %q lacks %s", name, argv, off)
 		}
@@ -144,7 +144,7 @@ func TestNetworkOnlyKept(t *testing.T) {
 			t.Fatal(err)
 		}
 		p := r.Servers[0].Projects[0]
-		for name, argv := range map[string][]string{"registry": p.Flags, "start": startArgs(p), "pod": podRunArgs(p)} {
+		for name, argv := range map[string][]string{"registry": p.Flags, "start": startArgs(p, ""), "pod": podRunArgs(p)} {
 			for _, f := range flags {
 				if !slices.Contains(argv, f) {
 					t.Errorf("%s: %q lacks %s", name, argv, f)
@@ -207,6 +207,7 @@ func TestCommandErrors(t *testing.T) {
 		{"option host after --", []string{"add", "-project", "x", "-pattern", "java", "--", "-oProxyCommand=id"}, exitError, "invalid entry"},
 		{"flag after host", []string{"add", "-pattern", "java", "app2", "-project", "x"}, exitUsage, "go before HOST"},
 		{"owned tracer flag", []string{"add", "-project", "x", "-pattern", "java", "app2", "--out=/tmp"}, exitUsage, "go before HOST"},
+		{"host id is deploy's", []string{"add", "-project", "x", "-pattern", "java", "app2", "--", "-host-id=x"}, exitUsage, "go before HOST"},
 		{"pinned tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-trace-dir", "/data"}, exitUsage, "a deployed session may only use"},
 		{"pinned tracer flag joined", []string{"add", "-project", "x", "-pattern", "j", "host", "--", "--spool=/tmp/s"}, exitUsage, "a deployed session may only use"},
 		{"refused tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-cpuprofile", "/tmp/p"}, exitUsage, "not allowed through the sudoers rule"},

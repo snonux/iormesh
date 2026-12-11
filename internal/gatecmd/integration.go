@@ -99,6 +99,7 @@ func IntegrationTests() []string {
 		"TestViewsAcceptance",
 		"TestTwoHostsTwoProjects",
 		"TestNATPair",
+		"TestClonedHosts",
 		"TestRigLinkNames",
 		"TestClockSkewRecovered",
 		"TestClockSkewBeyondWindow",

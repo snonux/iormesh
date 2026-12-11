@@ -134,8 +134,12 @@ func (f *deployFixture) respond(host string, argv []string) ([]byte, error) {
 	case "systemctl":
 		return []byte("inactive\n"), nil
 	case "cat":
-		// The only cat is the machine-id read (machineids.go): every
-		// host its own id, as real machines have.
+		// The cats are the identity read (machineids.go: the machine-id
+		// and the hostname) and expand -apply's machine-id read: every
+		// host its own id and its own name, as real machines have.
+		if len(argv) == 3 {
+			return []byte("id-of-" + host + "\n" + host + "\n"), nil
+		}
 		return []byte("id-of-" + host + "\n"), nil
 	}
 	return nil, nil
@@ -192,13 +196,15 @@ func startLog(host, project string, start ...string) [][]string {
 		sudoCall(host, "status", "-project", project)}
 }
 
-// isIDRead reports a machine-id read. deploy and ensure open with one
-// per registered host (machineids.go); checkLog leaves them out unless
-// the test expects one (expand -apply's own read), so each test states
-// the calls of its own subject, and machineids_test.go asserts the
-// reads, their order and their place before everything else.
+// isIDRead reports an identity read: deploy and ensure open with one per
+// registered host (machineids.go, the machine-id and the hostname),
+// expand -apply reads the machine-id alone. checkLog leaves them out
+// unless the test expects one, so each test states the calls of its own
+// subject, and machineids_test.go asserts the reads, their order and
+// their place before everything else.
 func isIDRead(c []string) bool {
-	return slices.Equal(c[1:], []string{"run", "cat", "/etc/machine-id"})
+	return slices.Equal(c[1:], []string{"run", "cat", "/etc/machine-id"}) ||
+		slices.Equal(c[1:], []string{"run", "cat", "/etc/machine-id", "/proc/sys/kernel/hostname"})
 }
 
 func checkLog(t *testing.T, got [][]string, want ...[][]string) {

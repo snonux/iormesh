@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostid"
 	"git.buetow.org/iormesh/internal/normalize"
 	"git.buetow.org/iormesh/internal/schema"
 )
@@ -53,6 +54,31 @@ type meshRig struct{ client, server, container string }
 type meshPair struct {
 	scenario, serverNetns, bind, dial, dialPort string
 	clientSkew, serverSkew                      time.Duration
+	// cloneMID, if set, is one machine-id both hosts carry: clones,
+	// each traced with the host_id its hostname derives (decision #77).
+	cloneMID string
+}
+
+// meshHosts are pair's two hosts, the client's first: as clones of one
+// image when pair says so.
+func meshHosts(rig meshRig, pair meshPair, client, server *Workload) ([]Host, error) {
+	hosts := []Host{
+		{Name: "hosta", Project: "shop", Netns: rig.client, Workloads: []*Workload{client},
+			ClockSkew: pair.clientSkew},
+		{Name: "hostb", Project: "billing", Netns: rig.server, Workloads: []*Workload{server},
+			ClockSkew: pair.serverSkew},
+	}
+	if pair.cloneMID == "" {
+		return hosts, nil
+	}
+	for i := range hosts {
+		id, err := hostid.Derive(pair.cloneMID, hosts[i].Name)
+		if err != nil {
+			return nil, err
+		}
+		hosts[i].MachineID, hosts[i].HostID = pair.cloneMID, id
+	}
+	return hosts, nil
 }
 
 // meshRun is one judged multi-host run: each host's trace. Its tracedRun
@@ -224,11 +250,11 @@ func traceMesh(t *testing.T, h *Harness, rig meshRig, pair meshPair) meshRun {
 		if err != nil {
 			return meshRun{}, err
 		}
-		runs, err := h.TraceHosts([]*Workload{server, client},
-			Host{Name: "hosta", Project: "shop", Netns: rig.client, Workloads: []*Workload{client},
-				ClockSkew: pair.clientSkew},
-			Host{Name: "hostb", Project: "billing", Netns: rig.server,
-				Workloads: []*Workload{server}, ClockSkew: pair.serverSkew})
+		hosts, err := meshHosts(rig, pair, client, server)
+		if err != nil {
+			return meshRun{}, err
+		}
+		runs, err := h.TraceHosts([]*Workload{server, client}, hosts...)
 		if err != nil {
 			return meshRun{}, err
 		}
@@ -478,6 +504,37 @@ func TestTwoHostsTwoProjects(t *testing.T) {
 		}
 		assertMergedGolden(t, h, merged, "tcp-two-host")
 		assertNoMatchAlone(t, m)
+	})
+}
+
+// TestClonedHosts (task 7y4, decision #77): the two hosts are clones of
+// one image — one /etc/machine-id, hostnames of their own — and each
+// tracer is started with the -host-id deploy assigns it. Each stamps its
+// own derived id, the two differ, each host's trace satisfies its golden,
+// and the merge fuses the connection: clones trace and build together.
+func TestClonedHosts(t *testing.T) {
+	enableParallelIfRequested(t)
+	h := newHarness(t)
+	rig := newMeshRig(t)
+	pair := meshPair{scenario: "tcp-two-host", serverNetns: rig.server,
+		bind: rigServerAddr, dial: rigServerAddr, dialPort: rigPort,
+		cloneMID: "4c0ffee04c0ffee04c0ffee04c0ffee0"}
+	m := traceMesh(t, h, rig, pair)
+	for name, run := range map[string]tracedRun{"hosta": m.client, "hostb": m.server} {
+		want, err := hostid.Derive(pair.cloneMID, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := hostID(t, run); got != want {
+			t.Errorf("%s stamped host id %s, want %s", name, got, want)
+		}
+	}
+	assertHostGoldens(t, h, m, pair)
+	t.Run("merged", func(t *testing.T) {
+		requireSeqFields(t, m)
+		res, merged := mergeMesh(t, m)
+		assertOneFusedConn(t, res)
+		assertMergedGolden(t, h, merged, "tcp-two-host")
 	})
 }
 

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/hostid"
 	"git.buetow.org/iormesh/internal/k8s"
 	"git.buetow.org/iormesh/internal/project"
 	"git.buetow.org/iormesh/internal/segment"
@@ -43,9 +44,14 @@ type runConfig struct {
 	followLocalSet        bool
 	followOff, followOn   string
 	followHops, followMax int
-	project               string
-	out                   string
-	duration              time.Duration
+	// hostID is the host_id a cloned host stamps instead of its
+	// machine-id (-host-id, decision #77): assigned by the controller,
+	// of hostid.Valid's form here, and the host's own in describeHost;
+	// "" stamps the machine-id.
+	hostID   string
+	project  string
+	out      string
+	duration time.Duration
 	// ready, if set, is created once every probe is attached: a harness
 	// waits for it before releasing the target, since loading the object
 	// takes seconds and a fixed sleep races.
@@ -165,7 +171,7 @@ func processStart(pid uint32) uint64 {
 // its own (run) or one shared with start's (startCommand), which forwards
 // what was set to the unit's run.
 type runFlags struct {
-	pids, pattern, project, out, ready, families, cpuProfile, spool, agent *string
+	pids, pattern, project, out, ready, families, cpuProfile, spool, agent, hostID *string
 	// noFamilies is -no-trace-families: the default family a run leaves
 	// out (decision #72).
 	noFamilies              *string
@@ -310,7 +316,8 @@ var containerFile = func(path string) bool {
 // pod's namespace (decision #21), and without -out or -trace-dir the
 // segments go to k8s.TraceRoot inside the pod's emptyDir — not the
 // server default, where the image has no volume, nor the volume root,
-// which the kubelet makes 0777. Outside a pod nothing changes, and a
+// which the kubelet makes 0777. A -host-id is refused in a pod: it is a
+// cloned host's (decision #77). Outside a pod nothing changes, and a
 // missing -project is then validateRun's usage error. Only run defaults
 // them: start's unit is a systemd one, and there is no systemd in a pod
 // (docs/milestones.md M7). A partial or malformed pod environment is refused
@@ -323,6 +330,9 @@ func (f runFlags) podDefaults(getenv func(string) string) error {
 	}
 	if !ok {
 		return nil
+	}
+	if *f.hostID != "" {
+		return errHostIDInPod
 	}
 	if *f.project == "" {
 		label, err := k8s.ProjectForNamespace(pod.Namespace)
@@ -375,6 +385,9 @@ func addRunFlags(fs *flag.FlagSet) runFlags {
 		agent: fs.String("agent", "",
 			"live-load this iormesh-agent.jar into the traced JVMs, at start and as they appear "+
 				"(needs -spool; JEP 451 warns)"),
+		hostID: fs.String("host-id", "",
+			"stamp this host_id instead of /etc/machine-id: a cloned host's, as iormeshctl deploy assigns it "+
+				"(decision #77); only the id this host's machine-id and hostname derive is accepted"),
 		seg: addSegmentFlags(fs),
 	}
 }
@@ -385,9 +398,15 @@ func (f runFlags) config() (runConfig, error) {
 		spec: target.Spec{Pattern: *f.pattern}, cpuProfile: *f.cpuProfile, noAggregation: !*f.aggregate,
 		nativeStacks: *f.nativeStacks, spool: *f.spool, listenGrace: *f.listenGrace,
 		followLocal: f.followLocal.value, followLocalSet: f.followLocal.set,
-		followOff: f.followLocal.why, followHops: *f.followHops, followMax: *f.followMax}
+		followOff: f.followLocal.why, followHops: *f.followHops, followMax: *f.followMax, hostID: *f.hostID}
 	if *f.port > math.MaxUint16 {
 		return runConfig{}, fmt.Errorf("%w: -listen-port %d: want 1-65535", errUsage, *f.port)
+	}
+	// The form only: whether it is this host's is describeHost's (and
+	// start's) check, against the machine-id and hostname.
+	if cfg.hostID != "" && !hostid.Valid(cfg.hostID) {
+		return runConfig{}, fmt.Errorf("%w: -host-id %q: want <machine-id>-<16 hex digits> (decision #77)",
+			errUsage, cfg.hostID)
 	}
 	cfg.spec.ListenPort = uint16(*f.port)
 	cfg, err := f.seg.apply(cfg)

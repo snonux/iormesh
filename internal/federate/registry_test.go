@@ -30,8 +30,12 @@ func TestRegistryRoundTrip(t *testing.T) {
 			t.Fatalf("Add(%s, %s): %v", add.host, add.p.Name, err)
 		}
 	}
-	// The expand: section and a host's hop survive the round trip.
+	// The expand: section, a host's hop and its host_id survive the
+	// round trip.
 	r.Servers[1].Hop = 2
+	if err := r.SetHostID("ops@10.0.0.7", "4c0ffee04c0ffee04c0ffee04c0ffee0-09bf4b3177e5c965"); err != nil {
+		t.Fatal(err)
+	}
 	r.Expand = &Expand{MaxNodes: 8,
 		Allow: Allow{Hosts: []string{"10.20.3.*"}, CIDRs: []string{"10.0.0.0/8", "fd00::/8"}}}
 	if err := r.Save(path); err != nil {
@@ -56,6 +60,33 @@ func assertMode(t *testing.T, path string, want os.FileMode) {
 	}
 	if got := info.Mode().Perm(); got != want {
 		t.Errorf("%s: mode %v, want %v", path, got, want)
+	}
+}
+
+// TestSetHostID (decision #77): an id of the derived form is recorded on
+// a registered host; an unknown host, another form, or a host holding
+// another id already are refused and change nothing.
+func TestSetHostID(t *testing.T) {
+	const id = "4c0ffee04c0ffee04c0ffee04c0ffee0-09bf4b3177e5c965"
+	var r Registry
+	if err := r.Add("app1", shop()); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetHostID("app2", id); !errors.Is(err, ErrUnknownHost) {
+		t.Errorf("unknown host: %v", err)
+	}
+	if err := r.SetHostID("app1", "4c0ffee04c0ffee04c0ffee04c0ffee0"); !errors.Is(err, ErrInvalid) {
+		t.Errorf("plain machine-id: %v", err)
+	}
+	if err := r.SetHostID("app1", id); err != nil || r.Servers[0].HostID != id {
+		t.Fatalf("SetHostID: %v, entry %+v", err, r.Servers[0])
+	}
+	if err := r.SetHostID("app1", id); err != nil {
+		t.Errorf("the same id again: %v", err)
+	}
+	other := "4c0ffee04c0ffee04c0ffee04c0ffee0-0000000000000000"
+	if err := r.SetHostID("app1", other); !errors.Is(err, ErrInvalid) || r.Servers[0].HostID != id {
+		t.Errorf("another id over a recorded one: %v, entry %+v", err, r.Servers[0])
 	}
 }
 
@@ -89,6 +120,14 @@ func TestLoadRegistryRejects(t *testing.T) {
 			ErrInvalid},
 		{"negative hop", "servers:\n- {host: a, hop: -1, projects: [{name: p, target: {pattern: x}}]}\n",
 			0o600, ErrInvalid},
+		// A recorded host_id has decision #77's form only: never a
+		// pod's, a plain machine-id or anything a node id splits on.
+		{"pod host_id", "servers:\n- {host: a, host_id: pod-0b1d1a2e-1c3f-4a5b-8c9d-0e1f2a3b4c5d, " +
+			"projects: [{name: p, target: {pattern: x}}]}\n", 0o600, ErrInvalid},
+		{"plain host_id", "servers:\n- {host: a, host_id: 4c0ffee04c0ffee04c0ffee04c0ffee0, " +
+			"projects: [{name: p, target: {pattern: x}}]}\n", 0o600, ErrInvalid},
+		{"host_id with a slash", "servers:\n- {host: a, host_id: \"4c0ffee04c0ffee04c0ffee04c0ffee0-0123/56789abcdef\", " +
+			"projects: [{name: p, target: {pattern: x}}]}\n", 0o600, ErrInvalid},
 		{"duplicate host", "servers:\n- {host: a, projects: [{name: p, target: {pattern: x}}]}\n" +
 			"- {host: a, projects: [{name: q, target: {pattern: x}}]}\n", 0o600, ErrInvalid},
 		{"no project", "servers:\n- {host: a, projects: []}\n", 0o600, ErrInvalid},

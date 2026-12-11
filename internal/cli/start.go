@@ -209,8 +209,9 @@ func (c control) parseStart(args []string) (startConfig, error) {
 	return c.finishStart(cfg, rf)
 }
 
-// finishStart validates run's flags into cfg.run and confines them: the
-// unit's run is root, so a start takes no -out, -cpuprofile or -ready,
+// finishStart validates run's flags into cfg.run and confines them: a
+// -host-id must be this host's (hostIdentity), the unit's run is root,
+// so a start takes no -out, -cpuprofile or -ready,
 // segments go to the pinned trace dir (where state.json lives too), a
 // spool to the project's pinned one (confinement.check), and following
 // local peers only where root's setting allows it (confinement.apply).
@@ -223,6 +224,13 @@ func (c control) finishStart(cfg startConfig, rf runFlags) (startConfig, error) 
 	rf.followLocal.defaultFromEnv(func(string) string { return "" }, containerFile)
 	if cfg.run, err = rf.config(); err != nil {
 		return cfg, err
+	}
+	// A -host-id this host does not derive (decision #77) fails the
+	// start here, not only the unit's run in the journal.
+	if cfg.run.hostID != "" {
+		if _, _, err := hostIdentity(cfg.run.hostID); err != nil {
+			return cfg, err
+		}
 	}
 	if cfg.run.traceDir, err = filepath.Abs(cfg.run.traceDir); err != nil {
 		return cfg, fmt.Errorf("-trace-dir: %w", err)

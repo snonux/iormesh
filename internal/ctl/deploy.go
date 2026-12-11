@@ -104,8 +104,11 @@ type deployer struct {
 // the next one still deployed; the command then fails. The signed build
 // and the pinned key are needed only for hosts: a pod's tracer is the
 // image's, pinned by digest. Before the first host is deployed to, the
-// registered hosts' machine-ids are compared (machineids.go): hosts
-// sharing one are refused with nothing started, pods included.
+// registered hosts are identified by machine-id and hostname
+// (machineids.go, decision #77): clones get a host_id of their own,
+// recorded, and a host without one (one machine under two names, a
+// recorded id its machine no longer gives) is refused with nothing
+// started, pods included.
 func deployCommand(args []string, e env) error {
 	fs := newFlagSet("deploy", e.stderr)
 	name := fs.String("project", "", "deploy only this project (default: every project of the host)")
@@ -145,12 +148,35 @@ func deployCommand(args []string, e env) error {
 		if err != nil {
 			return err
 		}
-		if err := e.distinctMachineIDs(ctx, r, serverNames(servers)); err != nil {
+		if err := e.identifyServers(ctx, r, *path, servers); err != nil {
 			return err
 		}
 		hostErr = d.all(ctx, servers, recPath, d.host)
 	}
 	return errors.Join(hostErr, deployPods(ctx, e, pods, *attach))
+}
+
+// identifyServers is deploy's use of the host identities (machineids.go,
+// decision #77): it fails, with nothing started and the registry
+// unchanged, when a host in servers has no identity of its own; else it
+// records the ids it assigned in the registry at path and sets each
+// server's HostID to the -host-id its sessions start with ("" for none).
+func (e env) identifyServers(ctx context.Context, r federate.Registry, path string,
+	servers []federate.Server) error {
+	ids, err := e.hostIdentities(ctx, r, serverNames(servers))
+	if err != nil {
+		return err
+	}
+	if len(ids.refused) > 0 {
+		return errIdentity(ids.problems, "nothing started, registry unchanged")
+	}
+	if err := e.recordHostIDs(path, ids); err != nil {
+		return err
+	}
+	for i := range servers {
+		servers[i].HostID = ids.ids[servers[i].Host]
+	}
+	return nil
 }
 
 // serverNames are the hosts of servers.
@@ -340,7 +366,7 @@ func (d deployer) host(ctx context.Context, srv federate.Server) error {
 	}
 	var errs []error
 	for _, p := range srv.Projects {
-		if err := d.project(ctx, t, srv.Host, p, version); err != nil {
+		if err := d.project(ctx, t, srv, p, version); err != nil {
 			errs = append(errs, fmt.Errorf("project %s: %w", p.Name, err))
 		}
 	}
@@ -468,9 +494,12 @@ func stagingDir(ctx context.Context, t federate.Transport) (string, error) {
 // flags change only by stop and start (decision #19), start refuses a
 // live unit, and a running session keeps the binary it was started from —
 // after a fixed build is deployed, the old one must not keep running.
-func (d deployer) project(ctx context.Context, t federate.Transport, host string, p federate.Project,
+// srv.HostID, when set, is the host identity the session stamps
+// (decision #77); it is part of the argv the record compares.
+func (d deployer) project(ctx context.Context, t federate.Transport, srv federate.Server, p federate.Project,
 	version string) error {
-	argv := startArgs(p)
+	host := srv.Host
+	argv := startArgs(p, srv.HostID)
 	live, err := unitLive(ctx, t, p.Name)
 	if err != nil {
 		return err
@@ -544,15 +573,19 @@ func sudoTracer(args ...string) []string {
 }
 
 // startArgs is the tracer's start argv for a registry project: its label
-// (always argv[2], start relies on it), its target, then its pass-through
-// flags. The target is one -name=value element, so a pattern starting
-// with "-" is never taken for a flag.
-func startArgs(p federate.Project) []string {
+// (always argv[2], start relies on it), its target, the host identity a
+// clone stamps (-host-id, decision #77; none when hostID is ""), then its
+// pass-through flags. The target and the id are one -name=value element
+// each, so a pattern starting with "-" is never taken for a flag.
+func startArgs(p federate.Project, hostID string) []string {
 	args := []string{"start", "-project", p.Name}
 	if p.Target.Pattern != "" {
 		args = append(args, "-pattern="+p.Target.Pattern)
 	} else {
 		args = append(args, "-listen-port="+strconv.Itoa(int(p.Target.ListenPort)))
+	}
+	if hostID != "" {
+		args = append(args, "-host-id="+hostID)
 	}
 	return append(args, p.Flags...)
 }

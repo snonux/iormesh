@@ -16,9 +16,11 @@ import (
 // management plane", task zh4): keep tracing over days. A session ends
 // after its -duration (4h by default, 7 days at most), and its transient
 // unit has no Restart=, so a reboot, an OOM kill or a disk-limit trip
-// ends it for good. After comparing the registered hosts' machine-ids
-// (machineids.go; a host sharing one is only collected, never
-// restarted, and the run exits 1), per host, ensure
+// ends it for good. After identifying the registered hosts as deploy
+// does (machineids.go, decision #77: a clone restarts with its host_id,
+// assigned and recorded if new; a host without an identity of its own
+// is only collected, never restarted, and the run exits 1), per host,
+// ensure
 //
 //  1. reads the installed tracer's `status -json` (hostReports, as
 //     status does);
@@ -56,11 +58,15 @@ const (
 )
 
 // ensurer is one ensure run: the registry it resolved the targets in
-// and the collector that syncs them.
+// (and its path, "" for the default, where assigned host ids are
+// recorded), the collector that syncs them, and the -host-id each host
+// restarts with (machineids.go; set by all, absent for none).
 type ensurer struct {
-	e env
-	r federate.Registry
-	c collector
+	e       env
+	r       federate.Registry
+	regPath string
+	c       collector
+	hostIDs map[string]string
 }
 
 // ensureCommand parses ensure's flags, resolves the targets as collect
@@ -97,7 +103,7 @@ func ensureCommand(args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	return ensurer{e: e, r: r, c: c}.all(e.root(), targets)
+	return ensurer{e: e, r: r, regPath: *regPath, c: c}.all(e.root(), targets)
 }
 
 // all ensures every target in turn — a host (host) or a pod entry
@@ -106,26 +112,31 @@ func ensureCommand(args []string, e env) error {
 // ensured; the command then fails naming the failed targets. Ensure
 // collects from every host it handles, so the controller's rsync is
 // checked first (fetchReady), before a tracer is started or restarted;
-// so are the registered hosts' machine-ids (machineids.go, decision
-// #73). Unlike deploy, ensure does not refuse the whole run for hosts
-// sharing one: it runs from a timer over days, and the hosts with an id
-// of their own must keep being restarted and collected. A host sharing
-// its id is only collected (collectOnly), and the run fails at its end.
+// so are the registered hosts' identities (machineids.go, decisions #73
+// and #77), and the ids assigned to clones are recorded before any
+// restart. Unlike deploy, ensure does not refuse the whole run for hosts
+// without an identity of their own: it runs from a timer over days, and
+// the other hosts must keep being restarted and collected. Such a host
+// is only collected (collectOnly), and the run fails at its end.
 func (en ensurer) all(ctx context.Context, targets []collectTarget) error {
 	if err := en.e.fetchReady(ctx, targets); err != nil {
 		return err
 	}
-	shared, groups, err := en.e.sharedMachineIDs(ctx, en.r, hostTargets(targets))
+	ids, err := en.e.hostIdentities(ctx, en.r, hostTargets(targets))
 	if err != nil {
 		return err
 	}
+	if err := en.e.recordHostIDs(en.regPath, ids); err != nil {
+		return err
+	}
+	en.hostIDs = ids.ids
 	var failed []string
 	for _, tg := range targets {
 		err := en.e.onHost(ctx, func(ctx context.Context) error {
 			switch {
 			case tg.pod != nil:
 				return en.podEntry(ctx, tg)
-			case slices.Contains(shared, tg.host):
+			case slices.Contains(ids.refused, tg.host):
 				return en.collectOnly(ctx, tg)
 			}
 			return en.host(ctx, tg)
@@ -135,37 +146,38 @@ func (en ensurer) all(ctx context.Context, targets []collectTarget) error {
 			failed = append(failed, tg.host)
 		}
 	}
-	return ensureOutcome(failed, shared, groups, len(targets))
+	return ensureOutcome(failed, ids, len(targets))
 }
 
 // ensureOutcome is the run's error: the targets that failed, and the
-// hosts left without a restart for a shared machine-id, in one line
-// (the command's error prints as one).
-func ensureOutcome(failed, shared []string, groups, targets int) error {
+// hosts left without a restart for want of an identity of their own, in
+// one line (the command's error prints as one).
+func ensureOutcome(failed []string, ids identities, targets int) error {
 	var err error
 	if len(failed) > 0 {
 		err = fmt.Errorf("ensure failed on %d of %d targets: %s", len(failed), targets, strings.Join(failed, " "))
 	}
-	if groups == 0 {
+	if len(ids.refused) == 0 {
 		return err
 	}
-	sharedErr := sharedIDError(groups, "no session restarted on "+strings.Join(shared, " ")+
-		", their segments still collected, registry unchanged")
+	idErr := errIdentity(ids.problems, "no session restarted on "+strings.Join(ids.refused, " ")+
+		", their segments still collected")
 	if err != nil {
-		return fmt.Errorf("%w; %w", sharedErr, err)
+		return fmt.Errorf("%w; %w", idErr, err)
 	}
-	return sharedErr
+	return idErr
 }
 
-// collectOnly is ensure for a host that shares its machine-id with
-// another registered one: no status read and no restart — a new session
-// would only write more segments the build rejects — but its projects
-// are still collected. Collecting starts nothing, it keeps a running
-// session's ready/ from filling the host's disk, and the operator may
-// want the segments to build that host alone.
+// collectOnly is ensure for a host without an identity of its own (one
+// machine under two names, a recorded host_id its machine no longer
+// gives): no status read and no restart — a new session would only write
+// more segments the build rejects — but its projects are still
+// collected. Collecting starts nothing, it keeps a running session's
+// ready/ from filling the host's disk, and the operator may want the
+// segments to build that host alone.
 func (en ensurer) collectOnly(ctx context.Context, tg collectTarget) error {
 	for _, p := range tg.projects {
-		en.say(tg.host, p, "the host shares its machine-id, not restarted, only collected")
+		en.say(tg.host, p, "no host identity of its own (above), not restarted, only collected")
 	}
 	return en.c.host(ctx, tg)
 }
@@ -262,11 +274,12 @@ func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, host s
 }
 
 // start starts p on host through deploy's start path, with deploy's
-// argv for the registry entry; the unit is not live (ensureDecide), so
-// nothing is stopped first. The deploy record is left as it is: it holds
-// what deploy started and on which build, which ensure does not know.
+// argv for the registry entry and the host's identity (hostIDs); the
+// unit is not live (ensureDecide), so nothing is stopped first. The
+// deploy record is left as it is: it holds what deploy started and on
+// which build, which ensure does not know.
 func (en ensurer) start(ctx context.Context, t federate.Transport, host string, p federate.Project) error {
-	return deployer{e: en.e}.start(ctx, t, host, startArgs(p), false)
+	return deployer{e: en.e}.start(ctx, t, host, startArgs(p, en.hostIDs[host]), false)
 }
 
 // say prints one project's outcome.

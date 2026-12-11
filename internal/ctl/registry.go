@@ -10,8 +10,10 @@ import (
 )
 
 // ownedFlags are flags the registry entry or deploy sets itself — the
-// project label, the target (-pattern, -listen-port, -pid) and the trace
-// output (-out) — plus iormeshctl's own -registry. Passed through as well
+// project label, the target (-pattern, -listen-port, -pid), the trace
+// output (-out) and a clone's host identity (-host-id, which deploy
+// derives and records, decision #77) — plus iormeshctl's own -registry.
+// Passed through as well
 // they would contradict the entry — or, since Go's flag parsing stops at
 // HOST, be an iormeshctl flag the operator put after the host by mistake —
 // so add refuses them instead of storing them. The trace directory, spool
@@ -19,7 +21,7 @@ import (
 // owning them, and add refuses other values through checkDeployFlags.
 var ownedFlags = map[string]bool{
 	"project": true, "pattern": true, "listen-port": true, "pid": true,
-	"out": true, "registry": true,
+	"out": true, "registry": true, "host-id": true,
 }
 
 // addCommand registers a project on a host: iormeshctl add -project NAME

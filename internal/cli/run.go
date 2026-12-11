@@ -322,7 +322,7 @@ func noFilesText(families []tracepoints.TraceFamily) string {
 func openOutputs(ctx context.Context, cfg runConfig, tr tracer, stderr io.Writer) (outputs, error) {
 	var o outputs
 	var err error
-	if o.hostID, o.session, err = describeHost(ctx, podEnv); err != nil {
+	if o.hostID, o.session, err = describeHost(ctx, podEnv, cfg.hostID); err != nil {
 		return o, err
 	}
 	o.session.Families = sessionFamilies(cfg.families)

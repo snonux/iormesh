@@ -15,6 +15,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"git.buetow.org/iormesh/internal/hostid"
 	"git.buetow.org/iormesh/internal/k8sname"
 	"git.buetow.org/iormesh/internal/project"
 	"git.buetow.org/iormesh/internal/target"
@@ -66,9 +67,15 @@ type Registry struct {
 // originally enrolled hosts it was enrolled (docs/milestones.md M6 "Rounds"):
 // 0, the default, for a host the operator added; expand --apply records n+1
 // for a peer a hop-n host revealed, so the next round can enforce the limit.
+// HostID is the host identity deploy or ensure assigned to a clone — a
+// host sharing its /etc/machine-id with another registered host under a
+// hostname of its own (decision #77, internal/hostid) — and passes to its
+// tracer as -host-id; "" for every other host, whose tracer stamps its
+// machine-id. Recorded, it outlives the other clone's entry.
 type Server struct {
 	Host     string    `yaml:"host"`
 	Hop      int       `yaml:"hop,omitempty"`
+	HostID   string    `yaml:"host_id,omitempty"`
 	Projects []Project `yaml:"projects"`
 }
 
@@ -276,6 +283,24 @@ func (r *Registry) Remove(host, name string) error {
 	return nil
 }
 
+// SetHostID records id as host's assigned host identity (decision #77).
+// An entry that holds another id already keeps it: an identity is never
+// changed behind the operator's back, and the caller compared before.
+func (r *Registry) SetHostID(host, id string) error {
+	i := r.find(host)
+	if i < 0 {
+		return fmt.Errorf("%w: %s", ErrUnknownHost, host)
+	}
+	if !hostid.Valid(id) {
+		return fmt.Errorf("%w: host %s: host_id %q", ErrInvalid, host, id)
+	}
+	if cur := r.Servers[i].HostID; cur != "" && cur != id {
+		return fmt.Errorf("%w: host %s holds host_id %s already, not %s", ErrInvalid, host, cur, id)
+	}
+	r.Servers[i].HostID = id
+	return nil
+}
+
 // Lookup returns host's entry, or ErrUnknownHost: deploy reaches only
 // registered hosts (principle #3).
 func (r *Registry) Lookup(host string) (Server, error) {
@@ -300,6 +325,13 @@ func (s Server) validate() error {
 	}
 	if s.Hop < 0 {
 		return fmt.Errorf("%w: host %s: hop %d is negative", ErrInvalid, s.Host, s.Hop)
+	}
+	// The id reaches the server's argv (-host-id) and every event of its
+	// sessions: only the derived form passes, so a hand edit cannot make
+	// it a pod's or another machine's plain machine-id.
+	if s.HostID != "" && !hostid.Valid(s.HostID) {
+		return fmt.Errorf("%w: host %s: host_id %q: want <machine-id>-<16 hex digits> (decision #77)",
+			ErrInvalid, s.Host, s.HostID)
 	}
 	seen := map[string]bool{}
 	for _, p := range s.Projects {

@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
@@ -52,11 +53,19 @@ const testClockSkewEnv = "IORMESH_TEST_CLOCK_SKEW"
 // once the servers listen — a port nobody listens on is no target — and before
 // the clients are released. Workloads then only name the PIDs its trace
 // may hold.
+//
+// MachineID, if set, is the host's /etc/machine-id instead of a random
+// one: hosts given the same are clones of one image (decision #77), told
+// apart by their hostnames (Name). HostID, if set, is passed to the
+// tracer as -host-id, as deploy passes a clone's assigned identity; the
+// tracer accepts it only when the host's machine-id and hostname derive
+// it.
 type Host struct {
 	Name, Project, Netns, Spool string
 	Workloads                   []*Workload
 	ClockSkew                   time.Duration
 	ListenPort                  uint16
+	MachineID, HostID           string
 }
 
 // StartWorkloadIn is StartWorkload for a process of an emulated host: the
@@ -166,23 +175,45 @@ func hostTarget(host Host) []string {
 // machine id, hostname and network namespace — and returns once it is
 // attached.
 func (h *Harness) startHostTracer(host Host, out string) (*process, error) {
-	// A host tracer is the default tracer, not following, plus, with
-	// Harness.JavaAgent, the host's own spool: the opt-in families,
-	// native stacks, a live attach and a pattern are not passed on, so a
-	// test setting them would check what never ran.
-	if h.Families != "" || h.NativeStacks || h.AttachAgent != "" || h.Pattern != "" ||
-		len(h.TracerArgs) > 0 {
-		return nil, fmt.Errorf("host %s: emulated hosts take no tracer options but -spool yet",
-			host.Name)
-	}
-	if h.JavaAgent != "" && host.Spool == "" {
-		return nil, fmt.Errorf("host %s: the Java agent needs the host's own Spool", host.Name)
+	if err := h.checkHostTracer(host); err != nil {
+		return nil, err
 	}
 	mid := filepath.Join(h.Dir, host.Name+".machine-id")
-	if err := writeMachineID(mid); err != nil {
+	if err := writeMachineID(mid, host.MachineID); err != nil {
 		return nil, err
 	}
 	ready := out + ".ready"
+	cmd := exec.Command("unshare", h.hostTracerArgs(host, mid, out, ready)...)
+	cmd.Env = hostTracerEnv(h.BpfObject, host.ClockSkew)
+	tracer, err := startProcess("iormesh run on "+host.Name, cmd)
+	if err != nil {
+		return nil, err
+	}
+	h.procs = append(h.procs, tracer)
+	return tracer, waitReady(tracer, ready)
+}
+
+// checkHostTracer refuses harness options a host tracer would not pass
+// on. A host tracer is the default tracer, not following, plus, with
+// Harness.JavaAgent, the host's own spool: the opt-in families, native
+// stacks, a live attach and a pattern are not passed on, so a test
+// setting them would check what never ran.
+func (h *Harness) checkHostTracer(host Host) error {
+	if slices.Contains([]bool{h.Families != "", h.NativeStacks, h.AttachAgent != "", h.Pattern != "",
+		len(h.TracerArgs) > 0}, true) {
+		return fmt.Errorf("host %s: emulated hosts take no tracer options but -spool yet", host.Name)
+	}
+	if h.JavaAgent != "" && host.Spool == "" {
+		return fmt.Errorf("host %s: the Java agent needs the host's own Spool", host.Name)
+	}
+	return nil
+}
+
+// hostTracerArgs is unshare's argv for host's tracer: become the host
+// (hostShell: machine id file mid, hostname, network namespace), then
+// run the tracer into out, ready once attached, with the host's spool
+// and assigned host_id when it has them.
+func (h *Harness) hostTracerArgs(host Host, mid, out, ready string) []string {
 	args := append([]string{"--mount", "--uts", "--propagation", "private", "--",
 		"sh", "-c", hostShell, "sh", mid, host.Name, filepath.Join(netnsDir, host.Netns),
 		h.TracerBinary, "run"}, hostTarget(host)...)
@@ -196,14 +227,10 @@ func (h *Harness) startHostTracer(host Host, out string) (*process, error) {
 	if h.JavaAgent != "" {
 		args = append(args, "-spool", host.Spool)
 	}
-	cmd := exec.Command("unshare", args...)
-	cmd.Env = hostTracerEnv(h.BpfObject, host.ClockSkew)
-	tracer, err := startProcess("iormesh run on "+host.Name, cmd)
-	if err != nil {
-		return nil, err
+	if host.HostID != "" {
+		args = append(args, "-host-id", host.HostID)
 	}
-	h.procs = append(h.procs, tracer)
-	return tracer, waitReady(tracer, ready)
+	return args
 }
 
 // hostTracerEnv is a host tracer's environment: the test's own, plus the
@@ -235,20 +262,24 @@ func finishRun(tracer *process, run *Run) error {
 	return err
 }
 
-// writeMachineID writes a fresh random machine id (32 hex digits and a
-// newline, machine-id(5)'s format) to path, unless the harness gave the
-// host one already: a host keeps its id across a harness's runs, as a
-// real host keeps it across tracer sessions — mesh expansion (task tb4)
-// traces the same hosts round after round and merges every round.
-func writeMachineID(path string) error {
+// writeMachineID writes id, or else a fresh random machine id (32 hex
+// digits and a newline, machine-id(5)'s format), to path, unless the
+// harness gave the host one already: a host keeps its id across a
+// harness's runs, as a real host keeps it across tracer sessions — mesh
+// expansion (task tb4) traces the same hosts round after round and
+// merges every round. A given id is a clone's (Host.MachineID).
+func writeMachineID(path, id string) error {
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return err
+	if id == "" {
+		b := make([]byte, 16)
+		if _, err := rand.Read(b); err != nil {
+			return err
+		}
+		id = hex.EncodeToString(b)
 	}
-	return os.WriteFile(path, []byte(hex.EncodeToString(b)+"\n"), 0o644)
+	return os.WriteFile(path, []byte(id+"\n"), 0o644)
 }
 
 // workloadPIDs is the tracer's -pid list for ws.

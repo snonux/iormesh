@@ -148,7 +148,9 @@ func isHostKeyFailure(err error) bool {
 // residual (a host registered by name whose other address a trace
 // reached) caught before a second tracer lands on one machine. The id is
 // known from then on, so one new machine reached at two addresses in one
-// round is deployed to once.
+// round is deployed to once. A clone of a known machine (decision #77)
+// is refused the same way (knownMachine): the hostname would tell it
+// apart, but expansion leaves identities to deploy.
 func (a *applier) check(ctx context.Context, srv federate.Server) error {
 	t, err := a.d.e.transport(srv.Host)
 	if err != nil {
@@ -162,16 +164,35 @@ func (a *applier) check(ctx context.Context, srv federate.Server) error {
 	if id == "" {
 		return errors.New("machine id: /etc/machine-id is empty, nothing deployed")
 	}
-	if dir, ok := a.known[id]; ok {
+	if dir, ok := a.knownMachine(id); ok {
 		a.dups = append(a.dups, srv.Host)
-		return fmt.Errorf("same machine as %s (machine-id %s): unregistered again, "+
-			"nothing deployed", dir, id)
+		return fmt.Errorf("same machine as %s, or a clone of it (machine-id %s): unregistered again, "+
+			"nothing deployed; a clone with a hostname of its own is added by name and deployed "+
+			"(decision #77)", dir, id)
 	}
 	if a.known == nil {
 		a.known = map[string]string{}
 	}
 	a.known[id] = srv.Host
 	return nil
+}
+
+// knownMachine is the directory of a traced host whose host_id is the
+// machine-id id, or a clone's host_id derived from it (the id and a dash,
+// decision #77). Expansion never assigns an identity: a candidate sharing
+// a known machine-id is the same machine or a clone, and either way is
+// not deployed by an expansion round.
+func (a *applier) knownMachine(id string) (string, bool) {
+	if dir, ok := a.known[id]; ok {
+		return dir, true
+	}
+	// In id order, so the message names the same clone every time.
+	for _, hostID := range slices.Sorted(maps.Keys(a.known)) {
+		if strings.HasPrefix(hostID, id+"-") {
+			return a.known[hostID], true
+		}
+	}
+	return "", false
 }
 
 // unregisterDuplicates removes the hosts host found to be known machines

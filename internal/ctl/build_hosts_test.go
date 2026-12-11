@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"git.buetow.org/iormesh/internal/hostid"
 	"git.buetow.org/iormesh/internal/schema"
 )
 
@@ -16,7 +17,8 @@ import (
 // session ended, so no two sessions overlap and no connection crosses
 // hosts. The hosts either have a machine-id each, or all carry the same
 // one (machines cloned from one image), which the host vetting refuses
-// (federate.vetHosts).
+// (federate.vetHosts), or are clones started with host_ids of their own
+// (decision #77), which it accepts.
 
 // soloProject is the project the tests' hosts share.
 const soloProject = "svc"
@@ -172,6 +174,35 @@ func TestBuildClonedMachinesPinned(t *testing.T) {
 	if !strings.Contains(errs, "6 bad segments left out of the build") ||
 		!strings.Contains(errs, "2 sessions left out whole") {
 		t.Errorf("stderr:\n%s", errs)
+	}
+}
+
+// TestBuildClonedMachinesAssignedIDs (task 7y4, decision #77): the
+// passing counterpart of the two tests above. The same three clones,
+// each started by deploy with the host_id its machine-id and hostname
+// derive, build together — twice, so the pins the first build wrote hold
+// them too — with no bad segment.
+func TestBuildClonedMachinesAssignedIDs(t *testing.T) {
+	f := newBuildFixture(t)
+	if err := os.RemoveAll(f.store); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(f.store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for i := 1; i <= 3; i++ {
+		id, err := hostid.Derive(cloneID, fmt.Sprintf("node-%d", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.addSolo(t, i, id)
+	}
+	const want = "built      svc: 3 hosts, 3 sessions, 9 segments, 15 events"
+	for range 2 {
+		if out := f.mustRun(t, "build", "-project", soloProject); !strings.Contains(out, want) ||
+			strings.Contains(out, "\nbad ") {
+			t.Errorf("printed\n%s\nwant %q and no bad segment", out, want)
+		}
 	}
 }
 

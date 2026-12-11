@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostid"
 )
 
 // applyFixture is the shop mesh's store (buildFixture) plus what deploy
@@ -165,6 +166,33 @@ func TestExpandApplyKnownMachine(t *testing.T) {
 	}
 	if _, err := f.registry(t).Lookup("203.0.113.9"); !errors.Is(err, federate.ErrUnknownHost) {
 		t.Errorf("still registered: %v", err)
+	}
+}
+
+// TestExpandApplyKnownClone (decision #77): a candidate whose machine-id
+// is the one a traced clone's host_id derives from is the same machine or
+// another clone; expansion assigns no identity, so it is unregistered
+// again like a known machine, with nothing privileged run.
+func TestExpandApplyKnownClone(t *testing.T) {
+	f := newApplyFixture(t, dbAllowed)
+	clone, err := hostid.Derive(cloneID, "node-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &applier{known: map[string]string{clone: "app1", "hostB": "app2"}}
+	if dir, ok := a.knownMachine(cloneID); !ok || dir != "app1" {
+		t.Errorf("knownMachine(%s) = %q, %v; want app1", cloneID, dir, ok)
+	}
+	if _, ok := a.knownMachine(cloneID[:31]); ok {
+		t.Error("a prefix of the machine-id taken for it")
+	}
+	f.answers["203.0.113.9 cat"] = reply{out: "hostA\n"}
+	if code := f.apply(); code != exitError || !strings.Contains(f.stderr.String(),
+		"same machine as app1, or a clone of it (machine-id hostA)") {
+		t.Fatalf("exit %d: %s", code, f.stderr)
+	}
+	if slices.ContainsFunc(f.log, func(c []string) bool { return slices.Contains(c, "sudo") }) {
+		t.Errorf("privileged call: %q", f.log)
 	}
 }
 

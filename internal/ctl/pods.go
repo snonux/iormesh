@@ -238,7 +238,8 @@ func checkPodFlags(p federate.Project) error {
 // exiting, since an exited ephemeral container can never be exec'd into
 // again and collect would lose that last segment (review B1).
 func podRunArgs(p federate.Project) []string {
-	argv := startArgs(p)
+	// No -host-id: a pod's host_id is "pod-<uid>" (decision #77).
+	argv := startArgs(p, "")
 	argv[0] = "run"
 	argv = slices.Insert(argv, 3, "-linger")
 	return append([]string{k8s.TracerBinary}, argv...)
