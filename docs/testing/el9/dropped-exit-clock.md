@@ -16,9 +16,10 @@ added 0.66 µs of CPU to the JVM where it added 7.51 µs (1 thread;
 network-only tracer fell from 7.5 to 1.6 times the untraced one. A
 traced call, the tracer's CPU and the events are unchanged. On a
 laptop whose clocksource is `tsc` (kernel 7.3, not el9) the two
-builds do not differ outside the runs' spread, and neither do they
-in an el9 guest on KVM whose clocksource is `kvm-clock` (0.31 to
-0.40 µs a dropped call after, 0.34 to 0.50 µs before; [task
+builds do not differ outside the runs' spread, and in an el9 guest
+on KVM whose clocksource is `kvm-clock` they differ by at most
+0.1 µs a dropped call (0.31 to 0.40 µs after, 0.34 to 0.50 µs
+before; [task
 xw4](#an-el9-guest-on-kvm-kvm-clock-and-hpet-task-xw4-2026-12-11)).**
 
 ## The change
@@ -202,7 +203,7 @@ directories on xfs. The guest offers `kvm-clock` (its default),
 `bpftool` and `java-21-openjdk-headless` (OpenJDK 21.0.13, where
 the bhyve guest ran 27) with their dependencies; the kernel was not
 updated (`guest-install.txt`), and `dnf-makecache.timer` was
-disabled.
+disabled (that step is not among the kept logs).
 
 The series is the one above (`results-xv4/series.sh`, unchanged, 7
 rounds, 56 calls, all with exit status 0, the builds alternating),
@@ -211,7 +212,8 @@ with two new static builds from clean clones on the laptop
 change, and **after** at 5310085, the change. Their checksums are
 in `builds-sha256.txt` and differ from task xv4's builds, which
 were linked without `-trimpath` and from another commit. The
-laptop's gate lock was held during each series, which keeps this
+laptop's gate lock was held during each series (`hostrun.sh` says
+so; no log shows it), which keeps this
 repository's gates away but not the laptop's other work: its load
 average was 3.6 before the `kvm-clock` series and 2.9 after it
 (06:40 to 06:53 UTC), 2.3 and 1.9 around the `hpet` series (06:54
@@ -242,10 +244,13 @@ A traced call (default; none lost in these rows):
 | folded | 1 | 0.32 µs (0.27–0.41) | 0.31 µs (0.25–0.34) | 0.03 s (0.03–0.03) | 0.03 s (0.02–0.04) |
 | folded | 4 | 0.36 µs (0.28–0.46) | 0.36 µs (0.35–0.46) | 0.03 s (0.02–0.05) | 0.03 s (0.02–0.05) |
 
-- With `kvm-clock` the change neither pays nor costs anything this
-  method shows. The medians after are lower in all four dropped
-  rows, by 0.03 to 0.10 µs, and every pair of ranges overlaps; one
-  read is 0.02 µs, below that.
+- With `kvm-clock` the change costs nothing and pays at most
+  0.1 µs a call. The medians after are lower in all four dropped
+  rows, by 0.03 to 0.10 µs. Three of the four pairs of ranges
+  overlap; folded with 1 thread they do not (0.40 to 0.69 µs
+  before, 0.34 to 0.38 µs after), a difference of 0.09 µs between
+  the medians. One read is 0.02 µs, so a read does not account for
+  that row, and it is not explained.
 - A dropped call costs the JVM about what a traced one does here
   (0.3 to 0.5 µs): with a cheap clock the saving of a network-only
   run is the tracer's CPU, 0.03 s where the default unfolded run
@@ -316,10 +321,11 @@ like the bhyve guest, and 3 rounds ran twice. Both runs are spoilt
 by other work on the laptop (load average 4.4 rising to 7.4, then
 6.8 rising to 24.6), the ranges of a single cell reach from 5.1 to
 14.3 µs, and nothing is concluded from them
-(`hpet-unstable-tsc-loaded-1/` and `-2/`). They do show that an
-emulated HPET read gets dearer for the guest when its host is busy,
-since the host serves each read. Whether the bhyve host was busy
-during task xv4's series is not known.
+(`hpet-unstable-tsc-loaded-1/` and `-2/`). Their clock benchmarks
+read higher (4.29 and 6.25 µs in the probe against 3.31), but load
+and the different boot are not separated, and `getppid` rose too.
+Whether the bhyve host was busy during task xv4's series is not
+known.
 
 Not measured: the series with `tsc` in the guest (only the
 benchmarks: 22 ns a read, `tsc/bench-summary.txt`), `acpi_pm`, and

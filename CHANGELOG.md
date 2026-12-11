@@ -16,8 +16,9 @@ decisions; this file only summarises.
   xv4). No trace changes. On an el9 guest whose clocksource is
   `hpet` a dropped file read or write added 0.7 µs to the traced
   JVM where it had added 6.6 to 7.5 µs; on a laptop with `tsc`
-  and in an el9 guest with `kvm-clock` (task xw4) the two builds
-  did not differ outside the runs' spread
+  the two builds did not differ outside the runs' spread, and in
+  an el9 guest with `kvm-clock` by at most 0.1 µs a call (task
+  xw4)
   (docs/testing/el9/dropped-exit-clock.md).
 - A host that `iormeshctl expand -apply` enrolls inherits the
   family flags (`-trace-families`, `-no-trace-families`) of the

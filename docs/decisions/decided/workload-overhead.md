@@ -404,10 +404,10 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     had been 7.5 times, and a traced call (11.5 µs), the tracer's
     CPU and the events did not change. On a laptop with `tsc`
     (kernel 7.3) the two builds did not differ outside the spread.
-    Nor did they in an el9 guest on KVM with `kvm-clock` (task xw4,
-    2026-12-11, same record): 0.31 to 0.40 µs a dropped call after
-    the change and 0.34 to 0.50 µs before, a traced call 0.31 to
-    0.36 µs. The same guest switched to `hpet` (3.3 µs a read) gave
+    In an el9 guest on KVM with `kvm-clock` they differed by at
+    most 0.1 µs a call (task xw4, 2026-12-11, same record): 0.31 to
+    0.40 µs a dropped call after the change and 0.34 to 0.50 µs
+    before, a traced call 0.31 to 0.36 µs. The same guest switched to `hpet` (3.3 µs a read) gave
     0.33 to 0.39 µs where it had been 3.81 to 4.23 µs, one read
     less; why the first guest's saving was more than one of its
     reads is not explained. A workload mixing file and socket I/O

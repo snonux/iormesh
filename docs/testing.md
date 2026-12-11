@@ -172,8 +172,8 @@ then open only the part you need.
     call the descriptor filter dropped looks the verdict up before
     its clock read: in the same guest a dropped call then added
     0.66 µs to the JVM where it had added 7.51 µs; no difference
-    outside the spread on a laptop with `tsc` or in an el9 guest
-    on KVM with `kvm-clock` (task xw4).
+    outside the spread on a laptop with `tsc`, and at most 0.1 µs
+    in an el9 guest on KVM with `kvm-clock` (task xw4).
   - [A second `connect` in the fd-filter tests (task tw4,
     2026-12-11)](testing/el9/restarted-call.md) — the Go runtime's
     preemption signal met the child's blocking `connect`, the kernel
