@@ -20,7 +20,7 @@ Required fields are always present; a zero is a real zero.
 | `fd` | int | descriptor acted on — the argument, or the returned one for opens and accepts; `-1` when none, also for a negative argument (`fstat(-1)`, EBADF), which names no instance |
 | `fd_gen` | int | how often this fd number was (re)created in this incarnation; `0` = predates the trace or no fd. A forked child continues its parent's count (it inherits the parent's instances) |
 | `ret` | int | the syscall's return value |
-| `err` | string, optional | errno name (`ENOENT`), only when `ret < 0` |
+| `err` | string, optional | errno name (`ENOENT`), only when `ret < 0`; a kernel restart code has its kernel name (`ERESTARTSYS`, below); absent for a number with no name |
 | `latency_ns` | int | exit minus enter; for a folded `read`/`write` the calls' sum |
 | `bytes` | int | bytes moved (read/write); for a folded one the calls' sum |
 | `args` | object | syscall-specific arguments, below |
@@ -36,6 +36,28 @@ Required fields are always present; a zero is a real zero.
 
 `(pid, pid_incarnation, fd, fd_gen)` names one fd instance, even
 when a library's open and a later socket land on the same number.
+
+**A restarted call** (decision #76): `ret` and `err` are what the
+syscall's exit carried, and for a call a signal interrupted that
+can be one of the kernel's four restart codes, which no program
+ever gets:
+
+| `ret` | `err` | The kernel then |
+|---|---|---|
+| -512 | `ERESTARTSYS` | runs the call again, or ends it with `EINTR` when the signal's handler was installed without `SA_RESTART` |
+| -513 | `ERESTARTNOINTR` | runs the call again |
+| -514 | `ERESTARTNOHAND` | runs the call again when no handler ran, else ends it with `EINTR` |
+| -516 | `ERESTART_RESTARTBLOCK` | continues it through `restart_syscall` when no handler ran, else ends it with `EINTR` |
+
+Such a row is no failure the program saw. A call run again is a
+second row of the same kind on the same thread, with the call's
+real result (decision #7: the two rows are not folded into one);
+a continuation through `restart_syscall` and an `EINTR` the
+kernel put in place of the code make no row, so the row with the
+code is then the call's only one. `iormeshctl query -errno
+ERESTARTSYS` (or `512`) selects them. Any other negative `ret`
+whose number has no errno name, the kernel-internal `-515`
+(`ENOIOCTLCMD`) and `-524` (`ENOTSUPP`) among them, has no `err`.
 
 **fd lifecycle** (M2 step 6): a copy (`dup*`,
 `fcntl(F_DUPFD*)`) is a new instance of the returned number that

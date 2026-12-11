@@ -96,13 +96,14 @@ func (r fdFilterRun) kindsOn(fd int32) []string {
 
 // restarted says that e is a call a signal interrupted and the kernel ran
 // again: its exit has one of the kernel's restart codes, -ERESTARTSYS (512)
-// to -ERESTART_RESTARTBLOCK (516), which the program never sees. Such a
-// call stays two rows, the first with that code (decisions.md #7), so
+// to -ERESTART_RESTARTBLOCK (516, without 515), which the program never
+// sees (schema.Restarted, decisions.md #76). Such a call stays two rows,
+// the first with that code (decisions.md #7), so
 // one call of the child's can be more rows than one. The child's blocking
 // connect was such a call when the Go runtime signalled its thread
 // meanwhile (task tw4); startSeqChild turns that signal off, and this
 // holds for any other.
-func restarted(e schema.Event) bool { return e.Ret <= -512 && e.Ret >= -516 }
+func restarted(e schema.Event) bool { return schema.Restarted(e.Ret) }
 
 // rowsOn are the kinds of every row on descriptor fd, a restarted call's
 // first rows too: what a check that wants none on a descriptor reads, for

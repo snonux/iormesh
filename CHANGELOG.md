@@ -10,6 +10,15 @@ decisions; this file only summarises.
 
 ### Changed
 
+- An event whose `ret` is one of the kernel's restart codes (-512,
+  -513, -514, -516: the exit of a call a signal interrupted, which
+  the kernel runs again or ends with `EINTR`) now has the kernel's
+  name of the code in `err` (`ERESTARTSYS`, `ERESTARTNOINTR`,
+  `ERESTARTNOHAND`, `ERESTART_RESTARTBLOCK`), where `err` was empty
+  (decision #76, task 0x4). `iormeshctl query -errno` takes these
+  names and numbers. The schema says that such a row is no result
+  the program saw, and that a negative `ret` whose number has no
+  name has no `err` (docs/schema/envelope.md).
 - In a run with `-no-trace-families file`, the exit of a call the
   descriptor filter dropped no longer reads the clock: its handler
   looks the enter's verdict up first (decision #72, amended; task

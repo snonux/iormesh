@@ -278,3 +278,30 @@ func TestPathFixupAndUnknownPath(t *testing.T) {
 		t.Fatalf("bare marker root %+v, want a plain openat", last)
 	}
 }
+
+// TestRestartCodeIsNamed: the exit of a call the kernel restarts carries a
+// kernel-internal restart code, which x/sys's errno table does not know;
+// its err is the kernel's name all the same (decision #76), so no failed
+// row is without one. -515 (ENOIOCTLCMD) is no restart code and stays
+// unnamed, as every other number without a name does.
+func TestRestartCodeIsNamed(t *testing.T) {
+	c, sink := newTest(t)
+	now := uint64(0)
+	f := feeder{t, c, 10, 11, &now}
+	rets := []int64{-512, -513, -514, -516, -4, -515}
+	for _, ret := range rets {
+		f.open("/tmp/fifo", 0, ret)
+	}
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"ERESTARTSYS", "ERESTARTNOINTR", "ERESTARTNOHAND", "ERESTART_RESTARTBLOCK", "EINTR", ""}
+	for i, ev := range sink.events {
+		if ev.Ret != rets[i] || ev.Err != want[i] {
+			t.Errorf("event %d: ret %d err %q, want ret %d err %q", i, ev.Ret, ev.Err, rets[i], want[i])
+		}
+	}
+	if len(sink.events) != len(rets) {
+		t.Fatalf("%d events, want %d", len(sink.events), len(rets))
+	}
+}

@@ -415,3 +415,45 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   the delete it replaces; leaving the count as it was and only
   documenting it — every server session would then report a
   symptom of loss.
+- **#76 A restart code has its kernel name in `err`** — task
+  0x4. The exit of a call a signal interrupted can carry one of
+  the kernel's four restart codes (`include/linux/errno.h`):
+  `ERESTARTSYS` (512), `ERESTARTNOINTR` (513), `ERESTARTNOHAND`
+  (514) and `ERESTART_RESTARTBLOCK` (516). The syscall-exit
+  tracepoint fires before the signal path acts on the code, so
+  the tracer records it as the call's `ret`; the errno table of
+  golang.org/x/sys does not list these numbers, so the event's
+  `err` was empty although the schema promised a name for every
+  negative `ret` (seen in task tw4's logs: a `connect` with ret
+  -512 and no err). Decided: the tracer writes the kernel's name
+  of these four into `err` (`schema.RestartName`, used by the
+  correlator), and `iormeshctl query -errno` takes the names and
+  the numbers. The schema says what such a row is: the tracer's
+  view of a syscall exit, never a value user space got — the
+  kernel runs the call again (a second row of the same call
+  follows, #7's note in [open](../open.md): the two rows stay
+  two) or ends it with `EINTR`. An `EINTR` the kernel puts in
+  place of a restart code, and a continuation through
+  `restart_syscall`, make no row of their own: the first is
+  written into the registers after the exit tracepoint, the
+  second is a syscall the trace has no event kind for. Only these
+  four are named. 515 (`ENOIOCTLCMD`) lies between them but is
+  no restart code and is turned into `ENOTTY` before an ioctl
+  returns; it and the other kernel-internal numbers from 517 on
+  (`ENOTSUPP`, 524, is one a few kernel paths let through) keep
+  an empty `err`, and the schema says so instead of promising a
+  name for every negative `ret`. No schema version change: `err`
+  was optional and stays a string; a reader that matched an
+  empty `err` with a `ret` of -512 to -516 must match the name
+  now. Why: a row that says `ret=-512` and nothing else reads as
+  a defect of the trace, and neither `-errno` nor the reports
+  could select or label it; the name is what the kernel calls it
+  and what a search finds. Rejected: documenting the empty `err`
+  only — the rows stay unselectable and unexplained; writing
+  `EINTR` — the program may never see `EINTR` (a restarted call
+  succeeds), and the row would then claim a failure that did not
+  happen; dropping the row or folding it into the rerun — that
+  is ior's restart fold, which #7 does not lift; naming every
+  kernel-internal number — none but the restart codes is meant
+  to reach a syscall exit, and a table of names the tracer never
+  writes would be untested.

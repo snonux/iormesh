@@ -176,6 +176,17 @@ func (c *Correlator) pair(ev *schema.Event, tid uint32, name string, ret int64, 
 	return c.syscallDetail(ev, en, ret)
 }
 
+// errName is the err of a negative return value: the errno name x/sys
+// has for it, or the kernel's name of a restart code (-512 to -514 and
+// -516), which x/sys does not list because no program ever gets one
+// (decision #76). Any other number without a name leaves err empty.
+func errName(ret int64) string {
+	if name := schema.RestartName(-ret); name != "" {
+		return name
+	}
+	return unix.ErrnoName(syscall.Errno(-ret))
+}
+
 // base fills the envelope fields every syscall event shares.
 func (c *Correlator) base(en enter, tid uint32, ret int64, at uint64) schema.Event {
 	p := c.proc(en.pid)
@@ -189,7 +200,7 @@ func (c *Correlator) base(en enter, tid uint32, ret int64, at uint64) schema.Eve
 		ev.LatencyNS = at - en.time
 	}
 	if ret < 0 {
-		ev.Err = unix.ErrnoName(syscall.Errno(-ret))
+		ev.Err = errName(ret)
 	}
 	// Native stacks are opt-in: without them the map is always empty and
 	// the length check is all an event pays (decision #25).

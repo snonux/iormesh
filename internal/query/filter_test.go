@@ -108,13 +108,16 @@ func TestInvalidKindErrnoOtel(t *testing.T) {
 func TestParseErrno(t *testing.T) {
 	for in, want := range map[string]string{"ENOENT": "ENOENT", "enoent": "ENOENT", "2": "ENOENT",
 		"115": "EINPROGRESS", "EWOULDBLOCK": "EAGAIN", "EDEADLOCK": "EDEADLK",
-		"EOPNOTSUPP": "ENOTSUP", "95": "ENOTSUP", "EUCLEAN": "EFSCORRUPTED", " EIO ": "EIO"} {
+		"EOPNOTSUPP": "ENOTSUP", "95": "ENOTSUP", "EUCLEAN": "EFSCORRUPTED", " EIO ": "EIO",
+		// The kernel's restart codes, which the tracer names (decision #76).
+		"512": "ERESTARTSYS", "erestartnointr": "ERESTARTNOINTR", "514": "ERESTARTNOHAND",
+		"516": "ERESTART_RESTARTBLOCK", "ERESTART_RESTARTBLOCK": "ERESTART_RESTARTBLOCK"} {
 		got, err := ParseErrno(in)
 		if err != nil || got != want {
 			t.Errorf("%q: %q, %v, want %q", in, got, err, want)
 		}
 	}
-	for _, bad := range []string{"", "0", "41", "-2", "99999", "ENOPE", "E", "0x2"} {
+	for _, bad := range []string{"", "0", "41", "-2", "99999", "ENOPE", "E", "0x2", "515", "ENOIOCTLCMD", "517"} {
 		if got, err := ParseErrno(bad); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q: %q, %v, want ErrInvalid", bad, got, err)
 		}

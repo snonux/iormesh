@@ -2,8 +2,11 @@ package query
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
+
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // linuxErrnos names Linux errno numbers exactly as the tracer records
@@ -12,7 +15,10 @@ import (
 // rather than asked of x/sys at run time because the controller builds
 // for darwin too, where the numbers differ; amd64 and arm64 share these
 // (asm-generic). TestErrnoTableMatchesTracer (linux) holds it to x/sys,
-// so a go.mod bump that renames one fails there.
+// so a go.mod bump that renames one fails there. The kernel's restart
+// codes (512 to 514 and 516) are not in it: x/sys does not know them, the
+// tracer names them through schema.RestartName (decision #76), and so do
+// ParseErrno and knownErrno.
 var linuxErrnos = [...]string{
 	1: "EPERM", 2: "ENOENT", 3: "ESRCH", 4: "EINTR", 5: "EIO", 6: "ENXIO",
 	7: "E2BIG", 8: "ENOEXEC", 9: "EBADF", 10: "ECHILD", 11: "EAGAIN",
@@ -58,12 +64,17 @@ var errnoAliases = map[string]string{
 
 // ParseErrno turns an -errno value — a name in any case (ENOENT,
 // enoent, an alias like EWOULDBLOCK) or a positive decimal number (2) —
-// into the name events carry in err. Anything else is ErrInvalid.
+// into the name events carry in err. A restart code counts (512,
+// erestartsys): its rows are the calls a signal interrupted. Anything
+// else is ErrInvalid.
 func ParseErrno(s string) (string, error) {
 	s = strings.TrimSpace(s)
 	if n, err := strconv.ParseUint(s, 10, 16); err == nil {
 		if n < uint64(len(linuxErrnos)) && linuxErrnos[n] != "" {
 			return linuxErrnos[n], nil
+		}
+		if name := schema.RestartName(int64(n)); name != "" {
+			return name, nil
 		}
 		return "", fmt.Errorf("%w: -errno %q: no Linux errno has that number", ErrInvalid, s)
 	}
@@ -79,6 +90,9 @@ func ParseErrno(s string) (string, error) {
 
 // knownErrno reports whether name is one the tracer records.
 func knownErrno(name string) bool {
+	if slices.Contains(schema.RestartNames, name) {
+		return true
+	}
 	for _, n := range linuxErrnos {
 		if n != "" && n == name {
 			return true

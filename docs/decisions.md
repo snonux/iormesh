@@ -40,7 +40,7 @@ then open only the part you need.
     #50, #75.
   - [Container ids, pre-session connections and calls, docs and
     agents](decisions/decided/tracing-docs-agents.md) — #34–#37,
-    #41, #42, #63.
+    #41, #42, #63, #76.
   - [Redaction](decisions/decided/redaction.md) — #44.
   - [Following local peers](decisions/decided/following.md) — #45,
     #48, #52, #53, #54, #55, #56, #58, #59, #65; an index of its own.
@@ -212,3 +212,5 @@ next free number is #76.
   decided
 - **#75** [The pinned generation set is Linux
   7.3's](decisions/decided/layout-release.md) — decided
+- **#76** [A restart code has its kernel name in
+  `err`](decisions/decided/tracing-docs-agents.md) — decided

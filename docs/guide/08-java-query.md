@@ -135,7 +135,7 @@ prints every http event the same way, both ends of each hop:
 | `-file GLOB` | events naming a path the glob matches whole, and the fds opened from it |
 | `-method GLOB` | a Java frame, `class#method` or `class#method(file:line)` |
 | `-conn ID` (`-follow`) | one merged connection (and its threads' other events while they used it) |
-| `-errno NAME` | calls that failed with it (`ENOENT` or `2`) |
+| `-errno NAME` | calls that failed with it (`ENOENT` or `2`); `ERESTARTSYS` and the other restart codes select the rows of calls a signal interrupted ([schema](../schema/envelope.md)) |
 | `-otel-trace ID` | events inside an OpenTelemetry trace's spans |
 | `-from T`, `-to T` | a window; `-to` is exclusive |
 

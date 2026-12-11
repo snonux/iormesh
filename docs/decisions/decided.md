@@ -42,7 +42,8 @@ Each part is its own file; open only the one you need.
   large docs as an index plus parts, #37 a smaller agent installs
   and uses iormesh, #41 a `-file` glob that matches only a last
   element says so, #42 `query -frames` names a Java stack's
-  frames, #63 a call begun before tracing is no unpaired exit.
+  frames, #63 a call begun before tracing is no unpaired exit,
+  #76 a restart code has its kernel name in `err`.
 - [Redaction](decided/redaction.md) — #44 positional secrets are
   masked by per-program rules (under open #9 and #22).
 - [Following local peers](decided/following.md), an index of its
