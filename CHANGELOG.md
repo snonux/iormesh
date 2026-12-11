@@ -8,6 +8,8 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-11
+
 ### Changed
 
 - An event whose `ret` is one of the kernel's restart codes (-512,
