@@ -179,6 +179,12 @@ then open only the part you need.
     ran the call again, and the trace has both runs, as decided; the
     seq child now runs without that signal, and the test counts a
     restarted call once. On 7.3 too.
+  - [`TestForkClassPidNS`: an exit record of class 0 (task uw4,
+    2026-12-11)](testing/el9/late-group-dead.md) — on el9 two
+    threads can both report their process dead, the second after
+    the first removed its entries; the test read the last record's
+    class, and now the first's. Not reproduced as it is in 170 runs,
+    8 of 50 with the race window widened.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

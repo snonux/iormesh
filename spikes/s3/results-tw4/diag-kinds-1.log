@@ -1,0 +1,301 @@
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.10s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.09s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.09s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.19s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.05s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.20s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.19s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.05s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.20s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.08s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.08s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.10s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.10s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.10s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.09s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.06s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.20s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.08s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.22s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.18s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.09s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.09s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.11s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.07s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.07s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.10s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+PASS

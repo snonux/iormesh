@@ -1,0 +1,51 @@
+--- internal/forkkinds_root_test.go	2026-12-11 03:15:02.247165437 +0200
++++ internal/forkkinds_root_test.go (storm build)	2026-12-11 03:15:02.231321962 +0200
+@@ -560,11 +560,48 @@
+ 	if err := errors.Join(addEntry(tr, tg.pid, types.ClassTarget), addEntry(tr, peer.pid, types.ClassFollowed)); err != nil {
+ 		t.Fatal(err)
+ 	}
++	type deadRec struct {
++		tid   uint32
++		class types.Class
++	}
++	dead, drained := map[uint32][]deadRec{}, make(chan struct{})
+ 	go func() { // ends with the tracer
++		defer close(drained)
+ 		for batch := range tr.Records() {
++			for _, rec := range batch {
++				if r, ok := rec.(*types.ProcessExitEvent); ok && r.GroupDead == 1 {
++					dead[r.Pid] = append(dead[r.Pid], deadRec{r.Tid, r.Class()})
++				}
++			}
+ 			tr.Release(batch)
+ 		}
+ 	}()
++	defer func() {
++		time.Sleep(300 * time.Millisecond)
++		l, err := tr.Losses()
++		_ = tr.Close()
++		<-drained
++		twice, lateUnknown, firstUnknown, lateKnown := 0, 0, 0, 0
++		for pid, recs := range dead {
++			if recs[0].class == types.ClassUnknown {
++				firstUnknown++
++			}
++			if len(recs) < 2 {
++				continue
++			}
++			twice++
++			for _, r := range recs[1:] {
++				if r.class == types.ClassUnknown {
++					lateUnknown++
++				} else {
++					lateKnown++
++				}
++			}
++			t.Logf("DIAG pid %d: group-dead exit records (tid, class) %v", pid, recs)
++		}
++		t.Logf("DIAG %d processes with a group-dead exit record, %d with more than one; first record of class unknown: %d; later records of class unknown: %d, of the process's class: %d; losses %+v (%v)",
++			len(dead), twice, firstUnknown, lateUnknown, lateKnown, l, err)
++	}()
+ 	done := make(chan error)
+ 	for _, w := range []*classWorker{tg, peer} {
+ 		go func() {

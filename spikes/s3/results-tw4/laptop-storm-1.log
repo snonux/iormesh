@@ -1,0 +1,62 @@
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.58s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.36s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.50s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.81s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.82s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.75s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.72s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.65s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.62s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.53s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.51s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.66s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.56s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.45s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.54s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.57s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.48s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.52s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (6.20s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:602: DIAG 202 processes with a group-dead exit record, 0 with more than one; first record of class unknown: 0; later records of class unknown: 0, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.14s)
+PASS
+exit=0 7.3.4-300.fc45.x86_64 01:17:09

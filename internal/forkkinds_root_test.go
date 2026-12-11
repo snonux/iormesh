@@ -82,11 +82,19 @@ func (w *classWorker) do(format string, args ...any) (uint32, error) {
 }
 
 // classEvents are copies of the fork records by the new process, of a new
-// thread's record, and the classes of the group-dead exit records.
+// thread's record, and the classes of the group-dead exit records: of each
+// process's first one. On a kernel whose exit tracepoint does not say
+// which thread is last (el9), two threads that exit at once can both
+// report the group dead (exec.c, ior_exit_group_dead). The first of them in
+// the ring read the class before any thread removed the entries: a thread
+// removes them after its own record. A later one can come after that and
+// has the class unknown then (types.ClassUnknown), which is not the
+// process's (task uw4). lateGroupDead counts those later records.
 type classEvents struct {
-	forks   map[uint32]types.TaskNewtaskEvent
-	threads []types.TaskNewtaskEvent
-	exits   map[uint32]types.Class
+	forks         map[uint32]types.TaskNewtaskEvent
+	threads       []types.TaskNewtaskEvent
+	exits         map[uint32]types.Class
+	lateGroupDead int
 }
 
 func (e *classEvents) add(rec any) {
@@ -98,9 +106,14 @@ func (e *classEvents) add(rec any) {
 			e.forks[r.Pid] = *r
 		}
 	case *types.ProcessExitEvent:
-		if r.GroupDead == 1 {
-			e.exits[r.Pid] = r.Class()
+		if r.GroupDead != 1 {
+			return
 		}
+		if _, seen := e.exits[r.Pid]; seen {
+			e.lateGroupDead++
+			return
+		}
+		e.exits[r.Pid] = r.Class()
 	}
 }
 
@@ -217,6 +230,10 @@ func checkKindsOf(tr *ibpf.Tracer, class types.Class) error {
 	e, err := eventsUntilExit(tr, w.pid)
 	if err != nil {
 		return err
+	}
+	if e.lateGroupDead > 0 {
+		// For a series: how often two threads both reported the group dead.
+		fmt.Printf("class %d: %d group-dead exit records after a process's first\n", class, e.lateGroupDead)
 	}
 	return e.kinds(w.pid, pids, class)
 }

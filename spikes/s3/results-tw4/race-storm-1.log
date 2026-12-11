@@ -1,0 +1,65 @@
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2298667: group-dead exit records (tid, class) [{2298696 2} {2298702 0}]
+    forkkinds_root_test.go:573: DIAG pid 2295232: group-dead exit records (tid, class) [{2295430 2} {2295498 0}]
+    forkkinds_root_test.go:573: DIAG pid 2296845: group-dead exit records (tid, class) [{2297047 3} {2297048 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 3 with more than one; first record of class unknown: 0; later records of class unknown: 3, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.48s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2306927: group-dead exit records (tid, class) [{2307175 3} {2307185 0}]
+    forkkinds_root_test.go:573: DIAG pid 2301237: group-dead exit records (tid, class) [{2301514 2} {2301508 2}]
+    forkkinds_root_test.go:573: DIAG pid 2307523: group-dead exit records (tid, class) [{2307796 3} {2307774 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 3 with more than one; first record of class unknown: 0; later records of class unknown: 2, of the process's class: 1; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.48s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2313243: group-dead exit records (tid, class) [{2313410 2} {2313407 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 1 with more than one; first record of class unknown: 0; later records of class unknown: 1, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.44s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2322104: group-dead exit records (tid, class) [{2322396 3} {2322393 0}]
+    forkkinds_root_test.go:573: DIAG pid 2323633: group-dead exit records (tid, class) [{2323719 3} {2323738 0}]
+    forkkinds_root_test.go:573: DIAG pid 2323636: group-dead exit records (tid, class) [{2323775 3} {2323768 0}]
+    forkkinds_root_test.go:573: DIAG pid 2323334: group-dead exit records (tid, class) [{2323562 2} {2323612 0}]
+    forkkinds_root_test.go:573: DIAG pid 2318340: group-dead exit records (tid, class) [{2318518 2} {2318517 0} {2318550 0}]
+    forkkinds_root_test.go:573: DIAG pid 2316860: group-dead exit records (tid, class) [{2317124 2} {2317130 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 6 with more than one; first record of class unknown: 0; later records of class unknown: 7, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.49s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2327173: group-dead exit records (tid, class) [{2327468 3} {2327470 0}]
+    forkkinds_root_test.go:573: DIAG pid 2324104: group-dead exit records (tid, class) [{2324388 3} {2324376 0}]
+    forkkinds_root_test.go:573: DIAG pid 2327537: group-dead exit records (tid, class) [{2327829 3} {2327830 3} {2327837 0}]
+    forkkinds_root_test.go:573: DIAG pid 2330240: group-dead exit records (tid, class) [{2330394 3} {2330388 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 4 with more than one; first record of class unknown: 0; later records of class unknown: 4, of the process's class: 1; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.51s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2331974: group-dead exit records (tid, class) [{2332080 2} {2332116 0}]
+    forkkinds_root_test.go:573: DIAG pid 2336843: group-dead exit records (tid, class) [{2337096 2} {2337091 0}]
+    forkkinds_root_test.go:573: DIAG pid 2331307: group-dead exit records (tid, class) [{2331560 3} {2331566 0}]
+    forkkinds_root_test.go:573: DIAG pid 2334599: group-dead exit records (tid, class) [{2334866 2} {2334853 0}]
+    forkkinds_root_test.go:573: DIAG pid 2331305: group-dead exit records (tid, class) [{2331544 3} {2331553 0}]
+    forkkinds_root_test.go:573: DIAG pid 2332209: group-dead exit records (tid, class) [{2332447 2} {2332497 0}]
+    forkkinds_root_test.go:573: DIAG pid 2336844: group-dead exit records (tid, class) [{2337125 2} {2337127 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 7 with more than one; first record of class unknown: 0; later records of class unknown: 7, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.45s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2345602: group-dead exit records (tid, class) [{2345836 2} {2345645 0}]
+    forkkinds_root_test.go:573: DIAG pid 2345878: group-dead exit records (tid, class) [{2346045 2} {2346174 0}]
+    forkkinds_root_test.go:573: DIAG pid 2339743: group-dead exit records (tid, class) [{2340011 2} {2340006 0}]
+    forkkinds_root_test.go:573: DIAG pid 2341135: group-dead exit records (tid, class) [{2341348 2} {2341352 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 4 with more than one; first record of class unknown: 0; later records of class unknown: 4, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.44s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2351142: group-dead exit records (tid, class) [{2351159 3} {2351417 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 1 with more than one; first record of class unknown: 0; later records of class unknown: 1, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.45s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2359132: group-dead exit records (tid, class) [{2359388 2} {2359435 0}]
+    forkkinds_root_test.go:573: DIAG pid 2353872: group-dead exit records (tid, class) [{2354130 3} {2354133 0}]
+    forkkinds_root_test.go:573: DIAG pid 2360320: group-dead exit records (tid, class) [{2360537 2} {2360586 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 3 with more than one; first record of class unknown: 0; later records of class unknown: 3, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.52s)
+=== RUN   TestExitStorm
+    forkkinds_root_test.go:573: DIAG pid 2363775: group-dead exit records (tid, class) [{2364007 3} {2364053 0}]
+    forkkinds_root_test.go:573: DIAG pid 2363485: group-dead exit records (tid, class) [{2363767 3} {2363764 0} {2363765 0}]
+    forkkinds_root_test.go:575: DIAG 202 processes with a group-dead exit record, 2 with more than one; first record of class unknown: 0; later records of class unknown: 3, of the process's class: 0; losses {Kernel:0 Missed:0 Skipped:[] Refused:0 Unknown:0 Malformed:0 Short:0 Forced:0} (<nil>)
+--- PASS: TestExitStorm (5.43s)
+PASS

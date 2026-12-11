@@ -213,7 +213,11 @@ the staging mistake). Twelve runs do not show that they are older,
 and both tests run after `TestDrainMarkAfterEnd` in the binary: that
 its new setup (the steering, a child started from a pinned thread)
 has a part in them is not excluded. Filed as tasks tw4 (the second
-connect) and uw4 (the exit record's class).
+connect) and uw4 (the exit record's class), and diagnosed there:
+[a call the kernel restarted](restarted-call.md) and
+[a second group-dead exit record](late-group-dead.md), both the
+tests' assumptions; this change has no part in the first, and none
+was found in the second.
 
 ## What is not shown
 

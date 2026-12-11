@@ -1,0 +1,267 @@
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:41: namespace tracer: exit status 1
+        class process tracer: class 2: the exit record of 18 has class 0
+        DIAG exit pid=18 tid=21 group_dead=0 class=2 flags=0x200 time=238530353217064 leader_start=238530338180119
+        DIAG exit pid=18 tid=19 group_dead=0 class=2 flags=0x200 time=238530356016516 leader_start=238530338180119
+        DIAG exit pid=18 tid=20 group_dead=0 class=2 flags=0x200 time=238530356048584 leader_start=238530338180119
+        DIAG exit pid=18 tid=23 group_dead=0 class=2 flags=0x200 time=238530356091261 leader_start=238530338180119
+        DIAG exit pid=18 tid=22 group_dead=0 class=2 flags=0x200 time=238530356463730 leader_start=238530338180119
+        DIAG exit pid=18 tid=28 group_dead=0 class=2 flags=0x200 time=238530356496870 leader_start=238530338180119
+        DIAG exit pid=18 tid=29 group_dead=0 class=2 flags=0x200 time=238530356809497 leader_start=238530338180119
+        DIAG exit pid=18 tid=35 group_dead=0 class=2 flags=0x200 time=238530367584529 leader_start=238530338180119
+        DIAG exit pid=18 tid=34 group_dead=0 class=2 flags=0x200 time=238530367598477 leader_start=238530338180119
+        DIAG exit pid=18 tid=33 group_dead=0 class=2 flags=0x200 time=238530367652479 leader_start=238530338180119
+        DIAG exit pid=18 tid=36 group_dead=1 class=2 flags=0x200 time=238530367974880 leader_start=238530338180119
+        DIAG exit pid=18 tid=18 group_dead=1 class=0 flags=0x0 time=238530368037763 leader_start=238530338180119
+        class process init: exit status 1
+--- FAIL: TestForkClassPidNS (3.89s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.21s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.19s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.20s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.10s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.23s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.18s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:41: namespace tracer: exit status 1
+        class process tracer: class 3: the exit record of 38 has class 0
+        DIAG exit pid=38 tid=40 group_dead=0 class=3 flags=0x300 time=238571823550882 leader_start=238571804552910
+        DIAG exit pid=38 tid=48 group_dead=0 class=3 flags=0x300 time=238571827257696 leader_start=238571804552910
+        DIAG exit pid=38 tid=39 group_dead=0 class=3 flags=0x300 time=238571827280584 leader_start=238571804552910
+        DIAG exit pid=38 tid=42 group_dead=0 class=3 flags=0x300 time=238571827291969 leader_start=238571804552910
+        DIAG exit pid=38 tid=41 group_dead=0 class=3 flags=0x300 time=238571827360157 leader_start=238571804552910
+        DIAG exit pid=38 tid=49 group_dead=0 class=3 flags=0x300 time=238571827863220 leader_start=238571804552910
+        DIAG exit pid=38 tid=43 group_dead=0 class=3 flags=0x300 time=238571827952389 leader_start=238571804552910
+        DIAG exit pid=38 tid=53 group_dead=0 class=3 flags=0x300 time=238571844474801 leader_start=238571804552910
+        DIAG exit pid=38 tid=54 group_dead=0 class=3 flags=0x300 time=238571844490834 leader_start=238571804552910
+        DIAG exit pid=38 tid=56 group_dead=0 class=3 flags=0x300 time=238571844652423 leader_start=238571804552910
+        DIAG exit pid=38 tid=52 group_dead=1 class=3 flags=0x300 time=238571845271894 leader_start=238571804552910
+        DIAG exit pid=38 tid=38 group_dead=1 class=0 flags=0x0 time=238571845331081 leader_start=238571804552910
+        class process init: exit status 1
+--- FAIL: TestForkClassPidNS (3.92s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.13s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:41: namespace tracer: exit status 1
+        class process tracer: class 3: the exit record of 39 has class 0
+        DIAG exit pid=39 tid=43 group_dead=0 class=3 flags=0x300 time=238583993161635 leader_start=238583983147516
+        DIAG exit pid=39 tid=40 group_dead=0 class=3 flags=0x300 time=238583996034580 leader_start=238583983147516
+        DIAG exit pid=39 tid=49 group_dead=0 class=3 flags=0x300 time=238583996034580 leader_start=238583983147516
+        DIAG exit pid=39 tid=41 group_dead=0 class=3 flags=0x300 time=238583996053773 leader_start=238583983147516
+        DIAG exit pid=39 tid=42 group_dead=0 class=3 flags=0x300 time=238583996146398 leader_start=238583983147516
+        DIAG exit pid=39 tid=50 group_dead=0 class=3 flags=0x300 time=238583996487993 leader_start=238583983147516
+        DIAG exit pid=39 tid=44 group_dead=0 class=3 flags=0x300 time=238583996502477 leader_start=238583983147516
+        DIAG exit pid=39 tid=53 group_dead=0 class=3 flags=0x300 time=238584006675025 leader_start=238583983147516
+        DIAG exit pid=39 tid=54 group_dead=0 class=3 flags=0x300 time=238584006695291 leader_start=238583983147516
+        DIAG exit pid=39 tid=56 group_dead=0 class=3 flags=0x300 time=238584006739756 leader_start=238583983147516
+        DIAG exit pid=39 tid=39 group_dead=0 class=3 flags=0x300 time=238584006840250 leader_start=238583983147516
+        DIAG exit pid=39 tid=58 group_dead=1 class=3 flags=0x300 time=238584007416686 leader_start=238583983147516
+        DIAG exit pid=39 tid=57 group_dead=1 class=0 flags=0x0 time=238584007467410 leader_start=238583983147516
+        class process init: exit status 1
+--- FAIL: TestForkClassPidNS (3.82s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.24s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.10s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.23s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.19s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:41: namespace tracer: exit status 1
+        class process tracer: class 2: the exit record of 17 has class 0
+        DIAG exit pid=17 tid=19 group_dead=0 class=2 flags=0x200 time=238617056496250 leader_start=238617041209800
+        DIAG exit pid=17 tid=18 group_dead=0 class=2 flags=0x200 time=238617059330869 leader_start=238617041209800
+        DIAG exit pid=17 tid=20 group_dead=0 class=2 flags=0x200 time=238617059334267 leader_start=238617041209800
+        DIAG exit pid=17 tid=21 group_dead=0 class=2 flags=0x200 time=238617059340942 leader_start=238617041209800
+        DIAG exit pid=17 tid=22 group_dead=0 class=2 flags=0x200 time=238617059345353 leader_start=238617041209800
+        DIAG exit pid=17 tid=27 group_dead=0 class=2 flags=0x200 time=238617059632648 leader_start=238617041209800
+        DIAG exit pid=17 tid=28 group_dead=0 class=2 flags=0x200 time=238617059855331 leader_start=238617041209800
+        DIAG exit pid=17 tid=34 group_dead=0 class=2 flags=0x200 time=238617070132545 leader_start=238617041209800
+        DIAG exit pid=17 tid=33 group_dead=0 class=2 flags=0x200 time=238617070143572 leader_start=238617041209800
+        DIAG exit pid=17 tid=32 group_dead=0 class=2 flags=0x200 time=238617070152334 leader_start=238617041209800
+        DIAG exit pid=17 tid=31 group_dead=1 class=2 flags=0x200 time=238617070331207 leader_start=238617041209800
+        DIAG exit pid=17 tid=17 group_dead=1 class=0 flags=0x0 time=238617070390455 leader_start=238617041209800
+        class process init: exit status 1
+--- FAIL: TestForkClassPidNS (3.87s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.21s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.19s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.19s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.12s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:41: namespace tracer: exit status 1
+        class process tracer: class 3: the exit record of 37 has class 0
+        DIAG exit pid=37 tid=39 group_dead=0 class=3 flags=0x300 time=238646003145513 leader_start=238645991835826
+        DIAG exit pid=37 tid=38 group_dead=0 class=3 flags=0x300 time=238646006146131 leader_start=238645991835826
+        DIAG exit pid=37 tid=40 group_dead=0 class=3 flags=0x300 time=238646006159840 leader_start=238645991835826
+        DIAG exit pid=37 tid=41 group_dead=0 class=3 flags=0x300 time=238646006171224 leader_start=238645991835826
+        DIAG exit pid=37 tid=47 group_dead=0 class=3 flags=0x300 time=238646006471632 leader_start=238645991835826
+        DIAG exit pid=37 tid=48 group_dead=0 class=3 flags=0x300 time=238646006504951 leader_start=238645991835826
+        DIAG exit pid=37 tid=42 group_dead=0 class=3 flags=0x300 time=238646006504951 leader_start=238645991835826
+        DIAG exit pid=37 tid=52 group_dead=0 class=3 flags=0x300 time=238646017100037 leader_start=238645991835826
+        DIAG exit pid=37 tid=51 group_dead=0 class=3 flags=0x300 time=238646017074824 leader_start=238645991835826
+        DIAG exit pid=37 tid=54 group_dead=0 class=3 flags=0x300 time=238646017100037 leader_start=238645991835826
+        DIAG exit pid=37 tid=37 group_dead=0 class=3 flags=0x300 time=238646017169834 leader_start=238645991835826
+        DIAG exit pid=37 tid=55 group_dead=1 class=3 flags=0x300 time=238646017417253 leader_start=238645991835826
+        DIAG exit pid=37 tid=56 group_dead=1 class=0 flags=0x0 time=238646017428101 leader_start=238645991835826
+        class process init: exit status 1
+--- FAIL: TestForkClassPidNS (3.88s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:41: namespace tracer: exit status 1
+        class process tracer: class 2: the exit record of 17 has class 0
+        DIAG exit pid=17 tid=19 group_dead=0 class=2 flags=0x200 time=238649869440504 leader_start=238649854721848
+        DIAG exit pid=17 tid=20 group_dead=0 class=2 flags=0x200 time=238649872462699 leader_start=238649854721848
+        DIAG exit pid=17 tid=22 group_dead=0 class=2 flags=0x200 time=238649872462699 leader_start=238649854721848
+        DIAG exit pid=17 tid=18 group_dead=0 class=2 flags=0x200 time=238649872469136 leader_start=238649854721848
+        DIAG exit pid=17 tid=28 group_dead=0 class=2 flags=0x200 time=238649872667679 leader_start=238649854721848
+        DIAG exit pid=17 tid=21 group_dead=0 class=2 flags=0x200 time=238649872686991 leader_start=238649854721848
+        DIAG exit pid=17 tid=27 group_dead=0 class=2 flags=0x200 time=238649872869083 leader_start=238649854721848
+        DIAG exit pid=17 tid=31 group_dead=0 class=2 flags=0x200 time=238649882295203 leader_start=238649854721848
+        DIAG exit pid=17 tid=33 group_dead=0 class=2 flags=0x200 time=238649882323098 leader_start=238649854721848
+        DIAG exit pid=17 tid=32 group_dead=0 class=2 flags=0x200 time=238649882323098 leader_start=238649854721848
+        DIAG exit pid=17 tid=17 group_dead=0 class=2 flags=0x200 time=238649882387292 leader_start=238649854721848
+        DIAG exit pid=17 tid=35 group_dead=1 class=2 flags=0x200 time=238649882573139 leader_start=238649854721848
+        DIAG exit pid=17 tid=36 group_dead=1 class=0 flags=0x0 time=238649882650566 leader_start=238649854721848
+        class process init: exit status 1
+--- FAIL: TestForkClassPidNS (3.88s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.21s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.10s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.18s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.18s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.21s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.21s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.16s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.34s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.21s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.20s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.09s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.17s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:41: namespace tracer: exit status 1
+        class process tracer: class 2: the exit record of 18 has class 0
+        DIAG exit pid=18 tid=22 group_dead=0 class=2 flags=0x200 time=238708176994168 leader_start=238708161860902
+        DIAG exit pid=18 tid=29 group_dead=0 class=2 flags=0x200 time=238708180687809 leader_start=238708161860902
+        DIAG exit pid=18 tid=21 group_dead=0 class=2 flags=0x200 time=238708180727446 leader_start=238708161860902
+        DIAG exit pid=18 tid=23 group_dead=0 class=2 flags=0x200 time=238708180727446 leader_start=238708161860902
+        DIAG exit pid=18 tid=20 group_dead=0 class=2 flags=0x200 time=238708180763447 leader_start=238708161860902
+        DIAG exit pid=18 tid=19 group_dead=0 class=2 flags=0x200 time=238708181139553 leader_start=238708161860902
+        DIAG exit pid=18 tid=28 group_dead=0 class=2 flags=0x200 time=238708181356514 leader_start=238708161860902
+        DIAG exit pid=18 tid=34 group_dead=0 class=2 flags=0x200 time=238708199262231 leader_start=238708161860902
+        DIAG exit pid=18 tid=32 group_dead=0 class=2 flags=0x200 time=238708199289768 leader_start=238708161860902
+        DIAG exit pid=18 tid=33 group_dead=0 class=2 flags=0x200 time=238708199320107 leader_start=238708161860902
+        DIAG exit pid=18 tid=36 group_dead=0 class=2 flags=0x200 time=238708199434429 leader_start=238708161860902
+        DIAG exit pid=18 tid=39 group_dead=1 class=2 flags=0x200 time=238708199809402 leader_start=238708161860902
+        DIAG exit pid=18 tid=35 group_dead=1 class=0 flags=0x0 time=238708199842005 leader_start=238708161860902
+        class process init: exit status 1
+--- FAIL: TestForkClassPidNS (3.90s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.22s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532203, 32 rows
+--- PASS: TestForkClassPidNS (4.14s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:41: namespace tracer: exit status 1
+        class process tracer: class 2: the exit record of 18 has class 0
+        DIAG exit pid=18 tid=21 group_dead=0 class=2 flags=0x200 time=238724591900324 leader_start=238724577005417
+        DIAG exit pid=18 tid=19 group_dead=0 class=2 flags=0x200 time=238724594459152 leader_start=238724577005417
+        DIAG exit pid=18 tid=23 group_dead=0 class=2 flags=0x200 time=238724594459152 leader_start=238724577005417
+        DIAG exit pid=18 tid=20 group_dead=0 class=2 flags=0x200 time=238724594474530 leader_start=238724577005417
+        DIAG exit pid=18 tid=22 group_dead=0 class=2 flags=0x200 time=238724594474530 leader_start=238724577005417
+        DIAG exit pid=18 tid=26 group_dead=0 class=2 flags=0x200 time=238724594694650 leader_start=238724577005417
+        DIAG exit pid=18 tid=32 group_dead=0 class=2 flags=0x200 time=238724603545525 leader_start=238724577005417
+        DIAG exit pid=18 tid=33 group_dead=0 class=2 flags=0x200 time=238724603552082 leader_start=238724577005417
+        DIAG exit pid=18 tid=36 group_dead=0 class=2 flags=0x200 time=238724603559056 leader_start=238724577005417
+        DIAG exit pid=18 tid=31 group_dead=0 class=2 flags=0x200 time=238724603566566 leader_start=238724577005417
+        DIAG exit pid=18 tid=35 group_dead=1 class=2 flags=0x200 time=238724603753248 leader_start=238724577005417
+        DIAG exit pid=18 tid=18 group_dead=1 class=0 flags=0x0 time=238724603795686 leader_start=238724577005417
+        class process init: exit status 1
+--- FAIL: TestForkClassPidNS (3.85s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.18s)
+=== RUN   TestForkClassPidNS
+    forkrows_root_test.go:43: namespace tracer: ok: pidns 4026532202, 32 rows
+--- PASS: TestForkClassPidNS (4.15s)
+FAIL

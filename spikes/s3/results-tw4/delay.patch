@@ -1,0 +1,26 @@
+diff --git a/internal/c/exec.c b/internal/c/exec.c
+index a37bb6e..fa75a19 100644
+--- a/internal/c/exec.c
++++ b/internal/c/exec.c
+@@ -794,10 +794,21 @@ int handle_sched_process_exit(void *ctx) {
+     // The thread's numbers in the tracer's PID namespace, which key every
+     // per-tid map (pidns.c, M7); 0 for a task outside it, which has no state.
+     __u64 ids = iormesh_current_pid_tgid();
++    // DIAG (task uw4, never committed): a thread of a process that may
++    // have an entry is held here, between the kernel's decrement of
++    // signal->live and this handler's read of it, for 24 clock reads.
++    if (iormesh_target_hint((__u32)(ids >> 32)))
++        for (int i = 0; i < 24; i++)
++            (void)bpf_ktime_get_boot_ns();
+     // First: its filter() activates an entry taken on (decision #51), so
+     // the activation record comes before the folded calls and the exit
+     // record, and before iormesh_forget_target removes the entry.
+     int in_scope = ior_process_exit_in_scope(ctx, &pid, &tid, &group_dead);
++    // DIAG (task uw4, never committed): and again between the scope check
++    // and the exit record's class (ior_emit_process_exit's gate).
++    if (in_scope)
++        for (int i = 0; i < 24; i++)
++            (void)bpf_ktime_get_boot_ns();
+ 
+     // The thread's folded reads and writes, ahead of its exit record; the
+     // entry dies with the thread. One lookup for an untraced thread.
