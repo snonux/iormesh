@@ -71,8 +71,8 @@ Step 7: the first install of the tracer on app1 (guide chapter 4)
 Runs on: the laptop; contacts: app1
 Commands:
   1. iormeshctl bootstrap -dist ~/iormesh-0.5.0-amd64 -apply app1
-Changes: installs the tracer and its key in /opt/iormesh and
-  /etc/tmpfiles.d/iormesh.conf on app1, as root
+Changes: installs the tracer and its key in /opt/iormesh on app1,
+  as root; nothing outside that directory
 Data leaving this machine: the steps' output goes to my model provider
 Success: "app1: iormesh: no sessions", then "app1: bootstrapped"
 Approve? yes / no / change
@@ -202,7 +202,7 @@ Runs on: the laptop; contacts: nothing
 Commands:
   1. iormeshctl add -project edge -pattern '*/edge-proxy*' app1 -duration 8h -no-trace-families=file
   2. iormeshctl list
-Changes: on the laptop, adds app1 to ~/.config/iormesh/servers.yaml;
+Changes: on the laptop, adds app1 to ~/.iormesh/servers.yaml;
   nothing on app1
 Data leaving this machine: the command output (host name, pattern)
   goes to my model provider

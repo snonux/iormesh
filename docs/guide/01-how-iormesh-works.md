@@ -33,12 +33,12 @@ only from the laptop, and only to hosts you listed.
 
 | Word | Meaning |
 |------|---------|
-| **registry** | `~/.config/iormesh/servers.yaml` on the laptop: the hosts and pods iormeshctl may touch. Nothing outside it is ever contacted. |
+| **registry** | `~/.iormesh/servers.yaml` on the laptop: the hosts and pods iormeshctl may touch. Nothing outside it is ever contacted. |
 | **project** | A label for what you trace on a host, plus its **target**: a `-pattern` glob over command lines, or a `-listen-port`. One host can carry several projects. |
 | **session** | One run of the tracer for one project, on the host a transient systemd unit `iormesh-<project>.service`. It ends after its `-duration` (4h by default, 7 days at most). |
 | **segment** | A minute of trace as one parquet file. The tracer writes to `/opt/iormesh/traces/<project>/` and moves a finished minute into `ready/`. |
-| **store** | Where `collect` puts segments on the laptop: `~/.local/share/iormesh/traces/<project>/<host>/`. It only grows until you prune it. |
-| **build** | The merge of the store into one graph, a view model, a rollup and a local site, under `~/.local/share/iormesh/builds/`. It never contacts a server. |
+| **store** | Where `collect` puts segments on the laptop: `~/.iormesh/store/<project>/<host>/`. It only grows until you prune it. |
+| **build** | The merge of the store into one graph, a view model, a rollup and a local site, under `~/.iormesh/builds/`. It never contacts a server. |
 | **edge** | Who talks to whom. **Fused** when both ends were traced and joined into one cross-host edge; **unresolved** when only one end was. |
 | **conversation** | One request entering the mesh and everything it caused, in order: requests, responses, and each serving thread's file work. |
 | **ref** | A handle on one raw event, printed on every step; `iormeshctl query -ref REF` prints that event. |
@@ -56,6 +56,11 @@ not).
 | starts and stops sessions over SSH, with sudo | runs sessions as systemd units, writes segments |
 | collects `ready/` segments over rsync | hands finished segments to `ready/` |
 | merges, fuses edges, renders, answers queries | nothing of that: no host ever sees another's trace |
+
+Everything iormesh has on a host is in that one directory, and
+everything it has on the laptop in `~/.iormesh`; both can be moved
+([chapter 4](04-register-bootstrap.md#another-directory-on-a-host),
+[chapter 3](03-release.md#where-the-laptops-files-are)).
 
 iormesh assumes that your SSH user has sudo without a password on
 every host ([chapter 2](02-prerequisites.md)), and never creates or

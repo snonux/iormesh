@@ -63,7 +63,7 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   the merged mesh equals the single-host result). The build merges,
   calls `Observe` and `Import`, builds the view model (V1:
   run, health, services, edges — docs/visualization.md) and
-  writes `~/.local/share/iormesh/builds/<project>[+<project>
+  writes `~/.iormesh/builds/<project>[+<project>
   …]/graph.json` (the merged graph export) and `model.json`,
   then prints the summary; `iormeshctl show` prints it again,
   or the services, edges or health view, from `model.json`

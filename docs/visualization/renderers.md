@@ -8,7 +8,7 @@ A folder of static files, written at the end of every `build`
 (as built by task nb4, `internal/site`):
 
 ```
-~/.local/share/iormesh/builds/<projects>/sites/
+~/.iormesh/builds/<projects>/sites/
   latest -> 20261118T120731Z-3f9c0a1b2c4d/
   20261118T120731Z-3f9c0a1b2c4d/
     index.html          # the explorer: CSS, script and model inline

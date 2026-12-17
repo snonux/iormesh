@@ -11,6 +11,15 @@ Part of [Following local peers](../following.md), in
   starts, and left open whether root should be able to allow it,
   and where that setting would live. This decision answers that
   open question; #45's confined-sessions bullet points here.
+  *Amended by [#79](../storage-transport.md) (2026-12-17):* the file
+  is `etc/confined-follow-local` in the tracer's home
+  (`/opt/iormesh/etc/confined-follow-local`), and `uninstall`
+  removes it with the rest; the old `/etc/iormesh` path is not read.
+  The checks are the same, the home and the directories above it
+  may belong to the sudo caller when the home is not the default
+  one, and `start` also forwards the home to its unit. Read
+  `/etc/iormesh` below as that `etc/`; the owner chose one directory
+  over the reasons given here for `/etc`.
 
   **The owner's answer** (2026-11-30, task yq4): "Yes, add it
   (Recommended)" — a setting per server that only root can

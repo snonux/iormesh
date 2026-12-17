@@ -11,7 +11,8 @@ then open only the part you need.
   the registry, hostile servers and trace text, host keys, expansion.
 - [Signed tracer binary and sudo](security/sudoers.md) — bootstrap, signing,
   upgrade, deploy/status/ensure, what the tracer allows and refuses under sudo,
-  and the root-only file that lets confined sessions follow local peers.
+  the root-only file that lets confined sessions follow local peers, and what
+  the checks give for a home other than `/opt/iormesh`.
 - [The Java agent](security/java-agent.md) — the untrusted spool, live and late
   attach.
 - [Trace data](security/trace-data.md) — bounded sessions, metadata only,

@@ -51,10 +51,12 @@ it; `…` stands for the part that varies.
 | `Host key verification failed.` | The host's key is not in `~/.ssh/known_hosts`, or it changed. A human logs in once by hand and compares the fingerprint out of band ([chapter 2](02-prerequisites.md)); an agent never accepts it. |
 | `Permission denied (publickey…)` | No prompt is possible (`BatchMode=yes`): load the key into the agent (`ssh-add`) until `ssh -o BatchMode=yes app1 true` exits 0. |
 | `rsync not found on the server, deploy and collect need it` | `sudo dnf install -y rsync` on the host. |
-| `pinned key: open …: no such file or directory` | No key at `~/.config/iormesh/minisign.pub`: make it or copy it ([chapter 3](03-release.md)). |
+| `pinned key: open …: no such file or directory` | No key at `~/.iormesh/minisign.pub`: make it or copy it ([chapter 3](03-release.md)). |
+| `the controller's files are still where releases up to 0.5.0 kept them; …` | Run the `mkdir` and `mv` commands it prints ([chapter 3](03-release.md#where-the-laptops-files-are)). |
+| `the spools moved (decision #79): use -spool …` | Put the new value into the entry's `flags:` in `~/.iormesh/servers.yaml` ([chapter 8](08-java-query.md#turn-on-the-java-agent)). |
 | `signature verification failed: …` | The file changed after signing, or was signed with another key than the pinned one: sign the release again with your key ([chapter 3](03-release.md)). Nothing left the laptop. |
 | `sudo -n failed (…): iormesh needs the SSH user to have sudo without a password …` | `ops` needs a password for sudo: the host owner allows it without one ([chapter 2](02-prerequisites.md)). iormesh changes no sudoers file. |
-| `/etc/tmpfiles.d/iormesh.conf already exists: …` | The host is bootstrapped already: deploy instead. |
+| `/opt/iormesh/bin/iormesh already exists: …` | The host is bootstrapped already: deploy instead. |
 | `/opt/iormesh/bin/iormesh is not installed: deploy only upgrades an installed tracer` | Bootstrap the host first ([chapter 4](04-register-bootstrap.md)). |
 | `sudo: a password is required` (deploy) | `ops` has no sudo without a password on that host: the host owner grants it ([chapter 2](02-prerequisites.md)). |
 | `target spec: nothing listens on TCP port …` | A `-listen-port` session needs the server listening at its start: start the server, then deploy again. |

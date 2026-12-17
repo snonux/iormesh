@@ -263,6 +263,9 @@ Each component at a glance; the sections below describe them.
   - `rm` also cleans up the server: it stops the tracer and
     removes `/opt/iormesh` — trace files are synced off first,
     so nothing is lost.
+  - One directory holds everything (decision #79): the tracer's is
+    `/opt/iormesh`, per host another with `add -home DIR`, the
+    controller's `~/.iormesh` or `$IORMESH_HOME`.
 - **Mesh expansion (in the controller)**
   - After a build, the merged graph holds unresolved peers:
     connections whose far end has no tracer. `iormeshctl expand`

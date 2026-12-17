@@ -14,7 +14,7 @@ checks it again against the root-owned key, requires the
 tracer's version, and installs it as
 `/opt/iormesh/lib/iormesh-agent.jar` (root's, 0644). A deployed
 session may use only that jar and its project's spool,
-`-spool /run/iormesh/spool/<project> -agent
+`-spool /opt/iormesh/spool/<project> -agent
 /opt/iormesh/lib/iormesh-agent.jar` on the registry entry; the
 `add` and `deploy` commands are in the guide,
 [8. Java code flow and query](../guide/08-java-query.md#turn-on-the-java-agent).
@@ -25,7 +25,7 @@ the same installed jar, e.g. through the environment so the
 command line the pattern matches stays as it is:
 
 ```
-JAVA_TOOL_OPTIONS=-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/run/iormesh/spool/shop \
+JAVA_TOOL_OPTIONS=-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/opt/iormesh/spool/shop \
     java -jar shop.jar
 ```
 
@@ -64,32 +64,34 @@ sudo systemctl edit shop.service
 
 ```
 [Service]
-Environment=JAVA_TOOL_OPTIONS=-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/run/iormesh/spool/shop
+Environment=JAVA_TOOL_OPTIONS=-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/opt/iormesh/spool/shop
 ```
 
-then `sudo systemctl restart shop.service`. Before that:
+then `sudo systemctl restart shop.service`. A drop-in made for a
+release up to 0.5.0 names `/run/iormesh/spool/shop`: change it to
+this path and restart the service (decision #79). Before that:
 
 - **An existing `JAVA_TOOL_OPTIONS`.** If the unit sets one
   already (`Environment=`, or an `EnvironmentFile=`, which wins
   over `Environment=`), the drop-in replaces it: put the
   `-javaagent:` option into that value instead.
-- **A hardened unit.** Under `ProtectSystem=strict` `/run` is
+- **A hardened unit.** Under `ProtectSystem=strict` `/opt` is
   read-only for the JVM; add
-  `ReadWritePaths=-/run/iormesh/spool/shop` to the drop-in so
+  `ReadWritePaths=-/opt/iormesh/spool/shop` to the drop-in so
   the agent can create its ring. A JVM in a confined SELinux
   domain may be denied the jar or the spool; the audit log
   names the denial.
 - **No session running.** The spool exists from the project's
-  first session after boot (the tracer creates it and leaves
-  it). A JVM started before that finds none: its stderr (the
-  unit's journal) gets `iormesh-agent: disabled: …` and it runs
-  on without the agent. The next session's start-time attach
-  (`-agent`) then loads it live, from that point on. A JVM
-  started while no session runs but the spool exists keeps its
-  ring there (full, it drops and counts), and the next session
-  of the project picks the ring up; it shows only the JVM's
-  requests from its own start on ("Only the session's own
-  requests").
+  first session after boot (the tracer mounts a tmpfs on
+  `/opt/iormesh/spool`, creates it and leaves both). A JVM started
+  before that finds none: its stderr (the unit's journal) gets
+  `iormesh-agent: disabled: …` and it runs on without the agent.
+  The next session's start-time attach (`-agent`) then loads it
+  live, from that point on. A JVM started while no session runs
+  but the spool exists keeps its ring there (full, it drops and
+  counts), and the next session of the project picks the ring up;
+  it shows only the JVM's requests from its own start on ("Only
+  the session's own requests").
 - **Every JVM in the unit.** All JVMs the unit starts inherit
   the variable (see the `Picked up` note above), traced or not.
 

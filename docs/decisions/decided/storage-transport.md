@@ -325,7 +325,9 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   did not choose.
 
 - **#78 iormesh handles no sudoers file; the SSH user has sudo
-  without a password** (owner, 2026-12-17, task k45; amends #1).
+  without a password** (owner, 2026-12-17, task k45; amends #1;
+  amended by #79: the tmpfiles lines are gone, and the installed
+  tracer is the sign of a bootstrapped host).
   No iormesh program and no step the docs give creates, changes or
   removes a sudoers file on any host, the controller included.
   iormesh assumes instead that the SSH user of every traced host
@@ -365,3 +367,120 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   owner wants no sudoers file handled at all; removing old rules
   on uninstall — that is handling one; dropping the gate with the
   rule — it costs nothing and catches mistakes.
+
+- **#79 One directory, `IORMESH_HOME`, holds everything** (owner,
+  2026-12-17, task m45; amends #1, #55, #59 and #78, and the paths
+  wherever an older decision names them). The tracer on a traced
+  host installs and writes nothing outside its home, `/opt/iormesh`;
+  iormeshctl keeps its files in its own, `~/.iormesh`, and needs no
+  root and no root-owned directory on the controller. The variable
+  `IORMESH_HOME` overrides the home of the command it is set for.
+  - **The tracer's home** holds `bin/`, `etc/` (the pinned key and
+    root's setting of #59), `lib/` (the agent jar), `traces/`,
+    `spool/`, `run/` and `staging/`. `internal/hostlayout` is the
+    one source of these paths. A home is an absolute, clean path of
+    `[A-Za-z0-9._/-]` and no directory of the system's (`/`,
+    `/usr`, `/home`, `/opt`, …); it may lie in a home directory.
+  - **The controller's home** holds, flat, `servers.yaml`,
+    `routes.yaml`, `minisign.pub`, `services.db`, `hosts.json`,
+    `routes-discovered.json`, `deployed.json`, `store/` (the
+    collected traces), `builds/` and `ssh/` (the control sockets;
+    `internal/ctlhome`). `store/` is not called `traces/`, so one
+    directory can be both homes. It is made 0700 on the first write.
+    Every path flag still wins. Where the home's path is too long
+    for a unix socket (104 bytes), the sockets go to
+    `$XDG_CACHE_HOME/iormesh/ssh` as before, on macOS to
+    `~/.iormesh/ssh`.
+  - **Nothing is moved.** Where a file is missing in the home but
+    there in `~/.config/iormesh` or `~/.local/share/iormesh`, a
+    command that needs it stops and prints the `mkdir` and `mv`
+    commands: going on would look like an empty registry.
+  - **Another home for a host** is the registry entry's `home:`,
+    set by `iormeshctl add -home DIR`; without it the home is
+    `/opt/iormesh` and the registry stays as it was, byte for byte.
+    `IORMESH_HOME` on an iormeshctl command never changes a host's
+    home. iormeshctl runs the tracer of such a host as `sudo -n env
+    IORMESH_HOME=DIR DIR/bin/iormesh …`; the default home's command
+    line is unchanged.
+  - **A bare `sudo DIR/bin/iormesh`** lost the variable to sudo's
+    `env_reset`. The installed binary then takes the home it lies
+    in: `DIR/bin/iormesh` beside `DIR/etc/minisign.pub`, which no
+    build tree has. Any other binary works in `/opt/iormesh`.
+    Through sudo an installed binary refuses a variable that names
+    another home than its own. `start` hands the home to its unit
+    with `systemd-run --setenv`.
+  - **The claims' lock** (#55) is `HOME/run/follow.lock`. `run/` is
+    root's, 0700, and made when needed; the file persists, so no
+    boot-time rule is needed and `/etc/tmpfiles.d/iormesh.conf` is
+    no longer installed. `uninstall` still removes one that an
+    older bootstrap marked as its own. Two sessions with different
+    lock files — one started by a release up to 0.5.0 and one by a
+    later one, or two homes on one host — follow no new peer while
+    both run, by #55's rule on mount namespaces: stop the old one.
+  - **The agents' spool** is `HOME/spool/<project>`. `/run` was a
+    tmpfs. The rings are mapped files, and on a disk their writes
+    would cost writeback and could stall a traced JVM. So a
+    confined session with a spool mounts a tmpfs (`nosuid`,
+    `nodev`, `noexec`, `mode=0755`, `size=20%`) at `HOME/spool`
+    unless one is there. Check and mount run under a `flock` on
+    `run/`, which no user can open, so two starts never stack
+    mounts. It is gone after a reboot and made again by the next
+    start; `uninstall` unmounts it, lazily while a JVM still maps a
+    ring. A `run -spool DIR` of root's outside the gate stays free.
+  - **Root's setting** (#59) is `HOME/etc/confined-follow-local`,
+    with the same checks on the file and every directory above it.
+    The old `/etc/iormesh/confined-follow-local` is not read.
+  - **Staging** is `HOME/staging`, 0700, the SSH user's (`sudo -n
+    install -d -o UID`, the uid from a plain `id -u`), in place of
+    `~/.iormesh/staging` on the host, so bootstrap makes the home
+    before it pushes. Deploy runs that one command beside the
+    tracer too, so a sudo rule for the binary alone no longer
+    suffices for a deploy; #78 assumes full sudo.
+  - **Already bootstrapped** is now the installed tracer binary.
+    Bootstrap places the pinned key first and the binary last; then
+    `upgrade` verifies both and the layout, and `status` proves
+    sudo. A host where only these last two failed counts as
+    bootstrapped: deploy's own `upgrade` reports the same fault.
+  - **Uninstall** never deletes the home as a tree. It removes, in
+    the seven directories, only what iormesh makes, then each
+    directory and the home if they are empty, and names what it
+    left. So `IORMESH_HOME=/home/ops` by mistake, or a directory
+    shared with the controller's files, loses nothing foreign.
+  - **The checks under a user's directory.** With the default home
+    every directory above the tracer must be root's, as before.
+    With another home the sudo caller may own the home and what is
+    above it; `bin/`, `etc/`, `lib/`, `run/` and `spool/` stay
+    root's. That keeps every *other* user out. It does not protect
+    root from the SSH user, who can rename the whole home; that
+    user has all of sudo anyway (#78). Where the administrator
+    allows the account only this binary, keep `/opt/iormesh`: a
+    rule for the binary alone does not cover `sudo env` either.
+  - **SELinux.** systemd may not exec a file labelled
+    `user_home_t`. When the home is not the default one and SELinux
+    is on, `upgrade`, which bootstrap and deploy run, sets the
+    binary's type to `bin_t`, or fails with the `chcon` command. A
+    `restorecon` undoes it until the next upgrade, unless the
+    host's policy names the path (`semanage fcontext`). *Not tested
+    on a real el9 host yet.*
+  - **The Java agent needs a reachable home.** Home directories are
+    0700 on Rocky 9, so a JVM of another user can neither load the
+    jar from `lib/` nor write a ring. A session refuses, at its
+    start or per JVM at its attach, naming the directory that shuts
+    the JVM's user out and `/opt/iormesh` as the way out; it judges
+    by the path's modes for the JVM's uid and groups. `start` warns
+    where the spool is closed to other users. iormesh never changes
+    the mode of a user's directory.
+  - **Exceptions**, by design: a container's own mounts (the pods'
+    data volume, the files staged in a container, its `/tmp` for an
+    attach); systemd's transient unit and the journal; what a
+    root-run foreground `iormesh run` is told with `-out`,
+    `-trace-dir` or `-spool`.
+
+  Rejected: `/opt/iormesh/ctl` for the controller — it needs sudo
+  and a root-made directory on a laptop (the owner's first wish,
+  withdrawn the same day); moving the old files without asking — a
+  registry in use would change place under a running timer; a plain
+  directory as the spool — the writeback above; trusting any
+  binary's parent as its home — a build in `bin/` of a source tree
+  would take that tree for one; a tmpfs unit or an fstab line for
+  the spool — files outside the home.

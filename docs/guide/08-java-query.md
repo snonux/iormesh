@@ -19,23 +19,35 @@ registry entry carries `-spool` and `-agent` after HOST:
 ```sh
 iormeshctl add -project shop -pattern 'java -jar */shop.jar*' app1 \
     -duration 8h \
-    -spool /run/iormesh/spool/shop -agent /opt/iormesh/lib/iormesh-agent.jar
+    -spool /opt/iormesh/spool/shop -agent /opt/iormesh/lib/iormesh-agent.jar
 iormeshctl deploy app1
 ```
 
 A deployed session may use only that jar and its own project's
-spool, `/run/iormesh/spool/<project>`. `add` refuses a project
+spool, `/opt/iormesh/spool/<project>`. `add` refuses a project
 that is already registered on the host. To add the flags to an
 existing one, add them to its `flags:` list in
-`~/.config/iormesh/servers.yaml` and `deploy` again: changed
+`~/.iormesh/servers.yaml` and `deploy` again: changed
 flags stop the session and start it with the new ones (decision
 #19). `iormeshctl rm -project shop app1` and `add` work too, but
 only while the host has another project: rm of a host's last
-project removes the host, which uninstalls `/opt/iormesh`, the
-bootstrap's tmpfiles lines and its rule, and the next deploy
-then needs bootstrap first
+project removes the host, which uninstalls `/opt/iormesh`, and the
+next deploy then needs bootstrap first
 (`/opt/iormesh/bin/iormesh is not installed`; run on Rocky 9.9,
 task 4k4).
+
+Up to 0.5.0 the spool was `/run/iormesh/spool/<project>`. An entry
+that still says so is refused with the new value. Change it there,
+and in the `-javaagent` option of every JVM that names the old one,
+and restart those JVMs (decision #79).
+
+The agent needs a home that every JVM's user can reach. On a host
+with another home than `/opt/iormesh`
+([chapter 4](04-register-bootstrap.md#another-directory-on-a-host)),
+put that directory into the two paths. If it lies in a home
+directory (0700 on Rocky 9), the session refuses JVMs of other
+users: `the JVM's user cannot reach the agent's files: uid 991 is
+shut out by /home/ops (mode 0700)`.
 
 Run on Rocky 9.9 (task 4k4), deploying a shop JVM that already
 ran:
@@ -68,7 +80,8 @@ What `-agent` reaches:
   tracer says so on its log: `agent loaded into pid N; its I/O
   before now stays unattributed`.
 - **To cover a JVM's start**, start it with
-  `-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/run/iormesh/spool/shop`,
+  the option
+  `-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/opt/iormesh/spool/shop`
   for a systemd service through a drop-in that sets
   `JAVA_TOOL_OPTIONS`. That is a change to how the application
   starts, which iormesh never makes for you.

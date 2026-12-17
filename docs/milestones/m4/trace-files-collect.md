@@ -99,7 +99,7 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   `collect` never runs, the disk watchdog and the 4h bound cap
   what piles up.
   Synced segments land on the controller under
-  `~/.local/share/iormesh/traces/<project>/` — that path on
+  `~/.iormesh/store/<project>/` — that path on
   every platform, always — and stay there until the operator
   deletes them; nothing is auto-cleaned. Deleting is an
   explicit operator command (task yh4, owner-approved
@@ -123,7 +123,7 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   --remove-source-files`, only the non-dot `*.parquet` files
   directly in `ready/`, no sudo). Each host
   lands in its own directory,
-  `~/.local/share/iormesh/traces/<project>/<host>/` (the
+  `~/.iormesh/store/<project>/<host>/` (the
   registry's host name): a server picks its own segment
   names, so a shared directory would let one host overwrite
   another's. The store and project directories are created

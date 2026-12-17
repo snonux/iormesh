@@ -309,7 +309,10 @@ Part of [Decisions](../decisions.md).
   (owner, 2026-12-17): iormesh installs no sudoers rule and
   assumes the SSH user has sudo without a password. The rule, its
   `visudo` check, `-user` and the rule's removal below are how it
-  was up to 0.5.0; the signed, checked install is unchanged.*
+  was up to 0.5.0; the signed, checked install is unchanged.
+  Amended by #79 (owner, 2026-12-17): a host may have another home
+  than `/opt/iormesh`, staging is in the home, and bootstrap
+  installs no tmpfiles file.*
   Transport is
   settled: SSH, key-based, from the controller only. The sudo
   scope is one pinned sudoers rule for exactly

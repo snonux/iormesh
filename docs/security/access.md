@@ -26,7 +26,7 @@ Part of [Security & scope](../security.md).
   through SSH (or `kubectl exec`). Servers hold no iormesh
   credentials.
 - **The registry is the deploy boundary.** Only hosts in
-  `~/.config/iormesh/servers.yaml` are ever contacted. The file
+  `~/.iormesh/servers.yaml` are ever contacted. The file
   is written 0600 in a 0700 directory and refused when it or its
   directory is foreign-owned or group- or other-writable —
   whoever edits it chooses where the operator's key pushes a
@@ -61,7 +61,7 @@ Part of [Security & scope](../security.md).
   so this bounds a server's files, not a server whose rsync
   binary lies; there is no cap on total bytes per collect yet.
   Each host gets its own directory
-  (`~/.local/share/iormesh/traces/<project>/<host>/`), so one
+  (`~/.iormesh/store/<project>/<host>/`), so one
   server cannot overwrite another's segments by naming files
   after it; project and host come from the registry, never from
   the server — rm's sweep before an uninstall collects only
@@ -107,7 +107,7 @@ Part of [Security & scope](../security.md).
   `PATH`.
 - **rm never deletes uncollected traces silently.** Before
   `sudo iormesh uninstall` it stops and syncs off every project
-  under `/opt/iormesh/traces`, registered or not, and refuses
+  under the host's `/opt/iormesh/traces`, registered or not, and refuses
   while a segment is left or a session did not end cleanly
   (`iormesh stop` fails then); only `rm -force` uninstalls over
   them.

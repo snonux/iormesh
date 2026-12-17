@@ -9,7 +9,7 @@ decision #45 in [decisions.md](../decisions.md)). So a user
 without any privilege on the host decides, by connecting, what a
 root session traces. Deployed (confined) sessions follow only
 where the server's root wrote `on` into
-`/etc/iormesh/confined-follow-local` (decision #59,
+`/opt/iormesh/etc/confined-follow-local` (decision #59,
 [sudoers.md](sudoers.md)), and a run in a pod or another
 container does not by default; this page is about a session that
 follows, started by hand on a host or deployed where root allows

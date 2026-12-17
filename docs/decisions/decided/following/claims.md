@@ -7,7 +7,12 @@ and its amendment "Claims".
 
 - **#55 A session follows nothing that another live session traces**
   — task qq4, 2026-12-03. Decided before the code, after the spike
-  below.
+  below. *Amended by [#79](../storage-transport.md) (2026-12-17):*
+  the lock file is `run/follow.lock` in the tracer's home
+  (`/opt/iormesh/run/follow.lock`), in a directory only root can
+  enter, on disk; so it needs no `tmpfiles.d` line, and a full
+  `/run` cannot keep it from being made. Read `/run/iormesh` below
+  as that directory.
 
   **The owner's words** (2026-11-29): "auto detect loops, e.g. when
   a local process is already traced." #45 reads them for two

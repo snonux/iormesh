@@ -28,7 +28,7 @@ then open only the part you need.
   own, by area.
   - [Storage, transport and the join
     key](decisions/decided/storage-transport.md) — #3, #4, #12, #39,
-    #16, #26, #43, #73, #77, #78.
+    #16, #26, #43, #73, #77, #78, #79.
   - [Test workload and overhead
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72, #74.
@@ -72,10 +72,10 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #79.
+next free number is #80.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
-  amended by #78
+  amended by #78 and #79
 - **#2** [Java agent attach
   strategy](decisions/decided/runtime-java.md) — decided
 - **#3** [Graph storage](decisions/decided/storage-transport.md) — decided
@@ -221,4 +221,6 @@ next free number is #79.
   hostname](decisions/decided/storage-transport.md) — decided
 - **#78** [iormesh handles no sudoers file; the SSH user has sudo
   without a password](decisions/decided/storage-transport.md) —
-  decided
+  decided, amended by #79
+- **#79** [One directory, `IORMESH_HOME`, holds
+  everything](decisions/decided/storage-transport.md) — decided

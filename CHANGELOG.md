@@ -10,17 +10,55 @@ decisions; this file only summarises.
 
 ### Changed
 
+- **Breaking:** one directory holds everything (decision #79,
+  amending #1, #55, #59 and #78, task m45): `/opt/iormesh` on a
+  traced host, `~/.iormesh` for iormeshctl, which needs no sudo on
+  the controller. `IORMESH_HOME` overrides it for any `iormesh` or
+  `iormeshctl` command. What to change after the update:
+  - *The controller's files* are no longer read from
+    `~/.config/iormesh` and `~/.local/share/iormesh`. Stop any
+    `ensure` timer and run an iormeshctl command: where files are
+    missing in `~/.iormesh` it stops and prints the `mkdir` and
+    `mv` commands. It moves nothing itself. `traces/` is now
+    `store/`.
+  - *The Java agent's spool* is `/opt/iormesh/spool/<project>`, a
+    tmpfs the tracer mounts, not `/run/iormesh/spool/<project>`. A
+    registry entry with the old `-spool` is refused with the new
+    value. A JVM with a `-javaagent` option (a
+    `JAVA_TOOL_OPTIONS` drop-in) that names the old spool needs
+    the new path and a restart.
+  - *Root's setting* for following local peers is
+    `/opt/iormesh/etc/confined-follow-local`;
+    `/etc/iormesh/confined-follow-local` is not read, so following
+    is off until root writes the new file.
+  - *Running sessions* of 0.5.0 keep their lock in `/run/iormesh`.
+    Until `deploy` has restarted them, sessions that follow local
+    peers take no new peer on.
+- `iormeshctl bootstrap` installs nothing outside the home: no
+  `/etc/tmpfiles.d/iormesh.conf` any more (`iormesh uninstall`
+  still removes the one an older bootstrap marked). It pushes to
+  `/opt/iormesh/staging` instead of `~/.iormesh/staging`, places
+  the tracer last, and takes it as the sign of a bootstrapped
+  host.
+- `iormesh uninstall` removes only what iormesh made in its home,
+  then the directory if it is empty, and names what it left.
 - iormesh creates, changes and removes no sudoers file on any host
   (decision #78, amending #1, task k45). It assumes that the SSH
   user of every traced host has sudo without a password, so
   whoever holds that user's SSH key is root there. `iormeshctl
-  bootstrap` installs the tracer, the key and the tmpfiles lines
-  only, and takes `/etc/tmpfiles.d/iormesh.conf` as the sign of a
-  bootstrapped host; `iormesh uninstall` (`iormeshctl rm`) leaves
+  bootstrap` installs no rule; `iormesh uninstall` (`iormeshctl rm`) leaves
   sudoers files alone, also the `/etc/sudoers.d/iormesh` that a
   bootstrap up to 0.5.0 installed (a host's tracer removes it
   until `deploy` has upgraded it). Messages say "through sudo"
   instead of "through the sudoers rule".
+
+### Added
+
+- `iormeshctl add -home DIR`: another home than `/opt/iormesh` for
+  a host, as `home:` in its registry entry. Under SELinux the
+  tracer there is labelled `bin_t` (not tested on a real el9 host
+  yet). A session with the Java agent refuses a JVM whose user
+  cannot reach that directory.
 
 ### Removed
 

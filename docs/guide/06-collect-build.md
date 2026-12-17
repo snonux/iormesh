@@ -14,9 +14,10 @@ iormeshctl collect app1          # one host
 ```
 
 Over rsync, collect takes each host's `ready/` segments into
-`~/.local/share/iormesh/traces/<project>/<host>/` and removes them
+`~/.iormesh/store/<project>/<host>/` and removes them
 from the host. It prints one line per host and project; run on
-Rocky 9.9 (task 4k4), the home cut to `~`:
+Rocky 9.9 (task 4k4), the home cut to `~`; that version's store was
+`~/.local/share/iormesh/traces`, today's is `~/.iormesh/store`:
 
 ```text
 $ iormeshctl collect
@@ -107,7 +108,7 @@ session takes up a new process at its exec, and the records lost
 before it did are counted, not hidden
 ([schema.md](../schema.md), `drop_reason`).
 
-`$BUILDS` is `~/.local/share/iormesh/builds`; a build of several
+`$BUILDS` is `~/.iormesh/builds`; a build of several
 projects is named after all of them (`billing+shop`). Each run's
 site gets its own folder, kept until you delete it.
 
@@ -172,7 +173,7 @@ rule 1: 10.20.0.141 port 8443 -> billing
 A client is named after its project's app
 (`app:shop/java -jar */shop.jar*`), or, with no app, after its
 process name (`java`). The names live in the service
-database, `~/.local/share/iormesh/services.db`, which a build
+database, `~/.iormesh/services.db`, which a build
 creates; before the first build `iormeshctl services` answers
 `no service database at … yet (a build creates it)`. Rebuild to
 see a new name.

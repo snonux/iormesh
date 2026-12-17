@@ -76,7 +76,7 @@ guide](../../implementation.md).
     placeholder, not a fleet fact:
 
     ```yaml
-    # ~/.config/iormesh/servers.yaml (same file, same 0600 rules)
+    # ~/.iormesh/servers.yaml (same file, same 0600 rules)
     k8s:
       image: <registry>/iormesh@sha256:<digest>  # default: ours
       mode: debug                    # debug | sidecar

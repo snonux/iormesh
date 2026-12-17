@@ -29,7 +29,7 @@ merged     4 services · 7 edges (6 fused, 1 unresolved)
 health     0 drops · 2.1% unattributed · clock bounds ≤ 180µs
 unresolved orders → 10.20.3.7:5432  (try: iormeshctl expand)
 
-site  ~/.local/share/iormesh/builds/shop/sites/20261118T120731Z-3f9c…/index.html
+site  ~/.iormesh/builds/shop/sites/20261118T120731Z-3f9c…/index.html
       iormeshctl open   ·   iormeshctl tui   ·   iormeshctl show
 ```
 

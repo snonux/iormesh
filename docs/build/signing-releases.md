@@ -88,7 +88,7 @@ iormeshctl verify dist/iormesh-linux-amd64   # the controller's check
   are ordinary minisign: `minisign -Vm FILE -p iormesh.pub`
   checks them, and the `minisign` tool can sign instead of
   `mage sign` with `-t "file:NAME version:X.Y.Z"`.
-- **Pinned public key**: `~/.config/iormesh/minisign.pub` on the
+- **Pinned public key**: `~/.iormesh/minisign.pub` on the
   controller (`iormeshctl verify`, `-key` overrides; `iormeshctl
   deploy` checks every build with it before pushing),
   `/opt/iormesh/etc/minisign.pub` (root-owned) on each server,
@@ -224,7 +224,7 @@ cd iormesh-0.5.0-amd64
 `$IORMESH_MINISIGN_PASSWORD`), signs the four artifacts at its
 own version (`-version` for another; each artifact's stamp must
 match), and verifies every signature it wrote. `verify` and
-`deploy` use the pinned `~/.config/iormesh/minisign.pub` — the
+`deploy` use the pinned `~/.iormesh/minisign.pub` — the
 public half of that same key ([Signing](#signing)). Hosts of
 both arches: sign both unpacked archives and copy the arm64
 tracer with its `.minisig` next to the amd64 files, so one

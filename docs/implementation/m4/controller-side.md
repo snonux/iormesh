@@ -3,9 +3,9 @@
 Part of [M4 — controller](../m4.md), in [Implementation
 guide](../../implementation.md).
 
-Registry, `~/.config/iormesh/servers.yaml` (`$XDG_CONFIG_HOME`
-honored; the same path on macOS), written by `iormeshctl add` and
-`rm` (`internal/ctl`, task cb4):
+Registry, `servers.yaml` in the controller's home (`~/.iormesh`, or
+`$IORMESH_HOME`; decision #79, `internal/ctlhome`), written by
+`iormeshctl add` and `rm` (`internal/ctl`, task cb4):
 
 ```yaml
 servers:
@@ -75,17 +75,17 @@ ssh H command -v rsync                   # preflight: fail fast (#12)
 ssh H command -v systemd-run
 ssh H test -x /opt/iormesh/bin/iormesh   # installed? else bootstrap, #1
 # verify dist/iormesh-linux-$ARCH + .minisig locally (#28), then:
-ssh H pwd                                # the home, e.g. /home/ops
-ssh H mkdir -p -m 0700 /home/ops/.iormesh/staging
+ssh H id -u                              # the SSH user's uid, e.g. 1000
+ssh H sudo -n install -d -o 1000 -g root -m 0700 /opt/iormesh/staging
 rsync -ct --timeout=60 \
     dist/iormesh-linux-$ARCH dist/iormesh-linux-$ARCH.minisig \
-    H:/home/ops/.iormesh/staging/
+    H:/opt/iormesh/staging/
 ssh H sudo -n /opt/iormesh/bin/iormesh upgrade \
-    /home/ops/.iormesh/staging/iormesh-linux-$ARCH
+    /opt/iormesh/staging/iormesh-linux-$ARCH
 # only when a project of H has -spool or -agent (task kf4): the
 # verified dist/iormesh-agent.jar(.minisig) went in the same rsync, and
 ssh H sudo -n /opt/iormesh/bin/iormesh upgrade \
-    /home/ops/.iormesh/staging/iormesh-agent.jar
+    /opt/iormesh/staging/iormesh-agent.jar
 # per project:
 ssh H systemctl show --property=ActiveState --value -- iormesh-shop.service
 ssh H sudo -n /opt/iormesh/bin/iormesh stop -project shop  # live, changed
@@ -93,6 +93,10 @@ ssh H sudo -n /opt/iormesh/bin/iormesh start -project shop \
     '-pattern=*java*orders-service*' -duration 4h
 ssh H sudo -n /opt/iormesh/bin/iormesh status -project shop
 ```
+
+- A host whose entry has a `home:` (`add -home DIR`, decision #79)
+  gets the same calls with its paths, and its tracer runs as `sudo
+  -n env IORMESH_HOME=DIR DIR/bin/iormesh …` (`sudoTracer`).
 
 - Every host on the command line must be registered (and carry
   `-project` if given) before any host is contacted, and every
@@ -106,31 +110,31 @@ ssh H sudo -n /opt/iormesh/bin/iormesh status -project shop
 - First install on a host has no binary to `upgrade` with — that
   bootstrap is decision #1, `iormeshctl bootstrap` or
   configuration management; deploy stops at the `test -x` with
-  that message and never tries to install. `iormeshctl
-  bootstrap HOST` (`internal/ctl/bootstrap.go`, task qh4) prints
-  the steps, or runs them with `-apply` as `sudo -n` over the
-  same Transport: preflight (`uname -m`, the tools, `sudo -n
-  true`, no `/etc/tmpfiles.d/iormesh.conf` yet), the build
-  read once and verified (`release.ReadVerified`), one push of
-  build, signature, key and tmpfiles lines into the staging directory,
-  then per file `install` to a dot-named temporary, a
-  `sh -c 'test "$(sha256sum < "$1")" = "$2  -"'` check
-  and `mv -f -T` into place; the installed tracer's `upgrade` of
-  the staged build before the tmpfiles lines, `sudo -n iormesh
-  status` last. One step list (`bootstrapSteps`) serves both
-  modes; the paths come from `internal/hostlayout`. No sudoers
-  file is touched (decision #78).
+  that message and never tries to install. `iormeshctl bootstrap
+  HOST` (`internal/ctl/bootstrap.go`, task qh4) prints the steps,
+  or runs them with `-apply` as `sudo -n` over the same Transport:
+  preflight (`uname -m`, the tools, `sudo -n true`, no installed
+  tracer yet), the build read once and verified
+  (`release.ReadVerified`), the home and its staging directory
+  made, one push of build, signature and key into it, then for the
+  key and last for the tracer `install` to a dot-named temporary,
+  a `sh -c 'test "$(sha256sum < "$1")" = "$2  -"'` check and `mv
+  -f -T` into place; then the installed tracer's `upgrade` of the
+  staged build and `sudo -n iormesh status`. One step list
+  (`bootstrapSteps`) serves both modes; the paths come from
+  `internal/hostlayout`. No sudoers file is touched (decision
+  #78).
 - The build is verified on the controller before each host's
   push (per host, not once per arch, so a build replaced
   mid-run is caught at the next host):
   `release.VerifyFile` with the key `iormeshctl verify` pins
-  (`~/.config/iormesh/minisign.pub`), which also requires the
+  (`~/.iormesh/minisign.pub`), which also requires the
   signed name to be `iormesh-linux-$ARCH` (no other arch's build
   renamed into place). A missing binary or signature, a bad or
   foreign signature: nothing pushed, nothing run under sudo.
-- Staging is `~/.iormesh/staging` on the server, never `/tmp`
-  or `/opt`, named absolute (the home from `pwd`, which must be
-  of `[A-Za-z0-9._/-]`): the path is handed to sudo, and a
+- Staging is `staging/` in the tracer's home, the SSH user's own
+  and 0700, never `/tmp`, where another user could pre-create
+  the name. The path is handed to sudo, and a
   relative one would rely on sudo keeping the working directory
   (`Defaults runcwd` changes it). rsync `-ct` without
   `-p`/`-o`/`-l` leaves the files the login user's own, which is
@@ -163,7 +167,7 @@ ssh H sudo -n /opt/iormesh/bin/iormesh status -project shop
   with `-` is no flag.
 - Restart (#19): a live unit (`systemctl show`, unprivileged) is
   stopped and started again unless the controller's record
-  (`~/.local/share/iormesh/deployed.json`, 0600: the start argv
+  (`~/.iormesh/deployed.json`, 0600: the start argv
   and build version deploy last launched per host and project)
   shows the same argv and version — then it is left alone,
   which makes a re-deploy of the same build and entry a no-op.
@@ -295,7 +299,7 @@ ssh H test -d /opt/iormesh/traces/shop/ready # exit 1: never started, skip
 rsync -rt --timeout=60 --fsync --remove-source-files --max-size=1073741824 \
     --exclude='.*' --include='*.parquet' --exclude='*' -e 'ssh …' -- \
     H:/opt/iormesh/traces/shop/ready/ \
-    ~/.local/share/iormesh/traces/shop/H/
+    ~/.iormesh/store/shop/H/
 ```
 
 - No HOST collects the whole registry; `-project` repeats. A
@@ -329,7 +333,7 @@ rsync -rt --timeout=60 --fsync --remove-source-files --max-size=1073741824 \
   and deleting there needs no privilege.
 - Local layout, the build's input:
   `<store>/<project>/<host>/<fqdn>-<session>-<start-ts>-<seq>[.<table>].parquet`,
-  store `~/.local/share/iormesh/traces`. One directory per
+  store `~/.iormesh/store`. One directory per
   registry host, not one per project: segment names come from
   the server, and a shared directory would let one host
   overwrite another's. Project and host are checked again
@@ -503,14 +507,14 @@ The SSH transport:
   `no`), `ControlMaster=auto`, `ControlPersist=60s` and
   `ControlPath=<dir>/%C` — one multiplexed connection per host;
   `ConnectTimeout=15`, `ServerAliveInterval=15` and
-  `ServerAliveCountMax=3` — a silent connect fails after 15 s,
-  a session that stops answering after about 45 s. Both rsync
-  calls carry `--timeout=60` (no data for a minute ends them).
-  The dir is `<user cache dir>/iormesh/ssh`, or `~/.iormesh/ssh`
-  on macOS, whose `~/Library/Caches` leaves too little of a unix
-  socket's 104-byte path; a dir too long for one is refused up
-  front. It is 0700 and refused if it is a symlink, someone
-  else's, or open to others.
+  `ServerAliveCountMax=3` — a silent connect fails after 15 s, a
+  session that stops answering after about 45 s. Both rsync calls
+  carry `--timeout=60` (no data for a minute ends them). The dir
+  is `ssh/` in the controller's home; where that path leaves too
+  little of a unix socket's 104 bytes it is `<user cache
+  dir>/iormesh/ssh` (on macOS `~/.iormesh/ssh`), and a dir too
+  long for one is refused up front. It is 0700 and refused if it
+  is a symlink, someone else's, or open to others.
 - Tests record the argv through an injected runner, run the
   quoting through a local `sh`, and run `Fetch`'s real rsync
   flags between two local dirs (a 0755 source with a 0666 file

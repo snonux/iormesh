@@ -345,20 +345,21 @@ traces, as a target, a child of one, or a followed process
 ([decisions #55](decisions/decided/following/claims.md)). It says
 `not following pid N: another iormesh session traces it`. It looks
 at the other sessions' kernel maps under a lock file only root can
-open, `/run/iormesh/follow.lock`; a session killed with `kill -9`
-leaves nothing behind. If it cannot look (the lock file is unsafe,
-another session follows from another mount namespace, it runs in a
-PID namespace below another session), it follows nothing new and
-says `following no new local peer for now: …` once; its targets are
-traced as always. Explicit targets are not affected: two sessions
-may still both target one process, and one may target a process
-another follows; a `-pid` start target or a `-pattern` match taken
-while another session follows that process overlaps the follow,
-and both trace it. "Never" has two more gaps, which #55 accepts: a
-child forked with `CLONE_PARENT`, and a child whose creator was
-preempted between entering the process table and its session's
-fork hook for longer than one round, can be followed by a second
-session too.
+open, `/opt/iormesh/run/follow.lock` (`run/` of its home, decision
+#79); a session killed with `kill -9` leaves nothing behind. If it
+cannot look (the lock file is unsafe, another session follows from
+another mount namespace, from another home or with a release up to
+0.5.0, it runs in a PID namespace below another session), it
+follows nothing new and says `following no new local peer for now:
+…` once; its targets are traced as always. Explicit targets are not
+affected: two sessions may still both target one process, and one
+may target a process another follows; a `-pid` start target or a
+`-pattern` match taken while another session follows that process
+overlaps the follow, and both trace it. "Never" has two more gaps,
+which #55 accepts: a child forked with `CLONE_PARENT`, and a child
+whose creator was preempted between entering the process table and
+its session's fork hook for longer than one round, can be followed
+by a second session too.
 
 With the agent, only one session reads a JVM's ring at a time, and
 the agent keeps the spool it was first loaded with
@@ -382,13 +383,13 @@ Deployed sessions follow only where the server's root allows it
 (decision #59). On a server, `iormesh start`, and `run` through
 sudo, do not follow, refuse `-follow-local` and
 accept `-follow-local=false`, unless root wrote `on` into the
-root-owned file `/etc/iormesh/confined-follow-local`. Then they
+root-owned file `/opt/iormesh/etc/confined-follow-local`. Then they
 follow as a plain run does, and `-follow-local=false` (also as a
 registry entry's flag) still opts a project out. The start line
 says which, and why: `following local peers (root allows it under
-start or sudo: /etc/iormesh/confined-follow-local; …)` or `not
+start or sudo: /opt/iormesh/etc/confined-follow-local; …)` or `not
 following local peers: under start or sudo only if root allows it
-in /etc/iormesh/confined-follow-local (the file is missing)`. A
+in /opt/iormesh/etc/confined-follow-local (the file is missing)`. A
 file that a user could have written or replaced, or one reached
 through a symlink, counts as off; the checks are in
 [security/sudoers.md](security/sudoers.md). `iormeshctl` still

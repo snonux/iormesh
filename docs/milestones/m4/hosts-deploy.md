@@ -21,7 +21,7 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   subcommands and flag sets, so it cannot drift.
 - **Server registry**: `iormeshctl add HOSTNAME` / `rm HOSTNAME`
   manage the list automatically (kept in the controller's
-  config, e.g. `~/.config/iormesh/servers.yaml`). Only
+  config, e.g. `~/.iormesh/servers.yaml`). Only
   registered hosts are ever deployed to (principle #3).
   Entries are project-aware: the same server can host several
   independent sessions, one per project.
@@ -34,12 +34,12 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   so completely different, non-interacting applications on the
   same server are traced and stored independently. Built (task
   db4): `iormeshctl deploy [-project P] HOST...` refuses an
-  unregistered host before contacting any; stages in
-  `~/.iormesh/staging` (never `/opt` or `/tmp`); never passes
+  unregistered host before contacting any; stages in the SSH
+  user's own `/opt/iormesh/staging` (never `/tmp`; #79); never passes
   `-allow-downgrade`; an upgrade refusal starts nothing; a live
   session is restarted (stop, start; #19) when its start argv
   or build differs from the one the controller last launched
-  (`~/.local/share/iormesh/deployed.json`) or with `-restart`,
+  (`~/.iormesh/deployed.json`) or with `-restart`,
   else left alone, so a re-deploy is a no-op. Deploy only
   upgrades: a host without the installed tracer is reported as
   needing the bootstrap of #1 (`iormeshctl bootstrap`), never
@@ -82,7 +82,7 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   always, and `run` of the installed binary under sudo, refuse
   `-out`, `-cpuprofile` and `-ready`, pin `-trace-dir` to
   `/opt/iormesh/traces`, `-spool` to
-  `/run/iormesh/spool/<project>` and `-agent` to the installed,
+  `/opt/iormesh/spool/<project>` and `-agent` to the installed,
   signature-checked `/opt/iormesh/lib/iormesh-agent.jar` (task
   kf4), and give `ready/` only to the
   sudo caller; no existing directory is ever chmod'ed. Through

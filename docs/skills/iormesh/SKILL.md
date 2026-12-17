@@ -145,6 +145,13 @@ Notes:
   then one conversation, then single events by ref
   ([ch. 13](../../guide/13-agents.md#trace-data-stays-local)).
   Answer with the quoted lines and their refs.
+- All files on a host are in `/opt/iormesh`, all of the
+  controller's in `~/.iormesh`. Offer `add -home DIR` only when the
+  user wants another directory on a host, never with the Java agent
+  in a home directory
+  ([ch. 4](../../guide/04-register-bootstrap.md#another-directory-on-a-host)).
+  When `iormeshctl` prints `mkdir` and `mv` commands for an older
+  release's files, they are a step: explain it and wait.
 - `rm` stops the sessions itself; `iormesh stop` on the host only
   pauses tracing and keeps the install.
 

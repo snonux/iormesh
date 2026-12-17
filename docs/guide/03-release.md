@@ -93,7 +93,7 @@ cd iormesh-0.5.0-amd64
 ```
 
 It writes the password-encrypted secret key at `-key` and its
-public half at `~/.config/iormesh/minisign.pub`, where iormeshctl
+public half at `~/.iormesh/minisign.pub`, where iormeshctl
 looks for the pinned public key by default (`-pub` writes it
 elsewhere; `-key` overrides the default on `verify`,
 `bootstrap`, `deploy` and `expand -apply`). Both are new 0600
@@ -115,12 +115,40 @@ iormeshctl: keygen: keys/iormesh.key: file already exists; keygen never replaces
 [exit status 1]
 ```
 
-By hand, the `minisign` CLI from chapter 2 makes the same pair
+### Where the laptop's files are
+
+All of iormeshctl's files are in `~/.iormesh`: `servers.yaml` (the
+registry), `minisign.pub`, `services.db`, `deployed.json`, `store/`
+(the collected traces), `builds/` and a few smaller ones. It is made
+0700 on the first write and needs no sudo. To keep them elsewhere,
+set `IORMESH_HOME=DIR` for **every** iormeshctl command (decision
+#79 in [decisions.md](../decisions.md)); it does not change where a
+traced host keeps its files. A flag such as `-registry` or `-store`
+wins over it.
+
+Up to 0.5.0 they were in `~/.config/iormesh` and
+`~/.local/share/iormesh`. iormeshctl moves nothing: a command that
+misses a file which is still there stops and prints the commands.
+Run for this guide, 2026-12-17, in a scratch home:
+
+```text
+$ iormeshctl list
+iormeshctl: the controller's files are still where releases up to 0.5.0 kept them; move them, then run the command again:
+  mkdir -p -m 0700 /home/you/.iormesh
+  mv /home/you/.config/iormesh/servers.yaml /home/you/.iormesh/servers.yaml
+  mv /home/you/.local/share/iormesh/traces /home/you/.iormesh/store
+```
+
+Stop a running `ensure` timer before you move them.
+
+### Make the key by hand
+
+The `minisign` CLI from chapter 2 makes the same pair
 and asks for the password twice on the terminal:
 
 ```sh
-mkdir -p -m 0700 ~/.config/iormesh ~/.minisign
-minisign -G -p ~/.config/iormesh/minisign.pub -s ~/.minisign/iormesh.key
+mkdir -p -m 0700 ~/.iormesh ~/.minisign
+minisign -G -p ~/.iormesh/minisign.pub -s ~/.minisign/iormesh.key
 chmod 600 ~/.minisign/iormesh.key
 ```
 

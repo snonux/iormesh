@@ -38,7 +38,8 @@ iormeshctl deploy app1 app2
 ```
 
 Per host, deploy checks that `rsync` and `systemd-run` are there,
-verifies the build against the pinned key, stages it, runs
+verifies the build against the pinned key, stages it in
+`/opt/iormesh/staging`, runs
 `sudo -n /opt/iormesh/bin/iormesh upgrade` (a no-op for the same
 bytes), pushes the agent jar when a project uses it, and starts
 each project as the transient unit `iormesh-<project>.service`.
@@ -131,7 +132,7 @@ listens on TCP port 8443` (run on Rocky 9.9, task 4k4). For a
 server that restarts on its own, that line comes back each time
 the deploy lands in the gap: register it by `-pattern` instead
 ([chapter 4](04-register-bootstrap.md#choosing-the-target)):
-in `~/.config/iormesh/servers.yaml`, replace the project's
+in `~/.iormesh/servers.yaml`, replace the project's
 `listen_port: N` under `target:` with `pattern: '…'` and deploy
 again (a changed target, like changed flags, starts the session
 anew). Look it up in

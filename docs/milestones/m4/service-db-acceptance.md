@@ -65,40 +65,36 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   collected segment) and reads the projects it built back
   through `Filter.Projects`, so a cross-project connection is
   one edge, counted once.
-- **Cleanup (`rm`)**: removes the host from the registry and
-  tears down the deployment on it — `sudo iormesh uninstall`
-  stops every session and removes `/opt/iormesh` (binary and
-  traces), then the tmpfiles lines `iormeshctl bootstrap`
-  installed (decision #55). Trace files are synced off first (rsync, same as
-  collect), so `rm` never destroys uncollected traces unless
-  the operator says so with `-force`; an unreachable host
-  warns and only drops the host (or the `-project`) from the
-  registry — its tracer and traces stay on it, and deploy's
-  record keeps the dropped projects as tombstones so a later
-  `rm` of the host still collects them.
-  Built (task eb4, `internal/ctl/rm.go`): per removed project
-  a live session is stopped first (`sudo iormesh stop`, which
-  publishes its last segment and now fails when `state.json`
-  does not say `ended` — a run SIGKILLed after the stop
-  timeout left its minute unpublished), then collected.
-  `uninstall` runs only when the host leaves the registry
-  (`rm HOST`, or its last project), and first every other
-  project directory under `/opt/iormesh/traces` that the
-  registry or deploy's record (tombstones included) lists for
-  the host is stopped and collected too. A directory neither
-  lists (started by hand, or named by a compromised server)
-  is not collected (task hi4): the server never picks the
-  store's project.
-  Then any segment file still in a `ready/` or active —
-  an unlisted project's included — refuses the uninstall,
-  naming it.
-  The registry changes only after all of that succeeded — a
-  failed or unclean stop, a failed sync, a remote check that
-  fails other than with "no" (exit status 1; ssh's 255 is a
-  failure), leftovers, or a failed uninstall leave it as it
-  was. `-force` turns an unclean stop and leftovers into
-  warnings and uninstalls, losing them. A host without the
-  installed tracer is just unregistered.
+- **Cleanup (`rm`)**: removes the host from the registry and tears
+  down the deployment on it — `sudo iormesh uninstall` stops every
+  session and removes what iormesh made in its home,
+  `/opt/iormesh` (binary, traces, spool; decision #79). Trace
+  files are synced off first (rsync, same as collect), so `rm`
+  never destroys uncollected traces unless the operator says so
+  with `-force`; an unreachable host warns and only drops the host
+  (or the `-project`) from the registry — its tracer and traces
+  stay on it, and deploy's record keeps the dropped projects as
+  tombstones so a later `rm` of the host still collects them.
+  Built (task eb4, `internal/ctl/rm.go`): per removed project a
+  live session is stopped first (`sudo iormesh stop`, which
+  publishes its last segment and now fails when `state.json` does
+  not say `ended` — a run SIGKILLed after the stop timeout left
+  its minute unpublished), then collected. `uninstall` runs only
+  when the host leaves the registry (`rm HOST`, or its last
+  project), and first every other project directory under
+  `/opt/iormesh/traces` that the registry or deploy's record
+  (tombstones included) lists for the host is stopped and
+  collected too. A directory neither lists (started by hand, or
+  named by a compromised server) is not collected (task hi4): the
+  server never picks the store's project. Then any segment file
+  still in a `ready/` or active — an unlisted project's included —
+  refuses the uninstall, naming it. The registry changes only
+  after all of that succeeded — a failed or unclean stop, a failed
+  sync, a remote check that fails other than with "no" (exit
+  status 1; ssh's 255 is a failure), leftovers, or a failed
+  uninstall leave it as it was. `-force` turns an unclean stop and
+  leftovers into warnings and uninstalls, losing them. A host
+  without the installed tracer is just unregistered.
 - **No management plane**: every tracer flag and feature is
   reachable through its own CLI, and `iormeshctl` composes
   those commands over plain SSH (later `kubectl exec` in the

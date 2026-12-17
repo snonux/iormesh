@@ -159,7 +159,8 @@ Part of [Following local peers](../following.md), in
     sessions do not follow. The owner answered yes (2026-11-30,
     task yq4): a setting per server only root can change, off by
     default. *Answered by #59 (task yq4, 2026-12-05):* root allows
-    it in the root-owned file `/etc/iormesh/confined-follow-local`;
+    it in the root-owned file `/etc/iormesh/confined-follow-local`
+    (since #79 `/opt/iormesh/etc/confined-follow-local`);
     without it, or with a file or path that fails #59's checks,
     this bullet holds unchanged. With it, a confined session
     follows as a plain run does, `-follow-local=false` still opts
@@ -360,7 +361,8 @@ Part of [Following local peers](../following.md), in
     nothing and says so once. No capability is added. Explicit
     targets never wait for the lock. *Built as [#55](claims.md)
     (task qq4):* `target_map` and `follow_map` are the claims, the
-    lock is `/run/iormesh/follow.lock`, and a tracer that follows
+    lock is `/run/iormesh/follow.lock` (since #79
+    `/opt/iormesh/run/follow.lock`), and a tracer that follows
     under another lock file makes the session follow nothing.
   - **An explicit session is not harmed.** It may trace a process
     another session follows, as overlapping explicit sessions do,

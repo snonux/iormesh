@@ -43,7 +43,7 @@ guide](../../implementation.md).
     traces with the unchanged merge and checks the joined result
     against `testdata/clusterip.golden`.
 12. `internal/routemap` (#15): the static map first —
-    `~/.config/iormesh/routes.yaml`, loaded with the registry's
+    `~/.iormesh/routes.yaml`, loaded with the registry's
     ownership and mode checks (`federate.ReadPrivate`); built by
     task xb4 (placeholders):
 

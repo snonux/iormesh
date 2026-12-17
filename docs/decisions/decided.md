@@ -18,7 +18,8 @@ Each part is its own file; open only the one you need.
   refuses, and ensure skips, hosts that share a machine-id, #77
   cloned hosts get a host identity from the controller, from the
   machine-id and the hostname, #78 iormesh handles no sudoers file;
-  the SSH user has sudo without a password.
+  the SSH user has sudo without a password, #79 one directory,
+  `IORMESH_HOME`, holds everything.
 - [Test workload and overhead budget](decided/workload-overhead.md)
   — #5 test workload scope, #25 tracer overhead and volume budget,
   #66 the held queue is bounded, #72 a run can leave the file

@@ -63,24 +63,43 @@ version: grep for its fixed part.
 | `registry: host not registered: … (iormeshctl add it first)` | `bootstrap`, `deploy`, `collect` and `status` act only on registered hosts. `iormeshctl add` it, or check the spelling against `iormeshctl list`. |
 | `registry: file or directory not private to its owner: … has mode … (no … bits allowed)` | The registry or its directory is writable by others, or owned by another user: `chmod go-w` it. iormeshctl refuses rather than repairs it, since the registry decides where your key goes. |
 | `iormeshctl: usage: -pattern after HOST: iormeshctl flags go before HOST, and the registry entry sets the tracer's` | `add -project … -pattern … HOST [TRACER-FLAG...]`: `-project`, `-pattern`, `-listen-port` and `-registry` belong before HOST. |
-| `trace store: … has mode …, writable by others (chmod go-w)` | The local store (`~/.local/share/iormesh/traces`) must be yours alone. |
+| `trace store: … has mode …, writable by others (chmod go-w)` | The local store (`~/.iormesh/store`) must be yours alone. |
 
 ## Bootstrap
 
 | Message contains | Meaning and fix |
 |---|---|
 | `sudo -n failed (…): iormesh needs the SSH user to have sudo without a password and changes no sudoers file itself; …` | `ops` needs a password for sudo, and ssh runs without a terminal to type it in. The host's administrator allows `ops` sudo without one; iormesh assumes it and never writes a sudoers file (decision #78). Check with `ssh HOST sudo -n true`. |
-| `/etc/tmpfiles.d/iormesh.conf already exists: the host is bootstrapped, iormeshctl deploy upgrades it` | That file is the last one bootstrap installs. Deploy instead; to start over, `iormeshctl rm HOST` (it removes the file) and add the host again. One laid down by hand stays; remove it with `sudo rm /etc/tmpfiles.d/iormesh.conf`. |
+| `/opt/iormesh/bin/iormesh already exists: the host is bootstrapped, iormeshctl deploy upgrades it` | The tracer is the last file bootstrap installs. Deploy instead; to start over, `iormeshctl rm HOST` (it uninstalls) and add the host again. |
+| a step fails at `check that bin/ and etc/ are root's alone` | The home's `bin/` or `etc/` was there already and is another user's, writable by others or a symlink. Fix its owner and mode, or name another directory (`add -home`, decision #79). |
 | `-arch …: the host is …` | `-apply` reads the arch from the host; drop the flag or fix it. |
 | `flag provided but not defined: -user` | Up to 0.5.0 `-user` named the user of a sudoers rule. There is no rule any more (decision #78): drop the flag. |
-| `pinned key: open …: no such file or directory` | No pinned key at `~/.config/iormesh/minisign.pub` (or at `-key`). Make or copy it ([build.md](build/signing-releases.md#signing)). |
-| a printed step fails with `upgrade: unsafe file: …/.iormesh/staging/iormesh-linux-… is owned by uid N, not by the caller` | The steps ran in a root shell (`sudo -i`, `su -`), so sudo was called by root while the staged build belongs to the SSH user. Run them as the SSH user; the steps before it are safe to repeat. |
-| `transport: control socket path under … would be N bytes, over the 104 a unix socket allows` | Not bootstrap's own: every ssh iormeshctl runs shares a control socket under `$XDG_CACHE_HOME/iormesh/ssh` (default `~/.cache`), and a long home path does not fit a unix socket. Point `XDG_CACHE_HOME` at a shorter directory. |
+| `pinned key: open …: no such file or directory` | No pinned key at `~/.iormesh/minisign.pub` (or at `-key`). Make or copy it ([build.md](build/signing-releases.md#signing)). |
+| a printed step fails with `upgrade: unsafe file: …/staging/iormesh-linux-… is owned by uid N, not by the caller` | The steps ran in a root shell (`sudo -i`, `su -`), so sudo was called by root while the staged build belongs to the SSH user. Run them as the SSH user; the steps before it are safe to repeat. |
+| `transport: control socket path under … would be N bytes, over the 104 a unix socket allows` | Not bootstrap's own: every ssh iormeshctl runs shares a control socket in `~/.iormesh/ssh` (`$IORMESH_HOME/ssh`) or, where that path is too long for a unix socket, in `$XDG_CACHE_HOME/iormesh/ssh` (default `~/.cache`). Both are too long: point one of the two variables at a shorter directory. |
 | a printed step fails with `install layout: …` | The tracer's own `upgrade` check refused the layout: `/opt` or `/opt/iormesh` is not root's or is writable by others. Fix the ownership; nothing after that step ran. |
 
 With `-apply`, a failed step ends in `…; stopped here, nothing
-undone`. Until `/etc/tmpfiles.d/iormesh.conf` is in place a rerun
-starts over.
+undone`. Until the tracer, the last file, is in place a rerun starts
+over; after that, `iormeshctl deploy` goes on.
+
+## One directory: IORMESH_HOME
+
+Everything of the tracer is in `/opt/iormesh`, everything of
+iormeshctl in `~/.iormesh` (decision #79; up to 0.5.0 they used
+other places as well).
+
+| Message contains | Meaning and fix |
+|---|---|
+| `the controller's files are still where releases up to 0.5.0 kept them; move them, then run the command again: …` | Files are missing in `~/.iormesh` (or `$IORMESH_HOME`) that are still in `~/.config/iormesh` or `~/.local/share/iormesh`. Stop an `ensure` timer, then run the `mkdir` and `mv` commands printed; iormeshctl moves nothing itself. |
+| `flag -spool /run/iormesh/spool/…: the spools moved (decision #79): use -spool …` | The registry entry names the old spool. Put the printed value into its `flags:` in `servers.yaml`. A JVM whose `-javaagent` option (a `JAVA_TOOL_OPTIONS` drop-in) says `spool=/run/iormesh/spool/…` needs the new path there too, and a restart; until then it runs without the agent. |
+| `home "…": is a system directory; …`, `want an absolute path of …` | `add -home` and `IORMESH_HOME` take a directory of iormesh's own, e.g. `/srv/iormesh`. |
+| `registry: … has its home in …` | `add -home` named another home than the host has. To move it, `iormeshctl rm HOST`, then `add -home` and `bootstrap`. |
+| `IORMESH_HOME is …, but … is the tracer installed in …` | Through sudo an installed tracer works only on its own home. Run the one the message names. |
+| `label … bin_t, without which SELinux keeps systemd from running it: …` | The host's home is not `/opt/iormesh` and SELinux is on; `upgrade` could not label the tracer. Run the `chcon` it prints as root, then deploy again. If a `restorecon` keeps undoing it, name the path in the policy: `semanage fcontext -a -t bin_t 'DIR/bin/iormesh'`. |
+| `the JVM's user cannot reach the agent's files: uid N is shut out by … (mode 0700)` | The host's home lies in a directory the JVM's user may not enter, so it could not load the jar or write its ring. Set the host's home to `/opt/iormesh` (`rm`, `add` without `-home`, `bootstrap`), or trace without `-spool` and `-agent`. iormesh does not change that directory's mode. |
+| `warning: a JVM of another user gets no Java stacks: …` | The same, said at `start` before any JVM is known. |
+| `iormesh: left …: it holds files that are not iormesh's` | `uninstall` removes only what iormesh made. Look at the rest and delete it yourself. |
 
 ## Signatures and pinned keys
 
@@ -127,7 +146,7 @@ starts over.
 | `iormesh-….service ended at once (…)` | The run attached and ended immediately; the reason is in parentheses (`disk_limit`: the disk is already over the limit, see below). |
 | `iormesh-….service has not attached after …; it keeps running` | Attaching is slow (many processes, a large `-agent` load). Check `iormeshctl status` again shortly. |
 | `iormesh-….service is already …; stop it first (flags change by stop and start)` | A standalone `iormesh start` over a live session of the same project. `sudo iormesh stop -project P` first. |
-| `SELinux is enforcing and … is labelled …: systemd may not exec a binary outside a bin_t or usr_t path` | A standalone `start` of a binary under `/root` or a home directory. Install it under `/usr/local/bin` or `/opt` and `restorecon` it. Deployed tracers live in `/opt/iormesh/bin` and are not affected. |
+| `SELinux is enforcing and … is labelled …: systemd may not exec a binary outside a bin_t or usr_t path` | A standalone `start` of a binary under `/root` or a home directory. Install it under `/usr/local/bin` or `/opt` and `restorecon` it. Deployed tracers live in `/opt/iormesh/bin` and are not affected; in another home, `upgrade` labels the binary `bin_t` (see [One directory](#one-directory-iormesh_home)). |
 
 ## A port session after a restart
 
@@ -180,7 +199,7 @@ execs `java`, a restarted `-listen-port` owner — is tried every
 
 | Message contains | Meaning and fix |
 |---|---|
-| `no Java attribution for pid …: … dynamic agent loading is disabled in the target JVM (start it with -XX:+EnableDynamicAgentLoading, or use -javaagent)` | The JVM was started with `-XX:-EnableDynamicAgentLoading`. Start it with `-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/run/iormesh/spool/<project>` instead ([java-attach.md](java-attach/deploy.md#on-hosts-iormeshctl-deploys-to)). |
+| `no Java attribution for pid …: … dynamic agent loading is disabled in the target JVM (start it with -XX:+EnableDynamicAgentLoading, or use -javaagent)` | The JVM was started with `-XX:-EnableDynamicAgentLoading`. Start it with `-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/opt/iormesh/spool/<project>` instead ([java-attach.md](java-attach/deploy.md#on-hosts-iormeshctl-deploys-to)). |
 | `the JVM runs with -XX:+DisableAttachMechanism` | No live attach possible: use `-javaagent`. |
 | `the JVM has no SIGQUIT handler (still starting, or -Xrs)` | Started with `-Xrs`, or attached too early: use `-javaagent`. |
 | `the JVM is in another PID namespace than the tracer` | A containerised JVM seen from the host. Trace it from inside the pod ([kubernetes.md](kubernetes.md)). |
@@ -191,7 +210,7 @@ execs `java`, a restarted `-listen-port` owner — is tried every
 | `pid …: its JVM exited while the agent was loading (its events from before the exit may still carry Java attribution)` | The JVM ended while the load ran (the attach socket closed without a reply, and the process is gone). Nothing to fix; events it sent earlier keep their attribution. |
 | `64 processes wait for the agent already; pid … gets no agent, nor does any other process exec'd before one of them is done (start them with -javaagent)` | An exec storm filled the late-attach queue. The processes exec'd until a slot frees get no agent; later ones are tried again. Start such JVMs with `-javaagent`. |
 | `agent loaded into pid …; its I/O before now stays unattributed` | Not an error: live attach never sees what happened before it — for a late JVM, its start-up, up to 30 s after its exec. An accepted limit iormesh does not close for you: give a JVM whose start matters `-javaagent`, e.g. a systemd drop-in setting `JAVA_TOOL_OPTIONS` that you add to the app's unit ([java-attach.md](java-attach/deploy.md#a-late-jvms-start-up)). |
-| `iormesh-agent: disabled: …` (the JVM's own stderr, e.g. its unit's journal) | A JVM started with `-javaagent` found no usable spool — typically no session of the project has run since boot, so `/run/iormesh/spool/<project>` does not exist yet, or a hardened unit cannot write it. It runs on without the agent; the next session's `-agent` loads it live. See [java-attach.md](java-attach/deploy.md#a-late-jvms-start-up). |
+| `iormesh-agent: disabled: …` (the JVM's own stderr, e.g. its unit's journal) | A JVM started with `-javaagent` found no usable spool — typically no session of the project has run since boot, so `/opt/iormesh/spool/<project>` does not exist yet, or a hardened unit cannot write it. It runs on without the agent; the next session's `-agent` loads it live. See [java-attach.md](java-attach/deploy.md#a-late-jvms-start-up). |
 | `agent loaded into pid …, but it wrote no ring …: either the JVM had the agent already, with another spool, whose ring is looked for among its mappings, or no Java attribution (its reason, iormesh-agent: …, is on the JVM's stderr)` | Either another session (or a `-javaagent` with another `spool=`) loaded the agent first: then `java agent of pid … joined` follows once its ring is found ([java-attach/sessions.md](java-attach/sessions.md#another-sessions-ring)). Or the agent loaded but did not start (an unsupported JDK, an unwritable spool): the JVM's own stderr says why. |
 | `java ring, pid … (tried again at each poll): … another session reads the ring` | Another session reads this JVM's ring: this one waits, without Java attribution, until that session ends or, if it only follows the JVM, hands it over within a tick (decision #58). |
 | `java ring of pid … handed over to the session that traces it as a target (decision #58)` | Not an error: this session only follows the JVM, and another session targets it, so that one reads the ring. This session's later events of the JVM are unattributed, counted as `handed over N` in its summary. |
@@ -272,11 +291,11 @@ so a timer never loops on a full disk
 | `STATE none`, `no session: never started here` | The project is registered but deploy never started it on that host. |
 | `the tracer died without its end: its active minute was not published` | The tracer was killed (OOM at `MemoryMax`, a crash, power loss). `ensure` starts it again. |
 | `not following local peers: inside a container (… is set` or `… exists) unless -follow-local asks for it` | The run saw a sign of a container (`KUBERNETES_SERVICE_HOST`, the variable `container`, `/.dockerenv`, `/run/.containerenv`), where following is off by default (decision #45). Add `-follow-local` to follow there ([trace-scope.md](trace-scope.md#following-local-peers)). In a pod the line says `not in a pod`, or names `IORMESH_FOLLOW_LOCAL`. |
-| `not following local peers: under start or sudo only if root allows it in /etc/iormesh/confined-follow-local (…)` | A deployed (confined) session follows only where the server's root wrote `on` into that file (decision #59); the parenthesis names what is missing or wrong (`the file is missing`, `… is writable by group or others`, `the file is a symlink`, …). Root fixes or writes the file, then deploy again ([security/sudoers.md](security/sudoers.md)). `-follow-local is not allowed under start or sudo` is the same refusal for a flag that turns following on. |
+| `not following local peers: under start or sudo only if root allows it in /opt/iormesh/etc/confined-follow-local (…)` | A deployed (confined) session follows only where the server's root wrote `on` into that file (decision #59); the parenthesis names what is missing or wrong (`the file is missing`, `… is writable by group or others`, `the file is a symlink`, …). Root fixes or writes the file, then deploy again ([security/sudoers.md](security/sudoers.md)). `-follow-local is not allowed under start or sudo` is the same refusal for a flag that turns following on. |
 | `not following pid N: another iormesh session traces it` | Another live session on the host traces that process, as a target or a followed one; this session leaves it to that one (decision #55). Its connections to your targets stay `unresolved` in this trace and are in the other's. |
 | `not following pid N: still waiting after 5s for its fork record or exec verdict` | The kernel already had an entry for the peer, so the session waited for the record that tells it what the process is; it never came within 25 ticks (a lost record, or a busy ring), and the session stopped trying to take that peer on. A loss on the ring has its own `drop` event. |
 | `not following UDP flow A - B of pid N: … no connect ties the two UDP sockets` | Neither socket of the flow is connected to the other, so nothing in the kernel names the peer (decision #56): connect the client's socket (`connect(2)`, Go's `net.Dial("udp", …)`) to have it followed. Other reasons on such a line are TCP's: a second process the kernel may pick, or NAT not ruled out. |
-| `following no new local peer for now: cannot see what other iormesh sessions trace: …` | The session cannot tell what other sessions trace, so it takes no new peer on; its targets are traced as always, and `following local peers again` says when it can look again (decision #55). The reason follows: an unsafe `/run/iormesh/follow.lock` (not a regular file of root's with mode 0600 in a directory only root can write: remove it, `iormeshctl bootstrap` makes it at boot), `follows without this session's lock file` (a session in another mount namespace, or an older iormesh, follows on the host: stop one), or `no tracer it can see holds map …` (a session in a PID namespace above this one, or one still exiting). |
+| `following no new local peer for now: cannot see what other iormesh sessions trace: …` | The session cannot tell what other sessions trace, so it takes no new peer on; its targets are traced as always, and `following local peers again` says when it can look again (decision #55). The reason follows: an unsafe `/opt/iormesh/run/follow.lock` (not a regular file of root's with mode 0600 in a directory only root can write: remove it, the next session makes it), `follows without this session's lock file` (a session in another mount namespace, of another home, or of a release up to 0.5.0, whose lock was in `/run/iormesh`, follows on the host: stop one), or `no tracer it can see holds map …` (a session in a PID namespace above this one, or one still exiting). |
 
 ## Loss and ring drops
 

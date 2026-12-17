@@ -76,7 +76,7 @@ iormeshctl show [summary|services|edges|health] [-project P]... [-json]
   is the one thing a server cannot choose, so each host identity
   (host id, FQDN) is tied to one directory. The first build pins
   each directory to the identity it saw
-  (`~/.local/share/iormesh/hosts.json`, 0600, never
+  (`~/.iormesh/hosts.json`, 0600, never
   overwritten; a host reinstalled under the same registry name
   needs its entry removed by hand). Bad, then: a segment whose
   host id is not its session's; a session whose directory is

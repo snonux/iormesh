@@ -20,9 +20,9 @@ Run for this guide (scratch registry):
 
 ```text
 $ iormeshctl add -project shop -pattern 'java -jar */shop.jar*' app1 -duration 8h
-added app1 project shop (/home/you/.config/iormesh/servers.yaml)
+added app1 project shop (/home/you/.iormesh/servers.yaml)
 $ iormeshctl add -project billing -listen-port 8443 app2 -duration 8h
-added app2 project billing (/home/you/.config/iormesh/servers.yaml)
+added app2 project billing (/home/you/.iormesh/servers.yaml)
 $ iormeshctl list
 KIND  TARGET  PROJECT  TRACES                         FLAGS         NOTE
 host  app1    shop     pattern java -jar */shop.jar*  -duration 8h  -
@@ -90,17 +90,16 @@ it as it is; deleting it is a fix for a renamed clone
   the server itself, not through iormeshctl:
 
   ```
-  sudo install -d -m 0755 -o root -g root /etc/iormesh
-  echo on | sudo tee /etc/iormesh/confined-follow-local >/dev/null
+  echo on | sudo tee /opt/iormesh/etc/confined-follow-local >/dev/null
   ```
 
   From the next deploy on, its sessions follow as a plain run
   does, and `iormesh start` says `following local peers (root
   allows it under start or sudo:
-  /etc/iormesh/confined-follow-local; -follow-local=false turns it
+  /opt/iormesh/etc/confined-follow-local; -follow-local=false turns it
   off)`. That lets a deployed session trace any user's processes
   that talk to its targets and, with `-agent`, load the agent into
-  their JVMs. `sudo rm /etc/iormesh/confined-follow-local` turns it
+  their JVMs. `sudo rm /opt/iormesh/etc/confined-follow-local` turns it
   off again. The file must be root's alone, as must the directories
   above it; anything else counts as off, and the start line says
   why ([sudoers](../security/sudoers.md)). To keep a project from
@@ -133,7 +132,7 @@ it as it is; deleting it is a fix for a renamed clone
 
   ```text
   $ iormeshctl add -project edge -pattern '*/edge-proxy*' app1 -duration 8h -no-trace-families=file
-  added app1 project edge (/home/you/.config/iormesh/servers.yaml)
+  added app1 project edge (/home/you/.iormesh/servers.yaml)
   $ iormeshctl list
   KIND  TARGET  PROJECT  TRACES                 FLAGS                                 NOTE
   host  app1    edge     pattern */edge-proxy*  -duration 8h -no-trace-families=file  -
@@ -185,39 +184,35 @@ hashes cut; for an arm64 host add `-arch arm64`):
 
 ```text
 # iormeshctl bootstrap app1: the first install of the tracer (decision #1 in docs/decisions.md).
-# Verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.5.0 against the pinned key, sha256 1509a48f….
+# Verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.5.0 against the pinned key, sha256 1edb2d87….
 # The build is for iormesh-linux-amd64 (-arch).
 #
-# On the controller:
-ssh app1 mkdir -p -m 0700 .iormesh/staging
-scp dist/iormesh-linux-amd64 dist/iormesh-linux-amd64.minisig app1:.iormesh/staging/
+# On the controller (sudo on app1 must need no password):
+# create /opt/iormesh with bin/ and etc/, and staging/, the SSH user's 0700
+ssh app1 'sudo mkdir -p -m 0755 /opt/iormesh /opt/iormesh/bin /opt/iormesh/etc && sudo install -d -o "$(id -u)" -g root -m 0700 /opt/iormesh/staging'
+scp dist/iormesh-linux-amd64 dist/iormesh-linux-amd64.minisig app1:/opt/iormesh/staging/
 #
-# On app1, as the SSH user, not in a root shell (sudo must need no password):
-printf '%s\n' 'untrusted comment: minisign public key: …' … > ~/.iormesh/staging/minisign.pub
+# On app1, as the SSH user, not in a root shell:
+printf '%s\n' 'untrusted comment: minisign public key: …' … > /opt/iormesh/staging/minisign.pub
+# check that bin/ and etc/ are root's alone
 …
-# create /opt/iormesh, bin/ and etc/, root's 0755
-sudo install -d -o root -g root -m 0755 /opt/iormesh /opt/iormesh/bin /opt/iormesh/etc
-…
+# move the tracer into place at /opt/iormesh/bin/iormesh
+sudo mv -f -T /opt/iormesh/bin/.iormesh.new /opt/iormesh/bin/iormesh
 # the installed tracer re-verifies the build against its root-owned key and checks the layout (same bytes: a no-op)
-sudo /opt/iormesh/bin/iormesh upgrade ~/.iormesh/staging/iormesh-linux-amd64
-…
-# make the following sessions' lock file now
-sudo systemd-tmpfiles --create /etc/tmpfiles.d/iormesh.conf
+sudo -n /opt/iormesh/bin/iormesh upgrade /opt/iormesh/staging/iormesh-linux-amd64
 # sudo runs the installed tracer without a password
 sudo -n /opt/iormesh/bin/iormesh status
 ```
 
-The cut part installs the tracer, the key and
-`/etc/tmpfiles.d/iormesh.conf`, each through a temporary name and a
-SHA-256 check against the laptop's. The tmpfiles lines make the
-lock file of sessions that follow local peers at every boot
-([decisions #55](../decisions/decided/following/claims.md)).
+The cut part installs the key and then the tracer, each through a
+temporary name and a SHA-256 check against the laptop's. Nothing is
+installed outside `/opt/iormesh` (decision #79).
 
 These are the whole install. You can run them by hand instead of
 `-apply`: the controller lines from the directory you ran bootstrap
 in, the rest on the host as `ops`, not in a root shell (`sudo -i`).
-There `~` is root's home, and the `upgrade` step refuses the staged
-build (`unsafe file: … is owned by uid 1000, not by the caller`).
+There the `upgrade` step refuses the staged build (`unsafe file: …
+is owned by uid 1000, not by the caller`).
 
 ### Run them over SSH
 
@@ -226,8 +221,9 @@ iormeshctl bootstrap -apply app2
 ```
 
 It reads the arch from the host. Run on Rocky 9.9 (task 4k4; the
-host `iom2`; the sudoers steps that version still had are left out,
-and the line before the status is today's wording):
+host `iom2`; the steps for files outside `/opt/iormesh` that version
+still had are left out, the line before the status is today's
+wording, and today the key goes first and the tracer last):
 
 ```text
 $ iormeshctl bootstrap -apply iom2
@@ -251,8 +247,52 @@ status`, ran without a password prompt and, with no session yet,
 printed `iormesh: no sessions`.
 
 A failed step ends with `…; stopped here, nothing undone`; until
-`/etc/tmpfiles.d/iormesh.conf`, the last file installed, is in
-place a rerun starts over.
+`/opt/iormesh/bin/iormesh`, the last file installed, is in place a
+rerun starts over. After that `deploy` goes on: its own `upgrade`
+reports what is still wrong.
+
+### Another directory on a host
+
+Everything iormesh has on a host is in its **home**, `/opt/iormesh`:
+the tracer, its key, the agent jar, the traces, the agents' spool,
+root's setting, a lock and the staged files. Where that partition is
+too small or not yours to use, name another directory **before** HOST
+when you first add the host:
+
+```sh
+iormeshctl add -project billing -listen-port 8443 -home /home/ops/iormesh app2 -duration 8h
+iormeshctl bootstrap -apply app2
+```
+
+`list` shows it, and every later command reads it from the registry
+(`home:`). Run for this guide (scratch registry, 2026-12-17):
+
+```text
+$ iormeshctl list
+KIND  TARGET  PROJECT  TRACES                         FLAGS         NOTE
+host  app1    shop     pattern java -jar */shop.jar*  -duration 8h  -
+host  app2    billing  listen-port 8443               -duration 8h  home /home/ops/iormesh
+```
+
+- The path is absolute, of `[A-Za-z0-9._/-]`, and no system
+  directory. It may lie in a home directory.
+- On the host, run the tracer by its path, `sudo
+  /home/ops/iormesh/bin/iormesh status`: it knows the home it is
+  installed in. (`IORMESH_HOME` says it too, but sudo drops it:
+  `sudo env IORMESH_HOME=DIR DIR/bin/iormesh …`.)
+- With the Java agent, keep `/opt/iormesh`: home directories are
+  closed to the JVMs of other users
+  ([chapter 8](08-java-query.md#turn-on-the-java-agent)).
+- Under SELinux, bootstrap and deploy label the tracer `bin_t`, or
+  systemd could not run it. This has not been tested on a real el9
+  host yet; a `restorecon` on the directory undoes it until the next
+  upgrade.
+- Under the SSH user's own directory, root's files are safe from
+  other users, not from the SSH user, who has all of sudo anyway
+  ([sudoers](../security/sudoers.md#another-home)).
+- To move a host that is already installed, `iormeshctl rm HOST`
+  first (it collects, then uninstalls), then `add -home DIR` and
+  bootstrap again. `add` refuses another home for a registered host.
 
 **If not:**
 
@@ -262,15 +302,15 @@ place a rerun starts over.
 | `pinned key: open …/minisign.pub: no such file or directory` | make or copy the key ([chapter 3](03-release.md)) |
 | `local build, nothing pushed: … signature verification failed: …` | sign the `-dist` directory again with the pinned key's secret half ([chapter 3](03-release.md)) |
 | `sudo -n failed (…): iormesh needs the SSH user to have sudo without a password …` | the host owner grants it; iormesh changes no sudoers file |
-| `/etc/tmpfiles.d/iormesh.conf already exists: …` | the host is bootstrapped: go on with `deploy` |
+| `/opt/iormesh/bin/iormesh already exists: …` | the host is bootstrapped: go on with `deploy` |
 | `upgrade: unsafe file: … is owned by uid 1000, not by the caller` | the printed steps ran in a root shell: run them as `ops` |
-| `transport: control socket path under … would be N bytes, over the 104 a unix socket allows` | your home (or `$XDG_CACHE_HOME`) path is too long for ssh's control socket: point `XDG_CACHE_HOME` at a shorter directory |
+| `transport: control socket path under … would be N bytes, over the 104 a unix socket allows` | your home path is too long for ssh's control socket: point `IORMESH_HOME` or `XDG_CACHE_HOME` at a shorter directory |
 
 The rest are in [troubleshooting.md](../troubleshooting.md#bootstrap).
 
 Reference: [decisions.md](../decisions.md) #1 (how the install is
-checked) and #78 (no sudoers file), [security.md](../security.md)
-(what the tracer does under sudo).
+checked), #78 (no sudoers file) and #79 (one directory),
+[security.md](../security.md) (what the tracer does under sudo).
 
 ---
 

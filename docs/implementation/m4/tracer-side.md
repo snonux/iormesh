@@ -13,7 +13,7 @@ install the only thing iormeshctl runs with sudo):
 | `stop`      | `systemctl stop` of that unit: SIGTERM, last segment, end |
 | `status`    | the unit's state plus `<trace-dir>/<project>/state.json` |
 | `upgrade F` | verifies staged binary `F`, replaces itself (#1, #28) |
-| `uninstall` | stops every unit, removes `/opt/iormesh`, then bootstrap's tmpfiles lines (marker line only) |
+| `uninstall` | stops every unit, then removes what iormesh made in its home (`/opt/iormesh`), and the home if that empties it (#79) |
 
 Built by task 9b4 (`internal/cli`: `start.go`, `control.go`,
 `systemd.go`, `state.go`):
@@ -22,7 +22,7 @@ Built by task 9b4 (`internal/cli`: `start.go`, `control.go`,
 // unitArgs is systemd-run's argv. --service-type=exec makes systemd-run
 // return only once the binary is exec'd; --collect lets a failed unit
 // vanish, its state.json and journal keeping what happened.
-func (cfg startConfig) unitArgs(self string) []string {
+func (cfg startConfig) unitArgs(self string, h tracerHome) []string {
     return append([]string{
         "--unit=" + cfg.unit, // iormesh-<project>.service
         "--description=iormesh tracer, project " + cfg.run.project,
@@ -32,6 +32,7 @@ func (cfg startConfig) unitArgs(self string) []string {
         "--property=MemoryMax=" + cfg.memoryMax, // 1G
         "--property=KillSignal=SIGTERM",
         "--property=TimeoutStopSec=" + seconds(stopTimeout), // 30s
+        "--setenv=IORMESH_HOME=" + string(h.Home),           // #79
         "--", self, "run",
     }, cfg.runArgs...)
 }
@@ -51,7 +52,7 @@ func (cfg startConfig) unitArgs(self string) []string {
   applied to the installed binary's `run` under sudo): no
   `-out`, `-cpuprofile` or `-ready`, `-trace-dir` only
   `/opt/iormesh/traces` (where `state.json` lives too), `-spool`
-  only `/run/iormesh/spool/<project>`, `-ready-owner` only the
+  only `/opt/iormesh/spool/<project>`, `-ready-owner` only the
   sudo caller, no `$` in a forwarded value
   ([security.md](../../security.md)). A live unit for the project is
   refused — flags change by stop and start (#19) — and a failed

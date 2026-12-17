@@ -159,7 +159,7 @@ patch includes the prepare patch.
 ### The registry: `k8s:` and `pods:`
 
 Pods are registered by hand in the same registry file as
-servers (`~/.config/iormesh/servers.yaml`, 0600). `iormeshctl
+servers (`~/.iormesh/servers.yaml`, 0600). `iormeshctl
 add` registers only hosts. The shape is #18's and still
 provisional:
 
@@ -219,6 +219,12 @@ pods:
   with `=`, as one list element. Mesh expansion hands a pod's
   flags to no host: a pod's traces propose no peer, and `expand`
   enrolls no pod (decision #74).
+- **Paths.** The one directory of decision #79 does not apply in a
+  pod: the tracer writes to the pod's data volume
+  (`/opt/iormesh/data` there) and stages the agent in an app
+  container's `/tmp`, as the manifests and `iormeshctl` set it, and
+  `add -home` is for hosts. Its following sessions' lock is in the
+  tracer container's own `/opt/iormesh/run`.
 - **Java attribution.** In the scratch image the agent jar is at
   `/opt/iormesh/lib/iormesh-agent.jar`, and the spool goes on the
   emptyDir, as in the example. The tracer stages both inside the

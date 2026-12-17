@@ -35,7 +35,7 @@ requirement, limit and error.
    ([kubernetes.md](../kubernetes.md#prepare-the-pods-both-modes)).
 4. **Register** — add the `k8s:` defaults, the cluster and a pod
    entry (by pod name or label selector) to
-   `~/.config/iormesh/servers.yaml`
+   `~/.iormesh/servers.yaml`
    ([kubernetes.md](../kubernetes.md#the-registry-k8s-and-pods)).
    A pod entry is named on the command line as
    `<cluster>/<namespace>/<pod>` or

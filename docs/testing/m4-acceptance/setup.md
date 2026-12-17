@@ -23,7 +23,7 @@ The controller (Linux or macOS):
   inside it):
 
   ```sh
-  minisign -G -p ~/.config/iormesh/minisign.pub \
+  minisign -G -p ~/.iormesh/minisign.pub \
               -s ~/.minisign/iormesh.key
   ```
 
@@ -99,8 +99,7 @@ Each host (two machines, Linux, x86_64 or aarch64):
   file (decision #78).
   `/opt` itself must be root-owned and not writable by others
   (the steps' `upgrade` check refuses otherwise). The run's `rm`
-  uninstalls `/opt/iormesh` and the tmpfiles lines bootstrap
-  installed, so the next run bootstraps the hosts again.
+  uninstalls `/opt/iormesh`, so the next run bootstraps the hosts again.
 - For the NAT criterion, a DNAT on HOST2 from a port of the
   operator's choice to the NAT server's `PortBase+3`, the way
   `docker -p` would do it (removed again with `sudo nft delete
@@ -130,25 +129,23 @@ LIBBPFGO=../libbpfgo mage m4Acceptance app1.example.org app2.example.org
 | `IORMESH_M4_ADDR1`, `_ADDR2` | `getent ahostsv4` on the other host | each host's IPv4 as the other reaches it (the servers bind `_ADDR2`, and the spread's inventory `_ADDR1`, so both must be addresses of the hosts' own interfaces) |
 | `IORMESH_M4_NAT_PORT` | unset: M4-7 SKIP | HOST2's DNAT'ed port |
 | `IORMESH_M4_DIST` | `dist` | signed builds |
-| `IORMESH_M4_KEY` | `~/.config/iormesh/minisign.pub` | the pinned release key, copied into the work directory |
+| `IORMESH_M4_KEY` | `~/.iormesh/minisign.pub` (`$IORMESH_HOME`'s) | the pinned release key, copied into the work directory |
 | `IORMESH_M4_WORKDIR` | `~/.iormesh-m4` | iormeshctl's `HOME`; must be empty or absent; kept afterwards (store, builds, service database) |
 | `IORMESH_M4_PORT_BASE` | 18200 | workload ports are base+1 … base+16 |
 | `IORMESH_M4_ROUNDS` | 3 | streaming collect rounds (2–10), each after a 65 s rotation |
 | `IORMESH_M4_FILL_DIR` | the run's dir or `/var/tmp` | watchdog fill file's directory on HOST2; must be on `/opt/iormesh`'s filesystem |
 
-A run takes about ten minutes and prints every command it
-issues, then one result line per criterion and a verdict. Exit
-status 0 only when every criterion passed; M4-9, the
-microservices spread over both hosts, runs since task 1f4. Every
-workload role
-runs under `timeout 300`, and a failed scenario's servers are
-killed, so a broken client cannot hang the run. The run's own
-files on the servers (`~/.iormesh-m4-run`: the jar and the
-scenarios' `--dir` trees) are removed at the end; deploy's
-staging directory (`~/.iormesh/staging`) stays, as after any
-deploy. **Because `rm` is a criterion, a finished run leaves
-the hosts without `/opt/iormesh`: bootstrap them again before a
-rerun**, and move the old work directory away.
+A run takes about ten minutes and prints every command it issues,
+then one result line per criterion and a verdict. Exit status 0
+only when every criterion passed; M4-9, the microservices spread
+over both hosts, runs since task 1f4. Every workload role runs
+under `timeout 300`, and a failed scenario's servers are killed,
+so a broken client cannot hang the run. The run's own files on the
+servers (`~/.iormesh-m4-run`: the jar and the scenarios' `--dir`
+trees) are removed at the end, deploy's staging directory with
+`/opt/iormesh`. **Because `rm` is a criterion, a finished run
+leaves the hosts without `/opt/iormesh`: bootstrap them again
+before a rerun**, and move the old work directory away.
 
 The first ^C cancels the current step and still runs the
 teardown (`rm` of both hosts, leftover roles killed, the run's
@@ -158,11 +155,11 @@ exit 5 seconds after the first ^C, so the target takes SIGINT
 away from it (`acceptance.InterruptContext`, task mi4) and the
 teardown runs to the end in the same process, results table
 included. If the teardown did not finish, clean up by hand —
-with an iormeshctl built as above, and the operator's XDG
-variables cleared so it reads the run's registry:
+with an iormeshctl built as above, and the operator's own
+`IORMESH_HOME` cleared so it reads the run's registry:
 
 ```sh
-env -u XDG_CONFIG_HOME -u XDG_DATA_HOME HOME=$HOME/.iormesh-m4 \
+env -u IORMESH_HOME -u XDG_CONFIG_HOME HOME=$HOME/.iormesh-m4 \
     bin/iormeshctl rm HOST                  # per host
 ssh HOST pkill -f .iormesh-m4-run/workload.jar
 ssh HOST rm -rf .iormesh-m4-run            # HOST2 also: rm -f /var/tmp/.iormesh-m4-fill
@@ -185,7 +182,7 @@ Send back the results block and the work directory's path.
 | M4-5 | merged mesh equals the single-host result | `build -project m4single`, `query -project m4single`, tcp-loopback's golden (`internal/normalize`) on the rebuilt graph and events | no violation (the rig checks graph equality on every run) |
 | M4-6 | M0 client and server as two projects fuse | `build` of m4shop+m4billing (`tcp-two-host`, client HOST1, server HOST2); `build` of m4shop alone | one fused cross-host connection, none unresolved; alone, the client's end unresolved |
 | M4-7 | NAT'ed pair fuses on different 4-tuples | `tcp-nat` through the DNAT; `build` m4natc+m4nats; `query -conn` | one fused connection; client dialed the NAT port, server accepted on base+3 |
-| M4-8 | microservices: every REST edge fused, plain and TLS | the four services on HOST1, one project each, read from the refresh's model; each project added with `-spool /run/iormesh/spool/P -agent /opt/iormesh/lib/iormesh-agent.jar` (so deploy installs the signed jar), each JVM started with `JAVA_TOOL_OPTIONS=-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/run/iormesh/spool/P` — the TLS label comes from the agent's http records (task kf4) | orders and billing `tls`, inventory `plain` (2 conns), all fused |
+| M4-8 | microservices: every REST edge fused, plain and TLS | the four services on HOST1, one project each, read from the refresh's model; each project added with `-spool /opt/iormesh/spool/P -agent /opt/iormesh/lib/iormesh-agent.jar` (so deploy installs the signed jar), each JVM started with `JAVA_TOOL_OPTIONS=-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/opt/iormesh/spool/P` — the TLS label comes from the agent's http records (task kf4) | orders and billing `tls`, inventory `plain` (2 conns), all fused |
 | M4-9 | microservices spread over both hosts (task 1f4) | with the agent as in M4-8 (task kf4); gateway and inventory (`--bind ADDR1`, base+15) on HOST1, orders (base+16) and billing (base+14) on HOST2 (`--bind ADDR2`), one project each (m4sgw, m4sinv, m4sord, m4sbill), every pattern ending in its `--dir` `microservices-spread`, so M4-8's sessions never trace them; orders' public certificate copied from HOST2 to HOST1 over ssh (`base64`); `build` of the four projects | two fused cross-host connections (gateway→orders TLS, orders→inventory plain), none unresolved; orders and billing `tls`, inventory `plain` (2 conns), all fused |
 | M4-10 | clock bound | the m4shop+m4billing model's clock windows | non-empty and two-sided, widths printed (real clocks; the injected skew is `TestClockSkewRecovered`'s) |
 | M4-11 | `build` with the network down is byte-identical | both outputs deleted, then the same build rerun under `unshare -rn` (else with a `PATH` lacking ssh and rsync) | `graph.json` and `model.json` byte-equal |

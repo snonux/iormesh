@@ -72,7 +72,7 @@ Part of [Security & scope](../security.md).
 - **Traces are sensitive data.** Collected segments stay on the
   controller until the operator deletes them — production
   metadata on a laptop deserves the care that implies.
-  The service database (`~/.local/share/iormesh/services.db`,
+  The service database (`~/.iormesh/services.db`,
   task hb4) distills them into hosts, addresses, hostnames and
   redacted HTTP path templates. Ids are folded (task xh4): a
   segment of only digits, a canonical UUID or 16+ hex digits

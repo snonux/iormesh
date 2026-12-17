@@ -24,7 +24,7 @@ Part of [Security & scope](../security.md).
     password is refused, never prompted. What it trusts:
     - *the controller's pinned key and `dist/`*: the build for
       the host's arch is verified against
-      `~/.config/iormesh/minisign.pub` exactly as deploy
+      `~/.iormesh/minisign.pub` exactly as deploy
       verifies it (signed name, version), read once, and those
       very bytes are staged — the key it pins on the host is
       that same key, so whoever holds the operator's signing
@@ -32,31 +32,30 @@ Part of [Security & scope](../security.md).
     - *the registry and known_hosts*: only a registered host,
       reached under deploy's SSH rules, is ever contacted;
     - *the SSH login account and its sudo*: the files sit in the
-      user's private `~/.iormesh/staging` before root installs
-      them, and that account has full sudo anyway. Root still
-      installs each file under a temporary name next to its
-      place, checks the root-owned copy's SHA-256 against the
-      controller's, and only then renames it into place, so the
-      binary never runs unchecked; corruption or a swap in
-      staging stops it there;
+      user's private `/opt/iormesh/staging` (0700, made by root
+      for that user's uid) before root installs them, and that
+      account has full sudo anyway. Root still installs each file
+      under a temporary name next to its place, checks the
+      root-owned copy's SHA-256 against the controller's, and only
+      then renames it into place, so the binary never runs
+      unchecked; corruption or a swap in staging stops it there;
     - *the host's root and its coreutils* (`install`,
       `sha256sum`, `mv`): a host whose root is not trusted
       cannot be made safe by any install.
 
     The installed tracer's own `upgrade` of the staged build then
     re-verifies it against the root-owned key and checks the
-    layout below, `/opt` included. The tmpfiles lines (decision
-    #55) come last, and a `sudo -n iormesh status` proves the
-    install. A host that already has
-    `/etc/tmpfiles.d/iormesh.conf` is bootstrapped and refused;
-    `iormeshctl deploy` upgrades it. The file starts with the
-    marker line `# iormesh: installed by iormeshctl bootstrap;
-    …`, and `iormesh uninstall` (the last step of `iormeshctl
-    rm`) removes it only when it is a regular file starting with
-    that marker: one configuration management laid down, or a
-    symlink, stays. A failed `-apply` step stops there, undoes
-    nothing, and is rerun from the start until that file is in
-    place.
+    layout below, `/opt` included, and a `sudo -n iormesh
+    status` proves the install. The key is placed first and the
+    tracer last: a host that already has the tracer is
+    bootstrapped and refused, and `iormeshctl deploy` upgrades
+    it. A failed `-apply` step stops there, undoes nothing, and
+    is rerun from the start until the tracer is in place. Nothing
+    is installed outside `/opt/iormesh` (decision #79). Up to
+    0.5.0 bootstrap also installed
+    `/etc/tmpfiles.d/iormesh.conf`; `iormesh uninstall` (the last
+    step of `iormeshctl rm`) still removes one, only when it is a
+    regular file starting with that bootstrap's marker line.
   - **Who signs**: the operator, with their own key
     (decisions.md #32): release archives ship unsigned, with a
     `SHA256SUMS` that only catches corruption, and the project
@@ -81,7 +80,7 @@ Part of [Security & scope](../security.md).
     staged on amd64, iormeshctl staged as the tracer, or an
     older build fail on that comment, not just on the bytes.
   - **Where the key is pinned**: the controller's
-    `~/.config/iormesh/minisign.pub` (the operator's own file,
+    `~/.iormesh/minisign.pub` (the operator's own file,
     writable by nobody else; `iormeshctl verify`), and on each
     server the root-owned copy `/opt/iormesh/etc/minisign.pub`,
     laid down with the binary at bootstrap. Neither path is a
@@ -151,32 +150,31 @@ Part of [Security & scope](../security.md).
     fail — closed, never an old jar under a new tracer (task
     kf4's review). An installed jar must be exactly 0644 and
     root's; anything else is refused, not repaired.
-  - **`iormeshctl deploy`** (task db4) verifies the build and
-    its signature on the controller before each host's push,
-    stages both in the deploying user's `~/.iormesh/staging`
-    (not `/tmp`, where another user could pre-create the name;
-    never `/opt`), and runs under `sudo -n` only the installed
-    binary's `upgrade`, `start`, `stop` and `status` — never
-    `-allow-downgrade`. The controller's check is not the one
-    that counts: the server's `upgrade` verifies the pushed
-    bytes again against its own root-owned key, so a file
-    swapped between the two checks is refused there. The staged
-    path is passed absolute (the home from `pwd`), so it does
-    not rely on sudo keeping the working directory (a
-    `Defaults runcwd` would change it). Registry values reach
-    the server only as single-quoted argv elements, and an
-    entry carrying a flag the confined start refuses fails the
-    deploy before any host is contacted. A new build restarts
-    the live sessions, so a fixed hole does not keep running in
-    the old binary. A host without the installed tracer is
-    reported, not bootstrapped (decisions.md #1; that is
-    `iormeshctl bootstrap`'s job). A host with a
-    project that uses the Java agent (`-spool` or `-agent`)
-    also gets `dist/iormesh-agent.jar`, verified on the
+  - **`iormeshctl deploy`** (task db4) verifies the build and its
+    signature on the controller before each host's push, stages
+    both in `/opt/iormesh/staging`, 0700 and the deploying user's
+    own (not `/tmp`, where another user could pre-create the
+    name), and runs under `sudo -n` only an `install -d` that
+    makes that directory and the installed binary's `upgrade`,
+    `start`, `stop` and `status` — never `-allow-downgrade`. The
+    controller's check is not the one that counts: the server's
+    `upgrade` verifies the pushed bytes again against its own
+    root-owned key, so a file swapped between the two checks is
+    refused there. The staged path is passed absolute, so it does
+    not rely on sudo keeping the working directory (a `Defaults
+    runcwd` would change it). Registry values reach the server
+    only as single-quoted argv elements, and an entry carrying a
+    flag the confined start refuses fails the deploy before any
+    host is contacted. A new build restarts the live sessions, so
+    a fixed hole does not keep running in the old binary. A host
+    without the installed tracer is reported, not bootstrapped
+    (decisions.md #1; that is `iormeshctl bootstrap`'s job). A
+    host with a project that uses the Java agent (`-spool` or
+    `-agent`) also gets `dist/iormesh-agent.jar`, verified on the
     controller (signed by the pinned key, as itself, at the
-    tracer's version) before anything is pushed, staged with
-    the tracer and installed by a second `upgrade` after the
-    tracer's; any refusal starts nothing (task kf4).
+    tracer's version) before anything is pushed, staged with the
+    tracer and installed by a second `upgrade` after the tracer's;
+    any refusal starts nothing (task kf4).
   - **`iormeshctl status`** (task ph4) runs only `sudo -n
     /opt/iormesh/bin/iormesh status -json` on a host — a
     read-only subcommand — and in a pod `iormesh ready -project P -status`,
@@ -248,9 +246,13 @@ Part of [Security & scope](../security.md).
     creates, truncates or removes whatever file it names;
   - `-trace-dir` must be `/opt/iormesh/traces` (after cleaning;
     nothing else, not even a subdirectory), the default;
-  - `-spool` must be `/run/iormesh/spool/<project>`, under a
-    root-created 0755 `/run/iormesh/spool`, since the tracer
-    makes its spool world-writable (1733);
+  - `-spool` must be `/opt/iormesh/spool/<project>`, under a
+    root-created 0755 `/opt/iormesh/spool`, since the tracer
+    makes its spool world-writable (1733). `/opt/iormesh/spool` is
+    a tmpfs of its own (`nosuid`, `nodev`, `noexec`, at most 20%
+    of the memory), which the first such session mounts under a
+    lock in the root-only `run/`, so users fill that and not the
+    disk;
   - `-ready-owner` may only name the sudo caller
     (`SUDO_UID:SUDO_GID`), which `start` passes by default;
   - `-duration` is at most 7 days (everywhere), so the unit's
@@ -278,11 +280,10 @@ Part of [Security & scope](../security.md).
     A site may allow its user this binary for one `-pattern` only,
     and following would reach past that; the binary cannot tell
     what let it run. Root allows it by writing `on` into
-    `/etc/iormesh/confined-follow-local`:
+    `/opt/iormesh/etc/confined-follow-local`:
 
     ```
-    sudo install -d -m 0755 -o root -g root /etc/iormesh
-    echo on | sudo tee /etc/iormesh/confined-follow-local >/dev/null
+    echo on | sudo tee /opt/iormesh/etc/confined-follow-local >/dev/null
     ```
 
     Then a confined session follows as a plain run does (on by
@@ -291,26 +292,27 @@ Part of [Security & scope](../security.md).
     opts a project out. With `-agent` that lets a deployed
     session load the agent into any user's JVMs that talk to its
     targets, also past such a limit: that is what root allows.
-    The file counts only if it says `on` and it, `/etc/iormesh`,
-    `/etc` and `/` are root's and no symlink, the file and
-    `/etc/iormesh` writable by their owner alone (`/etc` or `/`
+    The file counts only if it says `on` and it and every
+    directory of its path are root's and no symlink, the file and
+    its `etc/` writable by their owner alone (a directory above
     may be writable by others only if sticky); a missing,
     unreadable, empty or longer file, one
     not root:root or group- or other-writable, a symlink anywhere
     in the path, or a directory a user owns or may write is off.
     It is opened without following a link and must be the file
     checked. No flag or environment variable of a production
-    session names another file; `iormesh uninstall` leaves it,
-    and no subcommand run through sudo writes under `/etc/iormesh`.
+    session names another file; `iormesh uninstall` removes it with
+    the rest, and no subcommand run through sudo writes it. The
+    path up to 0.5.0, `/etc/iormesh/confined-follow-local`, is not
+    read any more.
     `start`'s line says whether following is on and why, naming
     the check that failed; the unit's run reads the file again,
     and its line in the journal says what it found. A confined
     session that follows opens the following sessions' lock file,
-    `/run/iormesh/follow.lock`, like any other; one that does not
-    never opens it. Bootstrap installs
-    `/etc/tmpfiles.d/iormesh.conf`, marked as its own, so the
-    lock file exists, root's and 0600, from boot on; no user can
-    open, lock, plant or replace it. The claims' test variables
+    `/opt/iormesh/run/follow.lock`, like any other; one that does not
+    never opens it. The file is 0600 in `run/`, which is root's,
+    0700 and on disk, made by the first session that needs it: no
+    user can open, lock, plant or replace it. The claims' test variables
     (`IORMESH_TEST_FOLLOW_LOCK`, `IORMESH_TEST_NO_CLAIMS`, decision
     #55) and the setting's (`IORMESH_TEST_CONFINED_FOLLOW`, which
     names another setting file, checked the same way, and is
@@ -337,10 +339,13 @@ Part of [Security & scope](../security.md).
   forwarded run flag is one `-name=value` element, and a value
   with `$` is refused (systemd 254+ expands `$VAR` in a unit's
   command line; `--expand-environment=no` is unknown to older
-  systemd). `uninstall` removes exactly `/opt/iormesh` — no path
-  flag, which would delete any tree as root — and only after
-  every `iormesh-<project>` unit stopped; then the marked
-  `/etc/tmpfiles.d/iormesh.conf`. `state.json` is
+  systemd). `uninstall` has no path flag, which would delete any
+  tree as root. Once every `iormesh-<project>` unit stopped, it
+  removes from the home's `bin/`, `etc/`, `lib/`, `traces/`,
+  `spool/`, `run/` and `staging/` only what iormesh makes, through
+  descriptors that cannot leave the home, then each directory and
+  the home if empty, and names what it left. It also removes the
+  marked `/etc/tmpfiles.d/iormesh.conf` of an older bootstrap. `state.json` is
   written by the run in its checked, locked project directory
   (atomic rename of a file opened without following symlinks);
   `status` and `stop` read it only as a regular file, not
@@ -382,3 +387,36 @@ Part of [Security & scope](../security.md).
   manager the process must also run as the manager's uid, and the
   manager must sit in its own `user@UID.service/init.scope` (task
   el4): a setuid program or another user's process is refused.
+
+## Another home
+
+A host's home may be another directory than `/opt/iormesh`
+(`iormeshctl add -home DIR`, decision #79). Read it for
+`/opt/iormesh` everywhere above; the gate, the pinned paths and the
+checks follow it.
+
+- **Which home.** The installed binary works on the home it is
+  installed in, `DIR/bin/iormesh` beside `DIR/etc/minisign.pub`.
+  sudo drops `IORMESH_HOME`, so iormeshctl passes it on sudo's
+  command line (`sudo -n env IORMESH_HOME=DIR DIR/bin/iormesh …`);
+  through sudo, a value that names another home than the binary's
+  own is refused. `start` passes the home on to its unit.
+- **What the checks still give.** Under `/opt/iormesh` every
+  directory of the path is root's. Another home may lie in the SSH
+  user's own directory: then the home and the directories above it
+  may be root's or that user's, and still not writable by anyone
+  else, while `bin/`, `etc/`, `lib/`, `run/` and what is in them
+  must be root's. So no *other* user can swap the tracer, the key,
+  the jar, the lock or the setting. The SSH user can: whoever owns
+  the directory above can rename the whole home and put another in
+  its place, between any check and the next use. That user has all
+  of sudo anyway (decision #78), so they gain nothing.
+- **An account that may run only the tracer** does not fit such a
+  home, for the same reason: it would be root. Keep `/opt/iormesh`
+  there. A sudo rule for the binary alone does not allow the `sudo
+  env` form either, and not deploy's `sudo install -d` for the
+  staging directory, on any home.
+- **Nobody's home directory is opened up.** Home directories are
+  0700 on Rocky 9. iormesh never changes such a mode; a session
+  whose Java agent a JVM's user could not reach is refused, naming
+  the directory ([java-attach](../java-attach/live-attach.md#caveats)).
