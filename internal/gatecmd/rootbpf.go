@@ -195,7 +195,8 @@ func RootBPFTests() []string {
 // which only a test of that package can ask for (openTracer, task jq4);
 // one of them checks that a followed peer's line comes after its seeding
 // (task hr4), two mount the home's spool in a mount namespace of their own
-// and one uninstalls a home with volumes in it (decision #79). They are listed for the same reason as RootBPFTests.
+// and one uninstalls a home with volumes in it (decision #79). They are listed
+// for the same reason as RootBPFTests.
 func RootCLITests() []string {
 	return []string{
 		"TestFollowLimitRealCounter",

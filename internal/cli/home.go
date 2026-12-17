@@ -51,13 +51,16 @@ func resolveHome(self string, env func(string) string) (tracerHome, error) {
 		if err != nil {
 			return tracerHome{}, fmt.Errorf("%w: %s: %w", errUsage, hostlayout.Env, err)
 		}
-		if installed && env("SUDO_UID") != "" && !sameDir(string(named), string(own)) {
+		// Asked once: a link turned between two looks must not make the
+		// caller's name count as the own home and then be used.
+		isOwn := installed && sameDir(string(named), string(own))
+		if installed && !isOwn && env("SUDO_UID") != "" {
 			return tracerHome{}, fmt.Errorf("%w: %s is %s, but %s is the tracer installed in %s; run %s",
 				errUsage, hostlayout.Env, named, self, own, named.Binary())
 		}
 		// Its own home stays the path the binary lies in: the caller's
 		// name for it may be a link, which they could turn elsewhere.
-		if !installed || !sameDir(string(named), string(own)) {
+		if !isOwn {
 			h = named
 		}
 	}

@@ -231,8 +231,9 @@ func (c control) empty(d *os.Root, name string, t ourTree) error {
 			continue
 		}
 		// A file kept because something is mounted on it keeps its
-		// directory, which is then named.
-		if _, err := kept(d.Remove(e.Name())); err != nil {
+		// directory, which is then named. One that is gone meanwhile (a
+		// collect running beside the uninstall removes segments) is done.
+		if _, err := kept(d.Remove(e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("%s/%s: %w", name, e.Name(), err)
 		}
 	}
