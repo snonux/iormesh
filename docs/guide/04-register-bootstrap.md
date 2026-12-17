@@ -284,9 +284,9 @@ host  app2    billing  listen-port 8443               -duration 8h  home /home/o
   closed to the JVMs of other users
   ([chapter 8](08-java-query.md#turn-on-the-java-agent)).
 - Under SELinux, bootstrap and deploy label the tracer `bin_t`, or
-  systemd could not run it. This has not been tested on a real el9
-  host yet; a `restorecon` on the directory undoes it until the next
-  upgrade.
+  systemd could not run it ([run on Rocky
+  9.9](../testing/el9/one-home.md)). A `restorecon` on the directory
+  undoes it until the next upgrade.
 - Under the SSH user's own directory, root's files are safe from
   other users, not from the SSH user, who has all of sudo anyway
   ([sudoers](../security/sudoers.md#another-home)).

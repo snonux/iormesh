@@ -60,8 +60,8 @@ decisions; this file only summarises.
 
 - `iormeshctl add -home DIR`: another home than `/opt/iormesh` for
   a host, as `home:` in its registry entry. Under SELinux the
-  tracer there is labelled `bin_t` (not tested on a real el9 host
-  yet). A session with the Java agent refuses a JVM whose user
+  tracer there is labelled `bin_t` (run on Rocky 9.9, task w55:
+  docs/testing/el9/one-home.md). A session with the Java agent refuses a JVM whose user
   cannot reach that directory.
 
 ### Removed

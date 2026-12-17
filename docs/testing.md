@@ -193,6 +193,11 @@ then open only the part you need.
     `tcp_seq`. It now reads nothing until both senders sleep in a
     `write`, which makes one write without `tcp_seq` certain. Not
     reproduced in 200 runs, 40 of 40 with the senders serialized.
+  - [One directory, `IORMESH_HOME` (task w55,
+    2026-12-17)](testing/el9/one-home.md) — over real ssh: the
+    upgrade from 0.5.0, bootstrap, a home in the SSH user's
+    directory under SELinux, and uninstalls with volumes and foreign
+    files in the way.
 - [Focused checks and baselines](testing/focused-checks.md) — comm renames, CLI
   help, the local site, the LLM introspection eval, performance baselines,
   independent parquet readers.

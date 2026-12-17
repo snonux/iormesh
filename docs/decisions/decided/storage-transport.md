@@ -468,8 +468,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     is on, `upgrade`, which bootstrap and deploy run, sets the
     binary's type to `bin_t`, or fails with the `chcon` command. A
     `restorecon` undoes it until the next upgrade, unless the
-    host's policy names the path (`semanage fcontext`). *Not tested
-    on a real el9 host yet.*
+    host's policy names the path (`semanage fcontext`). Run on
+    Rocky 9.9 ([record](../../testing/el9/one-home.md)).
   - **The Java agent needs a reachable home.** Home directories are
     0700 on Rocky 9, so a JVM of another user can neither load the
     jar from `lib/` nor write a ring. A session refuses, at its
