@@ -22,7 +22,8 @@ import (
 // installRoot is what uninstall removes: the binary and the default
 // trace dir under it (docs/milestones.md M4 "Cleanup"). It is deliberately not
 // a flag: uninstall runs under sudo, and a path argument would turn it
-// into "delete any tree as root". The path comes from internal/hostlayout, which the controller's bootstrap reads too.
+// into "delete any tree as root". The path comes from internal/hostlayout,
+// which the controller's bootstrap reads too.
 const installRoot = hostlayout.Root
 
 // statusReport is one project's line in `iormesh status` (-json prints
@@ -124,8 +125,8 @@ func (c control) stop(ctx context.Context, args []string) error {
 }
 
 // markStop records the operator's stop in dir's state.json
-// (markOperatorStop). Through sudo stop takes any -trace-dir, and only reads there; it writes only under the confined
-// trace root, which is root's, never as root into a directory the
+// (markOperatorStop). Through sudo stop takes any -trace-dir, and
+// only reads there; it writes only under the confined trace root, which is root's, never as root into a directory the
 // caller chose. Elsewhere it is a no-op, as for a session that was never
 // started confined.
 func (c control) markStop(dir string) error {

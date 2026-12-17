@@ -44,7 +44,7 @@ iormeshctl rm app1.example.org                    # the whole host
   (`-project`, `-pattern`, `-listen-port`, `-pid`, `-out`) are
   refused after HOST — usually an iormeshctl flag in the wrong
   place. So is any flag every later deploy would refuse (task
-  ji4): one the sudoers rule bars (`-out`, `-cpuprofile`,
+  ji4): one the tracer bars under sudo (`-out`, `-cpuprofile`,
   `-ready`), or `-trace-dir`/`-spool`/`-agent` off the path
   deploy pins. An older registry holding one still loads; deploy
   names the entry and contacts no host.
@@ -212,8 +212,8 @@ iormeshctl list [-registry FILE]                       # contacts nothing
   so the output is read whatever the exit. A host or pod that
   fails is a row saying why, the others are still asked, and
   the command exits 1. Each target runs under the per-host
-  deadline (`env.onHost`). `status` is already in the sudoers
-  rule's subcommands, so nothing is widened; a pod's tracer
+  deadline (`env.onHost`). `status` is one of the tracer
+  subcommands that run through sudo; a pod's tracer
   container has no systemd, so it is asked `iormesh ready
   -status` (status's JSON report without a unit) instead.
 - `list` prints the registry: hosts (with an expand hop), pod
