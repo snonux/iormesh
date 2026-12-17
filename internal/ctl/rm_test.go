@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // rmPrelude is rm's calls before the first project: reachability and the
@@ -90,7 +91,7 @@ func TestRmTeardown(t *testing.T) {
 func TestRmSweepsUnlisted(t *testing.T) {
 	f := newDeployFixture(t)
 	rec := deployedRecord{}
-	rec.set("app2", "manual", []string{"start", "-project", "manual"}, "v1")
+	rec.set("app2", hostlayout.Default, "manual", []string{"start", "-project", "manual"}, "v1")
 	if err := rec.save(f.record); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +152,7 @@ func TestRmProjectUnreachableStaysKnown(t *testing.T) {
 		t.Errorf("stderr: %s", f.stderr)
 	}
 	if rec, err := loadDeployed(f.record); err != nil || !rec["app1"]["shop"].Dropped ||
-		rec.same("app1", "shop", nil, "") {
+		rec.same("app1", hostlayout.Default, "shop", nil, "") {
 		t.Errorf("record after the unreachable rm: %v, %v", rec, err)
 	}
 	delete(f.answers, "app1 true")

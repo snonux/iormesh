@@ -43,6 +43,10 @@ func fakeInstall(t *testing.T) hostlayout.Home {
 // binary never works on another home.
 func TestResolveHome(t *testing.T) {
 	h, other := fakeInstall(t), string(fakeInstall(t))
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(string(h), alias); err != nil {
+		t.Fatal(err)
+	}
 	for name, tc := range map[string]struct {
 		self string
 		env  map[string]string
@@ -61,6 +65,8 @@ func TestResolveHome(t *testing.T) {
 		"another home, sudo":       {h.Binary(), map[string]string{"SUDO_UID": "1000", "IORMESH_HOME": other}, "", 0},
 		"default binary elsewhere": {installedBinary, map[string]string{"SUDO_UID": "1000", "IORMESH_HOME": other}, "", 0},
 		"another home, root":       {h.Binary(), map[string]string{"IORMESH_HOME": other}, other, -1},
+		"its home's alias":         {h.Binary(), map[string]string{"SUDO_UID": "1000", "IORMESH_HOME": alias}, string(h), 1000},
+		"its home's alias, root":   {h.Binary(), map[string]string{"IORMESH_HOME": alias}, string(h), -1},
 		"not a home":               {h.Binary(), map[string]string{"IORMESH_HOME": "/usr"}, "", 0},
 		"relative":                 {h.Binary(), map[string]string{"IORMESH_HOME": "x"}, "", 0},
 	} {
@@ -96,6 +102,33 @@ func TestGateFollowsTheHome(t *testing.T) {
 		{project: "p", traceDir: h.TraceDir(), spool: h.Spool("p"), agent: installedAgent},
 	} {
 		if err := k.check(cfg); !errors.Is(err, errUsage) {
+			t.Errorf("%+v: %v, want refused", cfg, err)
+		}
+	}
+}
+
+// TestConfinedPathsThroughAnAlias: the registry may name the home through a
+// symlink (/home on image-based systems), and so its -spool. The session
+// then works on the home's own path, not on one the caller could turn
+// elsewhere after the check. No other path passes.
+func TestConfinedPathsThroughAnAlias(t *testing.T) {
+	h := fakeInstall(t)
+	alias := hostlayout.Home(filepath.Join(t.TempDir(), "alias"))
+	if err := os.Symlink(string(h), string(alias)); err != nil {
+		t.Fatal(err)
+	}
+	withHome(t, tracerHome{Home: h, user: 1000})
+	k := newConfinement(envOf(nil), followSetting{})
+	cfg, err := k.apply(runConfig{project: "p", traceDir: alias.TraceDir(), spool: alias.Spool("p")})
+	if err != nil || cfg.traceDir != h.TraceDir() || cfg.spool != h.Spool("p") {
+		t.Errorf("trace dir %s, spool %s, %v; want the home's own", cfg.traceDir, cfg.spool, err)
+	}
+	for _, cfg := range []runConfig{
+		{project: "p", traceDir: fakeInstall(t).TraceDir()},
+		{project: "p", traceDir: h.TraceDir(), spool: alias.Spool("other")},
+		{project: "p", traceDir: h.TraceDir(), spool: "/spool/p"},
+	} {
+		if _, err := k.apply(cfg); !errors.Is(err, errUsage) {
 			t.Errorf("%+v: %v, want refused", cfg, err)
 		}
 	}

@@ -407,7 +407,8 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     in: `DIR/bin/iormesh` beside `DIR/etc/minisign.pub`, which no
     build tree has. Any other binary works in `/opt/iormesh`.
     Through sudo an installed binary refuses a variable that names
-    another home than its own. `start` hands the home to its unit
+    another home than its own; one that names its own through a
+    symlink gets the binary's path. `start` hands the home to its unit
     with `systemd-run --setenv`.
   - **The claims' lock** (#55) is `HOME/run/follow.lock`. `run/` is
     root's, 0700, and made when needed; the file persists, so no
@@ -441,11 +442,18 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     `upgrade` verifies both and the layout, and `status` proves
     sudo. A host where only these last two failed counts as
     bootstrapped: deploy's own `upgrade` reports the same fault.
-  - **Uninstall** never deletes the home as a tree. It removes, in
-    the seven directories, only what iormesh makes, then each
-    directory and the home if they are empty, and names what it
-    left. So `IORMESH_HOME=/home/ops` by mistake, or a directory
-    shared with the controller's files, loses nothing foreign.
+  - **Uninstall** never deletes a directory as a tree. It removes,
+    in the seven directories, in each project's and in its
+    `ready/`, only files with the names iormesh gives them, then
+    each directory and the home if they are empty, and names what
+    it left. So `IORMESH_HOME=/home/ops` by mistake, or a
+    directory shared with the controller's files, loses nothing
+    foreign. The home and its seven directories may be volumes:
+    they are emptied and stay. What is mounted further below is
+    left alone, a bind mount too (`statx` tells a mount point). A
+    failure in one directory does not keep the rest from going,
+    but then the tracer and its key stay, so that `uninstall` can
+    be run again.
   - **The checks under a user's directory.** With the default home
     every directory above the tracer must be root's, as before.
     With another home the sudo caller may own the home and what is

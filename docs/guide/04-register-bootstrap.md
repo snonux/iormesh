@@ -290,6 +290,10 @@ host  app2    billing  listen-port 8443               -duration 8h  home /home/o
 - Under the SSH user's own directory, root's files are safe from
   other users, not from the SSH user, who has all of sudo anyway
   ([sudoers](../security/sudoers.md#another-home)).
+- One host, one home. If a host has two all the same, know that
+  `uninstall` (and so `iormeshctl rm`) stops **every** iormesh
+  unit on the host, also those of the other home; it removes files
+  only in its own.
 - To move a host that is already installed, `iormeshctl rm HOST`
   first (it collects, then uninstalls), then `add -home DIR` and
   bootstrap again. `add` refuses another home for a registered host.

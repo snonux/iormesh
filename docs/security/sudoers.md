@@ -341,10 +341,12 @@ Part of [Security & scope](../security.md).
   command line; `--expand-environment=no` is unknown to older
   systemd). `uninstall` has no path flag, which would delete any
   tree as root. Once every `iormesh-<project>` unit stopped, it
-  removes from the home's `bin/`, `etc/`, `lib/`, `traces/`,
-  `spool/`, `run/` and `staging/` only what iormesh makes, through
-  descriptors that cannot leave the home, then each directory and
-  the home if empty, and names what it left. It also removes the
+  removes from the home's `spool/`, `traces/`, `staging/`,
+  `lib/`, `run/`, `bin/` and `etc/`, and from the projects'
+  directories in them, only files with the names iormesh gives
+  them, through descriptors that cannot leave the home and never
+  in what is mounted below those seven. Then it removes each
+  directory and the home if empty, and names what it left. It also removes the
   marked `/etc/tmpfiles.d/iormesh.conf` of an older bootstrap. `state.json` is
   written by the run in its checked, locked project directory
   (atomic rename of a file opened without following symlinks);

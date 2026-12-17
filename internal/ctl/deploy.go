@@ -493,14 +493,14 @@ func (d deployer) project(ctx context.Context, t federate.Transport, srv federat
 	if err != nil {
 		return err
 	}
-	if live && !d.restart && d.record.same(host, p.Name, argv, version) {
+	if live && !d.restart && d.record.same(host, srv.TracerHome(), p.Name, argv, version) {
 		_, _ = fmt.Fprintf(d.e.stdout, "%s: project %s already running this build with these flags, "+
 			"left alone (-restart restarts it)\n", termsafe.String(host), termsafe.String(p.Name))
 	} else {
 		if err := d.start(ctx, t, srv, argv, live); err != nil {
 			return err
 		}
-		d.record.set(host, p.Name, argv, version)
+		d.record.set(host, srv.TracerHome(), p.Name, argv, version)
 	}
 	if err := d.sudo(ctx, t, srv, "status", "-project", p.Name); err != nil {
 		return fmt.Errorf("status: %w", err)

@@ -13,7 +13,7 @@ install the only thing iormeshctl runs with sudo):
 | `stop`      | `systemctl stop` of that unit: SIGTERM, last segment, end |
 | `status`    | the unit's state plus `<trace-dir>/<project>/state.json` |
 | `upgrade F` | verifies staged binary `F`, replaces itself (#1, #28) |
-| `uninstall` | stops every unit, then removes what iormesh made in its home (`/opt/iormesh`), and the home if that empties it (#79) |
+| `uninstall` | stops every unit, then removes what iormesh made in its home (`/opt/iormesh`), and the home if that empties it; never what is mounted below its directories (#79) |
 
 Built by task 9b4 (`internal/cli`: `start.go`, `control.go`,
 `systemd.go`, `state.go`):

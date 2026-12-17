@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/segment"
@@ -184,6 +185,10 @@ func (k confinement) check(cfg runConfig) error {
 // parseRunFlags worked out (off in a pod or a container), or as its flags
 // ask, -follow-local=false included; the start line names the setting.
 func (k confinement) apply(cfg runConfig) (runConfig, error) {
+	cfg.traceDir = ownPath(cfg.traceDir, k.traceRoot)
+	if cfg.spool != "" {
+		cfg.spool = ownPath(cfg.spool, k.spool(cfg.project))
+	}
 	if err := k.check(cfg); err != nil {
 		return cfg, err
 	}
@@ -194,6 +199,19 @@ func (k confinement) apply(cfg runConfig) (runConfig, error) {
 		cfg.followOn = k.follow.followOnConfined()
 	}
 	return cfg, nil
+}
+
+// ownPath returns pinned, a path in this process's home, if path is the
+// same one in the home under another name: the registry may name the home
+// through a symlink (/home on image-based systems), and -spool in it. Any
+// other path is returned as it is, for check to refuse. The session goes
+// on with pinned, so it does not matter where the link points later.
+func ownPath(path, pinned string) string {
+	inHome := strings.TrimPrefix(pinned, string(home.Home))
+	if alias, ok := strings.CutSuffix(filepath.Clean(path), inHome); ok && sameDir(alias, string(home.Home)) {
+		return pinned
+	}
+	return path
 }
 
 // isAgent reports whether path, the run's -agent as trustedAgent resolved

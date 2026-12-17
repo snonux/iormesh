@@ -206,8 +206,9 @@ rm refuses to uninstall over traces it could not sync off;
 `-force` uninstalls anyway and loses them. The collected traces
 stay in your store until you delete them. On the host, uninstall
 removes only what iormesh made and then the directory if it is
-empty; files of yours in it stay, and it names the directory they
-are in (decision #79). It also removes an
+empty; files of yours in it stay, also in a project's directory,
+and so does a volume you mounted there. It names each directory it
+left (decision #79). It also removes an
 `/etc/tmpfiles.d/iormesh.conf` that a bootstrap up to 0.5.0 marked
 as its own.
 

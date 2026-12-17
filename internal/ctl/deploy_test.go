@@ -563,19 +563,29 @@ func TestDeployRecord(t *testing.T) {
 		t.Fatalf("missing record = %v, %v", r, err)
 	}
 	argv := []string{"start", "-project", "shop"}
-	r.set("app1", "shop", argv, "0.4.0")
-	r.set("app1", "billing", argv, "0.4.0")
+	r.set("app1", hostlayout.Default, "shop", argv, "0.4.0")
+	r.set("app1", "/srv/iormesh", "billing", argv, "0.4.0")
 	if err := r.save(path); err != nil {
 		t.Fatal(err)
+	}
+	// A record without a home, as before there was one, means the default.
+	if raw, err := os.ReadFile(path); err != nil || strings.Count(string(raw), `"home"`) != 1 {
+		t.Errorf("record %s, %v; want only the other home named", raw, err)
 	}
 	info, err := os.Stat(path)
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("record mode %v, %v", info.Mode(), err)
 	}
 	r, err = loadDeployed(path)
-	if err != nil || !r.same("app1", "shop", argv, "0.4.0") || r.same("app1", "shop", argv, "0.4.1") ||
-		r.same("app2", "shop", argv, "0.4.0") || r.same("app1", "shop", []string{"start"}, "0.4.0") {
+	if err != nil || !r.same("app1", hostlayout.Default, "shop", argv, "0.4.0") ||
+		r.same("app1", hostlayout.Default, "shop", argv, "0.4.1") || r.same("app2", hostlayout.Default, "shop", argv, "0.4.0") ||
+		r.same("app1", hostlayout.Default, "shop", []string{"start"}, "0.4.0") {
 		t.Errorf("reloaded record %v, %v", r, err)
+	}
+	// The same start in another home is another session (decision #79).
+	if !r.same("app1", "/srv/iormesh", "billing", argv, "0.4.0") || r.same("app1", hostlayout.Default, "billing", argv, "0.4.0") ||
+		r.same("app1", "/srv/iormesh", "shop", argv, "0.4.0") {
+		t.Errorf("homes confused: %v", r)
 	}
 	if !r.forget("app1", "shop") || r.forget("app1", "shop") || !r.forget("app1", "") || len(r) != 0 {
 		t.Errorf("forget left %v", r)

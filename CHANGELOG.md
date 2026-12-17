@@ -40,8 +40,10 @@ decisions; this file only summarises.
   `/opt/iormesh/staging` instead of `~/.iormesh/staging`, places
   the tracer last, and takes it as the sign of a bootstrapped
   host.
-- `iormesh uninstall` removes only what iormesh made in its home,
-  then the directory if it is empty, and names what it left.
+- `iormesh uninstall` removes only the files iormesh made in its
+  home, also inside a project's directory, then each directory if
+  it is empty, and names what it left. Volumes stay mounted, and
+  mounts below `traces/` and the other directories stay untouched.
 - iormesh creates, changes and removes no sudoers file on any host
   (decision #78, amending #1, task k45). It assumes that the SSH
   user of every traced host has sudo without a password, so

@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,6 +91,44 @@ func (r upgradeRig) installed(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// TestUpgradeRelabels (decision #79): systemd may not exec a tracer labelled
+// like a home directory, so in a home of its own upgrade labels it, also
+// one that bootstrap placed and that is "already installed".
+func TestUpgradeRelabels(t *testing.T) {
+	r := newUpgradeRig(t)
+	var labelled []string
+	r.u.relabel = func(path string) error {
+		labelled = append(labelled, path)
+		return nil
+	}
+	staged := r.stage(t, []byte(oldBinary), release.Meta{File: "iormesh-linux-amd64", Version: "1.2.0"})
+	if err := r.u.upgrade(staged, false); err != nil || !strings.Contains(r.out.String(), "already installed") {
+		t.Fatalf("same build: %v, %q", err, r.out)
+	}
+	staged = r.stage(t, []byte("new tracer"), release.Meta{File: "iormesh-linux-amd64", Version: "1.3.0"})
+	if err := r.u.upgrade(staged, false); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{r.u.bin(), r.u.bin()}; !slices.Equal(labelled, want) {
+		t.Errorf("labelled %v, want %v: the same build and the new one", labelled, want)
+	}
+	r.u.relabel = func(string) error { return errors.New("no chcon") }
+	if err := r.u.upgrade(staged, false); err == nil || !strings.Contains(err.Error(), "no chcon") {
+		t.Errorf("a tracer left without its label: %v", err)
+	}
+}
+
+// TestUpgraderRelabelsOnlyOtherHomes: the policy labels /opt/iormesh well.
+func TestUpgraderRelabelsOnlyOtherHomes(t *testing.T) {
+	if newUpgrader(io.Discard).relabel != nil {
+		t.Error("upgrade relabels the default home's tracer")
+	}
+	withHome(t, tracerHome{Home: "/srv/iormesh", user: -1})
+	if newUpgrader(io.Discard).relabel == nil {
+		t.Error("upgrade does not label the tracer of another home")
+	}
 }
 
 func TestUpgradeInstallsVerifiedBuild(t *testing.T) {

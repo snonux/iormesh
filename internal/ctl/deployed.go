@@ -11,6 +11,8 @@ import (
 	"slices"
 
 	"git.buetow.org/iormesh/internal/ctlhome"
+	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // deployedFileName is deploy's record of what it last started, next to the
@@ -41,6 +43,10 @@ type deployedRecord map[string]map[string]deployedSession
 type deployedSession struct {
 	Start   []string `json:"start"`
 	Version string   `json:"version"`
+	// Home is the tracer's home on the host (decision #79), absent for
+	// the default one, as in records from before there was another: a
+	// session in one home is not the one the registry asks for in another.
+	Home string `json:"home,omitempty"`
 	// Dropped marks a tombstone: rm dropped the project from the
 	// registry while its host was unreachable, so its tracer and
 	// segments are still there and a later rm of the host must still
@@ -77,18 +83,28 @@ func loadDeployed(path string) (deployedRecord, error) {
 }
 
 // same reports whether deploy last started the project with argv on
-// build version. A tombstone matches nothing, so the project restarts.
-func (r deployedRecord) same(host, project string, argv []string, version string) bool {
+// build version, from the host's home (argv does not name it). A tombstone
+// matches nothing, so the project restarts.
+func (r deployedRecord) same(host string, home hostlayout.Home, project string, argv []string, version string) bool {
 	last, ok := r[host][project]
-	return ok && !last.Dropped && last.Version == version && slices.Equal(last.Start, argv)
+	return ok && !last.Dropped && last.Version == version && last.home() == home && slices.Equal(last.Start, argv)
 }
 
-// set records argv and version as the project's last start.
-func (r deployedRecord) set(host, project string, argv []string, version string) {
+// home is the tracer's home the session was started from.
+func (s deployedSession) home() hostlayout.Home {
+	return federate.Server{Home: s.Home}.TracerHome()
+}
+
+// set records home, argv and version as the project's last start.
+func (r deployedRecord) set(host string, home hostlayout.Home, project string, argv []string, version string) {
 	if r[host] == nil {
 		r[host] = map[string]deployedSession{}
 	}
-	r[host][project] = deployedSession{Start: slices.Clone(argv), Version: version}
+	s := deployedSession{Start: slices.Clone(argv), Version: version}
+	if home != hostlayout.Default {
+		s.Home = string(home)
+	}
+	r[host][project] = s
 }
 
 // forget drops host, or only its project when project is set, as

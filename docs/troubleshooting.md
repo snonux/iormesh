@@ -100,6 +100,7 @@ other places as well).
 | `the JVM's user cannot reach the agent's files: uid N is shut out by … (mode 0700)` | The host's home lies in a directory the JVM's user may not enter, so it could not load the jar or write its ring. Set the host's home to `/opt/iormesh` (`rm`, `add` without `-home`, `bootstrap`), or trace without `-spool` and `-agent`. iormesh does not change that directory's mode. |
 | `warning: a JVM of another user gets no Java stacks: …` | The same, said at `start` before any JVM is known. |
 | `iormesh: left …: it holds files that are not iormesh's` | `uninstall` removes only what iormesh made. Look at the rest and delete it yourself. |
+| `iormesh: left …: something is mounted there` | A volume or bind mount of yours. `uninstall` empties the home and the directories directly in it of iormesh's files, and does not look into mounts further below. Unmount it, then remove the directory. |
 
 ## Signatures and pinned keys
 

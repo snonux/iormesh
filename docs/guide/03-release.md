@@ -139,7 +139,11 @@ iormeshctl: the controller's files are still where releases up to 0.5.0 kept the
   mv /home/you/.local/share/iormesh/traces /home/you/.iormesh/store
 ```
 
-Stop a running `ensure` timer before you move them.
+Stop a running `ensure` timer before you move them. Read where the
+commands move them **to**: with `IORMESH_HOME` set to a scratch
+directory before the move, they name that directory, and your real
+registry would go there. Move the files first, with the variable
+unset, and only then try anything in a scratch home.
 
 ### Make the key by hand
 
