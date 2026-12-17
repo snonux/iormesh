@@ -27,17 +27,8 @@ import (
 // (sudoGated), and the unit's run of a start again (unitConfinedEnv),
 // which gets exactly the values start checked. A confined session's -agent is pinned too: root
 // live-loads it into JVMs of every user, so through sudo it may name
-// only the jar `iormesh upgrade` verified and installed (task kf4).
-const (
-	// installedBinary is where bootstrap installs the tracer:
-	// hostlayout's, the one source of that path (task qh4).
-	installedBinary = hostlayout.Binary
-	// defaultSpoolRoot holds the confined sessions' agent spools, one per
-	// project: /run is root's, so nothing in the path can be planted.
-	defaultSpoolRoot = "/run/iormesh/spool"
-	// installedAgent is the agent jar upgrade installs (agentRel).
-	installedAgent = installRoot + "/" + agentRel
-)
+// only the jar `iormesh upgrade` verified and installed (task kf4). All
+// the pinned paths are those of the process's home (home.go).
 
 // confinement is what a confined session may use: segments only under
 // traceRoot, a spool only at spoolRoot/<project>, the agent jar only at
@@ -51,6 +42,10 @@ type confinement struct {
 	// follow is root's setting for confined sessions (decision #59),
 	// read once when the confinement is made; the zero value is off.
 	follow followSetting
+	// makeSpoolRoot makes spoolRoot ready for a project's spool: the
+	// home's tmpfs (tracerHome.mountSpool); tests, which may not mount,
+	// replace it.
+	makeSpoolRoot func() error
 }
 
 // defaultConfinement is the production one, for env's sudo caller, with
@@ -61,7 +56,8 @@ func defaultConfinement(env func(string) string) confinement {
 
 // newConfinement is the production confinement with the setting follow.
 func newConfinement(env func(string) string, follow followSetting) confinement {
-	k := confinement{traceRoot: defaultTraceDir, spoolRoot: defaultSpoolRoot, agent: installedAgent, follow: follow}
+	k := confinement{traceRoot: home.TraceDir(), spoolRoot: home.SpoolRoot(), agent: home.Agent(), follow: follow,
+		makeSpoolRoot: home.mountSpool}
 	if uid := env("SUDO_UID"); uid != "" && uid != "0" {
 		k.sudoOwner = uid + ":" + env("SUDO_GID")
 	}
@@ -79,11 +75,13 @@ func newConfinement(env func(string) string, follow followSetting) confinement {
 var sudoAllowed = map[string]bool{"run": true, "start": true, "stop": true, "status": true,
 	"upgrade": true, "uninstall": true, "help": true, "-h": true, "--help": true}
 
-// sudoGated reports whether this process came through sudo:
-// SUDO_UID is set and the binary (self, os.Executable's resolved path)
-// lies under installRoot. It fails closed: an installed path that is a
-// symlink — whose resolved target lies elsewhere and so would not match —
-// gates too, as does a binary whose path is unknown ("").
+// sudoGated reports whether this process is an installed tracer that came
+// through sudo: SUDO_UID is set and the binary (self, os.Executable's
+// resolved path) is one of a home (installOf), lies in this process's
+// home's bin/ or anywhere under the default home. It fails closed: an
+// installed path that is a symlink — whose resolved target lies elsewhere
+// and so would not match — gates too, as does a binary whose path is
+// unknown ("").
 func sudoGated(self string, env func(string) string, lstat func(string) (os.FileInfo, error)) bool {
 	if env("SUDO_UID") == "" {
 		return false
@@ -91,11 +89,20 @@ func sudoGated(self string, env func(string) string, lstat func(string) (os.File
 	if self == "" {
 		return true
 	}
-	if rel, err := filepath.Rel(installRoot, filepath.Clean(self)); err == nil && filepath.IsLocal(rel) {
+	if _, installed := installOf(self); installed {
 		return true
 	}
-	fi, err := lstat(installedBinary)
-	return err == nil && fi.Mode()&os.ModeSymlink != 0
+	for _, dir := range []string{string(hostlayout.Default), filepath.Dir(home.Binary())} {
+		if rel, err := filepath.Rel(dir, filepath.Clean(self)); err == nil && filepath.IsLocal(rel) {
+			return true
+		}
+	}
+	for _, h := range []hostlayout.Home{hostlayout.Default, home.Home} {
+		if fi, err := lstat(h.Binary()); err == nil && fi.Mode()&os.ModeSymlink != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // checkSudoCommand refuses cmd when the process came through sudo
@@ -111,11 +118,7 @@ func checkSudoCommand(cmd, self string, env func(string) string, lstat func(stri
 
 // sudoCommandGate is checkSudoCommand for this process.
 func sudoCommandGate(cmd string) error {
-	self, err := os.Executable()
-	if err != nil {
-		self = "" // unknown: gated whenever SUDO_UID is set
-	}
-	return checkSudoCommand(cmd, self, os.Getenv, os.Lstat)
+	return checkSudoCommand(cmd, ownBinary(), os.Getenv, os.Lstat)
 }
 
 // unitConfinedEnv marks the run of a unit `start` launched (start sets it
@@ -210,13 +213,13 @@ func (k confinement) spool(project string) string {
 	return filepath.Join(k.spoolRoot, project)
 }
 
-// prepare creates the spool root a confined spool lives in (MakeSpool
-// creates only the spool itself), 0755 and root's.
+// prepare makes the spool root a confined spool lives in ready (MakeSpool
+// creates only the spool itself): start does it and the unit's run again.
 func (k confinement) prepare(cfg runConfig) error {
 	if cfg.spool == "" {
 		return nil
 	}
-	if err := segment.MakeDirs(k.spoolRoot); err != nil {
+	if err := k.makeSpoolRoot(); err != nil {
 		return fmt.Errorf("spool root: %w", err)
 	}
 	return nil

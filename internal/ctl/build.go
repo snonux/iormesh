@@ -93,8 +93,6 @@ import (
 // internal/report).
 
 const (
-	// buildsDirName holds the build outputs under ~/.local/share/iormesh.
-	buildsDirName = "builds"
 	graphFileName = "graph.json"
 	modelFileName = "model.json"
 	// graphSVGName and sequenceDirName are the SVG exports (M5).
@@ -157,9 +155,9 @@ func checkNamespace(ns string) error {
 // them).
 func addBuildFlags(fs *flag.FlagSet, f *buildFlags) {
 	fs.Var(&f.projects, "project", "build only this project (repeatable; default: every project in the store)")
-	fs.StringVar(&f.store, "store", "", "local trace store (default ~/.local/share/iormesh/traces)")
-	fs.StringVar(&f.db, "db", "", "service database (default ~/.local/share/iormesh/services.db)")
-	fs.StringVar(&f.builds, "builds", "", "build outputs (default ~/.local/share/iormesh/builds)")
+	fs.StringVar(&f.store, "store", "", "local trace store (default ~/.iormesh/store)")
+	fs.StringVar(&f.db, "db", "", "service database (default ~/.iormesh/services.db)")
+	fs.StringVar(&f.builds, "builds", "", "build outputs (default ~/.iormesh/builds)")
 }
 
 // addReadBuildFlags registers the same flags for show, open and tui,
@@ -174,7 +172,7 @@ func addReadBuildFlags(fs *flag.FlagSet, f *buildFlags) {
 	fs.Lookup("project").Usage = "read the build of this project (repeatable, the set build -project made; " +
 		"default: every project in the store)"
 	fs.Lookup("store").Usage = "local trace store, listed for the default project set " +
-		"(default ~/.local/share/iormesh/traces)"
+		"(default ~/.iormesh/store)"
 	fs.Lookup("db").Usage = "accepted and unused: the build already holds what the database gave it"
 	addNamespaceFlag(fs, f, "read the build -namespace made of this Kubernetes namespace "+
 		"(default: the unfiltered build)")

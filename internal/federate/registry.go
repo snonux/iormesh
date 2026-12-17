@@ -15,7 +15,9 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/hostid"
+	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/k8sname"
 	"git.buetow.org/iormesh/internal/project"
 	"git.buetow.org/iormesh/internal/target"
@@ -23,7 +25,7 @@ import (
 
 // The server registry (docs/milestones.md M4 "Server registry", decisions #12,
 // #21): the controller's list of hosts it may deploy to, kept in
-// ~/.config/iormesh/servers.yaml. Only registered hosts are ever deployed
+// ~/.iormesh/servers.yaml. Only registered hosts are ever deployed
 // to (principle #3), so the file is the controller's trust boundary: it is
 // written 0600 in a 0700 directory and refused when others could write it.
 
@@ -72,11 +74,22 @@ type Registry struct {
 // hostname of its own (decision #77, internal/hostid) — and passes to its
 // tracer as -host-id; "" for every other host, whose tracer stamps its
 // machine-id. Recorded, it outlives the other clone's entry.
+// Home is the tracer's home on the host, for one that is not /opt/iormesh
+// (decision #79); read it through TracerHome.
 type Server struct {
 	Host     string    `yaml:"host"`
+	Home     string    `yaml:"home,omitempty"`
 	Hop      int       `yaml:"hop,omitempty"`
 	HostID   string    `yaml:"host_id,omitempty"`
 	Projects []Project `yaml:"projects"`
+}
+
+// TracerHome is the directory that holds everything of the tracer on s.
+func (s Server) TracerHome() hostlayout.Home {
+	if s.Home == "" {
+		return hostlayout.Default
+	}
+	return hostlayout.Home(s.Home) // checked by validate
 }
 
 // Project is one session on a server: its label, what it traces, and the
@@ -123,21 +136,9 @@ func ValidServer(host string) bool {
 	return ValidHost(host) && !podDir.MatchString(host)
 }
 
-// DefaultRegistryPath is ~/.config/iormesh/servers.yaml (decision #12), or
-// the same under $XDG_CONFIG_HOME. os.UserConfigDir is not used: on macOS
-// it is ~/Library/Application Support, and decision #12 names one path for
-// every controller platform.
-func DefaultRegistryPath() (string, error) {
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", fmt.Errorf("registry path: %w", err)
-		}
-		base = filepath.Join(home, ".config")
-	}
-	return filepath.Join(base, "iormesh", "servers.yaml"), nil
-}
+// DefaultRegistryPath is servers.yaml in the controller's home
+// (decisions #12 and #79).
+func DefaultRegistryPath() (string, error) { return ctlhome.File(ctlhome.Registry) }
 
 // LoadRegistry reads the registry at path. A missing file is an empty
 // registry: the first `add` creates it. Unknown keys are an error rather
@@ -221,18 +222,35 @@ func (r *Registry) Validate() error {
 
 // Add registers project p on host, creating the host entry if needed. The
 // same host and project twice is ErrDuplicate: a second session under one
-// label would share its trace directory and systemd unit.
-func (r *Registry) Add(host string, p Project) error {
+// label would share its trace directory and systemd unit. home is the
+// tracer's home on the host, "" for the entry's, or for /opt/iormesh on a
+// new host. A registered host's home is never changed: what is installed
+// and running in the old one would be out of every command's sight.
+func (r *Registry) Add(host, home string, p Project) error {
 	if !ValidServer(host) {
 		return fmt.Errorf("%w: host %q", ErrInvalid, host)
 	}
 	if err := p.validate(); err != nil {
 		return err
 	}
+	if home != "" {
+		h, err := hostlayout.Parse(home)
+		if err != nil {
+			return fmt.Errorf("%w: host %s: %w", ErrInvalid, host, err)
+		}
+		home = string(h)
+	}
 	i := r.find(host)
 	if i < 0 {
-		r.Servers = append(r.Servers, Server{Host: host, Projects: []Project{p}})
+		if home == string(hostlayout.Default) {
+			home = "" // the default is never written: such entries stay as they were
+		}
+		r.Servers = append(r.Servers, Server{Host: host, Home: home, Projects: []Project{p}})
 		return nil
+	}
+	if cur := string(r.Servers[i].TracerHome()); home != "" && home != cur {
+		return fmt.Errorf("%w: host %s has its home in %s already; rm it, then add it with another",
+			ErrInvalid, host, cur)
 	}
 	if r.Servers[i].findProject(p.Name) >= 0 {
 		return fmt.Errorf("%w: project %q on %s", ErrDuplicate, p.Name, host)
@@ -253,7 +271,7 @@ func (r *Registry) AddHop(host string, hop int, p Project) error {
 	if hop < 0 {
 		return fmt.Errorf("%w: host %s: hop %d is negative", ErrInvalid, host, hop)
 	}
-	if err := r.Add(host, p); err != nil {
+	if err := r.Add(host, "", p); err != nil {
 		return err
 	}
 	r.Servers[len(r.Servers)-1].Hop = hop
@@ -325,6 +343,13 @@ func (s Server) validate() error {
 	}
 	if s.Hop < 0 {
 		return fmt.Errorf("%w: host %s: hop %d is negative", ErrInvalid, s.Host, s.Hop)
+	}
+	// The home reaches sudo's argv and rsync's paths on the server.
+	if s.Home != "" {
+		if h, err := hostlayout.Parse(s.Home); err != nil || string(h) != s.Home {
+			return fmt.Errorf("%w: host %s: home %q: want a clean absolute path of [A-Za-z0-9._/-], "+
+				"not a system directory", ErrInvalid, s.Host, s.Home)
+		}
 	}
 	// The id reaches the server's argv (-host-id) and every event of its
 	// sessions: only the derived form passes, so a hand edit cannot make

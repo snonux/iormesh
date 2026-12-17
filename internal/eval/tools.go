@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // Defaults of the tools' caps.
@@ -44,9 +46,10 @@ type Ctl struct {
 	Store, DB, Builds string
 	Projects          []string
 	SliceBytes        int64
-	// Home is a scratch directory every iormeshctl run gets as HOME and
-	// XDG_*_HOME, so no default path (registry, store, database) can
-	// reach the operator's own; "" leaves the environment as it is.
+	// Home is a scratch directory every iormeshctl run gets as HOME,
+	// IORMESH_HOME (a directory in it) and XDG_*_HOME, so no default path
+	// (registry, store, database) can reach the operator's own; "" leaves
+	// the environment as it is.
 	Home string
 	// Timeout bounds each iormeshctl run (DefaultCtlTimeout when zero),
 	// so a query the model shaped cannot stall the eval.
@@ -120,7 +123,8 @@ func (c Ctl) run(ctx context.Context, args []string) (string, error) {
 	cmd := exec.CommandContext(ctx, c.Path, args...)
 	cmd.Stdout, cmd.Stderr = &out, &out
 	if c.Home != "" {
-		cmd.Env = append(os.Environ(), "HOME="+c.Home, "XDG_CONFIG_HOME="+filepath.Join(c.Home, "config"),
+		cmd.Env = append(os.Environ(), "HOME="+c.Home, hostlayout.Env+"="+filepath.Join(c.Home, "iormesh"),
+			"XDG_CONFIG_HOME="+filepath.Join(c.Home, "config"),
 			"XDG_DATA_HOME="+filepath.Join(c.Home, "data"), "XDG_CACHE_HOME="+filepath.Join(c.Home, "cache"),
 			"XDG_STATE_HOME="+filepath.Join(c.Home, "state"))
 	}

@@ -12,13 +12,17 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"git.buetow.org/iormesh/internal/ctlhome"
+	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
-// installed is what decision #1's bootstrap lays down on a server.
-const (
-	installedBin = "/opt/iormesh/bin/iormesh"
-	installedKey = "/opt/iormesh/etc/minisign.pub"
-	traceRoot    = "/opt/iormesh/traces"
+// What decision #1's bootstrap lays down on a server: the run uses the
+// tracer's default home (decision #79).
+var (
+	installedBin = hostlayout.Default.Binary()
+	installedKey = hostlayout.Default.Key()
+	traceRoot    = hostlayout.Default.TraceDir()
 )
 
 // preflight refuses to start unless the controller and both hosts are
@@ -204,8 +208,7 @@ func (r *Runner) prepareWorkDir() error {
 	if ents, err := os.ReadDir(r.cfg.WorkDir); err == nil && len(ents) > 0 {
 		return fmt.Errorf("%s is not empty (an earlier run?): move it away or set %s", r.cfg.WorkDir, EnvWorkDir)
 	}
-	cfgDir := filepath.Join(r.cfg.WorkDir, ".config", "iormesh")
-	if err := os.MkdirAll(cfgDir, 0o700); err != nil {
+	if err := os.MkdirAll(r.dataDir(), 0o700); err != nil {
 		return err
 	}
 	if err := os.Chmod(r.cfg.WorkDir, 0o700); err != nil {
@@ -216,6 +219,6 @@ func (r *Runner) prepareWorkDir() error {
 		return err
 	}
 	// deploy verifies every build against this copy, as it would against
-	// the operator's ~/.config/iormesh/minisign.pub.
-	return os.WriteFile(filepath.Join(cfgDir, "minisign.pub"), key, 0o600)
+	// the operator's ~/.iormesh/minisign.pub.
+	return os.WriteFile(filepath.Join(r.dataDir(), ctlhome.Key), key, 0o600)
 }

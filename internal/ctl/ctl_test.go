@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/k8s"
 )
 
@@ -80,7 +81,7 @@ func TestAddRm(t *testing.T) {
 // (TestCommandErrors).
 func TestAddPinnedPaths(t *testing.T) {
 	e, _, stderr, path := testEnv(t)
-	flags := []string{"-trace-dir", "/opt/iormesh/traces", "--spool=/run/iormesh/spool/shop/",
+	flags := []string{"-trace-dir", "/opt/iormesh/traces", "--spool=/opt/iormesh/spool/shop/",
 		"-agent", "/opt/iormesh/lib/iormesh-agent.jar"}
 	args := append([]string{"add", "-project", "shop", "-pattern", "java", "app1"}, flags...)
 	if code := run(args, e); code != exitOK {
@@ -151,7 +152,7 @@ func TestNetworkOnlyKept(t *testing.T) {
 				}
 			}
 		}
-		if err := checkDeployFlags(p); err != nil {
+		if err := checkDeployFlags(p, hostlayout.Default); err != nil {
 			t.Errorf("deploy refuses %q: %v", flags, err)
 		}
 		if err := checkPodFlags(p); err != nil {

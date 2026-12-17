@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
 )
 
@@ -70,12 +71,13 @@ const (
 )
 
 // FromEnv builds the Config from the two host arguments and getenv.
-// home is the operator's home directory (for the defaults). It refuses
+// home is the operator's home directory and ctlHome iormeshctl's in it
+// (ctlhome.Dir), both for the defaults. It refuses
 // a missing, malformed or repeated host before anything runs.
-func FromEnv(host1, host2, home string, getenv func(string) string) (Config, error) {
+func FromEnv(host1, host2, home, ctlHome string, getenv func(string) string) (Config, error) {
 	c := Config{Host1: host1, Host2: host2, Addr1: getenv(EnvAddr1), Addr2: getenv(EnvAddr2),
 		Dist: or(getenv(EnvDist), "dist"), FillDir: getenv(EnvFillDir),
-		Key:      or(getenv(EnvKey), filepath.Join(home, ".config", "iormesh", "minisign.pub")),
+		Key:      or(getenv(EnvKey), filepath.Join(ctlHome, ctlhome.Key)),
 		WorkDir:  or(getenv(EnvWorkDir), filepath.Join(home, ".iormesh-m4")),
 		PortBase: defaultPortBase, Rounds: defaultRounds, Rotation: defaultRotation}
 	var err error

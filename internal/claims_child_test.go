@@ -57,7 +57,7 @@ func claimsChildMain(role string) int {
 // waits for its stdin to close. The sleeps are its children: in a private
 // PID namespace they are numbered there.
 func claimsTracerMain() error {
-	lock, err := claims.OpenLock(os.Getenv(claimsLockEnv), 0)
+	lock, err := claims.OpenLock(os.Getenv(claimsLockEnv), 0, nil)
 	if err != nil {
 		return err
 	}

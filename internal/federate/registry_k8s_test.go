@@ -182,7 +182,7 @@ func TestValidServer(t *testing.T) {
 		t.Errorf("%s accepted as a server", upper)
 	}
 	var r Registry
-	if err := r.Add(dir, shop()); !errors.Is(err, ErrInvalid) {
+	if err := r.Add(dir, "", shop()); !errors.Is(err, ErrInvalid) {
 		t.Errorf("Add(%s): %v", dir, err)
 	}
 }

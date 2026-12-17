@@ -88,15 +88,15 @@ func parseExpandFlags(args []string, e env) (expandFlags, error) {
 	fs := newFlagSet("expand", e.stderr)
 	var f expandFlags
 	fs.Var(&f.build.projects, "project", "propose only from this project's connections (repeatable; default: all)")
-	fs.StringVar(&f.build.store, "store", "", "local trace store (default ~/.local/share/iormesh/traces)")
+	fs.StringVar(&f.build.store, "store", "", "local trace store (default ~/.iormesh/store)")
 	fs.StringVar(&f.build.db, "db", "", "service database; host pins are read next to it "+
-		"(default ~/.local/share/iormesh/services.db)")
-	fs.StringVar(&f.registry, "registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
+		"(default ~/.iormesh/services.db)")
+	fs.StringVar(&f.registry, "registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	fs.IntVar(&f.hops, "hops", expand.DefaultMaxHops, "hop limit: rounds away from the hosts enrolled by hand")
 	fs.BoolVar(&f.asJSON, "json", false, "print the plan as JSON")
 	fs.BoolVar(&f.apply, "apply", false, "enroll the candidates in the registry and deploy to them")
 	fs.StringVar(&f.dist, "dist", defaultDist, "with -apply: directory holding the signed tracer builds")
-	fs.StringVar(&f.key, "key", "", "with -apply: pinned minisign public key (default ~/.config/iormesh/"+
+	fs.StringVar(&f.key, "key", "", "with -apply: pinned minisign public key (default ~/.iormesh/"+
 		keyFileName+")")
 	if err := fs.Parse(args); err != nil {
 		return f, fmt.Errorf("%w: %w", errUsage, err)

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"git.buetow.org/iormesh/internal/ctlhome"
 )
 
 // SSH is the Transport for plain Linux servers (decision #12). It wraps the
@@ -330,16 +332,26 @@ func quoteArgv(argv []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// controlBase is where the control sockets go: <user cache dir>/iormesh/ssh,
-// except on macOS, whose cache dir (~/Library/Caches) leaves too few of
-// sun_path's 104 bytes for a longer user name; ~/.iormesh/ssh there.
+// controlBase is where the control sockets go: ssh/ in the controller's
+// home (decision #79). A home too deep for a socket's path falls back to the
+// user's cache dir on Linux, the place up to 0.5.0, so no IORMESH_HOME keeps
+// iormeshctl from its hosts; macOS's (~/Library/Caches) is no shorter than
+// ~/.iormesh, and is what that always replaced there.
 func controlBase() (string, error) {
+	home, err := ctlhome.Dir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(home, "ssh")
+	if len(dir)+controlNameLen <= sunPathMax {
+		return dir, nil
+	}
 	if runtime.GOOS == "darwin" {
-		home, err := os.UserHomeDir()
+		user, err := os.UserHomeDir()
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(home, ".iormesh", "ssh"), nil
+		return filepath.Join(user, ".iormesh", "ssh"), nil
 	}
 	cache, err := os.UserCacheDir()
 	if err != nil {

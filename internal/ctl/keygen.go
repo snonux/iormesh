@@ -13,7 +13,7 @@ import (
 // $IORMESH_MINISIGN_PASSWORD, the variable sign reads, makes the key sign
 // then reads with that same password. The secret key goes to -key, the
 // public key to -pub (default the pinned key path verify, deploy and
-// bootstrap read, ~/.config/iormesh/minisign.pub); release.WriteKeyPair
+// bootstrap read, ~/.iormesh/minisign.pub); release.WriteKeyPair
 // writes both new and 0600, makes missing directories 0700 and never
 // replaces a file. The password comes only from the environment: a human
 // at a terminal has `minisign -G`, which asks twice, and an unset or empty
@@ -23,7 +23,7 @@ import (
 func keygenCommand(args []string, e env) error {
 	fs := newFlagSet("keygen", e.stderr)
 	keyPath := fs.String("key", "", "the new minisign secret key file (created 0600; must not exist)")
-	pubPath := fs.String("pub", "", "the new public key file (default the pinned key, ~/.config/iormesh/minisign.pub)")
+	pubPath := fs.String("pub", "", "the new public key file (default the pinned key, ~/.iormesh/minisign.pub)")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}

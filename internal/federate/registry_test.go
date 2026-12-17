@@ -26,7 +26,7 @@ func TestRegistryRoundTrip(t *testing.T) {
 		{"app1.example.org", Project{Name: "billing", Target: Target{ListenPort: 8443}}},
 		{"ops@10.0.0.7", shop()},
 	} {
-		if err := r.Add(add.host, add.p); err != nil {
+		if err := r.Add(add.host, "", add.p); err != nil {
 			t.Fatalf("Add(%s, %s): %v", add.host, add.p.Name, err)
 		}
 	}
@@ -69,7 +69,7 @@ func assertMode(t *testing.T, path string, want os.FileMode) {
 func TestSetHostID(t *testing.T) {
 	const id = "4c0ffee04c0ffee04c0ffee04c0ffee0-09bf4b3177e5c965"
 	var r Registry
-	if err := r.Add("app1", shop()); err != nil {
+	if err := r.Add("app1", "", shop()); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.SetHostID("app2", id); !errors.Is(err, ErrUnknownHost) {
@@ -161,7 +161,7 @@ func TestRegistryDirAndSize(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "iormesh")
 	path := filepath.Join(dir, "servers.yaml")
 	var r Registry
-	if err := r.Add("app1", shop()); err != nil {
+	if err := r.Add("app1", "", shop()); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.Save(path); err != nil {
@@ -190,10 +190,10 @@ func TestRegistryDirAndSize(t *testing.T) {
 
 func TestAddDuplicate(t *testing.T) {
 	var r Registry
-	if err := r.Add("app1", shop()); err != nil {
+	if err := r.Add("app1", "", shop()); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Add("app1", shop()); !errors.Is(err, ErrDuplicate) {
+	if err := r.Add("app1", "", shop()); !errors.Is(err, ErrDuplicate) {
 		t.Errorf("second Add = %v, want ErrDuplicate", err)
 	}
 	if len(r.Servers) != 1 || len(r.Servers[0].Projects) != 1 {
@@ -222,7 +222,7 @@ func TestAddRejects(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			var r Registry
-			if err := r.Add(c.host, c.p); !errors.Is(err, ErrInvalid) {
+			if err := r.Add(c.host, "", c.p); !errors.Is(err, ErrInvalid) {
 				t.Errorf("Add(%q, %+v) = %v, want ErrInvalid", c.host, c.p, err)
 			}
 		})
@@ -268,14 +268,41 @@ func entries(r Registry) []string {
 	return out
 }
 
+// TestHome: a host's home is stored only when it is not the default, and a
+// hand-edited one is held to the same rules.
+func TestHome(t *testing.T) {
+	var r Registry
+	for _, c := range []struct{ host, home, stored, tracer string }{
+		{"app1", "", "", "/opt/iormesh"}, {"app2", "/opt/iormesh/", "", "/opt/iormesh"},
+		{"app3", "/home/ops/mesh/", "/home/ops/mesh", "/home/ops/mesh"},
+	} {
+		if err := r.Add(c.host, c.home, shop()); err != nil {
+			t.Fatal(err)
+		}
+		s, err := r.Lookup(c.host)
+		if err != nil || s.Home != c.stored || string(s.TracerHome()) != c.tracer {
+			t.Errorf("%s: home %q, tracer's %s, %v; want %q, %s", c.host, s.Home, s.TracerHome(), err, c.stored, c.tracer)
+		}
+	}
+	for _, bad := range []string{"/usr", "x", "/a/../b", "/a/b/"} {
+		r.Servers[0].Home = bad
+		if err := r.Validate(); !errors.Is(err, ErrInvalid) {
+			t.Errorf("home %q: %v, want ErrInvalid", bad, err)
+		}
+	}
+}
+
+// TestDefaultRegistryPath: the controller's home, which $XDG_CONFIG_HOME
+// does not move (decision #79).
 func TestDefaultRegistryPath(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/cfg")
-	if got, err := DefaultRegistryPath(); err != nil || got != "/cfg/iormesh/servers.yaml" {
-		t.Errorf("with XDG_CONFIG_HOME: %q, %v", got, err)
-	}
-	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "/home/op")
-	if got, err := DefaultRegistryPath(); err != nil || got != "/home/op/.config/iormesh/servers.yaml" {
-		t.Errorf("without XDG_CONFIG_HOME: %q, %v", got, err)
+	t.Setenv("IORMESH_HOME", "")
+	if got, err := DefaultRegistryPath(); err != nil || got != "/home/op/.iormesh/servers.yaml" {
+		t.Errorf("default: %q, %v", got, err)
+	}
+	t.Setenv("IORMESH_HOME", "/srv/mesh")
+	if got, err := DefaultRegistryPath(); err != nil || got != "/srv/mesh/servers.yaml" {
+		t.Errorf("with IORMESH_HOME: %q, %v", got, err)
 	}
 }

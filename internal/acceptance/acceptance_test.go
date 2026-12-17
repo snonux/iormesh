@@ -31,7 +31,7 @@ func testConfig(t *testing.T) Config {
 	}
 	env := map[string]string{EnvNATPort: "18880", EnvDist: filepath.Join(dir, "dist"),
 		EnvKey: filepath.Join(dir, "minisign.pub"), EnvWorkDir: filepath.Join(dir, "work")}
-	cfg, err := FromEnv("h1", "h2", dir, func(k string) string { return env[k] })
+	cfg, err := FromEnv("h1", "h2", dir, filepath.Join(dir, ".iormesh"), func(k string) string { return env[k] })
 	if err != nil {
 		t.Fatal(err)
 	}

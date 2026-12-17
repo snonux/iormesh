@@ -15,6 +15,7 @@ import (
 
 	"aead.dev/minisign"
 
+	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/release"
 	"git.buetow.org/iormesh/internal/version"
 )
@@ -22,8 +23,8 @@ import (
 // `iormesh upgrade FILE` replaces the installed binary with a staged one
 // (docs/decisions.md #1 and #28). It runs under the deploying user's
 // sudo, so it is the most sensitive subcommand there is: whoever controls what
-// lands at installedBinary owns every later sudo call. What makes it safe
-// to offer a deploying user:
+// lands at the home's bin/iormesh owns every later sudo call. What makes it
+// safe to offer a deploying user:
 //
 //   - the only input is the staged file (and FILE.minisig next to it);
 //     the key, the install path and the layout are fixed, not flags;
@@ -48,7 +49,7 @@ import (
 //     those bytes are installed: the staged file is the caller's and may
 //     change after the check;
 //   - the install is a fresh root-owned 0755 regular file renamed over
-//     installedBinary in its root-only directory — never through a
+//     bin/iormesh in its root-only directory — never through a
 //     symlink, and only into the layout docs/security.md requires.
 //
 // Running sessions keep the old binary (their inode); the next start runs
@@ -57,24 +58,29 @@ import (
 // name only that file (confine.go), so a deployed session loads exactly
 // the jar that verified here.
 const (
-	// pinnedKeyRel is the pinned release key under installRoot: the
+	// pinnedKeyRel is the pinned release key under the home: the
 	// root-owned server copy of the controller's key (decision #28).
 	pinnedKeyRel = "etc/minisign.pub"
-	// binRel is the installed binary under installRoot.
+	// binRel is the installed binary under the home.
 	binRel = "bin/iormesh"
-	// agentRel is the installed Java agent jar under installRoot (task
+	// agentRel is the installed Java agent jar under the home (task
 	// kf4): lib/ is created by its first upgrade, root's and 0755, so a
 	// bootstrap made before the jar shipped needs nothing new.
 	agentRel = "lib/" + release.AgentFile
+	// upgradeTemp is os.CreateTemp's pattern for what installFile renames
+	// into place; uninstall removes what a crash left of it.
+	upgradeTemp = ".iormesh-upgrade-*"
 )
 
 // upgrader is one upgrade, its environment injected so tests run on a
 // temporary layout their own uid owns.
 type upgrader struct {
-	// root is installRoot; owner the uid that must own it (0), group the
-	// gid the new binary gets (0).
+	// root is the home; owner the uid that must own it (0), group the gid
+	// the new binary gets (0). homeUser is who else may own the home and
+	// the directories above it (tracerHome.user), -1 for nobody.
 	root         string
 	owner, group int
+	homeUser     int
 	// sudoUID is the sudo caller (-1 without sudo), who must own the
 	// staged file (stagedCheck).
 	sudoUID int
@@ -84,21 +90,24 @@ type upgrader struct {
 	running, goarch string
 	// self stats this process's own executable (/proc/self/exe, which
 	// still names the old inode after a rename over it).
-	self   func() (fs.FileInfo, error)
-	stdout io.Writer
+	self func() (fs.FileInfo, error)
+	// relabel makes the installed tracer one systemd may exec
+	// (labelTracer); nil for the default home, whose label el9's policy
+	// already allows.
+	relabel func(path string) error
+	stdout  io.Writer
 }
 
 // newUpgrader is the production upgrader for this process.
 func newUpgrader(stdout io.Writer) upgrader {
-	self, err := os.Executable()
-	if err != nil {
-		self = "" // unknown: sudoGated fails closed
-	}
-	u := upgrader{root: installRoot, owner: 0, group: 0, sudoUID: -1, gated: sudoGated(self, os.Getenv, os.Lstat),
+	u := upgrader{root: string(home.Home), owner: 0, group: 0, homeUser: home.user, sudoUID: -1, gated: runGated(),
 		running: version.Version, goarch: runtime.GOARCH, stdout: stdout,
 		self: func() (fs.FileInfo, error) { return os.Stat("/proc/self/exe") }}
 	if n, err := strconv.Atoi(os.Getenv("SUDO_UID")); err == nil {
 		u.sudoUID = n
+	}
+	if home.Home != hostlayout.Default {
+		u.relabel = labelTracer
 	}
 	return u
 }
@@ -116,7 +125,7 @@ func upgradeCommand(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("%w: upgrade takes one staged file", errUsage)
 	}
 	if os.Geteuid() != 0 {
-		return errors.New("upgrade replaces the root-owned " + installedBinary + "; run it through sudo")
+		return errors.New("upgrade replaces the root-owned " + home.Binary() + "; run it through sudo")
 	}
 	return newUpgrader(stdout).upgrade(flags.Arg(0), *allowDowngrade)
 }
@@ -186,11 +195,17 @@ func (u upgrader) lockedInstall(m release.Meta, data []byte, allowDowngrade bool
 	if err != nil || same {
 		if same {
 			_, _ = fmt.Fprintf(u.stdout, "iormesh: %s %s is already installed\n", m.File, m.Version)
+			// Labelled here too: bootstrap places the binary by itself and
+			// then runs this upgrade to the same bytes.
+			err = u.label()
 		}
 		return err
 	}
 	if err := installFile(u.bin(), data, u.owner, u.group, 0o755); err != nil {
 		return fmt.Errorf("upgrade: %w", err)
+	}
+	if err := u.label(); err != nil {
+		return err
 	}
 	_, _ = fmt.Fprintf(u.stdout, "iormesh: upgraded %s from %s to %s\n", u.bin(), u.running, m.Version)
 	if m.Version != u.running {
@@ -201,23 +216,49 @@ func (u upgrader) lockedInstall(m release.Meta, data []byte, allowDowngrade bool
 
 func (u upgrader) bin() string { return filepath.Join(u.root, binRel) }
 
+// label runs relabel on the installed binary.
+func (u upgrader) label() error {
+	if u.relabel == nil {
+		return nil
+	}
+	if err := u.relabel(u.bin()); err != nil {
+		return fmt.Errorf("upgrade: %w", err)
+	}
+	return nil
+}
+
 // checkLayout requires the install docs/security.md describes, before
-// anything is read or written: installRoot's parent (followed: /opt may
-// be a link on image-based systems), installRoot, bin/ and etc/ (not
-// followed) are directories the owner owns and nobody else may write, and
-// the installed binary is such a regular file — a symlink there is
-// refused, never replaced, since sudoGated already treats it as tampering.
+// anything is read or written: the home and what is above it (checkHome),
+// bin/ and etc/ (not followed) are directories the owner owns and nobody
+// else may write, and the installed binary is such a regular file — a
+// symlink there is refused, never replaced, since sudoGated already treats
+// it as tampering.
 func (u upgrader) checkLayout() error {
-	if err := u.checkDir(filepath.Dir(u.root), os.Stat); err != nil {
+	if err := u.checkHome(); err != nil {
 		return err
 	}
-	for _, d := range []string{u.root, filepath.Dir(u.bin()), filepath.Dir(filepath.Join(u.root, pinnedKeyRel))} {
+	for _, d := range []string{filepath.Dir(u.bin()), filepath.Dir(filepath.Join(u.root, pinnedKeyRel))} {
 		if err := u.checkDir(d, os.Lstat); err != nil {
 			return err
 		}
 	}
 	_, err := u.installedInfo()
 	return err
+}
+
+// checkHome checks the home's parent (followed: /opt may be a link on
+// image-based systems) and the home (not followed). A home of its own
+// (decision #79) may lie in the sudo caller's directory: then every
+// directory down to it must be root's or that user's and writable by
+// nobody else.
+func (u upgrader) checkHome() error {
+	if u.homeUser >= 0 {
+		return checkHomeDirs(u.root, u.owner, u.homeUser)
+	}
+	if err := u.checkDir(filepath.Dir(u.root), os.Stat); err != nil {
+		return err
+	}
+	return u.checkDir(u.root, os.Lstat)
 }
 
 // installedInfo is the installed binary's lstat, which must be a regular
@@ -340,7 +381,7 @@ func (u upgrader) checkVersion(m release.Meta, data []byte, allowDowngrade bool)
 // layout check requires of it next time.
 func installFile(dst string, data []byte, uid, gid int, mode os.FileMode) (err error) {
 	dir := filepath.Dir(dst)
-	tmp, err := os.CreateTemp(dir, ".iormesh-upgrade-*")
+	tmp, err := os.CreateTemp(dir, upgradeTemp)
 	if err != nil {
 		return err
 	}

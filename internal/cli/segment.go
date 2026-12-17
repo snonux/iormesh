@@ -16,12 +16,6 @@ import (
 	"git.buetow.org/iormesh/internal/segment"
 )
 
-// defaultTraceDir is where a server session's parquet segments go when
-// run is given no -out (docs/milestones.md M4 "Disk watchdog": -trace-dir,
-// default /opt/iormesh/traces). With -out alone a run writes NDJSON only, as
-// before M4, so the integration suite and local runs never touch /opt.
-const defaultTraceDir = "/opt/iormesh/traces"
-
 // segmentFlags are run's M4 output flags, registered by addSegmentFlags
 // and folded into the runConfig by apply.
 type segmentFlags struct {
@@ -52,7 +46,7 @@ type teeSink struct{ a, b schema.Sink }
 func addSegmentFlags(fs *flag.FlagSet) segmentFlags {
 	return segmentFlags{
 		traceDir: fs.String("trace-dir", "",
-			"write parquet segments to DIR/<project>/ (default "+defaultTraceDir+" when -out is not given)"),
+			"write parquet segments to DIR/<project>/ (default "+home.TraceDir()+" when -out is not given)"),
 		limit: fs.Float64("disk-limit", segment.DefaultMaxUsedPercent,
 			"stop tracing when the trace dir's partition is this percent used (0: off)"),
 		minFree: fs.String("disk-min-free", strconv.Itoa(segment.DefaultMinFreeBytes>>20)+"MiB",
@@ -65,11 +59,13 @@ func addSegmentFlags(fs *flag.FlagSet) segmentFlags {
 }
 
 // apply validates the segment flags into cfg. A run without -out writes
-// segments to the default trace dir: some output is always written.
+// segments to the home's traces/ (decision #79): some output is always
+// written. With -out alone a run writes NDJSON only, as before M4, so the
+// integration suite and local runs never touch /opt.
 func (f segmentFlags) apply(cfg runConfig) (runConfig, error) {
 	cfg.traceDir = *f.traceDir
 	if cfg.traceDir == "" && cfg.out == "" {
-		cfg.traceDir = defaultTraceDir
+		cfg.traceDir = home.TraceDir()
 	}
 	// Written as the accepted range negated, so NaN (which compares false
 	// both ways and would silently turn the limit off) is rejected too.

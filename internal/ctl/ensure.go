@@ -77,8 +77,8 @@ func ensureCommand(args []string, e env) error {
 	fs := newFlagSet("ensure", e.stderr)
 	var projects projectList
 	fs.Var(&projects, "project", "ensure only this project (repeatable; default: every project)")
-	regPath := fs.String("registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
-	store := fs.String("store", "", "local trace store (default ~/.local/share/iormesh/traces)")
+	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
+	store := fs.String("store", "", "local trace store (default ~/.iormesh/store)")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -191,7 +191,7 @@ func (en ensurer) host(ctx context.Context, tg collectTarget) error {
 	if err != nil {
 		return err
 	}
-	reports, err := hostReports(ctx, t)
+	reports, err := hostReports(ctx, t, tg.home)
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func (en ensurer) host(ctx context.Context, tg collectTarget) error {
 		}
 		return errors.Join(append(errs, err)...)
 	}
-	return errors.Join(append(errs, en.afterCollect(ctx, t, tg.host, full))...)
+	return errors.Join(append(errs, en.afterCollect(ctx, t, tg, full))...)
 }
 
 // projects acts on each of tg's projects by its report: restarts the
@@ -224,7 +224,7 @@ func (en ensurer) projects(ctx context.Context, t federate.Transport, tg collect
 		act, note := ensureDecide(reportOf(reports, p.Name))
 		switch act {
 		case ensureRestart:
-			if err := en.start(ctx, t, tg.host, p); err != nil {
+			if err := en.start(ctx, t, srv, p); err != nil {
 				note += ", restart failed"
 				errs = append(errs, fmt.Errorf("project %s: %w", p.Name, err))
 			} else {
@@ -242,12 +242,13 @@ func (en ensurer) projects(ctx context.Context, t federate.Transport, tg collect
 
 // afterCollect restarts the disk_limit ends in full whose ready/ the
 // collect emptied, from a second status read.
-func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, host string,
+func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, tg collectTarget,
 	full []federate.Project) error {
 	if len(full) == 0 {
 		return nil
 	}
-	reports, err := hostReports(ctx, t)
+	host, srv := tg.host, federate.Server{Host: tg.host, Home: string(tg.home)}
+	reports, err := hostReports(ctx, t, tg.home)
 	if err != nil {
 		return fmt.Errorf("status after collect, disk_limit ends not restarted: %w", err)
 	}
@@ -263,7 +264,7 @@ func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, host s
 				"collect, not restarted", r.ReadySegments))
 			continue
 		}
-		if err := en.start(ctx, t, host, p); err != nil {
+		if err := en.start(ctx, t, srv, p); err != nil {
 			en.say(host, p.Name, "ended (disk_limit): restart after collecting failed")
 			errs = append(errs, fmt.Errorf("project %s: %w", p.Name, err))
 			continue
@@ -273,13 +274,13 @@ func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, host s
 	return errors.Join(errs...)
 }
 
-// start starts p on host through deploy's start path, with deploy's
+// start starts p on srv through deploy's start path, with deploy's
 // argv for the registry entry and the host's identity (hostIDs); the
 // unit is not live (ensureDecide), so nothing is stopped first. The
 // deploy record is left as it is: it holds what deploy started and on
 // which build, which ensure does not know.
-func (en ensurer) start(ctx context.Context, t federate.Transport, host string, p federate.Project) error {
-	return deployer{e: en.e}.start(ctx, t, host, startArgs(p, en.hostIDs[host]), false)
+func (en ensurer) start(ctx context.Context, t federate.Transport, srv federate.Server, p federate.Project) error {
+	return deployer{e: en.e}.start(ctx, t, srv, startArgs(p, en.hostIDs[srv.Host]), false)
 }
 
 // say prints one project's outcome.

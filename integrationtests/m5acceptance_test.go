@@ -96,12 +96,13 @@ func (b *viewsBuild) build(t *testing.T) string {
 }
 
 // run runs iormeshctl and returns its stdout and stderr; a failure
-// fails the test. HOME and the XDG directories point into the
+// fails the test. HOME, IORMESH_HOME and the XDG directories point into the
 // controller's scratch directory, so no default path reaches root's own.
 func (b *viewsBuild) run(t *testing.T, args ...string) string {
 	t.Helper()
 	cmd := exec.Command(b.ctl, args...)
-	cmd.Env = append(os.Environ(), "HOME="+b.home, "XDG_CONFIG_HOME="+filepath.Join(b.home, "config"),
+	cmd.Env = append(os.Environ(), "HOME="+b.home, "IORMESH_HOME="+filepath.Join(b.home, "iormesh"),
+		"XDG_CONFIG_HOME="+filepath.Join(b.home, "config"),
 		"XDG_DATA_HOME="+filepath.Join(b.home, "data"), "XDG_CACHE_HOME="+filepath.Join(b.home, "cache"),
 		"XDG_STATE_HOME="+filepath.Join(b.home, "state"))
 	out, err := cmd.CombinedOutput()

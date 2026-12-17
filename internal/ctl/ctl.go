@@ -22,7 +22,7 @@
 // stages it on registered hosts over the Transport, upgrades the installed
 // tracer through sudo and starts the projects (deploy.go).
 // bootstrap is the first install deploy cannot do: it prints the steps
-// that lay down the tracer, the pinned key and the tmpfiles lines with the
+// that lay down the tracer, the pinned key in the host's home with the
 // SSH user's sudo, or runs them with -apply (bootstrap.go, decision
 // #1). status prints a table of each target's tracer state from the tracers'
 // own status reports (status.go), and list prints the registry (list.go).
@@ -52,10 +52,10 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 	"time"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/servicedb"
 	"git.buetow.org/iormesh/internal/termsafe"
@@ -139,10 +139,9 @@ func (e env) clock() time.Time {
 	return e.now()
 }
 
-// defaultEnv is the real environment: the registry at
-// federate.DefaultRegistryPath, the database at servicedb.DefaultPath, the
-// release key next to the registry, the deploy record, the trace store and
-// the build outputs next to the database, SSH to reach hosts, the check
+// defaultEnv is the real environment: the registry, the database, the
+// release key, the deploy record, the trace store and the build outputs in
+// the controller's home (internal/ctlhome), SSH to reach hosts, the check
 // of the controller's rsync before a fetch, the desktop's opener for
 // sites, the TTY check and the Bubble Tea explorer.
 func defaultEnv(stdout, stderr io.Writer) env {
@@ -185,15 +184,9 @@ func (e env) onHost(ctx context.Context, work func(context.Context) error) error
 	return err
 }
 
-// defaultBuildsPath is ~/.local/share/iormesh/builds, next to the trace
+// defaultBuildsPath is builds/ in the controller's home, next to the trace
 // store and the service database it is built from.
-func defaultBuildsPath() (string, error) {
-	db, err := servicedb.DefaultPath()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(filepath.Dir(db), buildsDirName), nil
-}
+func defaultBuildsPath() (string, error) { return ctlhome.File(ctlhome.Builds) }
 
 // sshTransport is the production transport: federate.SSH (decision #12).
 func sshTransport(host string) (federate.Transport, error) {
@@ -295,6 +288,9 @@ func exitCodeOf(err error, stderr io.Writer) int {
 		_, _ = fmt.Fprintf(stderr, "iormeshctl: %s\n", errText(err))
 		usage(stderr)
 		return exitUsage
+	case errors.Is(err, ctlhome.ErrOldFiles): // its lines are commands to paste
+		_, _ = fmt.Fprintf(stderr, "iormeshctl: %s\n", errLines(err))
+		return exitError
 	default:
 		_, _ = fmt.Fprintf(stderr, "iormeshctl: %s\n", errText(err))
 		return exitError
@@ -310,8 +306,9 @@ func errText(err error) string { return termsafe.String(err.Error()) }
 // errLines is a host's error as deploy, ensure and expand -apply print it
 // on a line of its own (task dm4): the first line as errText would show
 // it, every further line — a failed tracer unit's journal tail, which
-// the remote start appends (internal/cli startdiag.go) — indented
-// beneath it, each line escaped on its own (termsafe.Lines). errText
+// the remote start appends (internal/cli startdiag.go), or the commands
+// of ctlhome.ErrOldFiles — indented beneath it, each line escaped on its
+// own (termsafe.Lines). errText
 // would quote the whole multi-line error into one line of \n escapes,
 // burying the journal line that says why the unit failed. Kept for
 // prints that end their line with it; a table cell (status) keeps

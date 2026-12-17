@@ -62,11 +62,15 @@ func newAgentStages(jar string) *agentStages {
 }
 
 // target returns pid's agentTarget: the tracer's own jar and spool for a
-// JVM in the tracer's mount namespace, as before; for any other JVM a
+// JVM in the tracer's mount namespace whose user can reach them
+// (agentReachable); for any other JVM a
 // stage inside its root, shared with an earlier JVM only when stageAgent
 // says so.
 func (st *agentStages) target(pid uint32, spool string) (agentTarget, error) {
 	if sameMountNS(pid) {
+		if err := agentReachable(pid, st.jar, spool); err != nil {
+			return agentTarget{}, reachHint(err)
+		}
 		return agentTarget{jar: st.jar, spool: spool, ringDir: spool}, nil
 	}
 	s, err := stageAgent(pid, st.jar, st.all)

@@ -10,6 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
 )
 
@@ -26,10 +27,10 @@ var (
 const maxFileSize = 4 << 20
 
 // FileName is the static map's name, next to the registry.
-const FileName = "routes.yaml"
+const FileName = ctlhome.Routes
 
 // DefaultPath is routes.yaml in the registry's directory
-// (~/.config/iormesh, decision #15): the map is the operator's, kept
+// (~/.iormesh, decision #15): the map is the operator's, kept
 // with the registry and under its rules.
 func DefaultPath(registry string) string {
 	return filepath.Join(filepath.Dir(registry), FileName)

@@ -3,30 +3,21 @@ package ctl
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"aead.dev/minisign"
 
-	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/release"
 	"git.buetow.org/iormesh/internal/termsafe"
 )
 
-// keyFileName is the pinned release key in the controller's config
-// directory, next to servers.yaml (decision #28: the key is pinned in the
-// controller config; the server's root-owned copy is
-// /opt/iormesh/etc/minisign.pub).
-const keyFileName = "minisign.pub"
+// keyFileName is the pinned release key in the controller's home, next to
+// servers.yaml (decision #28: the key is pinned at the controller; the
+// server's root-owned copy is etc/minisign.pub in the tracer's home).
+const keyFileName = ctlhome.Key
 
-// defaultKeyPath is ~/.config/iormesh/minisign.pub, in the registry's
-// directory so both follow $XDG_CONFIG_HOME alike.
-func defaultKeyPath() (string, error) {
-	reg, err := federate.DefaultRegistryPath()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(filepath.Dir(reg), keyFileName), nil
-}
+// defaultKeyPath is minisign.pub in the controller's home.
+func defaultKeyPath() (string, error) { return ctlhome.File(keyFileName) }
 
 // pinnedKey reads the pinned release key at path, or at the default
 // path when path is empty. It must be the operator's own file, writable by
@@ -47,7 +38,7 @@ func pinnedKey(path string, e env) (minisign.PublicKey, error) {
 // downloaded build. Every FILE is checked; one failure fails the command.
 func verifyCommand(args []string, e env) error {
 	fs := newFlagSet("verify", e.stderr)
-	keyPath := fs.String("key", "", "pinned minisign public key (default ~/.config/iormesh/"+keyFileName+")")
+	keyPath := fs.String("key", "", "pinned minisign public key (default ~/.iormesh/"+keyFileName+")")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}

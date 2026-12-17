@@ -329,12 +329,36 @@ func mustDo(t *testing.T, errs ...error) {
 	}
 }
 
-// TestControlDirTooLong: a base dir that leaves no room for ssh's socket
-// name is refused up front, not with ssh's own obscure bind error.
+// TestControlDir (decision #79): the sockets are in the controller's home,
+// and in the user's cache dir when that path has no room for them.
+func TestControlDir(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("darwin falls back to ~/.iormesh, not the cache dir")
+	}
+	base, err := os.MkdirTemp("/tmp", "ih") // t.TempDir may itself be too long
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(base) })
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(base, "c"))
+	for home, want := range map[string]string{
+		filepath.Join(base, "h"):                     filepath.Join(base, "h", "ssh"),
+		filepath.Join(base, strings.Repeat("h", 60)): filepath.Join(base, "c", "iormesh", "ssh"),
+	} {
+		t.Setenv("IORMESH_HOME", home)
+		if got, err := ControlDir(); err != nil || got != want {
+			t.Errorf("IORMESH_HOME=%s: %q, %v; want %q", home, got, err, want)
+		}
+	}
+}
+
+// TestControlDirTooLong: base dirs that leave no room for ssh's socket
+// name are refused up front, not with ssh's own obscure bind error.
 func TestControlDirTooLong(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		t.Skip("darwin's control dir is under $HOME, not the cache dir")
 	}
+	t.Setenv("IORMESH_HOME", "/"+strings.Repeat("h", sunPathMax))
 	t.Setenv("XDG_CACHE_HOME", "/"+strings.Repeat("c", sunPathMax))
 	if _, err := ControlDir(); !errors.Is(err, ErrTransport) {
 		t.Errorf("ControlDir = %v, want ErrTransport", err)

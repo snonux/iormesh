@@ -7,23 +7,15 @@ package claims
 import (
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"golang.org/x/sys/unix"
-
-	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
-// DefaultLockPath is the lock file of every following session of a mount
-// namespace (decision #55). On a host iormeshctl bootstrap installed,
-// systemd-tmpfiles makes it at boot (hostlayout.TmpfilesFile), so no user
-// who fills /run can keep it from being made.
-const DefaultLockPath = hostlayout.FollowLock
-
-// TestLockEnv names another lock file, for the root tests, which must not
-// touch the host's real one. Root alone runs a following session, so only
-// root can set it.
+// TestLockEnv names another lock file than the home's
+// (hostlayout.Home.FollowLock), for the root tests, which must not touch
+// the host's real one. Root alone runs a following session, so only root
+// can set it.
 const TestLockEnv = "IORMESH_TEST_FOLLOW_LOCK"
 
 // TestOffEnv set turns the claims off in a following session: no lock, no
@@ -32,15 +24,6 @@ const TestLockEnv = "IORMESH_TEST_FOLLOW_LOCK"
 // both follow one peer. Root alone runs a following session, so only root
 // can set it.
 const TestOffEnv = "IORMESH_TEST_NO_CLAIMS"
-
-// LockPath is the lock file this process uses: TestLockEnv's, or the
-// default.
-func LockPath() string {
-	if p := os.Getenv(TestLockEnv); p != "" {
-		return p
-	}
-	return DefaultLockPath
-}
 
 // FileID names a file by its device and inode, as two sessions' views of
 // one lock file are compared (the lock's domain, decision #55).
@@ -64,13 +47,15 @@ var ErrUnsafe = errors.New("claims: unsafe lock file")
 // unless sticky, writable by no one else; none may be a symlink. The file
 // is opened without following a symlink and must be a regular file of
 // owner, with no group or other bits and one link. Any other state is
-// ErrUnsafe, so a user can neither plant nor replace the file.
-func OpenLock(path string, owner uint32) (*Lock, error) {
+// ErrUnsafe, so a user can neither plant nor replace the file. mayOwn, if
+// not nil, admits another owner for a directory above the file's own: the
+// SSH user's, for a home in their directory (decision #79).
+func OpenLock(path string, owner uint32, mayOwn func(dir string, uid uint32) bool) (*Lock, error) {
 	path = filepath.Clean(path)
 	if !filepath.IsAbs(path) {
 		return nil, fmt.Errorf("%w: %s is not absolute", ErrUnsafe, path)
 	}
-	if err := checkDirs(filepath.Dir(path), owner); err != nil {
+	if err := checkDirs(filepath.Dir(path), owner, mayOwn); err != nil {
 		return nil, err
 	}
 	fd, err := openOrMake(path)
@@ -130,7 +115,7 @@ func checkFile(path string, st *unix.Stat_t, owner uint32) error {
 
 // checkDirs is OpenLock's check of dir, the lock file's directory, and
 // every directory above it.
-func checkDirs(dir string, owner uint32) error {
+func checkDirs(dir string, owner uint32, mayOwn func(dir string, uid uint32) bool) error {
 	for d := dir; ; d = filepath.Dir(d) {
 		var st unix.Stat_t
 		if err := unix.Lstat(d, &st); err != nil {
@@ -143,7 +128,7 @@ func checkDirs(dir string, owner uint32) error {
 		switch {
 		case d == dir && (st.Uid != owner || writable):
 			return fmt.Errorf("%w: %s must be uid %d's and writable by it alone", ErrUnsafe, d, owner)
-		case st.Uid != 0 && st.Uid != owner:
+		case st.Uid != 0 && st.Uid != owner && (mayOwn == nil || !mayOwn(d, st.Uid)):
 			return fmt.Errorf("%w: %s belongs to uid %d", ErrUnsafe, d, st.Uid)
 		case writable && st.Mode&unix.S_ISVTX == 0:
 			return fmt.Errorf("%w: %s is writable by others", ErrUnsafe, d)

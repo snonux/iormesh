@@ -64,13 +64,7 @@ func runClockSkew() (time.Duration, error) {
 // counts as gated. The claims' test variables and the confined sessions'
 // test setting file are gated the same way (refuseTestEnvUnderSudo). A
 // variable, so a test can say that runCommand asks it.
-var runGated = func() bool {
-	self, err := os.Executable()
-	if err != nil {
-		self = ""
-	}
-	return sudoGated(self, os.Getenv, os.Lstat)
-}
+var runGated = func() bool { return sudoGated(ownBinary(), os.Getenv, os.Lstat) }
 
 // refuseStartClockSkew fails a start with the test-only skew set: the
 // unit would trace without it, so the caller's test would check a skew

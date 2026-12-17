@@ -7,7 +7,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"syscall"
 
 	"git.buetow.org/iormesh/internal/claims"
@@ -75,24 +74,25 @@ func (f failedClaims) Targeted(uint32, uint64) (bool, error) { return false, f.e
 // openLock opens the lock file of a session that follows, before its
 // tracer loads (decision #55), and from then on ignores the terminal's
 // stop signals, so no terminal stops it while it may hold the lock. The
-// default file's directory, /run/iormesh, is made if missing, as a
-// confined start makes it (confine.go). An error is kept for the
-// scanner's place: the session then follows nothing.
+// file is the home's, whose run/ is made if missing, or the one the test
+// variable names. An error is kept for the scanner's place: the session
+// then follows nothing.
 func openLock() (*claims.Lock, error) {
 	// SIG_IGN survives exec: every child this process starts from now on
 	// inherits the ignored stops. The children it starts today are not
 	// interactive, so that is harmless; any future child launch that should
 	// stop with the terminal must reset them in the child.
 	signal.Ignore(syscall.SIGTSTP, syscall.SIGTTIN, syscall.SIGTTOU)
-	path := claims.LockPath()
-	if path == claims.DefaultLockPath {
-		if err := os.Mkdir(filepath.Dir(path), 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+	path := os.Getenv(claims.TestLockEnv)
+	if path == "" {
+		if err := home.makeRunDir(); err != nil {
 			return nil, fmt.Errorf("%w: %v", claims.ErrCannotLook, err)
 		}
+		path = home.real().FollowLock()
 	}
 	// The owner is root in every session that can load the tracer; the
 	// unit tests run as their user.
-	l, err := claims.OpenLock(path, uint32(os.Geteuid()))
+	l, err := claims.OpenLock(path, uint32(os.Geteuid()), home.userMayOwn)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", claims.ErrCannotLook, err)
 	}

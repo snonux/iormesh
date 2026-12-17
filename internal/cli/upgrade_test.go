@@ -47,7 +47,7 @@ func newUpgradeRig(t *testing.T) upgradeRig {
 	// self is the installed binary as it was when "this process" started:
 	// a later rename over it gives the path a new inode, self keeps the old.
 	self := mustStat(t, filepath.Join(root, binRel))
-	u := upgrader{root: root, owner: os.Getuid(), group: os.Getgid(), sudoUID: -1, running: "1.2.0",
+	u := upgrader{root: root, owner: os.Getuid(), group: os.Getgid(), homeUser: -1, sudoUID: -1, running: "1.2.0",
 		goarch: "amd64", stdout: out, self: func() (os.FileInfo, error) { return self, nil }}
 	return upgradeRig{u: u, priv: priv, staging: staging, out: out}
 }

@@ -14,10 +14,10 @@ import (
 // shipped the way its tracer is — verified here against the pinned key
 // before anything is pushed, staged next to the tracer, and installed by
 // `sudo iormesh upgrade`, which verifies it again against the server's
-// root-owned key and puts it at /opt/iormesh/lib/iormesh-agent.jar. A
+// root-owned key and puts it at HOME/lib/iormesh-agent.jar. A
 // deployed session's -agent may name only that file (checkDeployFlags
 // here, the confinement in the tracer), and a JVM started with
-// -javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=… loads the same
+// -javaagent:HOME/lib/iormesh-agent.jar=spool=… loads the same
 // verified jar. A host without such a project gets no jar, so deploys
 // that never used the agent behave exactly as before.
 

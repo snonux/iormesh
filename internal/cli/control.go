@@ -12,19 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/project"
-	"git.buetow.org/iormesh/internal/release"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/segment"
 )
-
-// installRoot is what uninstall removes: the binary and the default
-// trace dir under it (docs/milestones.md M4 "Cleanup"). It is deliberately not
-// a flag: uninstall runs under sudo, and a path argument would turn it
-// into "delete any tree as root". The path comes from internal/hostlayout,
-// which the controller's bootstrap reads too.
-const installRoot = hostlayout.Root
 
 // statusReport is one project's line in `iormesh status` (-json prints
 // the reports as they are).
@@ -52,7 +43,7 @@ type projectFlags struct {
 func addProjectFlags(fs *flag.FlagSet) projectFlags {
 	return projectFlags{
 		project:  fs.String("project", "", "project label"),
-		traceDir: fs.String("trace-dir", defaultTraceDir, "the trace dir the session writes to"),
+		traceDir: fs.String("trace-dir", home.TraceDir(), "the trace dir the session writes to"),
 	}
 }
 
@@ -300,80 +291,4 @@ func (r statusReport) stopLine() string {
 		return "  stop origin unknown (the state predates operator_stop): iormeshctl ensure leaves it stopped\n"
 	}
 	return ""
-}
-
-// uninstall stops every iormesh unit, then removes installRoot and the
-// systemd-tmpfiles lines of the claims' lock file (decision #55). It never
-// touches a sudoers file (decision #78), not even the rule a bootstrap up
-// to 0.5.0 installed.
-func (c control) uninstall(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
-	fs.SetOutput(c.stderr)
-	if err := parseFlags(fs, args); err != nil {
-		return err
-	}
-	return c.uninstallFrom(ctx, installRoot, hostlayout.TmpfilesFile)
-}
-
-// uninstallFrom is uninstall over root (a temporary directory in tests).
-// Every unit is stopped first, so each running tracer publishes its last
-// segment before the tree goes. A unit that will not stop stops the
-// uninstall: removing the binary under a live tracer would leave it
-// running with no way to reach it by name. A start is confined to the
-// trace dir /opt/iormesh/traces (confine.go), which lies under
-// installRoot, so its segments go with the tree; the agent spools under
-// /run/iormesh/spool are outside root and left alone (/run is emptied at
-// boot). Once the tree is gone the tmpfiles lines bootstrap installed go
-// too (removeTmpfiles; a temporary path in tests); their lock file in /run
-// stays until boot. bootstrap takes them as the sign of a bootstrapped
-// host, so without them the host can be bootstrapped again.
-func (c control) uninstallFrom(ctx context.Context, root, tmpfiles string) error {
-	projects, err := listUnits(ctx, c.sys)
-	if err != nil {
-		return err
-	}
-	for _, p := range projects {
-		unit := unitPrefix + p + unitSuffix
-		if err := stopUnit(ctx, c.sys, unit); err != nil {
-			return fmt.Errorf("uninstall: %w", err)
-		}
-		_, _ = fmt.Fprintf(c.stdout, "iormesh: stopped %s\n", unit)
-	}
-	if err := os.RemoveAll(root); err != nil {
-		return fmt.Errorf("uninstall: %w", err)
-	}
-	_, _ = fmt.Fprintf(c.stdout, "iormesh: removed %s\n", root)
-	return c.removeTmpfiles(tmpfiles)
-}
-
-// maxTmpfilesSize bounds what uninstall reads of the tmpfiles lines: the
-// bootstrap's are three short lines.
-const maxTmpfilesSize = 4 << 10
-
-// removeTmpfiles removes the tmpfiles lines at path when they are the ones
-// iormeshctl bootstrap installed: a regular file, not a symlink (read with
-// O_NOFOLLOW by release.ReadFile), whose first line is
-// hostlayout.TmpfilesMarker. The path is fixed, never the caller's:
-// uninstall runs as root under sudo. Anything else there — a file
-// configuration management laid down, a planted symlink — is left alone
-// and reported. No file is nothing to do.
-func (c control) removeTmpfiles(path string) error {
-	data, err := release.ReadFile(path, maxTmpfilesSize, nil)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return nil
-	case err != nil:
-		_, _ = fmt.Fprintf(c.stdout, "iormesh: left %s: not the bootstrap's: %v\n", path, err)
-		return nil
-	}
-	first, _, _ := strings.Cut(string(data), "\n")
-	if first != hostlayout.TmpfilesMarker {
-		_, _ = fmt.Fprintf(c.stdout, "iormesh: left %s: not installed by iormeshctl bootstrap\n", path)
-		return nil
-	}
-	if err := os.Remove(path); err != nil {
-		return fmt.Errorf("uninstall: %w", err)
-	}
-	_, _ = fmt.Fprintf(c.stdout, "iormesh: removed %s\n", path)
-	return nil
 }

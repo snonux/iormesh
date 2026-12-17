@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/release"
 	"git.buetow.org/iormesh/internal/target"
 )
@@ -26,13 +27,10 @@ import (
 //     same verified jar, loaded from the JVM's first instruction. The
 //     environment, not a -javaagent argument, keeps the JVM's command
 //     line "java -jar …", which the sessions' patterns match.
-const (
-	// installedAgent is where `iormesh upgrade` puts the agent jar, the
-	// only -agent a deployed session may name.
-	installedAgent = "/opt/iormesh/lib/" + release.AgentFile
-	// spoolRoot holds the confined sessions' spools, one per project.
-	spoolRoot = "/run/iormesh/spool"
-)
+
+// installedAgent is where `iormesh upgrade` puts the agent jar, the only
+// -agent a deployed session may name.
+var installedAgent = hostlayout.Default.Agent()
 
 // agentFlags are the registry flags of a project traced with the agent.
 func agentFlags(proj string) []string {
@@ -41,7 +39,7 @@ func agentFlags(proj string) []string {
 
 // spoolOf is a project's confined spool, the only one its session may
 // use (the tracer pins it, deploy refuses another).
-func spoolOf(proj string) string { return spoolRoot + "/" + proj }
+func spoolOf(proj string) string { return hostlayout.Default.Spool(proj) }
 
 // agentEnv is the environment a workload command needs on host: the
 // -javaagent of the agent project whose pattern matches the command, as

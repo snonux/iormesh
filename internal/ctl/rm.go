@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/project"
 	"git.buetow.org/iormesh/internal/termsafe"
 )
@@ -21,7 +22,7 @@ import (
 //     must be able to forget a server that is gone for good. Deploy's
 //     record keeps the dropped projects as tombstones, so a later rm of
 //     the host still collects them in step 4;
-//  2. test -x /opt/iormesh/bin/iormesh — a host without the tracer (exit
+//  2. test -x HOME/bin/iormesh — a host without the tracer (exit
 //     status 1) has nothing to stop, sync or uninstall; any other failure
 //     is an error, never "not installed";
 //     The controller's rsync is checked (rsyncReady) once a fetch is
@@ -33,7 +34,7 @@ import (
 //     which publishes the last segment and fails when the run did not
 //     end cleanly), then collect it as collect does;
 //  4. when the host goes (rm HOST, or its last project): every other
-//     project directory under /opt/iormesh/traces that the registry or
+//     project directory under HOME/traces that the registry or
 //     deploy's record (tombstones included) lists for the host is
 //     stopped and collected too, since uninstall would stop it and
 //     delete what it publishes. A directory neither lists (started by
@@ -43,9 +44,9 @@ import (
 //     published segment or an .active-* file still there (an unclean
 //     stop, an unlisted project, a name that is no project label) refuses
 //     the uninstall, naming the files;
-//  5. sudo iormesh uninstall, which stops every unit, removes
-//     /opt/iormesh and then the tmpfiles lines iormeshctl bootstrap
-//     installed (its marker line; any other file stays);
+//  5. sudo iormesh uninstall, which stops every unit and removes what
+//     iormesh installed and wrote in its home, and the home if nothing
+//     else is in it (decision #79);
 //  6. only then the registry and deploy's record are edited.
 //
 // Any failure in 2–5 stops rm with the registry untouched, so the
@@ -61,6 +62,8 @@ const maxListed = 10
 type remover struct {
 	collector
 	force bool
+	// home is the tracer's on the host.
+	home hostlayout.Home
 	// known is every project the registry or deploy's record lists for
 	// the host: the only names the sweep collects into the store.
 	known []string
@@ -72,8 +75,8 @@ type remover struct {
 func rmCommand(args []string, e env) error {
 	fs := newFlagSet("rm", e.stderr)
 	name := fs.String("project", "", "remove only this project (default: the whole host)")
-	regPath := fs.String("registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
-	store := fs.String("store", "", "local trace store (default ~/.local/share/iormesh/traces)")
+	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
+	store := fs.String("store", "", "local trace store (default ~/.iormesh/store)")
 	force := fs.Bool("force", false, "uninstall even if traces could not be synced off (they are lost)")
 	kf := addK8sFlags(fs, false)
 	if err := fs.Parse(args); err != nil {
@@ -97,7 +100,7 @@ func rmCommand(args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	r := remover{collector: c, force: *force, known: sc.known}
+	r := remover{collector: c, force: *force, home: sc.home, known: sc.known}
 	r.beforeFetch = func(ctx context.Context) error { return r.rsyncReady(ctx, host) }
 	// Bounded like collect's hosts (env.onHost): a host stalled after
 	// the probe fails the teardown and the registry stays as it was.
@@ -118,7 +121,11 @@ func rmCommand(args []string, e env) error {
 // of the host (still registered, or added again) collects them as its own
 // rather than refusing over them as foreign directories.
 func unregisterUnreachable(regPath string, e env, host, name string, sc rmTarget, cause error) error {
-	what, later := "it", "add the host again and rm it to collect them"
+	what, later := "it", "add the host again"
+	if sc.home != hostlayout.Default {
+		later += " with -home " + string(sc.home)
+	}
+	later += " and rm it to collect them"
 	if name != "" {
 		what = "project " + name
 		if !sc.hostGoes {
@@ -150,6 +157,8 @@ type rmTarget struct {
 	projects []string
 	// hostGoes is set when the host leaves the registry with them.
 	hostGoes bool
+	// home is the tracer's on the host.
+	home hostlayout.Home
 	// known is every project the registry or deploy's record lists for
 	// the host (see remover.known).
 	known []string
@@ -177,12 +186,12 @@ func rmScope(regPath string, e env, host, name string) (rmTarget, error) {
 	if err := r.Remove(host, name); err != nil {
 		return rmTarget{}, err
 	}
+	sc := rmTarget{projects: all, hostGoes: true, home: srv.TracerHome(), known: known}
 	if name != "" {
 		_, err := r.Lookup(host)
-		return rmTarget{projects: []string{name}, hostGoes: errors.Is(err, federate.ErrUnknownHost),
-			known: known}, nil
+		sc.projects, sc.hostGoes = []string{name}, errors.Is(err, federate.ErrUnknownHost)
 	}
-	return rmTarget{projects: all, hostGoes: true, known: known}, nil
+	return sc, nil
 }
 
 // knownProjects is listed (the registry's projects of host) plus every
@@ -216,7 +225,7 @@ func (r remover) teardown(ctx context.Context, host string, projects []string, u
 	if err := probe(ctx, t); err != nil {
 		return err
 	}
-	installed, err := remoteTest(ctx, t, "test", "-x", installedTracer)
+	installed, err := remoteTest(ctx, t, "test", "-x", r.home.Binary())
 	if err != nil {
 		return fmt.Errorf("checking for the tracer: %w", err)
 	}
@@ -233,7 +242,7 @@ func (r remover) teardown(ctx context.Context, host string, projects []string, u
 	if err := r.sweep(ctx, t, host, projects); err != nil {
 		return err
 	}
-	out, err := t.Run(ctx, sudoTracer("uninstall")...)
+	out, err := t.Run(ctx, sudoTracer(r.home, "uninstall")...)
 	relay(r.e.stdout, host, out)
 	if err != nil {
 		return fmt.Errorf("uninstall: %w", err)
@@ -247,7 +256,7 @@ func (r remover) syncProjects(ctx context.Context, t federate.Transport, host st
 		if err := r.stopProject(ctx, t, host, p); err != nil {
 			return fmt.Errorf("project %s: %w", p, err)
 		}
-		if err := r.project(ctx, t, host, p); err != nil {
+		if err := r.project(ctx, t, collectTarget{host: host, home: r.home}, p); err != nil {
 			return fmt.Errorf("project %s: sync before removal: %w", p, err)
 		}
 	}
@@ -280,7 +289,7 @@ func (r remover) stopProject(ctx context.Context, t federate.Transport, host, na
 	if err := r.rsyncReady(ctx, host); err != nil {
 		return err
 	}
-	out, err := t.Run(ctx, sudoTracer("stop", "-project", name)...)
+	out, err := t.Run(ctx, sudoTracer(r.home, "stop", "-project", name)...)
 	relay(r.e.stdout, host, out)
 	if err == nil {
 		return nil
@@ -301,17 +310,18 @@ func (r remover) stopProject(ctx context.Context, t federate.Transport, host, na
 // still there. The directory names are the server's: one not in r.known
 // is never collected into the store, so its files count as leftovers.
 func (r remover) sweep(ctx context.Context, t federate.Transport, host string, done []string) error {
-	present, err := remoteTest(ctx, t, "test", "-d", confinedTraceDir)
+	traceDir := r.home.TraceDir()
+	present, err := remoteTest(ctx, t, "test", "-d", traceDir)
 	if err != nil || !present {
 		return err
 	}
-	out, err := t.Run(ctx, "find", confinedTraceDir, "-mindepth", "1", "-maxdepth", "1", "-type", "d", "-print")
+	out, err := t.Run(ctx, "find", traceDir, "-mindepth", "1", "-maxdepth", "1", "-type", "d", "-print")
 	if err != nil {
-		return fmt.Errorf("listing %s: %w", confinedTraceDir, err)
+		return fmt.Errorf("listing %s: %w", traceDir, err)
 	}
 	var others, skipped []string
 	for _, dir := range lines(out) {
-		name := strings.TrimPrefix(dir, confinedTraceDir+"/")
+		name := strings.TrimPrefix(dir, traceDir+"/")
 		// A name no label rule admits cannot be a local path component,
 		// and a project the controller never listed for this host is not
 		// the server's to choose; the files of either show up as
@@ -337,10 +347,10 @@ func (r remover) sweep(ctx context.Context, t federate.Transport, host string, d
 // unlisted projects) that hold such files, so the operator can tell them
 // from a failed sync.
 func (r remover) leftovers(ctx context.Context, t federate.Transport, host string, skipped []string) error {
-	out, err := t.Run(ctx, "find", confinedTraceDir, "-mindepth", "2", "-type", "f",
+	out, err := t.Run(ctx, "find", r.home.TraceDir(), "-mindepth", "2", "-type", "f",
 		"(", "-path", "*/"+readyDir+"/*", "-o", "-name", ".active-*", ")", "-print")
 	if err != nil {
-		return fmt.Errorf("listing %s: %w", confinedTraceDir, err)
+		return fmt.Errorf("listing %s: %w", r.home.TraceDir(), err)
 	}
 	left := lines(out)
 	if len(left) == 0 {
@@ -351,7 +361,7 @@ func (r remover) leftovers(ctx context.Context, t federate.Transport, host strin
 	if len(left) > len(shown) {
 		msg += " …"
 	}
-	if names := holding(skipped, left); len(names) > 0 {
+	if names := holding(r.home.TraceDir(), skipped, left); len(names) > 0 {
 		msg += fmt.Sprintf("; project dirs not registered for this host, not collected: %s "+
 			"(re-add them to collect them)", strings.Join(names, " "))
 	}
@@ -365,10 +375,10 @@ func (r remover) leftovers(ctx context.Context, t federate.Transport, host strin
 
 // holding is the projects whose directory under the trace dir holds one
 // of the files.
-func holding(projects, files []string) []string {
+func holding(traceDir string, projects, files []string) []string {
 	var hold []string
 	for _, p := range projects {
-		prefix := confinedTraceDir + "/" + p + "/"
+		prefix := traceDir + "/" + p + "/"
 		if slices.ContainsFunc(files, func(f string) bool { return strings.HasPrefix(f, prefix) }) {
 			hold = append(hold, p)
 		}

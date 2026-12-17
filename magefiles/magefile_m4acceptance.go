@@ -17,6 +17,7 @@ import (
 	"github.com/magefile/mage/sh"
 
 	"git.buetow.org/iormesh/internal/acceptance"
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
 )
 
@@ -26,11 +27,7 @@ import (
 // rerun needs the hosts bootstrapped again. Options come from
 // IORMESH_M4_* variables (internal/acceptance/config.go).
 func M4Acceptance(host1, host2 string) error {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return err
-	}
-	cfg, err := acceptance.FromEnv(host1, host2, home, os.Getenv)
+	cfg, err := m4Config(host1, host2)
 	if err != nil {
 		return err
 	}
@@ -50,6 +47,20 @@ func M4Acceptance(host1, host2 string) error {
 		return err
 	}
 	return runM4Acceptance(cfg)
+}
+
+// m4Config is the run's configuration, with the operator's home directory
+// and iormeshctl's for the defaults.
+func m4Config(host1, host2 string) (acceptance.Config, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return acceptance.Config{}, err
+	}
+	ctlHome, err := ctlhome.Dir()
+	if err != nil {
+		return acceptance.Config{}, err
+	}
+	return acceptance.FromEnv(host1, host2, home, ctlHome, os.Getenv)
 }
 
 // m4AbsPaths makes the tree-relative inputs absolute: iormeshctl runs

@@ -13,10 +13,11 @@ import (
 	"strings"
 	"syscall"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/project"
 	"git.buetow.org/iormesh/internal/segment"
-	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // `iormeshctl collect [-project P]... [HOST...]` (docs/milestones.md M4
@@ -26,7 +27,7 @@ import (
 //
 //  1. true — reachability: a host that cannot be reached fails, it is
 //     never mistaken for one with nothing to collect;
-//  2. per project: test -d /opt/iormesh/traces/<project>/ready — a
+//  2. per project: test -d HOME/traces/<project>/ready — a
 //     project never started has no ready/ yet (exit status 1) and is
 //     skipped; any other failure is the project's failure (remoteTest);
 //  3. Fetch (federate.FetchFlags: rsync -rt --fsync
@@ -56,8 +57,6 @@ const (
 	// through internal/segment since the build (task ib4), so the
 	// constant is that package's, not a copy that could drift.
 	readyDir = segment.ReadyDir
-	// tracesDirName is the store under ~/.local/share/iormesh.
-	tracesDirName = "traces"
 )
 
 // errUnreachable marks a host the reachability probe could not reach.
@@ -69,6 +68,8 @@ type collectTarget struct {
 	host     string
 	pod      *podEntry
 	projects []string
+	// home is the tracer's on the host (federate.Server.TracerHome).
+	home hostlayout.Home
 }
 
 // collector syncs projects' ready/ folders into the store. db is the
@@ -97,16 +98,10 @@ func (p *projectList) Set(v string) error {
 	return nil
 }
 
-// defaultStorePath is ~/.local/share/iormesh/traces, next to the service
-// database: docs/milestones.md M4 "Collect" names that one path on
-// every platform.
-func defaultStorePath() (string, error) {
-	db, err := servicedb.DefaultPath()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(filepath.Dir(db), tracesDirName), nil
-}
+// defaultStorePath is store/ in the controller's home, next to the service
+// database. Not traces/: that is the tracer's name in its home, and one
+// directory may be both (decision #79).
+func defaultStorePath() (string, error) { return ctlhome.File(ctlhome.Store) }
 
 // collectCommand parses collect's flags, resolves every host and project
 // in the registry before contacting any, and collects host by host. A
@@ -116,10 +111,10 @@ func collectCommand(args []string, e env) error {
 	fs := newFlagSet("collect", e.stderr)
 	var projects projectList
 	fs.Var(&projects, "project", "collect only this project (repeatable; default: every project)")
-	regPath := fs.String("registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
-	store := fs.String("store", "", "local trace store (default ~/.local/share/iormesh/traces)")
+	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
+	store := fs.String("store", "", "local trace store (default ~/.iormesh/store)")
 	db := fs.String("db", "", "service database whose host pins a pod's store directory is pinned in "+
-		"(default ~/.local/share/iormesh/services.db; give build's -db)")
+		"(default ~/.iormesh/services.db; give build's -db)")
 	kf := addK8sFlags(fs, false)
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
@@ -256,7 +251,7 @@ func registeredTarget(r *federate.Registry, arg string, kf *k8sFlags) (collectTa
 	if err != nil {
 		return collectTarget{}, nil, err
 	}
-	return collectTarget{host: arg}, srv.Projects, nil
+	return collectTarget{host: arg, home: srv.TracerHome()}, srv.Projects, nil
 }
 
 // host collects tg's projects from one server or pod entry. Projects are
@@ -275,7 +270,7 @@ func (c collector) host(ctx context.Context, tg collectTarget) error {
 	}
 	var errs []error
 	for _, p := range tg.projects {
-		if err := c.project(ctx, t, tg.host, p); err != nil {
+		if err := c.project(ctx, t, tg, p); err != nil {
 			errs = append(errs, fmt.Errorf("project %s: %w", p, err))
 		}
 	}
@@ -291,14 +286,15 @@ func probe(ctx context.Context, t federate.Transport) error {
 	return nil
 }
 
-// project moves one project's published segments into the store and
+// project moves one of tg's projects' published segments into the store and
 // reports how many new files arrived. The names are checked first, before
 // either reaches the remote command or a local path.
-func (c collector) project(ctx context.Context, t federate.Transport, host, name string) error {
+func (c collector) project(ctx context.Context, t federate.Transport, tg collectTarget, name string) error {
+	host := tg.host
 	if !project.Valid(name) || !federate.ValidHost(host) {
 		return fmt.Errorf("unsafe path component %q/%q", name, host)
 	}
-	remote := path.Join(confinedTraceDir, name, readyDir)
+	remote := path.Join(tg.home.TraceDir(), name, readyDir)
 	present, err := remoteTest(ctx, t, "test", "-d", remote)
 	if err != nil {
 		return err

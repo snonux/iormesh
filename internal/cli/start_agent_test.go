@@ -43,7 +43,7 @@ func TestStartForwardsResolvedAgent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv := cfg.unitArgs(c.self)
+	argv := cfg.unitArgs(c.self, home)
 	for _, want := range []string{"-agent=" + jar, "-spool=" + spool, "--setenv=IORMESH_CONFINED_UNIT=1"} {
 		if !slices.Contains(argv, want) {
 			t.Errorf("unit argv lacks %q: %q", want, argv)
@@ -67,7 +67,7 @@ func TestStartForwardsCleanSpool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	argv := cfg.unitArgs(c.self)
+	argv := cfg.unitArgs(c.self, home)
 	for _, want := range []string{"-spool=" + spool, "-trace-dir=" + traces} {
 		if !slices.Contains(argv, want) {
 			t.Errorf("unit argv lacks %q: %q", want, argv)
@@ -95,7 +95,7 @@ func TestStartRefusesOtherAgent(t *testing.T) {
 func TestConfinementSymlinkedAgent(t *testing.T) {
 	jar, link := fakeInstalledAgent(t)
 	k := confinement{traceRoot: defaultTraceDir, spoolRoot: defaultSpoolRoot, agent: link}
-	cfg := runConfig{project: "p", traceDir: defaultTraceDir, spool: "/run/iormesh/spool/p", agent: jar}
+	cfg := runConfig{project: "p", traceDir: defaultTraceDir, spool: "/opt/iormesh/spool/p", agent: jar}
 	if err := k.check(cfg); err != nil {
 		t.Errorf("real path of a symlinked install refused: %v", err)
 	}

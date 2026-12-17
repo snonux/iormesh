@@ -12,10 +12,12 @@ import (
 	"syscall"
 
 	_ "modernc.org/sqlite" // registers the pure-Go "sqlite" driver
+
+	"git.buetow.org/iormesh/internal/ctlhome"
 )
 
-// FileName is the database's name under the data directory.
-const FileName = "services.db"
+// FileName is the database's name in the controller's home.
+const FileName = ctlhome.Database
 
 // ErrUnsafeFile marks a database file or directory another user could
 // read or replace: refused, never repaired, as the registry does
@@ -36,16 +38,9 @@ type DB struct {
 	db *sql.DB
 }
 
-// DefaultPath is ~/.local/share/iormesh/services.db: the directory the
-// collected traces live under (docs/milestones.md M4 "Collect"), that path on
-// every platform, so a laptop's state is always in one place.
-func DefaultPath() (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", fmt.Errorf("servicedb path: %w", err)
-	}
-	return filepath.Join(home, ".local", "share", "iormesh", FileName), nil
-}
+// DefaultPath is services.db in the controller's home, beside the collected
+// traces (decision #79).
+func DefaultPath() (string, error) { return ctlhome.File(FileName) }
 
 // Open opens the database at path, creating it (mode 0600, its directory
 // 0700) when missing, and migrates it to the current schema. A file that

@@ -94,9 +94,9 @@ func queryCommand(args []string, e env) error {
 // addQueryFlags registers query's flags on fs into f.
 func addQueryFlags(fs *flag.FlagSet, f *queryFlags) {
 	fs.Var(&f.paths.projects, "project", "query this project (repeatable; default: every project in the store)")
-	fs.StringVar(&f.paths.store, "store", "", "local trace store (default ~/.local/share/iormesh/traces)")
+	fs.StringVar(&f.paths.store, "store", "", "local trace store (default ~/.iormesh/store)")
 	fs.StringVar(&f.paths.db, "db", "", "service database; the host pins next to it are honored "+
-		"(default ~/.local/share/iormesh/services.db)")
+		"(default ~/.iormesh/services.db)")
 	fs.StringVar(&f.from, "from", "", "first instant: RFC 3339, YYYY-MM-DDTHH:MM:SS[.frac] UTC, "+
 		"or HH:MM:SS[.frac] UTC on a store within one UTC day")
 	fs.StringVar(&f.to, "to", "", "end instant (exclusive), as -from")

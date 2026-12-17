@@ -21,10 +21,10 @@ import (
 // Claims between sessions (decision #55), against the real kernel. Every
 // tracer here is a child of the test (claims_child_test.go) that traces
 // sleeps of its own; the lock file is in a test directory, never the
-// host's /run/iormesh.
+// host's /opt/iormesh/run.
 
 // claimsLockDir makes a directory for a test's lock file that every user
-// may enter, as /run/iormesh is, so an unprivileged user's attempts fail
+// may enter, as /run is, so an unprivileged user's attempts fail
 // on the file and the directory's own modes.
 func claimsLockDir(t *testing.T) string {
 	t.Helper()
@@ -41,7 +41,7 @@ func claimsLockDir(t *testing.T) string {
 func openTestLock(t *testing.T, dir string) (*claims.Lock, string) {
 	t.Helper()
 	path := filepath.Join(dir, "follow.lock")
-	l, err := claims.OpenLock(path, 0)
+	l, err := claims.OpenLock(path, 0, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

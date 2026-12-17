@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/k8s"
 	"git.buetow.org/iormesh/internal/schema"
 )
@@ -25,7 +26,7 @@ import (
 // NOTE saying when ensure leaves an end stopped (stopNote, task 0l4). It
 // composes what the tracers already report and changes nothing:
 //
-//   - a host answers `sudo -n /opt/iormesh/bin/iormesh status -json`
+//   - a host answers `sudo -n HOME/bin/iormesh status -json`
 //     through sudo, which already lets status through
 //     (internal/cli confine.go) — one call per host, every session it
 //     knows of, a registered project it does not know being "none" and a
@@ -81,7 +82,7 @@ func statusCommand(args []string, e env) error {
 	fs := newFlagSet("status", e.stderr)
 	var projects projectList
 	fs.Var(&projects, "project", "report only this project (repeatable; default: every project)")
-	regPath := fs.String("registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
+	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	kf := addK8sFlags(fs, false)
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
@@ -150,7 +151,7 @@ func hostStatus(ctx context.Context, e env, tg collectTarget, unlisted bool) ([]
 	if err != nil {
 		return nil, err
 	}
-	reports, err := hostReports(ctx, t)
+	reports, err := hostReports(ctx, t, tg.home)
 	if err != nil {
 		return nil, err
 	}
@@ -180,8 +181,8 @@ func hostStatus(ctx context.Context, e env, tg collectTarget, unlisted bool) ([]
 // hostReports runs the installed tracer's `status -json` on the host
 // and decodes its reports, whatever its exit (see hostStatus). ensure
 // reads the same reports to decide what to restart (ensure.go).
-func hostReports(ctx context.Context, t federate.Transport) ([]remoteStatus, error) {
-	out, runErr := t.Run(ctx, sudoTracer("status", "-json")...)
+func hostReports(ctx context.Context, t federate.Transport, home hostlayout.Home) ([]remoteStatus, error) {
+	out, runErr := t.Run(ctx, sudoTracer(home, "status", "-json")...)
 	var reports []remoteStatus
 	if err := json.Unmarshal(out, &reports); err != nil {
 		if runErr != nil {

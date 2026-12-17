@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/segment"
 )
@@ -45,7 +46,7 @@ const (
 	checkTimeout = 2 * time.Minute
 	// hostPinsFileName pins each host directory to the host identity
 	// first built from it (federate.vetHosts), next to the database.
-	hostPinsFileName = "hosts.json"
+	hostPinsFileName = ctlhome.Pins
 	maxHostPinsSize  = 1 << 20
 )
 

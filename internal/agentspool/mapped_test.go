@@ -85,7 +85,7 @@ func TestFindMapped(t *testing.T) {
 	t.Run("another project's spool", func(t *testing.T) {
 		p := newFakeProc(t)
 		path, _ := newTestRing(t, testCap)
-		p.mapFile(path, "/run/iormesh/spool/other/4242.ring", "rw-s")
+		p.mapFile(path, "/opt/iormesh/spool/other/4242.ring", "rw-s")
 		r, err := p.find(10_000_000)
 		if err != nil || r.Header().PID != 4242 {
 			t.Fatalf("ring %v, err %v; want pid 4242's", r, err)
@@ -214,7 +214,7 @@ func TestFindMappedTimeNS(t *testing.T) {
 	p := newFakeProc(t)
 	p.ticks = (hour + 10_000_000) / 10_000_000 // as /proc shows it there
 	path, _ := newTestRing(t, testCap)
-	p.mapFile(path, "/run/iormesh/spool/other/4242.ring", "rw-s")
+	p.mapFile(path, "/opt/iormesh/spool/other/4242.ring", "rw-s")
 	if r, err := p.find(10_000_000); err != nil || r.Header().PID != 4242 {
 		t.Fatalf("raw start: ring %v, err %v; want pid 4242's", r, err)
 	}

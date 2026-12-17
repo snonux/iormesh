@@ -46,6 +46,9 @@ const (
 // policy change: /usr/bin, /usr/local/bin (bin_t) and /opt (usr_t).
 var execTypes = map[string]bool{"bin_t": true, "usr_t": true}
 
+// selinuxXattr holds a file's SELinux label.
+const selinuxXattr = "security.selinux"
+
 // selinuxState is what the hint needs: whether SELinux enforces, and the
 // binary's file context ("" when unreadable or unlabelled).
 type selinuxState struct {
@@ -61,7 +64,7 @@ func hostSELinux(path string) selinuxState {
 		st.enforcing = strings.TrimSpace(string(b)) == "1"
 	}
 	buf := make([]byte, 256)
-	if n, err := unix.Getxattr(path, "security.selinux", buf); err == nil {
+	if n, err := unix.Getxattr(path, selinuxXattr, buf); err == nil {
 		st.label = strings.TrimRight(string(buf[:n]), "\x00")
 	}
 	return st
@@ -192,7 +195,7 @@ func (c control) selinuxHint(tail string) string {
 	}
 	return what + ": systemd may not exec a binary outside a bin_t or usr_t path " +
 		"(e.g. under /root, admin_home_t); install it under /usr/local/bin or /opt " +
-		"(restorecon relabels it)"
+		"(restorecon relabels it), or label it: chcon -t bin_t"
 }
 
 // labelType is the type field of an SELinux context user:role:type:level.

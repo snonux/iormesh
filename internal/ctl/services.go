@@ -51,7 +51,7 @@ var servicesVerbs = map[string]func([]string, env) error{
 // servicesFlags is the flag set every verb shares: the database path.
 func servicesFlags(verb string, e env) (*flag.FlagSet, *string) {
 	fs := newFlagSet("services "+verb, e.stderr)
-	path := fs.String("db", "", "service database (default ~/.local/share/iormesh/services.db)")
+	path := fs.String("db", "", "service database (default ~/.iormesh/services.db)")
 	return fs, path
 }
 

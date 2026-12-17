@@ -17,7 +17,7 @@ const keygenPassword = "keygen-pw-vm4"
 
 // keygenPaths are a secret key two missing directories deep and a public
 // key in a missing directory of its own, as a fresh laptop has neither
-// ~/.minisign nor ~/.config/iormesh.
+// ~/.minisign nor ~/.iormesh.
 func keygenPaths(t *testing.T) (secret, pub string) {
 	t.Helper()
 	root := t.TempDir()

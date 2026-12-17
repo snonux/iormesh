@@ -59,6 +59,9 @@ func attachCommand(args []string, stderr io.Writer) error {
 	t := agentTarget{jar: cfg.agent, spool: cfg.spool}
 	if sameMountNS(cfg.pid) {
 		t.ringDir = cfg.spool
+		if err := checkReach([]uint32{cfg.pid}, cfg.agent, cfg.spool); err != nil {
+			return err
+		}
 	}
 	note, err := loadAgent(ctx, newAgentLoader(), cfg.pid, t)
 	if err != nil {
@@ -130,8 +133,10 @@ func agentPaths(agent, spool string) (string, string, error) {
 // those JVMs. The jar and every directory above it must be owned by root
 // or the caller and not writable by group or others — a directory with
 // the sticky bit (/tmp) excepted, since nobody else may rename or remove
-// the caller's entry there. The resolved path is what the JVM gets, so a
-// symlink cannot be re-pointed after the check.
+// the caller's entry there. A home of its own may lie in the sudo caller's
+// directory, so that user may own the home and the directories above it
+// (tracerHome.userMayOwn), not lib/ or the jar. The resolved path is what
+// the JVM gets, so a symlink cannot be re-pointed after the check.
 func trustedAgent(agent string) (string, error) {
 	abs, err := filepath.Abs(agent)
 	if err != nil {
@@ -150,7 +155,7 @@ func trustedAgent(agent string) (string, error) {
 		if err := unix.Lstat(p, &st); err != nil {
 			return "", err
 		}
-		if st.Uid != 0 && st.Uid != euid {
+		if st.Uid != 0 && st.Uid != euid && !home.userMayOwn(p, st.Uid) {
 			return "", fmt.Errorf("%s belongs to uid %d, neither root nor the caller", p, st.Uid)
 		}
 		sticky := st.Mode&unix.S_IFMT == unix.S_IFDIR && st.Mode&unix.S_ISVTX != 0
@@ -259,6 +264,9 @@ func (s *session) attachAgents(ctx context.Context, agent, spool string, stderr 
 		pids = append(pids, pid)
 	}
 	slices.Sort(pids)
+	if err := checkReach(pids, agent, spool); err != nil {
+		return err
+	}
 	// The late attacher runs already: it leaves each of these pids to the
 	// loads below until that pid's own load is done (tasks 7l4, 9l4).
 	s.late.hold(pids)

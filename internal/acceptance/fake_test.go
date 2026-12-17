@@ -257,7 +257,7 @@ func (w *fakeWorld) meshProjects() []string {
 // collect moves every ready file into the store, as rsync would.
 func (w *fakeWorld) collect() {
 	for k, names := range w.ready {
-		dir := filepath.Join(w.cfg.WorkDir, ".local", "share", "iormesh", "traces", k.project, k.host)
+		dir := filepath.Join(w.cfg.WorkDir, ".iormesh", "store", k.project, k.host)
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			w.t.Fatal(err)
 		}
@@ -272,7 +272,7 @@ func (w *fakeWorld) collect() {
 
 // writeBuild writes the model and graph a build of projects gives.
 func (w *fakeWorld) writeBuild(projects []string) error {
-	dir := filepath.Join(w.cfg.WorkDir, ".local", "share", "iormesh", "builds", strings.Join(projects, "+"))
+	dir := filepath.Join(w.cfg.WorkDir, ".iormesh", "builds", strings.Join(projects, "+"))
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}

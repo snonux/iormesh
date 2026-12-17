@@ -61,7 +61,7 @@ func checkAgentAdds(t *testing.T, calls []string) {
 			continue
 		}
 		proj := f[2]
-		want := " -spool /run/iormesh/spool/" + proj + " -agent /opt/iormesh/lib/iormesh-agent.jar"
+		want := " -spool /opt/iormesh/spool/" + proj + " -agent /opt/iormesh/lib/iormesh-agent.jar"
 		switch has := strings.Contains(c, want); {
 		case agents[proj] && !has:
 			t.Errorf("agent project added without its spool and jar: %s", c)
@@ -92,7 +92,7 @@ func checkAgentLaunches(t *testing.T, launched []launch) {
 		micro++
 		key := l.host + " " + f[5] + " " + filepath.Base(f[len(f)-1])
 		proj, ok := wantAgentProjects[key]
-		want := "JAVA_TOOL_OPTIONS=-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/run/iormesh/spool/" + proj
+		want := "JAVA_TOOL_OPTIONS=-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/opt/iormesh/spool/" + proj
 		if !ok || l.env != want {
 			t.Errorf("%s: env %q, want %q (%s)", key, l.env, want, l.cmdline)
 		}

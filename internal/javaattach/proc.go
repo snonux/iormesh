@@ -28,6 +28,8 @@ var toolOptionVars = []string{"JAVA_TOOL_OPTIONS=", "JDK_JAVA_OPTIONS="}
 type procInfo struct {
 	// euid is the owner the attach socket must have.
 	euid uint32
+	// gids are its effective and supplementary groups (Reachable).
+	gids []uint32
 	// nspid is the pid inside the JVM's own pid namespace: the number in
 	// its socket's and trigger file's names.
 	nspid uint32
@@ -44,7 +46,7 @@ func readProcInfo(root string, pid uint32) (procInfo, error) {
 	return parseStatus(data)
 }
 
-// parseStatus reads Uid's effective field, NSpid's innermost pid and
+// parseStatus reads Uid's effective field, the groups, NSpid's innermost pid and
 // SigCgt's SIGQUIT bit from a status file. A kernel without NSpid (before
 // 4.1) has one pid namespace's view: the Pid line.
 func parseStatus(data []byte) (procInfo, error) {
@@ -69,6 +71,13 @@ func parseStatus(data []byte) (procInfo, error) {
 			}
 			info.euid, err = parseUint32(fields[1])
 			haveUID = true
+		case "Gid":
+			if len(fields) < 2 {
+				return procInfo{}, fmt.Errorf("status: short Gid line %q", value)
+			}
+			err = info.addGroups(fields[1:2])
+		case "Groups":
+			err = info.addGroups(fields)
 		case "Pid":
 			if info.nspid == 0 {
 				info.nspid, err = parseUint32(fields[0])
@@ -88,6 +97,18 @@ func parseStatus(data []byte) (procInfo, error) {
 		return procInfo{}, errors.New("status: no Uid, NSpid or SigCgt line")
 	}
 	return info, sc.Err()
+}
+
+// addGroups adds the group ids in fields to gids.
+func (p *procInfo) addGroups(fields []string) error {
+	for _, f := range fields {
+		gid, err := parseUint32(f)
+		if err != nil {
+			return err
+		}
+		p.gids = append(p.gids, gid)
+	}
+	return nil
 }
 
 func parseUint32(s string) (uint32, error) {

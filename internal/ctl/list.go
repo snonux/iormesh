@@ -20,7 +20,7 @@ import (
 // listCommand parses list's flags and prints the registry's targets.
 func listCommand(args []string, e env) error {
 	fs := newFlagSet("list", e.stderr)
-	regPath := fs.String("registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
+	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -39,16 +39,14 @@ func listCommand(args []string, e env) error {
 }
 
 // printRegistry prints r's hosts, then its pod entries, as an aligned
-// table. A host enrolled by expand shows its hop; a pod entry its mode
+// table. A host enrolled by expand shows its hop, one whose tracer is not
+// in /opt/iormesh its home (hostNote); a pod entry its mode
 // and the container it traces.
 func printRegistry(w io.Writer, r federate.Registry) error {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "KIND\tTARGET\tPROJECT\tTRACES\tFLAGS\tNOTE")
 	for _, s := range r.Servers {
-		note := "-"
-		if s.Hop > 0 {
-			note = "hop " + strconv.Itoa(s.Hop)
-		}
+		note := hostNote(s)
 		for _, p := range s.Projects {
 			_, _ = fmt.Fprintf(tw, "host\t%s\t%s\t%s\t%s\t%s\n", safe(s.Host), safe(p.Name),
 				safe(tracesText(p.Target)), safe(flagsText(p.Flags)), safe(note))
@@ -62,6 +60,22 @@ func printRegistry(w io.Writer, r federate.Registry) error {
 		}
 	}
 	return tw.Flush()
+}
+
+// hostNote is a host's hop and its tracer's home, where they are not the
+// defaults, "-" for neither.
+func hostNote(s federate.Server) string {
+	var notes []string
+	if s.Hop > 0 {
+		notes = append(notes, "hop "+strconv.Itoa(s.Hop))
+	}
+	if s.Home != "" {
+		notes = append(notes, "home "+s.Home)
+	}
+	if len(notes) == 0 {
+		return "-"
+	}
+	return strings.Join(notes, ", ")
 }
 
 // tracesText is a project's target as the table shows it.

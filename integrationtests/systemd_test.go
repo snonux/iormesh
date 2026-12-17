@@ -85,13 +85,14 @@ func TestSystemdUnit(t *testing.T) {
 
 // pinnedTraceDir is the trace dir start is confined to, /opt/iormesh/traces
 // (no other is accepted), and arranges for the test's trace in it to go
-// when the test ends — and /opt/iormesh/traces and /opt/iormesh too if
-// they did not exist before, each only if empty by then (os.Remove).
+// when the test ends — and /opt/iormesh/traces, the run/ beside it and
+// /opt/iormesh too if they did not exist before, each only if empty by then
+// (os.Remove).
 func pinnedTraceDir(t *testing.T, project string) string {
 	t.Helper()
 	const root, traces = "/opt/iormesh", "/opt/iormesh/traces"
 	var created []string
-	for _, d := range []string{traces, root} {
+	for _, d := range []string{traces, root + "/run", root} {
 		if _, err := os.Stat(d); errors.Is(err, os.ErrNotExist) {
 			created = append(created, d)
 		}
@@ -113,20 +114,39 @@ func pinnedTraceDir(t *testing.T, project string) string {
 // tracer publishes and exits) and its failed state, if any, reset.
 func uniqueUnit(t *testing.T) (project, unit, traces string) {
 	t.Helper()
+	project, unit = unitNames(t)
+	// Registered first, so it runs last: the unit is gone before its
+	// trace is removed.
+	traces = pinnedTraceDir(t, project)
+	endUnit(t, unit)
+	return project, unit, traces
+}
+
+// otherHomeUnit is uniqueUnit for a session in a home of its own.
+func otherHomeUnit(t *testing.T) (project, unit string) {
+	t.Helper()
+	project, unit = unitNames(t)
+	endUnit(t, unit)
+	return project, unit
+}
+
+// unitNames makes up the project and its unit's name.
+func unitNames(t *testing.T) (project, unit string) {
+	t.Helper()
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		t.Fatal(err)
 	}
 	project = "itest-" + hex.EncodeToString(b[:])
-	unit = "iormesh-" + project + ".service"
-	// Registered first, so it runs last: the unit is gone before its
-	// trace is removed.
-	traces = pinnedTraceDir(t, project)
+	return project, "iormesh-" + project + ".service"
+}
+
+// endUnit stops and resets unit when the test ends.
+func endUnit(t *testing.T, unit string) {
 	t.Cleanup(func() {
 		_ = exec.Command("systemctl", "stop", "--", unit).Run()
 		_ = exec.Command("systemctl", "reset-failed", "--", unit).Run()
 	})
-	return project, unit, traces
 }
 
 // iormesh runs the tracer binary and fails the test on an error.

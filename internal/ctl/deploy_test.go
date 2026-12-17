@@ -15,6 +15,7 @@ import (
 	"aead.dev/minisign"
 
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/release"
 )
 
@@ -75,9 +76,11 @@ type reply struct {
 	err error
 }
 
+// staging is the SSH user's directory in the default tracer home, and
+// testUID that user's uid on every fake host.
 const (
-	home    = "/home/ops"
-	staging = home + "/.iormesh/staging"
+	staging = "/opt/iormesh/staging"
+	testUID = "1000"
 )
 
 // sudoTr is the sudo prefix of every privileged call.
@@ -129,8 +132,8 @@ func (f *deployFixture) respond(host string, argv []string) ([]byte, error) {
 	switch argv[0] {
 	case "uname":
 		return []byte("x86_64\n"), nil
-	case "pwd":
-		return []byte(home + "\n"), nil
+	case "id":
+		return []byte(testUID + "\n"), nil
 	case "systemctl":
 		return []byte("inactive\n"), nil
 	case "cat":
@@ -169,6 +172,12 @@ func sudoCall(host string, args ...string) []string {
 	return call(host, "run", slices.Concat(sudoTr, args)...)
 }
 
+// stagingCall is the expected run making the SSH user's staging directory
+// dir, which root does, in the tracer's home.
+func stagingCall(host, dir string) []string {
+	return call(host, "run", "sudo", "-n", "install", "-d", "-o", testUID, "-g", "root", "-m", "0700", dir)
+}
+
 // preflightLog is the calls up to and including the upgrade on host.
 func preflightLog(host, arch string) [][]string {
 	name := "iormesh-linux-" + arch
@@ -177,8 +186,8 @@ func preflightLog(host, arch string) [][]string {
 		call(host, "run", "command", "-v", "rsync"),
 		call(host, "run", "command", "-v", "systemd-run"),
 		call(host, "run", "test", "-x", "/opt/iormesh/bin/iormesh"),
-		call(host, "run", "pwd"),
-		call(host, "run", "mkdir", "-p", "-m", "0700", staging),
+		call(host, "run", "id", "-u"),
+		stagingCall(host, staging),
 		call(host, "push", staging, name, name+".minisig"),
 		sudoCall(host, "upgrade", staging+"/"+name),
 	}
@@ -241,11 +250,11 @@ func TestDeployArgv(t *testing.T) {
 		}
 	}
 	for _, c := range f.log {
-		if slices.Contains(c, "-allow-downgrade") || c[1] == "push" && strings.HasPrefix(c[2], "/opt") {
+		if slices.Contains(c, "-allow-downgrade") || c[1] == "push" && c[2] != staging {
 			t.Errorf("forbidden call %q", c)
 		}
-		if slices.Contains(c, "sudo") && !slices.Equal(c[2:5], sudoTr) {
-			t.Errorf("sudo of something else than the installed tracer: %q", c)
+		if slices.Contains(c, "sudo") && !slices.Equal(c[2:5], sudoTr) && !slices.Equal(c, stagingCall(c[0], staging)) {
+			t.Errorf("sudo of something else than the installed tracer or its staging directory: %q", c)
 		}
 	}
 }
@@ -400,8 +409,8 @@ func refusalCases() []refusal {
 			app1: preflightLog("app1", "amd64")[:2], stderr: "rsync not found"},
 		{name: "not installed", answers: map[string]reply{"app1 test -x": {err: boom}},
 			app1: preflightLog("app1", "amd64")[:4], stderr: "decision #1"},
-		{name: "odd home", answers: map[string]reply{"app1 pwd": {out: "/home/a b\n"}},
-			app1: preflightLog("app1", "amd64")[:5], stderr: `home directory "/home/a b"`},
+		{name: "odd uid", answers: map[string]reply{"app1 id": {out: "1000; reboot\n"}},
+			app1: preflightLog("app1", "amd64")[:5], stderr: `id -u printed "1000; reboot"`},
 		{name: "upgrade refused", answers: map[string]reply{sudo + "upgrade": {err: boom}},
 			app1:   preflightLog("app1", "amd64"),
 			stderr: "upgrade of iormesh-linux-amd64 refused, nothing started: exit status 1: boom"},
@@ -447,15 +456,15 @@ func TestDeployRefusedFlags(t *testing.T) {
 	for flags, want := range map[string]string{
 		"-trace-dir /tmp/x":           "may only use /opt/iormesh/traces",
 		"-trace-dir=/opt/iormesh/x":   "may only use /opt/iormesh/traces",
-		"-spool /run/iormesh/spool/x": "may only use /run/iormesh/spool/shop",
+		"-spool /opt/iormesh/spool/x": "may only use /opt/iormesh/spool/shop",
 		"-cpuprofile /tmp/p":          "not allowed through sudo",
 		"--ready=/tmp/r":              "not allowed through sudo",
 		"-pid 1":                      "the entry sets it itself",
 		// Task kf4: -agent is the jar deploy installs, nothing else.
-		"-spool /run/iormesh/spool/shop -agent /tmp/a.jar":                         "may only use /opt/iormesh/lib/iormesh-agent.jar",
+		"-spool /opt/iormesh/spool/shop -agent /tmp/a.jar":                         "may only use /opt/iormesh/lib/iormesh-agent.jar",
 		"-agent=/opt/iormesh/lib/../bin/iormesh":                                   "may only use /opt/iormesh/lib/iormesh-agent.jar",
-		"-spool /run/iormesh/spool/shop -agent /opt/iormesh/lib/iormesh-agent.jar": "",
-		"-trace-dir /opt/iormesh/traces -spool=/run/iormesh/spool/shop/":           "",
+		"-spool /opt/iormesh/spool/shop -agent /opt/iormesh/lib/iormesh-agent.jar": "",
+		"-trace-dir /opt/iormesh/traces -spool=/opt/iormesh/spool/shop/":           "",
 		// Decision #45: a confined session never follows; only the
 		// opt-out may be passed on.
 		"-follow-local=false":  "",
@@ -599,7 +608,7 @@ func TestRemoteArch(t *testing.T) {
 		f := fakeTransport{host: "h", log: &[][]string{}, respond: func(string, []string) ([]byte, error) {
 			return []byte(machine + "\n"), nil
 		}}
-		got, err := preflight(context.Background(), f)
+		got, err := preflight(context.Background(), f, hostlayout.Default)
 		if got != want || (want == "") != (err != nil) {
 			t.Errorf("%s: %q, %v; want %q", machine, got, err, want)
 		}

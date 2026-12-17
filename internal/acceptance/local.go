@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // Ctl runs the iormeshctl under test. The production one execs the
@@ -31,12 +33,13 @@ type execCtl struct {
 	env []string
 }
 
-// NewExecCtl returns the Ctl that runs bin with HOME=home. The ssh
-// control sockets stay in the operator's own cache directory on Linux
-// (XDG_CACHE_HOME pinned to it): a socket path under a deep HOME could
-// exceed the 104 bytes a unix socket allows.
+// NewExecCtl returns the Ctl that runs bin with HOME=home and without the
+// operator's IORMESH_HOME, so every default path is under home (decision
+// #79). On Linux the cache directory stays the operator's own
+// (XDG_CACHE_HOME pinned to it): the ssh control sockets go there when a
+// path under a deep HOME would exceed the 104 bytes a unix socket allows.
 func NewExecCtl(bin, home string) (Ctl, error) {
-	env := withoutKeys(os.Environ(), "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")
+	env := withoutKeys(os.Environ(), hostlayout.Env, "HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME")
 	env = append(env, "HOME="+home, "XDG_CONFIG_HOME="+filepath.Join(home, ".config"))
 	if runtime.GOOS != "darwin" {
 		cache, err := os.UserCacheDir()

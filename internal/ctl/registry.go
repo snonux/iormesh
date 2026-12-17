@@ -25,7 +25,7 @@ var ownedFlags = map[string]bool{
 }
 
 // addCommand registers a project on a host: iormeshctl add -project NAME
-// (-pattern GLOB | -listen-port N) HOST [TRACER-FLAG...]. Only the
+// (-pattern GLOB | -listen-port N) [-home DIR] HOST [TRACER-FLAG...]. Only the
 // registry file changes; nothing contacts the host until deploy. Tracer
 // flags every later deploy would refuse (checkDeployFlags: a refused flag,
 // or -trace-dir/-spool/-agent off its pinned path) are refused here too:
@@ -36,7 +36,9 @@ func addCommand(args []string, e env) error {
 	name := fs.String("project", "", "project label (required, decision #21)")
 	pattern := fs.String("pattern", "", "glob matched against the target's command line")
 	port := fs.Uint("listen-port", 0, "trace whoever listens on this TCP port")
-	path := fs.String("registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
+	home := fs.String("home", "", "the directory that holds everything of the tracer on HOST "+
+		"(default /opt/iormesh, or the registered host's; docs/security.md names the limits of another)")
+	path := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -52,11 +54,19 @@ func addCommand(args []string, e env) error {
 	}
 	p := federate.Project{Name: *name, Flags: flags,
 		Target: federate.Target{Pattern: *pattern, ListenPort: uint16(*port)}}
-	if err := checkDeployFlags(p); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
-	}
 	return editRegistry(*path, e, func(r *federate.Registry) error {
-		return r.Add(host, p)
+		if err := r.Add(host, *home, p); err != nil {
+			return err
+		}
+		// After Add: the pinned paths are in the home the host has now.
+		srv, err := r.Lookup(host)
+		if err != nil {
+			return err
+		}
+		if err := checkDeployFlags(p, srv.TracerHome()); err != nil {
+			return fmt.Errorf("%w: %w", errUsage, err)
+		}
+		return nil
 	}, fmt.Sprintf("added %s project %s", host, *name))
 }
 

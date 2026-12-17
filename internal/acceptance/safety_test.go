@@ -88,6 +88,7 @@ func TestNewExecCtlEnv(t *testing.T) {
 	t.Setenv("HOME", "/orig")
 	t.Setenv("XDG_CONFIG_HOME", "/orig/cfg")
 	t.Setenv("XDG_DATA_HOME", "/orig/data")
+	t.Setenv("IORMESH_HOME", "/orig/mesh")
 	t.Setenv("XDG_CACHE_HOME", "/orig/cache")
 	c, err := NewExecCtl("/bin/iormeshctl", "/work")
 	if err != nil {
@@ -108,7 +109,7 @@ func TestNewExecCtlEnv(t *testing.T) {
 			t.Errorf("%s = %v, want %v", k, got[k], v)
 		}
 	}
-	if len(got["XDG_DATA_HOME"]) != 0 {
-		t.Errorf("XDG_DATA_HOME inherited: %v", got["XDG_DATA_HOME"])
+	if inherited := append(got["XDG_DATA_HOME"], got["IORMESH_HOME"]...); len(inherited) != 0 {
+		t.Errorf("XDG_DATA_HOME or IORMESH_HOME inherited: %v", inherited)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -25,7 +26,7 @@ import (
 func newBootstrapFixture(t *testing.T) *deployFixture {
 	t.Helper()
 	f := newDeployFixture(t)
-	f.answers["app1 test -e "+hostlayout.TmpfilesFile] = reply{err: exitStatus(t, 1)}
+	f.answers["app1 test -e "+installedTracer] = reply{err: exitStatus(t, 1)}
 	return f
 }
 
@@ -62,41 +63,65 @@ func placeLog(host, staged, dest, mode, sum string) [][]string {
 }
 
 // TestBootstrapApplyArgv pins task qh4's -apply: the exact call sequence,
-// every privileged step under the SSH user's sudo -n, each installed file
-// checked against the SHA-256 of the bytes the controller verified before
-// it is renamed into place, the tracer's own upgrade check, and the
-// installed tracer run last. No step names a sudoers file (decision #78).
+// the home made before anything is pushed into it, every privileged step
+// under the SSH user's sudo -n, each installed file checked against the
+// SHA-256 of the bytes the controller verified before it is renamed into
+// place, the tracer's own upgrade check, and the installed tracer run
+// last. No step names a sudoers file (decision #78).
 func TestBootstrapApplyArgv(t *testing.T) {
 	f := newBootstrapFixture(t)
 	f.mustRun(t, "bootstrap", "-apply", "-dist", f.dist, "app1")
-	bin := staging + "/iormesh-linux-amd64"
-	want := slices.Concat([][]string{
+	checkLog(t, f.log, bootstrapLog(t, f, hostlayout.Default, sudoTr))
+}
+
+// TestBootstrapOtherHome (decision #79): a host added with -home gets
+// every file in that directory, and its tracer is told the home through
+// sudo, which drops the caller's variables.
+func TestBootstrapOtherHome(t *testing.T) {
+	f := newBootstrapFixture(t)
+	f.mustRun(t, "add", "-project", "shop", "-pattern", "x", "-home", "/home/ops/mesh", "app3")
+	f.answers["app3 test -e /home/ops/mesh/bin/iormesh"] = reply{err: exitStatus(t, 1)}
+	f.mustRun(t, "bootstrap", "-apply", "-dist", f.dist, "app3")
+	want := bootstrapLog(t, f, "/home/ops/mesh",
+		[]string{"sudo", "-n", "env", "IORMESH_HOME=/home/ops/mesh", "/home/ops/mesh/bin/iormesh"})
+	for i := range want {
+		want[i][0] = "app3"
+	}
+	checkLog(t, f.log, want)
+	if strings.Contains(fmt.Sprint(f.log), "/opt/iormesh") {
+		t.Errorf("a step names the default home: %q", f.log)
+	}
+}
+
+// bootstrapLog is the call sequence of a bootstrap -apply of app1 into home,
+// whose installed tracer is run with the prefix tracer.
+func bootstrapLog(t *testing.T, f *deployFixture, home hostlayout.Home, tracer []string) [][]string {
+	t.Helper()
+	dir := string(home)
+	staged := dir + "/staging"
+	bin := staged + "/iormesh-linux-amd64"
+	return slices.Concat([][]string{
 		call("app1", "run", "uname", "-m"),
 		call("app1", "run", "command", "-v", "rsync"),
 		call("app1", "run", "command", "-v", "systemd-run"),
 		sudoRun("app1", "true"),
-		call("app1", "run", "test", "-e", hostlayout.TmpfilesFile),
-		call("app1", "run", "pwd"),
-		call("app1", "run", "mkdir", "-p", "-m", "0700", staging),
-		call("app1", "push", staging, "iormesh-linux-amd64", "iormesh-linux-amd64.minisig", "minisign.pub",
-			"iormesh.tmpfiles"),
-		sudoRun("app1", "install", "-d", "-o", "root", "-g", "root", "-m", "0755", "/opt/iormesh",
-			"/opt/iormesh/bin", "/opt/iormesh/etc"),
+		call("app1", "run", "test", "-e", dir+"/bin/iormesh"),
+		sudoRun("app1", "mkdir", "-p", "-m", "0755", dir, dir+"/bin", dir+"/etc"),
+		call("app1", "run", "id", "-u"),
+		stagingCall("app1", staged),
+		call("app1", "push", staged, "iormesh-linux-amd64", "iormesh-linux-amd64.minisig", "minisign.pub"),
+		sudoRun("app1", "sh", "-c", rootsAlone, "sh", dir+"/bin", dir+"/etc"),
 	},
-		placeLog("app1", bin, hostlayout.Binary, "0755", sha256Hex([]byte("iormesh-linux-amd64"))),
-		placeLog("app1", staging+"/minisign.pub", hostlayout.Key, "0644", sha256Hex(pinnedKeyText(t, f))),
-		[][]string{sudoRun("app1", hostlayout.Binary, "upgrade", bin)},
-		placeLog("app1", staging+"/iormesh.tmpfiles", hostlayout.TmpfilesFile, "0644",
-			sha256Hex([]byte(hostlayout.TmpfilesContent()))),
-		[][]string{sudoRun("app1", "systemd-tmpfiles", "--create", hostlayout.TmpfilesFile)},
-		[][]string{sudoRun("app1", hostlayout.Binary, "status")},
+		placeLog("app1", staged+"/minisign.pub", dir+"/etc/minisign.pub", "0644", sha256Hex(pinnedKeyText(t, f))),
+		placeLog("app1", bin, dir+"/bin/iormesh", "0755", sha256Hex([]byte("iormesh-linux-amd64"))),
+		[][]string{call("app1", "run", slices.Concat(tracer, []string{"upgrade", bin})...),
+			call("app1", "run", slices.Concat(tracer, []string{"status"})...)},
 	)
-	checkLog(t, f.log, want)
 }
 
 // TestBootstrapApplyStagesVerifiedBytes: what -apply pushes is exactly
-// the verified build, its signature, the pinned key and the tmpfiles
-// lines — read back from the files the fake transport was handed.
+// the verified build, its signature and the pinned key — read back from
+// the files the fake transport was handed.
 func TestBootstrapApplyStagesVerifiedBytes(t *testing.T) {
 	f := newBootstrapFixture(t)
 	got := map[string][]byte{}
@@ -112,7 +137,6 @@ func TestBootstrapApplyStagesVerifiedBytes(t *testing.T) {
 		"iormesh-linux-amd64":         []byte("iormesh-linux-amd64"),
 		"iormesh-linux-amd64.minisig": sig,
 		"minisign.pub":                pinnedKeyText(t, f),
-		"iormesh.tmpfiles":            []byte(hostlayout.TmpfilesContent()),
 	} {
 		if string(got[name]) != string(want) {
 			t.Errorf("staged %s = %q, want %q", name, got[name], want)
@@ -145,7 +169,7 @@ func (p pushCapture) Push(ctx context.Context, dir string, files ...string) erro
 // TestBootstrapPrintsSteps: without -apply nothing is contacted, and the
 // printed steps are -apply's own privileged steps, the staged files' exact
 // content and the verified hashes, and none touches a sudoers file
-// (decision #78).
+// (decision #78) or anything outside the home (decision #79).
 func TestBootstrapPrintsSteps(t *testing.T) {
 	f := newBootstrapFixture(t)
 	f.e.transport = func(string) (federate.Transport, error) {
@@ -156,22 +180,21 @@ func TestBootstrapPrintsSteps(t *testing.T) {
 	out := f.stdout.String()
 	for _, want := range []string{
 		"scp " + filepath.Join(f.dist, "iormesh-linux-arm64") + " " +
-			filepath.Join(f.dist, "iormesh-linux-arm64.minisig") + " app1:.iormesh/staging/",
-		"sudo install -d -o root -g root -m 0755 /opt/iormesh /opt/iormesh/bin /opt/iormesh/etc\n",
-		"sudo install -o root -g root -m 0755 ~/.iormesh/staging/iormesh-linux-arm64 " +
+			filepath.Join(f.dist, "iormesh-linux-arm64.minisig") + " app1:/opt/iormesh/staging/\n",
+		"ssh app1 'sudo mkdir -p -m 0755 /opt/iormesh /opt/iormesh/bin /opt/iormesh/etc && " +
+			"sudo install -d -o \"$(id -u)\" -g root -m 0700 /opt/iormesh/staging'\n",
+		"sudo install -o root -g root -m 0755 /opt/iormesh/staging/iormesh-linux-arm64 " +
 			"/opt/iormesh/bin/.iormesh.new\n",
 		sha256Hex([]byte("iormesh-linux-arm64")),
-		"'" + hostlayout.TmpfilesMarker + "'",
-		"sudo /opt/iormesh/bin/iormesh upgrade ~/.iormesh/staging/iormesh-linux-arm64\n",
+		" > /opt/iormesh/staging/minisign.pub\n",
+		"sudo -n /opt/iormesh/bin/iormesh upgrade /opt/iormesh/staging/iormesh-linux-arm64\n",
 		"sudo -n /opt/iormesh/bin/iormesh status\n",
-		"'f /run/iormesh/follow.lock 0600 root root -' > ~/.iormesh/staging/iormesh.tmpfiles\n",
-		"sudo systemd-tmpfiles --create /etc/tmpfiles.d/iormesh.conf\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("printed steps lack %q:\n%s", want, out)
 		}
 	}
-	for _, never := range []string{"sudoers", "visudo", "NOPASSWD"} {
+	for _, never := range []string{"sudoers", "visudo", "NOPASSWD", "tmpfiles", "/run/", "~"} {
 		if strings.Contains(out, never) {
 			t.Errorf("printed steps name %q:\n%s", never, out)
 		}
@@ -195,7 +218,7 @@ func TestBootstrapRefusals(t *testing.T) {
 			answers: map[string]reply{"app1 sudo -n true": {err: errors.New("sudo: a password is required")}},
 			want:    "sudo without a password"},
 		{name: "already bootstrapped", args: []string{"-apply", "app1"},
-			answers: map[string]reply{"app1 test -e " + hostlayout.TmpfilesFile: {}},
+			answers: map[string]reply{"app1 test -e " + installedTracer: {}},
 			want:    "already exists"},
 		{name: "arch differs", args: []string{"-apply", "-arch", "arm64", "app1"}, want: "-arch arm64"},
 		{name: "-user is gone", args: []string{"-user", "ops", "app1"}, want: "-user", code: exitUsage},
@@ -250,6 +273,28 @@ func TestHashCheckScript(t *testing.T) {
 	}
 }
 
+// TestRootsAloneScript runs rootsAlone with the local sh and find: only
+// real directories of root's that nobody else may write pass.
+func TestRootsAloneScript(t *testing.T) {
+	mine := t.TempDir()
+	link := filepath.Join(mine, "usr")
+	if err := os.Symlink("/usr", link); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		dirs []string
+		ok   bool
+	}{
+		{[]string{"/usr", "/etc"}, true}, {[]string{"/usr", mine}, os.Geteuid() == 0}, {[]string{"/usr", "/tmp"}, false},
+		{[]string{"/usr", link}, false}, {[]string{"/usr", mine + "/none"}, false},
+	} {
+		err := exec.Command("sh", append([]string{"-c", rootsAlone, "sh"}, c.dirs...)...).Run()
+		if (err == nil) != c.ok {
+			t.Errorf("%q: %v, want ok %v", c.dirs, err, c.ok)
+		}
+	}
+}
+
 // TestBootstrapApplyStopsAtFailedCheck: an installed copy whose hash does
 // not match is never renamed into place, and nothing after it runs.
 func TestBootstrapApplyStopsAtFailedCheck(t *testing.T) {
@@ -260,7 +305,7 @@ func TestBootstrapApplyStopsAtFailedCheck(t *testing.T) {
 		t.Fatalf("exit %d, stderr %q", code, f.stderr)
 	}
 	for _, l := range f.log {
-		if slices.Contains(l, "mv") || slices.Contains(l, "upgrade") {
+		if slices.Contains(l, installedTracer) && slices.Contains(l, "mv") || slices.Contains(l, "upgrade") {
 			t.Errorf("ran %q after a failed check", l)
 		}
 	}

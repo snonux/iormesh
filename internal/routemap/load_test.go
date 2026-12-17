@@ -55,7 +55,7 @@ func TestLoadGood(t *testing.T) {
 	if m, err := Load(filepath.Join(t.TempDir(), FileName)); m != nil || err != nil {
 		t.Fatalf("missing file: %v, %v", m, err)
 	}
-	if got := DefaultPath("/home/u/.config/iormesh/servers.yaml"); got != "/home/u/.config/iormesh/routes.yaml" {
+	if got := DefaultPath("/home/u/.iormesh/servers.yaml"); got != "/home/u/.iormesh/routes.yaml" {
 		t.Errorf("DefaultPath = %s", got)
 	}
 }

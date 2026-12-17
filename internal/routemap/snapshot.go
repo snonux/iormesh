@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/k8sname"
 )
@@ -21,7 +22,7 @@ import (
 // the same bytes. Rediscovering replaces it.
 
 // SnapshotName is the snapshot's file name, beside services.db.
-const SnapshotName = "routes-discovered.json"
+const SnapshotName = ctlhome.Snapshot
 
 // maxSnapshotSize bounds what LoadSnapshot reads: the largest valid map
 // with its flags.

@@ -83,7 +83,7 @@ type runConfig struct {
 	agent string
 	// traceDir is where parquet segments go (-trace-dir, M4), under a
 	// directory per project; "" writes none. Without -out it defaults to
-	// defaultTraceDir.
+	// the home's traces/.
 	traceDir string
 	// diskLimit and diskMinFree are the disk watchdog's limits on the
 	// trace dir's partition (-disk-limit percent, -disk-min-free bytes;

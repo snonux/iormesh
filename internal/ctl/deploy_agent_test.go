@@ -13,7 +13,7 @@ import (
 )
 
 // agentFlags are a project's flags that use the installed Java agent.
-var agentFlags = []string{"-spool", "/run/iormesh/spool/jvm", "-agent", installedAgent}
+var agentFlags = []string{"-spool", "/opt/iormesh/spool/jvm", "-agent", installedAgent}
 
 // agentFixture is the deploy fixture with a project "jvm" on app1 that
 // uses the agent, added after shop and billing.
@@ -122,7 +122,7 @@ func TestDeployAgentUpgradeRefused(t *testing.T) {
 // one that needs the jar; a value that happens to read "spool" does not.
 func TestAgentProject(t *testing.T) {
 	for flags, want := range map[string]bool{
-		"-spool /run/iormesh/spool/p": true, "--spool=/run/iormesh/spool/p": true,
+		"-spool /opt/iormesh/spool/p": true, "--spool=/opt/iormesh/spool/p": true,
 		"-agent=" + installedAgent: true, "-duration 1h": false, "-families spool": false, "": false,
 	} {
 		ps := []federate.Project{{Name: "p", Flags: strings.Fields(flags)}}

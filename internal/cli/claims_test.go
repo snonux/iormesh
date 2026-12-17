@@ -19,7 +19,7 @@ import (
 )
 
 // testFollowLock points a root test's sessions at a lock file of its own
-// (decision #55), never the host's /run/iormesh.
+// (decision #55), never the host's /opt/iormesh/run.
 func testFollowLock(t *testing.T) {
 	t.Helper()
 	t.Setenv(claims.TestLockEnv, filepath.Join(t.TempDir(), "follow.lock"))

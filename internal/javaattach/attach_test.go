@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -38,8 +39,8 @@ func TestParseStatus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := procInfo{euid: uint32(os.Geteuid()), nspid: fakeNSPID, quitCaught: true}
-	if info != want {
+	want := procInfo{euid: uint32(os.Geteuid()), gids: []uint32{0}, nspid: fakeNSPID, quitCaught: true}
+	if !reflect.DeepEqual(info, want) {
 		t.Errorf("parseStatus = %+v, want %+v", info, want)
 	}
 	// -Xrs: SIGQUIT ignored, not caught (the listener starts at startup).

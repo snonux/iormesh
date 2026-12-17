@@ -20,7 +20,7 @@ import (
 // The route map (docs/milestones.md M7, decision #15). Two sources, compiled
 // into the table the view model's routed edges are joined from:
 //
-//   - the static map, ~/.config/iormesh/routes.yaml beside the registry
+//   - the static map, ~/.iormesh/routes.yaml beside the registry
 //     and under its ownership and mode rules (-routes on build and
 //     refresh reads another file);
 //   - the discovery snapshot `iormeshctl routes discover` writes beside
@@ -40,7 +40,7 @@ import (
 // having checked it against the default registry).
 func addRoutesFlag(fs *flag.FlagSet, f *buildFlags) {
 	fs.StringVar(&f.routes, "routes", "", "static route map (default routes.yaml beside the registry)")
-	fs.StringVar(&f.registry, "registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
+	fs.StringVar(&f.registry, "registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 }
 
 // loadRoutes reads the static route map and the discovery snapshot
@@ -126,10 +126,10 @@ func routesCommand(args []string, e env) error {
 	}
 	fs := newFlagSet("routes discover", e.stderr)
 	var f routesFlags
-	fs.StringVar(&f.registry, "registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
+	fs.StringVar(&f.registry, "registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	fs.StringVar(&f.cluster, "cluster", "", "registered cluster to read (default: the only one)")
 	fs.Var(&f.namespaces, "namespace", "namespace to read (repeatable; default: the cluster's)")
-	fs.StringVar(&f.db, "db", "", "service database the snapshot sits beside (default ~/.local/share/iormesh/services.db)")
+	fs.StringVar(&f.db, "db", "", "service database the snapshot sits beside (default ~/.iormesh/services.db)")
 	fs.StringVar(&f.ingressService, "ingress-service", "",
 		"the ingress controller's own Service, NAMESPACE/NAME, put on discovered routes")
 	if err := fs.Parse(args[1:]); err != nil {

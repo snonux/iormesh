@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"git.buetow.org/iormesh/internal/hostlayout"
 	"git.buetow.org/iormesh/internal/segment"
 	"git.buetow.org/iormesh/internal/version"
 )
@@ -128,12 +127,13 @@ func testControl(sys commander, env map[string]string) (control, *bytes.Buffer) 
 }
 
 // rootedControl is testControl confined to a temporary trace root (and a
-// spool root inside it) instead of /opt and /run, which it returns.
+// spool root inside it) instead of /opt, which it returns.
 func rootedControl(t *testing.T, sys commander, env map[string]string) (control, *bytes.Buffer, string) {
 	t.Helper()
 	c, out := testControl(sys, env)
 	traces := t.TempDir()
 	c.confine.traceRoot, c.confine.spoolRoot = traces, filepath.Join(traces, "spool-root")
+	c.confine.makeSpoolRoot = func() error { return segment.MakeDirs(c.confine.spoolRoot) }
 	return c, out, traces
 }
 
@@ -173,11 +173,11 @@ func TestStartUnitArgv(t *testing.T) {
 	want := []string{"--unit=iormesh-shop.service", "--description=iormesh tracer, project shop",
 		"--collect", "--quiet", "--service-type=exec",
 		"--property=RuntimeMaxSec=3900s", "--property=CPUQuota=50%", "--property=MemoryMax=1G",
-		"--property=KillSignal=SIGTERM", "--property=TimeoutStopSec=30s", "--setenv=IORMESH_CONFINED_UNIT=1",
+		"--property=KillSignal=SIGTERM", "--property=TimeoutStopSec=30s", "--setenv=IORMESH_CONFINED_UNIT=1", "--setenv=IORMESH_HOME=/opt/iormesh",
 		"--", "/opt/iormesh/bin/iormesh", "run",
 		"-duration=1h0m0s", "-native-stacks=true", "-pattern=*orders*", "-project=shop",
 		"-trace-dir=" + filepath.Join(cwd, "traces"), "-ready-owner=1000:1001"}
-	if got := cfg.unitArgs(c.self); !slices.Equal(got, want) {
+	if got := cfg.unitArgs(c.self, home); !slices.Equal(got, want) {
 		t.Fatalf("argv\n got %q\nwant %q", got, want)
 	}
 	if cfg.run.traceDir != filepath.Join(cwd, "traces") || cfg.wait != 0 {
@@ -243,7 +243,7 @@ func TestStartRejects(t *testing.T) {
 		"-trace-dir below": {"-pattern", "x", "-project", "p", "-trace-dir", "/opt/iormesh/traces/x"},
 		"-trace-dir dots":  {"-pattern", "x", "-project", "p", "-trace-dir", "/opt/iormesh/traces/../../../etc"},
 		"-spool /etc":      {"-pattern", "x", "-project", "p", "-spool", "/etc/profile.d"},
-		"-spool other":     {"-pattern", "x", "-project", "p", "-spool", "/run/iormesh/spool/q"},
+		"-spool other":     {"-pattern", "x", "-project", "p", "-spool", "/opt/iormesh/spool/q"},
 		"-ready-owner":     {"-pattern", "x", "-project", "p", "-ready-owner", "0:0"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -371,16 +371,16 @@ func TestRunConfinement(t *testing.T) {
 		"spool":      {project: "p", traceDir: defaultTraceDir, spool: "/usr/local/bin"},
 		"owner":      {project: "p", traceDir: defaultTraceDir, readyOwner: &segment.Owner{UID: 0, GID: 0}},
 		// Task kf4: a confined -agent is the installed jar or nothing.
-		"agent": {project: "p", traceDir: defaultTraceDir, spool: "/run/iormesh/spool/p",
+		"agent": {project: "p", traceDir: defaultTraceDir, spool: "/opt/iormesh/spool/p",
 			agent: "/tmp/evil.jar"},
-		"agent dir": {project: "p", traceDir: defaultTraceDir, spool: "/run/iormesh/spool/p",
+		"agent dir": {project: "p", traceDir: defaultTraceDir, spool: "/opt/iormesh/spool/p",
 			agent: "/opt/iormesh/lib/x.jar"},
 	} {
 		if err := k.check(cfg); !errors.Is(err, errUsage) {
 			t.Errorf("%s: %v, want refused", name, err)
 		}
 	}
-	ok.spool, ok.readyOwner = "/run/iormesh/spool/p", &segment.Owner{UID: 1000, GID: 1000}
+	ok.spool, ok.readyOwner = "/opt/iormesh/spool/p", &segment.Owner{UID: 1000, GID: 1000}
 	ok.agent = "/opt/iormesh/lib/iormesh-agent.jar"
 	if err := k.check(ok); err != nil {
 		t.Errorf("pinned paths refused: %v", err)
@@ -718,8 +718,9 @@ func TestUninstall(t *testing.T) {
 }
 
 // TestUninstallRemovesTmpfiles: uninstall removes the systemd-tmpfiles
-// lines bootstrap installed for the claims' lock file (decision #55) once
-// the tree is gone, says so, and leaves alone a file without the marker
+// lines a bootstrap up to 0.5.0 installed for the claims' lock file
+// (decisions #55 and #79) once the tree is gone, says so, and leaves alone
+// a file without the marker
 // (configuration management's) and a symlink planted in its place.
 func TestUninstallRemovesTmpfiles(t *testing.T) {
 	dir := t.TempDir()
@@ -734,8 +735,10 @@ func TestUninstallRemovesTmpfiles(t *testing.T) {
 	}
 	ours, foreign := filepath.Join(dir, "ours.conf"), filepath.Join(dir, "foreign.conf")
 	target, link := filepath.Join(dir, "target.conf"), filepath.Join(dir, "link.conf")
-	for path, content := range map[string]string{ours: hostlayout.TmpfilesContent(),
-		target: hostlayout.TmpfilesContent(), foreign: "f /run/iormesh/follow.lock 0600 root root -\n"} {
+	// The file as a bootstrap of 0.5.0 installed it.
+	const installed = "# iormesh: installed by iormeshctl bootstrap; iormesh uninstall removes it\n" +
+		"d /run/iormesh 0755 root root -\nf /run/iormesh/follow.lock 0600 root root -\n"
+	for path, content := range map[string]string{ours: installed, target: installed, foreign: "f /run/iormesh/follow.lock 0600 root root -\n"} {
 		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}

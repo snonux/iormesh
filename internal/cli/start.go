@@ -8,8 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
+
+	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // start's unit (docs/milestones.md M4 "The tracer runs as a transient systemd
@@ -144,8 +147,9 @@ func (c control) start(ctx context.Context, args []string) error {
 	if err := c.confine.prepare(cfg.run); err != nil {
 		return err
 	}
+	c.warnSpool(cfg.run.spool)
 	launched := c.now()
-	if _, err := c.sys.Output(ctx, "systemd-run", cfg.unitArgs(c.self)...); err != nil {
+	if _, err := c.sys.Output(ctx, "systemd-run", cfg.unitArgs(c.self, home)...); err != nil {
 		// systemd-run says little (with --quiet often nothing): the
 		// cause is in the unit's journal (startdiag.go).
 		return c.diagnoseStart(ctx, cfg.unit, launched, err)
@@ -345,9 +349,10 @@ func (c control) sudoOwner(args []string) ([]string, error) {
 // unitArgs is systemd-run's argv. --service-type=exec makes systemd-run
 // return only once the binary is exec'd, so a missing or unrunnable
 // binary fails the start itself; --collect lets a failed unit vanish,
-// its state.json and journal keeping what happened.
-func (cfg startConfig) unitArgs(self string) []string {
-	return append([]string{
+// its state.json and journal keeping what happened. systemd's environment
+// names no home, so the unit gets start's (home.go).
+func (cfg startConfig) unitArgs(self string, h tracerHome) []string {
+	args := []string{
 		"--unit=" + cfg.unit,
 		"--description=iormesh tracer, project " + cfg.run.project,
 		"--collect", "--quiet", "--service-type=exec",
@@ -358,8 +363,12 @@ func (cfg startConfig) unitArgs(self string) []string {
 		"--property=TimeoutStopSec=" + seconds(stopTimeout),
 		// The unit's run re-applies start's confinement (confine.go).
 		"--setenv=" + unitConfinedEnv + "=1",
-		"--", self, "run",
-	}, cfg.runArgs...)
+		"--setenv=" + hostlayout.Env + "=" + string(h.Home),
+	}
+	if h.user >= 0 {
+		args = append(args, "--setenv="+homeUserEnv+"="+strconv.Itoa(h.user))
+	}
+	return append(append(args, "--", self, "run"), cfg.runArgs...)
 }
 
 // seconds formats d for a systemd time property, rounded up to whole

@@ -10,29 +10,29 @@ import (
 	"slices"
 	"strings"
 	"syscall"
-
-	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // A confined session (confine.go) follows local peers only where the
 // server's root allows it in one root-owned file (decision #59, which
 // answers #45's open question). Nothing the deploying user controls — a
 // flag, the environment, the registry — names another file or overrides
-// the verdict: a production session always reads hostlayout.ConfinedFollow.
+// the verdict: a production session always reads the home's setting file
+// (hostlayout.Home.ConfinedFollow).
 // The file allows following when it and every directory above it pass
 // the checks below and its content, white space trimmed, is "on"; any
 // other state is off, and the start line names why.
 
 // testConfinedFollowEnv names another setting file for the root tests,
-// which must never write /etc (decision #59, "The test variable"). It is
-// safe because: the file it names must pass the same checks, so only a
-// root-owned file in root-owned directories turns following on; any run
-// through sudo refuses it (refuseTestEnvUnderSudo), so a
-// sudoer cannot point a root session at some other root-owned file that
-// happens to say "on"; start refuses it and forwards no environment to
-// its unit but unitConfinedEnv, so a unit's run sees it only if root put
-// it into systemd's own environment; and a run that uses it says so on
-// stderr with a TEST ONLY line (sayConfinedFollowTest).
+// which must never write into an installed home (decision #59, "The test
+// variable"). It is safe because: the file it names must pass the same
+// checks, so only a root-owned file in root-owned directories turns
+// following on; any run through sudo refuses it (refuseTestEnvUnderSudo),
+// so a sudoer cannot point a root session at some other root-owned file
+// that happens to say "on"; start refuses it and forwards no environment to
+// its unit but unitConfinedEnv and the home's (home.go), so a unit's run
+// sees it only if root put it into systemd's own environment; and a run
+// that uses it says so on stderr with a TEST ONLY line
+// (sayConfinedFollowTest).
 const testConfinedFollowEnv = "IORMESH_TEST_CONFINED_FOLLOW"
 
 // maxSettingBytes bounds the setting file: "on" and white space need no
@@ -50,7 +50,7 @@ type followSetting struct {
 }
 
 // settingFS is what readFollowSetting needs of the file system, so unit
-// tests never touch the real /etc: lstat, which never follows a link,
+// tests never touch the real file: lstat, which never follows a link,
 // and open, which opens path without following a link at its last
 // component (O_NOFOLLOW, O_NONBLOCK) and returns the opened file's info
 // and at most n bytes of it.
@@ -128,7 +128,9 @@ func settingSaysOn(path string, fsys settingFS) error {
 // directory must be a directory, no symlink, root's (uid 0), and
 // writable by its owner alone; a directory above the file's own may be
 // group- or other-writable only if it is sticky, where nobody can rename
-// or replace root's entries (the rule of the claims' lock file, #55).
+// or replace root's entries (the rule of the claims' lock file, #55). A
+// home of its own may lie in the sudo caller's directory: that user may
+// own it and the directories above it (tracerHome.userMayOwn), never etc/.
 func checkSettingPath(path string, lstat func(string) (os.FileInfo, error)) (os.FileInfo, error) {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path {
 		return nil, fmt.Errorf("%s is not a clean absolute path", path)
@@ -178,7 +180,7 @@ func checkSettingDir(d string, fi os.FileInfo, parent bool) error {
 		return fmt.Errorf("%s is not a directory", d)
 	case !ok:
 		return fmt.Errorf("%s has no owner to check", d)
-	case st.Uid != 0:
+	case st.Uid != 0 && !home.userMayOwn(d, st.Uid):
 		return fmt.Errorf("%s is not root's (uid %d)", d, st.Uid)
 	case m.Perm()&0o022 != 0 && (parent || m&os.ModeSticky == 0):
 		return fmt.Errorf("%s is writable by group or others", d)
@@ -228,7 +230,7 @@ func readConfinedFollow(env func(string) string, testOK bool) followSetting {
 		s.test = true
 		return s
 	}
-	return readFollowSetting(hostlayout.ConfinedFollow, confinedFollowFS)
+	return readFollowSetting(home.real().ConfinedFollow(), confinedFollowFS)
 }
 
 // followOnConfined is the start line's reason for following in a confined
@@ -241,7 +243,7 @@ func (s followSetting) followOnConfined() string {
 func (s followSetting) followOffConfined() string {
 	path := s.path
 	if path == "" {
-		path = hostlayout.ConfinedFollow
+		path = home.ConfinedFollow()
 	}
 	why := "under start or sudo only if root allows it in " + path
 	if s.why != "" {

@@ -16,7 +16,7 @@ func me() uint32 { return uint32(os.Geteuid()) }
 // again, it is the same file.
 func TestOpenLockMakesAndReopens(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "follow.lock")
-	a, err := OpenLock(path, me())
+	a, err := OpenLock(path, me(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -25,7 +25,7 @@ func TestOpenLockMakesAndReopens(t *testing.T) {
 	if err != nil || st.Mode().Perm() != 0o600 {
 		t.Fatalf("made %v, %v; want mode 0600", st.Mode(), err)
 	}
-	b, err := OpenLock(path, me())
+	b, err := OpenLock(path, me(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestOpenLockRefuses(t *testing.T) {
 			if name == "symlinked directory" {
 				path = filepath.Join(dir, "link", "follow.lock")
 			}
-			l, err := OpenLock(path, owner)
+			l, err := OpenLock(path, owner, nil)
 			if !errors.Is(err, ErrUnsafe) {
 				if l != nil {
 					_ = l.Close()
@@ -105,7 +105,7 @@ func TestOpenLockRefuses(t *testing.T) {
 			}
 		})
 	}
-	if _, err := OpenLock("relative/follow.lock", me()); !errors.Is(err, ErrUnsafe) {
+	if _, err := OpenLock("relative/follow.lock", me(), nil); !errors.Is(err, ErrUnsafe) {
 		t.Errorf("relative path: %v; want ErrUnsafe", err)
 	}
 }
@@ -126,9 +126,9 @@ func mustDo(t *testing.T, err error) {
 // with the holder's descriptor.
 func TestTryLockBusy(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "follow.lock")
-	a, err := OpenLock(path, me())
+	a, err := OpenLock(path, me(), nil)
 	mustDo(t, err)
-	b, err := OpenLock(path, me())
+	b, err := OpenLock(path, me(), nil)
 	mustDo(t, err)
 	defer func() { _ = b.Close() }()
 	if ok, err := a.TryLock(); !ok || err != nil {

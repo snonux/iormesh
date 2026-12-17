@@ -1,20 +1,47 @@
 package hostlayout
 
 import (
-	"strings"
+	"path"
 	"testing"
+
+	"git.buetow.org/iormesh/internal/release"
 )
 
-// TestTmpfilesContent pins the lines bootstrap installs: the marker
-// uninstall recognises, which hosts bootstrapped by earlier releases
-// carry too, so its text must not change, then a root-only lock file.
-func TestTmpfilesContent(t *testing.T) {
-	want := "# iormesh: installed by iormeshctl bootstrap; iormesh uninstall removes it\n" +
-		"d /run/iormesh 0755 root root -\nf /run/iormesh/follow.lock 0600 root root -\n"
-	if got := TmpfilesContent(); got != want {
-		t.Errorf("TmpfilesContent = %q, want %q", got, want)
+// TestParse: a home is a clean absolute path of its own, never a system
+// directory, and holds nothing a shell or rsync would read.
+func TestParse(t *testing.T) {
+	for in, want := range map[string]Home{
+		"/opt/iormesh": Default, "/opt/iormesh/": Default, "/home/ops/.iormesh": "/home/ops/.iormesh",
+		"/iormesh": "/iormesh", "/usr/local/iormesh": "/usr/local/iormesh", "/home/ops": "/home/ops",
+	} {
+		if got, err := Parse(in); err != nil || got != want {
+			t.Errorf("Parse(%q) = %q, %v; want %q", in, got, err, want)
+		}
 	}
-	if strings.Contains(TmpfilesMarker, "\n") {
-		t.Errorf("TmpfilesMarker %q holds a newline", TmpfilesMarker)
+	for _, in := range []string{"", "/", "//", "iormesh", "~/.iormesh", "/opt", "/usr/", "/usr/local", "/etc", "/home",
+		"/root", "/tmp", "/opt/../etc", "/opt/./x", "/opt//x", "/opt/a b", "/opt/$HOME", "/opt/x;id", "/opt/x\n", "/a..b",
+		"-x", "/opt/é"} {
+		if got, err := Parse(in); err == nil {
+			t.Errorf("Parse(%q) = %q, want it refused", in, got)
+		}
+	}
+}
+
+// TestPaths pins the layout: scripts, runbooks and JVMs' options name
+// these paths.
+func TestPaths(t *testing.T) {
+	const h = Home("/h/x")
+	for got, want := range map[string]string{
+		h.Binary(): "/h/x/bin/iormesh", h.Key(): "/h/x/etc/minisign.pub",
+		h.ConfinedFollow(): "/h/x/etc/confined-follow-local", h.Agent(): "/h/x/lib/iormesh-agent.jar",
+		h.TraceDir(): "/h/x/traces", h.SpoolRoot(): "/h/x/spool", h.Spool("shop"): "/h/x/spool/shop",
+		h.RunDir(): "/h/x/run", h.FollowLock(): "/h/x/run/follow.lock", h.Staging(): "/h/x/staging",
+	} {
+		if got != want {
+			t.Errorf("got %s, want %s", got, want)
+		}
+	}
+	if got := path.Base(h.Agent()); got != release.AgentFile {
+		t.Errorf("jar %s, want the release name %s", got, release.AgentFile)
 	}
 }

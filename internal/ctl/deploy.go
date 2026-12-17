@@ -7,7 +7,6 @@ import (
 	"io"
 	"path"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -37,14 +36,15 @@ import (
 //     the host uses the Java agent (-spool or -agent), verify
 //     dist/iormesh-agent.jar the same way, signed at the tracer's version
 //     (deploy_agent.go, task kf4);
-//  3. stage them with their signatures in the login user's
-//     ~/.iormesh/staging, never in /opt: the user can only hand files to
-//     the tracer, which re-verifies them;
-//  4. sudo -n /opt/iormesh/bin/iormesh upgrade STAGED — the same build
+//  3. stage them with their signatures in HOME/staging, a directory of the
+//     login user's own (stagingDir) in the tracer's home on that host
+//     (federate.Server.TracerHome, decision #79): the user can only hand
+//     files to the tracer, which re-verifies them;
+//  4. sudo -n HOME/bin/iormesh upgrade STAGED — the same build
 //     again is a no-op there, and a refusal (bad signature, older build)
 //     is reported verbatim and nothing is started; then, with the new
 //     tracer, the same upgrade of the staged jar, which lands at
-//     /opt/iormesh/lib/iormesh-agent.jar — a refusal there starts nothing
+//     HOME/lib/iormesh-agent.jar — a refusal there starts nothing
 //     either;
 //  5. per project: start it, or stop and start a live session whose flags
 //     or build changed (decision #19; see deployedRecord), then print its
@@ -54,25 +54,9 @@ import (
 // password: decision #78), and only with the subcommands it lets through
 // (upgrade, start, stop, status); never -allow-downgrade, which is root's alone.
 
-const (
-	// installedTracer is the binary bootstrap installs, from
-	// internal/hostlayout.
-	installedTracer = hostlayout.Binary
-	// stagingRel is the staging directory under the login user's home on
-	// the server: private to the user and not shared like /tmp, where
-	// another user could pre-create the name.
-	stagingRel = ".iormesh/staging"
-	// defaultDist is where the container builds and `mage sign` leave the
-	// builds; an unpacked, `iormeshctl sign`ed release is named by -dist.
-	defaultDist = "dist"
-	// The paths the tracer pins confined sessions to (internal/cli
-	// confine.go); a registry flag naming another is refused there.
-	confinedTraceDir  = "/opt/iormesh/traces"
-	confinedSpoolRoot = "/run/iormesh/spool"
-	// installedAgent is the agent jar `iormesh upgrade` installs and the
-	// only -agent a confined session may load (task kf4).
-	installedAgent = "/opt/iormesh/lib/" + release.AgentFile
-)
+// defaultDist is where the container builds and `mage sign` leave the
+// builds; an unpacked, `iormeshctl sign`ed release is named by -dist.
+const defaultDist = "dist"
 
 // unameArch maps `uname -m` to the Go arch of the builds iormesh ships.
 var unameArch = map[string]string{
@@ -84,10 +68,6 @@ var unameArch = map[string]string{
 // may not carry at all (internal/cli confine.go): each creates, truncates
 // or removes whatever file it names.
 var refusedFlags = map[string]bool{"out": true, "cpuprofile": true, "ready": true}
-
-// homePath is what deploy accepts as the login user's home: an absolute
-// path Push accepts too, so the staged path is the same string everywhere.
-var homePath = regexp.MustCompile(`^/[A-Za-z0-9._/-]*$`)
 
 // deployer is one deploy run over several hosts.
 type deployer struct {
@@ -112,9 +92,9 @@ type deployer struct {
 func deployCommand(args []string, e env) error {
 	fs := newFlagSet("deploy", e.stderr)
 	name := fs.String("project", "", "deploy only this project (default: every project of the host)")
-	path := fs.String("registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
+	path := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	dist := fs.String("dist", defaultDist, "directory holding iormesh-linux-<arch> and its "+release.SigSuffix)
-	keyPath := fs.String("key", "", "pinned minisign public key (default ~/.config/iormesh/"+keyFileName+")")
+	keyPath := fs.String("key", "", "pinned minisign public key (default ~/.iormesh/"+keyFileName+")")
 	restart := fs.Bool("restart", false, "restart a running session even if its flags and build are unchanged")
 	attach := fs.Duration("attach-timeout", k8s.DefaultAttachTimeout,
 		"how long to wait for each pod's debug tracer to attach its probes")
@@ -265,7 +245,7 @@ func selectProjects(r federate.Registry, host, project string) (federate.Server,
 		srv.Projects = []federate.Project{srv.Projects[i]}
 	}
 	for _, p := range srv.Projects {
-		if err := checkDeployFlags(p); err != nil {
+		if err := checkDeployFlags(p, srv.TracerHome()); err != nil {
 			return federate.Server{}, fmt.Errorf("registry entry %s project %s: %w", host, p.Name, err)
 		}
 	}
@@ -276,14 +256,14 @@ func selectProjects(r federate.Registry, host, project string) (federate.Server,
 // refuse on the server: the ones the entry itself owns (ownedFlags; a
 // hand-edited registry may carry them), the ones a confined session may
 // not use at all, following local peers (followsLocal), and
-// -trace-dir/-spool/-agent naming any but the pinned path. Failing here
-// names the registry entry and contacts no host.
-func checkDeployFlags(p federate.Project) error {
+// -trace-dir/-spool/-agent naming any but the path the tracer pins in the
+// host's home (internal/cli confine.go). Failing here names the registry
+// entry and contacts no host.
+func checkDeployFlags(p federate.Project, home hostlayout.Home) error {
 	if f := firstOwnedFlag(p.Flags); f != "" {
 		return fmt.Errorf("flag %s: the entry sets it itself (iormeshctl add)", f)
 	}
-	pinned := map[string]string{"trace-dir": confinedTraceDir, "spool": confinedSpoolRoot + "/" + p.Name,
-		"agent": installedAgent}
+	pinned := map[string]string{"trace-dir": home.TraceDir(), "spool": home.Spool(p.Name), "agent": home.Agent()}
 	for i := 0; i < len(p.Flags); i++ {
 		f := p.Flags[i]
 		if !strings.HasPrefix(f, "-") {
@@ -303,6 +283,10 @@ func checkDeployFlags(p federate.Project) error {
 		if !hasVal && i+1 < len(p.Flags) {
 			i++
 			val = p.Flags[i]
+		}
+		if key == "spool" && path.Clean(val) == hostlayout.OldSpoolRoot+"/"+p.Name {
+			return fmt.Errorf("flag -spool %s: the spools moved (decision #79): use -spool %s, here and in the "+
+				"-javaagent option of JVMs that name the old one, and restart those", val, want)
 		}
 		if path.Clean(val) != want {
 			return fmt.Errorf("flag -%s %s: a deployed session may only use %s", key, val, want)
@@ -343,7 +327,7 @@ func (d deployer) host(ctx context.Context, srv federate.Server) error {
 	if err != nil {
 		return err
 	}
-	arch, err := preflight(ctx, t)
+	arch, err := preflight(ctx, t, srv.TracerHome())
 	if err != nil {
 		return err
 	}
@@ -351,14 +335,14 @@ func (d deployer) host(ctx context.Context, srv federate.Server) error {
 	if err != nil {
 		return err
 	}
-	staged, err := stage(ctx, t, files...)
+	staged, err := stage(ctx, t, srv.TracerHome(), files...)
 	if err != nil {
 		return err
 	}
 	// The tracer first: the jar's upgrade then runs the new binary, whose
 	// version the jar's must equal.
 	for _, s := range staged {
-		out, err := t.Run(ctx, sudoTracer("upgrade", s)...)
+		out, err := t.Run(ctx, sudoTracer(srv.TracerHome(), "upgrade", s)...)
 		d.relay(srv.Host, out)
 		if err != nil {
 			return fmt.Errorf("upgrade of %s refused, nothing started: %w", path.Base(s), err)
@@ -375,7 +359,7 @@ func (d deployer) host(ctx context.Context, srv federate.Server) error {
 
 // preflight returns the server's Go arch and checks the tools deploy and
 // collect need and the installed tracer are there.
-func preflight(ctx context.Context, t federate.Transport) (string, error) {
+func preflight(ctx context.Context, t federate.Transport, home hostlayout.Home) (string, error) {
 	arch, err := hostArch(ctx, t)
 	if err != nil {
 		return "", err
@@ -383,10 +367,10 @@ func preflight(ctx context.Context, t federate.Transport) (string, error) {
 	if err := checkTools(ctx, t); err != nil {
 		return "", err
 	}
-	if _, err := t.Run(ctx, "test", "-x", installedTracer); err != nil {
+	if _, err := t.Run(ctx, "test", "-x", home.Binary()); err != nil {
 		return "", fmt.Errorf("%s is not installed: deploy only upgrades an installed tracer; "+
 			"the first install is iormeshctl bootstrap's or configuration "+
-			"management (decision #1 in docs/decisions.md, docs/security.md): %w", installedTracer, err)
+			"management (decision #1 in docs/decisions.md, docs/security.md): %w", home.Binary(), err)
 	}
 	return arch, nil
 }
@@ -451,8 +435,8 @@ func printVerified(w io.Writer, path string, m release.Meta) {
 // order. Absolute, because the paths are handed to sudo: a relative one
 // would depend on sudo keeping the working directory, which a `Defaults
 // runcwd` in sudoers changes.
-func stage(ctx context.Context, t federate.Transport, files ...string) ([]string, error) {
-	dir, err := stagingDir(ctx, t)
+func stage(ctx context.Context, t federate.Transport, home hostlayout.Home, files ...string) ([]string, error) {
+	dir, err := stagingDir(ctx, t, home)
 	if err != nil {
 		return nil, err
 	}
@@ -467,25 +451,30 @@ func stage(ctx context.Context, t federate.Transport, files ...string) ([]string
 	return staged, nil
 }
 
-// stagingDir creates the login user's private staging directory on the
-// server and returns its absolute path (deploy's stage, bootstrap).
-func stagingDir(ctx context.Context, t federate.Transport) (string, error) {
-	// Every ssh command starts in the login user's home; pwd names it.
-	out, err := t.Run(ctx, "pwd")
+// stagingDir creates the staging directory in the tracer's home on the
+// server and returns its path (deploy's stage, bootstrap). The home is
+// root's, so sudo makes it: the login user's, whose files the tracer's
+// upgrade takes and no others, and closed to everyone else. The uid is
+// asked for without sudo, whose `id` would be root's.
+func stagingDir(ctx context.Context, t federate.Transport, home hostlayout.Home) (string, error) {
+	out, err := t.Run(ctx, "id", "-u")
 	if err != nil {
 		return "", err
 	}
-	home := strings.TrimSpace(string(out))
-	if !homePath.MatchString(home) || strings.Contains(home, "..") {
-		return "", fmt.Errorf("home directory %q: want an absolute path of [A-Za-z0-9._/-]", home)
+	uid := strings.TrimSpace(string(out))
+	if _, err := strconv.ParseUint(uid, 10, 32); err != nil {
+		return "", fmt.Errorf("id -u printed %q, not a uid", uid)
 	}
-	dir := path.Join(home, stagingRel)
-	// -m applies to the last component only; staging/ is the directory
-	// the files land in, so that one is kept private.
-	if _, err := t.Run(ctx, "mkdir", "-p", "-m", "0700", dir); err != nil {
-		return "", err
+	dir := home.Staging()
+	if _, err := t.Run(ctx, append([]string{"sudo", "-n"}, stagingArgv(home, uid)...)...); err != nil {
+		return "", fmt.Errorf("make %s: %w", dir, err)
 	}
 	return dir, nil
+}
+
+// stagingArgv makes the staging directory for uid, as root.
+func stagingArgv(home hostlayout.Home, uid string) []string {
+	return []string{"install", "-d", "-o", uid, "-g", "root", "-m", "0700", home.Staging()}
 }
 
 // project starts one project's session. A live session deploy started
@@ -508,12 +497,12 @@ func (d deployer) project(ctx context.Context, t federate.Transport, srv federat
 		_, _ = fmt.Fprintf(d.e.stdout, "%s: project %s already running this build with these flags, "+
 			"left alone (-restart restarts it)\n", termsafe.String(host), termsafe.String(p.Name))
 	} else {
-		if err := d.start(ctx, t, host, argv, live); err != nil {
+		if err := d.start(ctx, t, srv, argv, live); err != nil {
 			return err
 		}
 		d.record.set(host, p.Name, argv, version)
 	}
-	if err := d.sudo(ctx, t, host, "status", "-project", p.Name); err != nil {
+	if err := d.sudo(ctx, t, srv, "status", "-project", p.Name); err != nil {
 		return fmt.Errorf("status: %w", err)
 	}
 	return nil
@@ -522,14 +511,14 @@ func (d deployer) project(ctx context.Context, t federate.Transport, srv federat
 // start starts the session argv describes, stopping the live one first.
 // A start that fails after a successful stop says so: the project then
 // has no session at all, which the operator must know.
-func (d deployer) start(ctx context.Context, t federate.Transport, host string, argv []string, live bool) error {
+func (d deployer) start(ctx context.Context, t federate.Transport, srv federate.Server, argv []string, live bool) error {
 	project := argv[2]
 	if live {
-		if err := d.sudo(ctx, t, host, "stop", "-project", project); err != nil {
+		if err := d.sudo(ctx, t, srv, "stop", "-project", project); err != nil {
 			return fmt.Errorf("stop for restart failed, nothing started: %w", err)
 		}
 	}
-	if err := d.sudo(ctx, t, host, argv...); err != nil {
+	if err := d.sudo(ctx, t, srv, argv...); err != nil {
 		if live {
 			return fmt.Errorf("session stopped, not restarted: start: %w", err)
 		}
@@ -538,11 +527,11 @@ func (d deployer) start(ctx context.Context, t federate.Transport, host string, 
 	return nil
 }
 
-// sudo runs the installed tracer's subcommand through sudo and
+// sudo runs the subcommand of srv's installed tracer through sudo and
 // relays its output.
-func (d deployer) sudo(ctx context.Context, t federate.Transport, host string, args ...string) error {
-	out, err := t.Run(ctx, sudoTracer(args...)...)
-	d.relay(host, out)
+func (d deployer) sudo(ctx context.Context, t federate.Transport, srv federate.Server, args ...string) error {
+	out, err := t.Run(ctx, sudoTracer(srv.TracerHome(), args...)...)
+	d.relay(srv.Host, out)
 	return err
 }
 
@@ -567,9 +556,16 @@ func relay(w io.Writer, host string, out []byte) {
 }
 
 // sudoTracer is the argv running the installed tracer under sudo. -n:
-// a sudo that wants a password fails at once instead of prompting.
-func sudoTracer(args ...string) []string {
-	return append([]string{"sudo", "-n", installedTracer}, args...)
+// a sudo that wants a password fails at once instead of prompting. A home
+// that is not /opt/iormesh is passed on by env, since sudo drops the
+// caller's variables; the default one is not, so its argv is what an
+// administrator's sudoers rule for the binary already allows.
+func sudoTracer(home hostlayout.Home, args ...string) []string {
+	argv := []string{"sudo", "-n"}
+	if home != hostlayout.Default {
+		argv = append(argv, "env", hostlayout.Env+"="+string(home))
+	}
+	return append(append(argv, home.Binary()), args...)
 }
 
 // startArgs is the tracer's start argv for a registry project: its label

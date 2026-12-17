@@ -10,12 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 
-	"git.buetow.org/iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/ctlhome"
 )
 
 // deployedFileName is deploy's record of what it last started, next to the
-// service database in ~/.local/share/iormesh.
-const deployedFileName = "deployed.json"
+// service database in ~/.iormesh.
+const deployedFileName = ctlhome.Deployed
 
 // maxDeployedSize bounds the record read: one start argv per host and
 // project is a few hundred bytes.
@@ -49,14 +49,8 @@ type deployedSession struct {
 	Dropped bool `json:"dropped,omitempty"`
 }
 
-// defaultDeployedPath is ~/.local/share/iormesh/deployed.json.
-func defaultDeployedPath() (string, error) {
-	db, err := servicedb.DefaultPath()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Join(filepath.Dir(db), deployedFileName), nil
-}
+// defaultDeployedPath is deployed.json in the controller's home.
+func defaultDeployedPath() (string, error) { return ctlhome.File(deployedFileName) }
 
 // loadDeployed reads the record; a missing file is an empty one.
 func loadDeployed(path string) (deployedRecord, error) {

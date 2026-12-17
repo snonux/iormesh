@@ -38,9 +38,12 @@ import (
 // the controller's and only then renames it into place, so the binary never
 // runs before the check. The installed tracer's own `upgrade` of the staged
 // build then re-verifies it against the root-owned key and checks the
-// layout (/opt and the tree root's, nothing writable by others). The
-// tmpfiles lines are the last file installed, so their presence says the
-// host is bootstrapped: such a host is refused, and deploy upgrades it.
+// layout (the home and what is above it, nothing writable by others). The
+// binary is the last file installed, so its presence says the host is
+// bootstrapped: such a host is refused, and deploy upgrades it, whose own
+// upgrade reports a layout that is still wrong. Everything goes into the
+// tracer's home on that host (federate.Server.TracerHome, decision #79)
+// and nothing anywhere else.
 
 const (
 	// hashCheck runs as `sh -c hashCheck sh FILE SUM` under sudo: it
@@ -50,20 +53,21 @@ const (
 	// stagedKey is the pinned key's staged name, next to the build in the
 	// staging directory.
 	stagedKey = "minisign.pub"
-	// stagedTmpfiles is the staged systemd-tmpfiles lines that make the
-	// claims' lock file at boot (decision #55).
-	stagedTmpfiles = "iormesh.tmpfiles"
+	// rootsAlone runs as `sh -c rootsAlone sh DIR...` under sudo: it fails
+	// unless every DIR is a real directory of root's that nobody else may
+	// write. mkdir -p leaves one that was there as it was, and a home that
+	// is a user's directory may have a bin/ of theirs.
+	rootsAlone = `test "$(find "$@" -maxdepth 0 -type d -uid 0 ! -perm /022 | wc -l)" -eq $#`
 	// defaultBootstrapArch is the printed steps' arch without -arch.
 	defaultBootstrapArch = "amd64"
-	// printedStaging is the staging directory as the printed steps name
-	// it on the host: the shell expands ~ before sudo sees the path.
-	printedStaging = "~/" + stagingRel
 )
 
 // bootstrapFlags are bootstrap's parsed command line.
 type bootstrapFlags struct {
 	regPath, dist, keyPath, arch, host string
 	apply                              bool
+	// home is the tracer's on the host, from the registry.
+	home hostlayout.Home
 }
 
 // bootstrapCommand parses bootstrap's flags, refuses an unregistered
@@ -78,9 +82,11 @@ func bootstrapCommand(args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	if _, err := r.Lookup(f.host); err != nil {
+	srv, err := r.Lookup(f.host)
+	if err != nil {
 		return fmt.Errorf("%w (iormeshctl add it first)", err)
 	}
+	f.home = srv.TracerHome()
 	key, err := pinnedKey(f.keyPath, e)
 	if err != nil {
 		return err
@@ -99,9 +105,9 @@ func bootstrapCommand(args []string, e env) error {
 func parseBootstrapFlags(args []string, e env) (bootstrapFlags, error) {
 	var f bootstrapFlags
 	fs := newFlagSet("bootstrap", e.stderr)
-	fs.StringVar(&f.regPath, "registry", "", "registry file (default ~/.config/iormesh/servers.yaml)")
+	fs.StringVar(&f.regPath, "registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	fs.StringVar(&f.dist, "dist", defaultDist, "directory holding iormesh-linux-<arch> and its "+release.SigSuffix)
-	fs.StringVar(&f.keyPath, "key", "", "pinned minisign public key (default ~/.config/iormesh/"+keyFileName+")")
+	fs.StringVar(&f.keyPath, "key", "", "pinned minisign public key (default ~/.iormesh/"+keyFileName+")")
 	fs.StringVar(&f.arch, "arch", "", "the host's arch, amd64 or arm64 (default: amd64; -apply reads it from the host)")
 	fs.BoolVar(&f.apply, "apply", false, "run the steps over SSH with sudo -n instead of printing them")
 	if err := fs.Parse(args); err != nil {
@@ -118,8 +124,7 @@ func parseBootstrapFlags(args []string, e env) (bootstrapFlags, error) {
 }
 
 // bootstrapBundle is what bootstrap installs: the verified build and its
-// signature, the pinned key and the tmpfiles lines, each as the bytes
-// staged.
+// signature and the pinned key, each as the bytes staged.
 type bootstrapBundle struct {
 	// path is the build's local path, name its release name.
 	path, name string
@@ -127,7 +132,6 @@ type bootstrapBundle struct {
 	binary     []byte
 	sig        []byte
 	key        []byte
-	tmpfiles   []byte
 }
 
 // loadBundle verifies arch's build in dist against the pinned key, read
@@ -143,10 +147,10 @@ func loadBundle(dist, arch string, key minisign.PublicKey) (bootstrapBundle, err
 		return bootstrapBundle{}, err
 	}
 	return bootstrapBundle{path: p, name: release.TracerFile(arch), meta: m, binary: data, sig: sig,
-		key: append(keyText, '\n'), tmpfiles: []byte(hostlayout.TmpfilesContent())}, nil
+		key: append(keyText, '\n')}, nil
 }
 
-// bootstrapStep is one step on the host, from the login user's home.
+// bootstrapStep is one step on the host.
 type bootstrapStep struct {
 	what string
 	argv []string
@@ -155,32 +159,32 @@ type bootstrapStep struct {
 	asRoot bool
 }
 
-// bootstrapSteps are the host's steps, printed or applied, for b staged
-// in dir.
-func bootstrapSteps(b bootstrapBundle, dir string) []bootstrapStep {
+// homeStep makes the home and its root-owned directories, before the
+// staging directory in it can be made and anything is pushed. One that is
+// there keeps its owner and mode: a home may be a user's directory.
+func homeStep(home hostlayout.Home) bootstrapStep {
+	return bootstrapStep{what: "create " + string(home) + " with bin/ and etc/", asRoot: true,
+		argv: []string{"mkdir", "-p", "-m", "0755", string(home), path.Dir(home.Binary()), path.Dir(home.Key())}}
+}
+
+// bootstrapSteps are the host's steps, printed or applied, once b is staged
+// in the home's staging directory.
+func bootstrapSteps(b bootstrapBundle, home hostlayout.Home) []bootstrapStep {
+	dir := home.Staging()
 	bin := dir + "/" + b.name
-	steps := []bootstrapStep{{what: "create " + hostlayout.Root + ", bin/ and etc/, root's 0755", asRoot: true,
-		argv: []string{"install", "-d", "-o", "root", "-g", "root", "-m", "0755", hostlayout.Root,
-			path.Dir(hostlayout.Binary), path.Dir(hostlayout.Key)}}}
-	steps = append(steps, placeSteps("tracer", bin, hostlayout.Binary, "0755", b.binary)...)
-	steps = append(steps, placeSteps("pinned key", dir+"/"+stagedKey, hostlayout.Key, "0644", b.key)...)
-	steps = append(steps, bootstrapStep{what: "the installed tracer re-verifies the build against its " +
-		"root-owned key and checks the layout (same bytes: a no-op)", asRoot: true,
-		argv: []string{hostlayout.Binary, "upgrade", bin}})
-	// The claims' lock file (decision #55): made at every boot, before any
-	// user can fill /run, and now.
-	steps = append(steps, placeSteps("tmpfiles lines", dir+"/"+stagedTmpfiles, hostlayout.TmpfilesFile, "0644",
-		b.tmpfiles)...)
+	steps := []bootstrapStep{{what: "check that bin/ and etc/ are root's alone", asRoot: true,
+		argv: []string{"sh", "-c", rootsAlone, "sh", path.Dir(home.Binary()), path.Dir(home.Key())}}}
+	steps = append(steps, placeSteps("pinned key", dir+"/"+stagedKey, home.Key(), "0644", b.key)...)
+	steps = append(steps, placeSteps("tracer", bin, home.Binary(), "0755", b.binary)...)
 	return append(steps,
-		bootstrapStep{what: "make the following sessions' lock file now", asRoot: true,
-			argv: []string{"systemd-tmpfiles", "--create", hostlayout.TmpfilesFile}},
-		bootstrapStep{what: "sudo runs the installed tracer without a password", argv: sudoTracer("status")})
+		bootstrapStep{what: "the installed tracer re-verifies the build against its root-owned key and " +
+			"checks the layout (same bytes: a no-op)", argv: sudoTracer(home, "upgrade", bin)},
+		bootstrapStep{what: "sudo runs the installed tracer without a password", argv: sudoTracer(home, "status")})
 }
 
 // placeSteps install staged at dest through a temporary name next to it
-// (its .new suffix keeps systemd-tmpfiles from reading it): install root's
-// with mode, check the root-owned copy's SHA-256 against data's, then rename it
-// into place.
+// (uninstall knows it, should a step fail): install root's with mode, check
+// the root-owned copy's SHA-256 against data's, then rename it into place.
 func placeSteps(what, staged, dest, mode string, data []byte) []bootstrapStep {
 	tmp := path.Dir(dest) + "/." + path.Base(dest) + ".new"
 	sum := sha256.Sum256(data)
@@ -194,9 +198,9 @@ func placeSteps(what, staged, dest, mode string, data []byte) []bootstrapStep {
 	}
 }
 
-// applyBootstrap runs the steps on the host: preflight, verify, stage,
-// then each step in order. A failed step stops it; nothing is undone,
-// and until the tmpfiles lines are in place a rerun starts over.
+// applyBootstrap runs the steps on the host: preflight, verify, make the
+// home, stage, then each step in order. A failed step stops it; nothing is
+// undone, and until the binary is in place a rerun starts over.
 func applyBootstrap(ctx context.Context, e env, f bootstrapFlags, key minisign.PublicKey) error {
 	t, err := e.transport(f.host)
 	if err != nil {
@@ -211,33 +215,44 @@ func applyBootstrap(ctx context.Context, e env, f bootstrapFlags, key minisign.P
 		return err
 	}
 	printVerified(e.stdout, b.path, b.meta)
-	dir, err := stagingDir(ctx, t)
+	if err := runSteps(ctx, e, t, f.host, homeStep(f.home)); err != nil {
+		return err
+	}
+	dir, err := stagingDir(ctx, t, f.home)
 	if err != nil {
 		return err
 	}
 	if err := pushBundle(ctx, t, dir, b); err != nil {
 		return err
 	}
-	for _, s := range bootstrapSteps(b, dir) {
-		argv := s.argv
-		if s.asRoot {
-			argv = append([]string{"sudo", "-n"}, argv...)
-		}
-		_, _ = fmt.Fprintf(e.stdout, "%s: %s\n", safe(f.host), safe(s.what))
-		out, err := t.Run(ctx, argv...)
-		relay(e.stdout, f.host, out)
-		if err != nil {
-			return fmt.Errorf("%s: %w; stopped here, nothing undone", s.what, err)
-		}
+	if err := runSteps(ctx, e, t, f.host, bootstrapSteps(b, f.home)...); err != nil {
+		return err
 	}
 	_, _ = fmt.Fprintf(e.stdout, "%s: bootstrapped; iormeshctl deploy %s starts its projects\n", safe(f.host),
 		safe(f.host))
 	return nil
 }
 
+// runSteps runs steps on host in order, naming each, until one fails.
+func runSteps(ctx context.Context, e env, t federate.Transport, host string, steps ...bootstrapStep) error {
+	for _, s := range steps {
+		argv := s.argv
+		if s.asRoot {
+			argv = append([]string{"sudo", "-n"}, argv...)
+		}
+		_, _ = fmt.Fprintf(e.stdout, "%s: %s\n", safe(host), safe(s.what))
+		out, err := t.Run(ctx, argv...)
+		relay(e.stdout, host, out)
+		if err != nil {
+			return fmt.Errorf("%s: %w; stopped here, nothing undone", s.what, err)
+		}
+	}
+	return nil
+}
+
 // bootstrapPreflight checks the host before anything is pushed and
 // returns its arch: the tools deploy needs, sudo without a password, and
-// no finished bootstrap there yet. A flag naming another arch is refused.
+// no tracer installed there yet. A flag naming another arch is refused.
 func bootstrapPreflight(ctx context.Context, t federate.Transport, f bootstrapFlags) (string, error) {
 	arch, err := hostArch(ctx, t)
 	if err != nil {
@@ -253,13 +268,13 @@ func bootstrapPreflight(ctx context.Context, t federate.Transport, f bootstrapFl
 		return "", fmt.Errorf("sudo -n failed (%w): iormesh needs the SSH user to have sudo without a password "+
 			"and changes no sudoers file itself; have the host's administrator allow it", err)
 	}
-	exists, err := remoteTest(ctx, t, "test", "-e", hostlayout.TmpfilesFile)
+	exists, err := remoteTest(ctx, t, "test", "-e", f.home.Binary())
 	if err != nil {
 		return "", err
 	}
 	if exists {
 		return "", fmt.Errorf("%s already exists: the host is bootstrapped, iormeshctl deploy upgrades it",
-			hostlayout.TmpfilesFile)
+			f.home.Binary())
 	}
 	return arch, nil
 }
@@ -276,7 +291,7 @@ func pushBundle(ctx context.Context, t federate.Transport, dir string, b bootstr
 	for _, f := range []struct {
 		name string
 		data []byte
-	}{{b.name, b.binary}, {b.name + release.SigSuffix, b.sig}, {stagedKey, b.key}, {stagedTmpfiles, b.tmpfiles}} {
+	}{{b.name, b.binary}, {b.name + release.SigSuffix, b.sig}, {stagedKey, b.key}} {
 		p := filepath.Join(tmp, f.name)
 		if err := os.WriteFile(p, f.data, 0o600); err != nil {
 			return err
@@ -297,32 +312,36 @@ func printBootstrap(e env, f bootstrapFlags, key minisign.PublicKey) error {
 	if err != nil {
 		return err
 	}
-	for _, l := range bootstrapScript(f.host, b) {
+	for _, l := range bootstrapScript(f.host, f.home, b) {
 		_, _ = fmt.Fprintln(e.stdout, safe(l))
 	}
 	return nil
 }
 
 // bootstrapScript is the printed steps: a header naming what was
-// verified, the controller's copy, then the host's steps.
-func bootstrapScript(host string, b bootstrapBundle) []string {
+// verified, the home and the controller's copy into its staging directory,
+// then the host's steps.
+func bootstrapScript(host string, home hostlayout.Home, b bootstrapBundle) []string {
 	sum := sha256.Sum256(b.binary)
-	remote := host + ":" + stagingRel + "/"
+	// The remote shell expands $(id -u), the SSH user's uid, before sudo.
+	uid := `"$(id -u)"`
+	prepare := shellLine(append([]string{"sudo"}, homeStep(home).argv...)...) + " && " +
+		strings.Replace(shellLine(append([]string{"sudo"}, stagingArgv(home, "UID")...)...), "UID", uid, 1)
 	lines := []string{
 		"# iormeshctl bootstrap " + host + ": the first install of the tracer (decision #1 in docs/decisions.md).",
 		"# Verified " + b.path + ": " + b.meta.File + " " + b.meta.Version + " against the pinned key, sha256 " +
 			hex.EncodeToString(sum[:]) + ".",
 		"# The build is for " + b.name + " (-arch).",
 		"#",
-		"# On the controller:",
-		shellLine("ssh", host, "mkdir", "-p", "-m", "0700", stagingRel),
-		shellLine("scp", b.path, b.path+release.SigSuffix, remote),
+		"# On the controller (sudo on " + host + " must need no password):",
+		"# " + homeStep(home).what + ", and staging/, the SSH user's 0700",
+		shellLine("ssh", host, prepare),
+		shellLine("scp", b.path, b.path+release.SigSuffix, host+":"+home.Staging()+"/"),
 		"#",
-		"# On " + host + ", as the SSH user, not in a root shell (sudo must need no password):",
-		printfLine(b.key, printedStaging+"/"+stagedKey),
-		printfLine(b.tmpfiles, printedStaging+"/"+stagedTmpfiles),
+		"# On " + host + ", as the SSH user, not in a root shell:",
+		printfLine(b.key, home.Staging()+"/"+stagedKey),
 	}
-	for _, s := range bootstrapSteps(b, printedStaging) {
+	for _, s := range bootstrapSteps(b, home) {
 		argv := s.argv
 		if s.asRoot {
 			argv = append([]string{"sudo"}, argv...)
@@ -339,19 +358,15 @@ func printfLine(content []byte, file string) string {
 	return shellLine(args...) + " > " + file
 }
 
-var (
-	// shellPlain is an argument the shell takes as it is.
-	shellPlain = regexp.MustCompile(`^[A-Za-z0-9_./=:@%+,-]+$`)
-	// shellHome is a path under ~ the shell is to expand.
-	shellHome = regexp.MustCompile(`^~/[A-Za-z0-9_./-]*$`)
-)
+// shellPlain is an argument the shell takes as it is.
+var shellPlain = regexp.MustCompile(`^[A-Za-z0-9_./=:@%+,-]+$`)
 
 // shellLine joins argv into a POSIX shell line, single-quoting every
 // argument that is not plain.
 func shellLine(argv ...string) string {
 	q := make([]string, len(argv))
 	for i, a := range argv {
-		if shellPlain.MatchString(a) || shellHome.MatchString(a) {
+		if shellPlain.MatchString(a) {
 			q[i] = a
 		} else {
 			q[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"

@@ -194,12 +194,15 @@ func RootBPFTests() []string {
 // a real session with the real tracer and room for one followed process,
 // which only a test of that package can ask for (openTracer, task jq4);
 // one of them checks that a followed peer's line comes after its seeding
-// (task hr4). They are listed for the same reason as RootBPFTests.
+// (task hr4), and two mount the home's spool in a mount namespace of their
+// own (decision #79). They are listed for the same reason as RootBPFTests.
 func RootCLITests() []string {
 	return []string{
 		"TestFollowLimitRealCounter",
 		"TestPortOwnerBudget",
 		"TestFollowSeededBeforeLine",
+		"TestSpoolMountRoot",
+		"TestSpoolMountRaceRoot",
 	}
 }
 

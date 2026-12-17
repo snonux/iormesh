@@ -16,8 +16,8 @@
 // steps 1–3, session.go). M4 wraps it (start.go, control.go): start runs
 // it as the transient systemd unit iormesh-<project>, stop and status
 // control and read that unit and the run's state.json, uninstall stops
-// every unit and removes /opt/iormesh (decision #19) and then the tmpfiles
-// lines iormeshctl bootstrap installed (decision #55), and upgrade
+// every unit and removes what iormesh installed and wrote in its home
+// (/opt/iormesh or $IORMESH_HOME, decisions #19 and #79), and upgrade
 // installs a staged build only once its minisign signature verifies
 // against the root-owned pinned key (upgrade.go, decisions #1 and #28).
 // normalize applies the golden-check library (internal/normalize) to a
@@ -35,6 +35,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 
 	"git.buetow.org/iormesh/internal/version"
 )
@@ -73,13 +74,19 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		usage(stderr)
 		return exitUsage
 	}
+	// The home first: the gate below and every default path are its
+	// (decision #79).
+	h, err := resolveHome(ownBinary(), os.Getenv)
+	if err != nil {
+		return report(err, exitOK, stderr)
+	}
+	home = h
 	// Through sudo only the lifecycle subcommands run
 	// (confine.go): fail closed for every other, present or future.
 	if err := sudoCommandGate(args[0]); err != nil {
 		return report(err, exitOK, stderr)
 	}
 	var code int
-	var err error
 	switch args[0] {
 	case "run":
 		err = runCommand(args[1:], stderr)
@@ -136,7 +143,7 @@ func usage(w io.Writer) {
 	_, _ = fmt.Fprint(w, `usage:
   iormesh run (-pid PID[,PID...] | -pattern GLOB | -listen-port N [-listen-grace 2m])
               -project NAME (in a pod default: its namespace)
-              [-out DIR] [-trace-dir DIR (default /opt/iormesh/traces without -out)]
+              [-out DIR] [-trace-dir DIR (default HOME/traces, /opt/iormesh/traces, without -out)]
               [-disk-limit 90] [-disk-min-free 256MiB] [-disk-max-bytes 0] [-ready-owner UID:GID]
               [-duration 4h] [-ready FILE] [-trace-families ipc,signal,poll,zerocopy|all]
               [-no-trace-families file]
@@ -151,5 +158,8 @@ func usage(w io.Writer) {
   iormesh uninstall
   iormesh ready -project NAME [-state | -status | -remove -- FILE...]   (k8s: segments as a tar, the attach state or the status JSON)
   iormesh version
+environment: IORMESH_HOME=DIR holds everything of the tracer (bin, etc, lib, traces, spool, run, staging);
+             default: the home this binary is installed in, else /opt/iormesh. sudo drops the variable:
+             sudo env IORMESH_HOME=DIR DIR/bin/iormesh ..., or just sudo DIR/bin/iormesh ...
 `)
 }

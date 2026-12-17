@@ -63,7 +63,7 @@ func (r *Runner) streamRound(ctx context.Context, i int) (roundResult, error) {
 	if err != nil {
 		return roundResult{}, err
 	}
-	snapBefore, err := snapshot(r.cfg.WorkDir, r.storeRel(), ".iormesh")
+	snapBefore, err := snapshot(r.cfg.WorkDir, r.storeRel(), controlRel)
 	if err != nil {
 		return roundResult{}, err
 	}
@@ -75,6 +75,10 @@ func (r *Runner) streamRound(ctx context.Context, i int) (roundResult, error) {
 	return rr, err
 }
 
+// controlRel is where iormeshctl's ssh control sockets go in the work dir
+// (federate.ControlDir), which collect may make.
+const controlRel = ".iormesh/ssh"
+
 // storeRel is the trace store relative to the work dir.
 func (r *Runner) storeRel() string {
 	rel, _ := filepath.Rel(r.cfg.WorkDir, r.storeDir())
@@ -83,7 +87,7 @@ func (r *Runner) storeRel() string {
 
 // compareSnapshot fails when a file outside the store changed.
 func (r *Runner) compareSnapshot(before map[string]string) error {
-	after, err := snapshot(r.cfg.WorkDir, r.storeRel(), ".iormesh")
+	after, err := snapshot(r.cfg.WorkDir, r.storeRel(), controlRel)
 	if err != nil {
 		return err
 	}

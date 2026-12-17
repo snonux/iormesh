@@ -23,7 +23,7 @@ func TestFromEnvRefuses(t *testing.T) {
 		{"h1", "h2", "collides", map[string]string{EnvNATPort: "18203"}},
 	}
 	for _, c := range cases {
-		_, err := FromEnv(c.h1, c.h2, "/home/op", func(k string) string { return c.env[k] })
+		_, err := FromEnv(c.h1, c.h2, "/home/op", "/home/op/.iormesh", func(k string) string { return c.env[k] })
 		if err == nil || !strings.Contains(err.Error(), c.why) {
 			t.Errorf("FromEnv(%q, %q, %v) = %v, want %q", c.h1, c.h2, c.env, err, c.why)
 		}
@@ -31,11 +31,11 @@ func TestFromEnvRefuses(t *testing.T) {
 }
 
 func TestFromEnvDefaults(t *testing.T) {
-	c, err := FromEnv("h1", "ops@h2", "/home/op", func(string) string { return "" })
+	c, err := FromEnv("h1", "ops@h2", "/home/op", "/home/op/.iormesh", func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.WorkDir != "/home/op/.iormesh-m4" || c.Key != "/home/op/.config/iormesh/minisign.pub" ||
+	if c.WorkDir != "/home/op/.iormesh-m4" || c.Key != "/home/op/.iormesh/minisign.pub" ||
 		c.Dist != "dist" || c.NATPort != 0 || c.PortBase != 18200 || c.Rounds != 3 {
 		t.Errorf("defaults: %+v", c)
 	}

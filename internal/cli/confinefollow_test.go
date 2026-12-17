@@ -10,13 +10,11 @@ import (
 	"syscall"
 	"testing"
 	"time"
-
-	"git.buetow.org/iormesh/internal/hostlayout"
 )
 
 // TestMain keeps every test of the package off the real setting file
 // (decision #59): defaultConfinement reads it through confinedFollowFS,
-// which here finds nothing, so neither the machine's /etc nor a setting
+// which here finds nothing, so neither the machine's home nor a setting
 // its root wrote changes a test.
 func TestMain(m *testing.M) {
 	confinedFollowFS = settingFS{
@@ -50,14 +48,14 @@ type settingTree struct {
 	openErr error
 }
 
-const settingPath = hostlayout.ConfinedFollow
+const settingPath = "/opt/iormesh/etc/confined-follow-local"
 
 // rootTree is the setting as root writes it: every directory root's and
 // 0755, the file root:root, 0644, saying "on".
 func rootTree() *settingTree {
 	dir := fakeInfo{mode: fs.ModeDir | 0o755}
 	return &settingTree{content: "on\n", infos: map[string]fakeInfo{
-		"/": dir, "/etc": dir, "/etc/iormesh": dir,
+		"/": dir, "/opt": dir, "/opt/iormesh": dir, "/opt/iormesh/etc": dir,
 		settingPath: {mode: 0o644, ino: 7},
 	}}
 }
@@ -96,8 +94,8 @@ func TestFollowSettingOn(t *testing.T) {
 		"as written":         func(*settingTree) {},
 		"white space":        func(s *settingTree) { s.content = "  on \n\n" },
 		"read-only file":     func(s *settingTree) { s.infos[settingPath] = fakeInfo{mode: 0o400, ino: 7} },
-		"sticky above":       func(s *settingTree) { s.infos["/etc"] = fakeInfo{mode: fs.ModeDir | fs.ModeSticky | 0o1777} },
-		"dir with a group":   func(s *settingTree) { s.infos["/etc/iormesh"] = fakeInfo{mode: fs.ModeDir | 0o750, gid: 10} },
+		"sticky above":       func(s *settingTree) { s.infos["/opt"] = fakeInfo{mode: fs.ModeDir | fs.ModeSticky | 0o1777} },
+		"dir with a group":   func(s *settingTree) { s.infos["/opt/iormesh/etc"] = fakeInfo{mode: fs.ModeDir | 0o750, gid: 10} },
 		"64 bytes in all":    func(s *settingTree) { s.content = "on" + strings.Repeat(" ", 62) },
 		"tab and no newline": func(s *settingTree) { s.content = "\ton" },
 	} {
@@ -120,7 +118,7 @@ func TestFollowSettingOff(t *testing.T) {
 		why    string
 	}{
 		{"missing", func(s *settingTree) { delete(s.infos, settingPath) }, "missing"},
-		{"no directory", func(s *settingTree) { delete(s.infos, "/etc/iormesh") }, "/etc/iormesh is unreadable"},
+		{"no directory", func(s *settingTree) { delete(s.infos, "/opt/iormesh/etc") }, "/opt/iormesh/etc is unreadable"},
 		{"empty", func(s *settingTree) { s.content = "" }, `does not say "on"`},
 		{"off", func(s *settingTree) { s.content = "off\n" }, `does not say "on"`},
 		{"yes", func(s *settingTree) { s.content = "yes" }, `does not say "on"`},
@@ -128,9 +126,9 @@ func TestFollowSettingOff(t *testing.T) {
 		{"too long", func(s *settingTree) { s.content = "on" + strings.Repeat(" ", 63) }, "longer than 64 bytes"},
 		{"unreadable", func(s *settingTree) { s.openErr = fs.ErrPermission }, "unreadable"},
 		{"fifo", func(s *settingTree) { s.infos[settingPath] = fakeInfo{mode: fs.ModeNamedPipe | 0o644} }, "not a regular file"},
-		{"dir is a file", func(s *settingTree) { s.infos["/etc/iormesh"] = fakeInfo{mode: 0o644} }, "/etc/iormesh is not a directory"},
-		{"other world-writable dir", func(s *settingTree) { s.infos["/etc"] = dir(0o777, 0) }, "/etc is writable"},
-		{"sticky own dir", func(s *settingTree) { s.infos["/etc/iormesh"] = dir(fs.ModeSticky|0o777, 0) }, "/etc/iormesh is writable"},
+		{"dir is a file", func(s *settingTree) { s.infos["/opt/iormesh/etc"] = fakeInfo{mode: 0o644} }, "/opt/iormesh/etc is not a directory"},
+		{"other world-writable dir", func(s *settingTree) { s.infos["/opt"] = dir(0o777, 0) }, "/opt is writable"},
+		{"sticky own dir", func(s *settingTree) { s.infos["/opt/iormesh/etc"] = dir(fs.ModeSticky|0o777, 0) }, "/opt/iormesh/etc is writable"},
 		{"root not root's", func(s *settingTree) { s.infos["/"] = dir(0o755, 1000) }, "/ is not root's"},
 		{"swapped while read", func(s *settingTree) { s.opened = &fakeInfo{mode: 0o644, ino: 8} }, "changed while it was read"},
 		{"chowned while read", func(s *settingTree) { s.opened = &fakeInfo{mode: 0o644, ino: 7, uid: 1000} }, "not root:root"},
@@ -164,12 +162,12 @@ func TestFollowSettingUnprivileged(t *testing.T) {
 		"world-writable file":       func(s *settingTree) { s.infos[settingPath] = fakeInfo{mode: 0o646, ino: 7} },
 		"symlinked file":            func(s *settingTree) { s.infos[settingPath] = fakeInfo{mode: fs.ModeSymlink | 0o777} },
 		"symlinked directory": func(s *settingTree) {
-			s.infos["/etc/iormesh"] = fakeInfo{mode: fs.ModeSymlink | 0o777}
+			s.infos["/opt/iormesh/etc"] = fakeInfo{mode: fs.ModeSymlink | 0o777}
 		},
-		"symlinked /etc":       func(s *settingTree) { s.infos["/etc"] = fakeInfo{mode: fs.ModeSymlink | 0o777} },
-		"the user's directory": func(s *settingTree) { s.infos["/etc/iormesh"] = fakeInfo{mode: fs.ModeDir | 0o755, uid: user} },
-		"group-writable dir":   func(s *settingTree) { s.infos["/etc/iormesh"] = fakeInfo{mode: fs.ModeDir | 0o775} },
-		"world-writable /etc":  func(s *settingTree) { s.infos["/etc"] = fakeInfo{mode: fs.ModeDir | 0o757} },
+		"symlinked /opt":       func(s *settingTree) { s.infos["/opt"] = fakeInfo{mode: fs.ModeSymlink | 0o777} },
+		"the user's directory": func(s *settingTree) { s.infos["/opt/iormesh/etc"] = fakeInfo{mode: fs.ModeDir | 0o755, uid: user} },
+		"group-writable dir":   func(s *settingTree) { s.infos["/opt/iormesh/etc"] = fakeInfo{mode: fs.ModeDir | 0o775} },
+		"world-writable /opt":  func(s *settingTree) { s.infos["/opt"] = fakeInfo{mode: fs.ModeDir | 0o757} },
 	}
 	for name, change := range cases {
 		tree := rootTree()

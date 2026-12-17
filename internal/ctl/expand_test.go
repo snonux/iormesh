@@ -23,7 +23,7 @@ func (f *buildFixture) saveRegistry(t *testing.T, x *federate.Expand) {
 	}
 	var r federate.Registry
 	for _, h := range []string{"app1", "app2"} {
-		if err := r.Add(h, federate.Project{Name: "shop", Target: federate.Target{Pattern: "*java*"}}); err != nil {
+		if err := r.Add(h, "", federate.Project{Name: "shop", Target: federate.Target{Pattern: "*java*"}}); err != nil {
 			t.Fatal(err)
 		}
 	}

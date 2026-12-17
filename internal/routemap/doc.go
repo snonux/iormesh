@@ -20,7 +20,7 @@
 //     Service (the route's ingress_service) while asking for the FQDN.
 //
 // Sources, in precedence order: the static map
-// (~/.config/iormesh/routes.yaml, read under the registry's ownership and
+// (~/.iormesh/routes.yaml, read under the registry's ownership and
 // mode rules: load.go), then the discovery snapshot `iormeshctl routes
 // discover` writes from the operator's kubectl (discover.go,
 // snapshot.go). A static entry wins over a discovered one for the same

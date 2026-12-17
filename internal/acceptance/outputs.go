@@ -10,16 +10,17 @@ import (
 	"slices"
 	"strings"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // Paths under iormeshctl's HOME (the defaults it derives from HOME; the
 // run passes no path flag, as an operator would not).
-func (r *Runner) dataDir() string  { return filepath.Join(r.cfg.WorkDir, ".local", "share", "iormesh") }
-func (r *Runner) storeDir() string { return filepath.Join(r.dataDir(), "traces") }
+func (r *Runner) dataDir() string  { return filepath.Join(r.cfg.WorkDir, ".iormesh") }
+func (r *Runner) storeDir() string { return filepath.Join(r.dataDir(), ctlhome.Store) }
 func (r *Runner) registryPath() string {
-	return filepath.Join(r.cfg.WorkDir, ".config", "iormesh", "servers.yaml")
+	return filepath.Join(r.dataDir(), ctlhome.Registry)
 }
 
 // buildDir is where `build -project …` writes; the key joins the sorted

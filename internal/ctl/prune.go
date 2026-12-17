@@ -65,9 +65,9 @@ func pruneCommand(args []string, e env) error {
 	fs := newFlagSet("prune", e.stderr)
 	var f pruneFlags
 	fs.Var(&f.projects, "project", "prune only this project (repeatable; default: every project in the store)")
-	fs.StringVar(&f.store, "store", "", "local trace store (default ~/.local/share/iormesh/traces)")
+	fs.StringVar(&f.store, "store", "", "local trace store (default ~/.iormesh/store)")
 	fs.StringVar(&f.db, "db", "", "service database that forgets them "+
-		"(default ~/.local/share/iormesh/services.db)")
+		"(default ~/.iormesh/services.db)")
 	fs.StringVar(&f.olderThan, "older-than", "", "required: the segments whose time range ended "+
 		"more than DUR ago (e.g. 720h)")
 	fs.BoolVar(&f.apply, "apply", false, "forget them in the service database, then delete them "+
