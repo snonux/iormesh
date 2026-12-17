@@ -8,6 +8,8 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
 ### Changed
 
 - **Breaking:** one directory holds everything (decision #79,
