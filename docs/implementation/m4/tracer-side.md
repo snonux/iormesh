@@ -3,8 +3,8 @@
 Part of [M4 — controller](../m4.md), in [Implementation
 guide](../../implementation.md).
 
-Subcommands of `/opt/iormesh/bin/iormesh` (the only thing the
-sudoers rule names):
+Subcommands of `/opt/iormesh/bin/iormesh` (after the first
+install the only thing iormeshctl runs with sudo):
 
 | Subcommand  | Does |
 |-------------|------|
@@ -13,7 +13,7 @@ sudoers rule names):
 | `stop`      | `systemctl stop` of that unit: SIGTERM, last segment, end |
 | `status`    | the unit's state plus `<trace-dir>/<project>/state.json` |
 | `upgrade F` | verifies staged binary `F`, replaces itself (#1, #28) |
-| `uninstall` | stops every unit, removes `/opt/iormesh`, then bootstrap's sudoers rule (marker line only) |
+| `uninstall` | stops every unit, removes `/opt/iormesh`, then bootstrap's tmpfiles lines (marker line only) |
 
 Built by task 9b4 (`internal/cli`: `start.go`, `control.go`,
 `systemd.go`, `state.go`):
@@ -43,7 +43,7 @@ func (cfg startConfig) unitArgs(self string) []string {
   the ones set as single `-name=value` argv elements, paths made
   absolute (the unit runs in `/`). Without `-ready-owner` it
   passes `SUDO_UID:SUDO_GID` (none under root's own sudo).
-  Through the sudoers rule (`SUDO_UID` set, binary under
+  Through sudo (`SUDO_UID` set, binary under
   `/opt/iormesh` or the install a symlink) `Main` runs only
   `run`, `start`, `stop`, `status` and `uninstall`; any other
   subcommand is refused (`sudoAllowed`, fail closed).
@@ -101,15 +101,15 @@ func (cfg startConfig) unitArgs(self string) []string {
   uses its own temporary name (pid), removed again when the
   write fails. A deploy restart whose start fails after its
   stop leaves the project marked stopped, so ensure will not
-  bring it back; deploy reports it. Through the
-  sudoers rule the mark is written only under the confined
+  bring it back; deploy reports it. Through
+  sudo the mark is written only under the confined
   trace root, never into a `-trace-dir` the caller chose.
   `status [-project P]
   [-json]` covers one project or every one with a loaded unit
   or a `state.json` under `-trace-dir`, with the count of
   events segments waiting in `ready/`; an unknown project or a
   corrupt or foreign state is an error. `uninstall` takes no
-  path — it runs under the sudoers rule — stops every
+  path — it runs under sudo — stops every
   `iormesh-<project>.service` first and keeps `/opt/iormesh`
   if one will not stop.
 - Tests: argv construction, flag forwarding and the sudo owner,

@@ -2,7 +2,7 @@
 
 `deploy` starts every registered project of a host as a tracing
 session; `status` tells you how each one is doing. Both go over
-SSH through the sudoers rule bootstrap installed.
+SSH and run the installed tracer with sudo.
 
 ## Start what you want to trace
 
@@ -100,13 +100,13 @@ refuses them, with nothing started on any host:
 ```text
 $ iormeshctl deploy app1 app2
 iormeshctl: app1 and app2 are one machine under two names (machine-id <id>, hostname node): iormeshctl rm the second name
-iormeshctl: registered hosts have no host identity of their own (1 listed above) and iormeshctl build would reject their segments; nothing started, registry unchanged (docs/troubleshooting.md, "Deploy and the sudoers rule")
+iormeshctl: registered hosts have no host identity of their own (1 listed above) and iormeshctl build would reject their segments; nothing started, registry unchanged (docs/troubleshooting.md, "Deploy and sudo")
 [exit status 1]
 ```
 
 `rm` the second name, then deploy again. A clone renamed after
 its id was recorded is refused the same way
-([troubleshooting.md](../troubleshooting.md#deploy-and-the-sudoers-rule)).
+([troubleshooting.md](../troubleshooting.md#deploy-and-sudo)).
 
 Deploying again with the same build and flags leaves a running
 session alone (`app1: project shop already running this build
@@ -138,7 +138,7 @@ anew). Look it up in
 [troubleshooting.md](../troubleshooting.md#a-session-that-does-not-start);
 deploy's own refusals (not bootstrapped, `sudo: a password is
 required`, a refused upgrade) are under
-[Deploy and the sudoers rule](../troubleshooting.md#deploy-and-the-sudoers-rule)
+[Deploy and sudo](../troubleshooting.md#deploy-and-sudo)
 and [Signatures](../troubleshooting.md#signatures-and-pinned-keys).
 
 **After a partial failure:** the hosts that deployed are already
@@ -196,9 +196,8 @@ minutes (`sleep 120`): the tracer publishes a segment per minute.
 
 On the host itself, `sudo /opt/iormesh/bin/iormesh status` prints
 the same per project, and `journalctl -u iormesh-shop.service`
-(as a user who may read the system journal: root, or a member
-of `adm`, `systemd-journal` or `wheel`; the sudoers rule does not
-cover it) is the session's log.
+(with `sudo`, or as a member of `adm`, `systemd-journal` or
+`wheel`) is the session's log.
 
 Reference: [architecture.md](../architecture.md) (deployment
 modes, the session unit), [security.md](../security.md) (what the

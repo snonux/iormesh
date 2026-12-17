@@ -146,7 +146,7 @@ Part of [Security & scope](../security.md).
     run;
   - `-apply` saves each enrolled peer to the registry before
     contacting it, and then runs deploy's own steps — the same
-    Transport, the same one sudoers rule, no new sudo path; its
+    Transport, the same tracer subcommands, no new sudo path; its
     only extra remote call is an unprivileged read of
     `/etc/machine-id`, and a machine the store already traces
     is unregistered again with nothing deployed;

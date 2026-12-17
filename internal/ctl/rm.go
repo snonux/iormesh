@@ -44,8 +44,8 @@ import (
 //     stop, an unlisted project, a name that is no project label) refuses
 //     the uninstall, naming the files;
 //  5. sudo iormesh uninstall, which stops every unit, removes
-//     /opt/iormesh and then the sudoers rule iormeshctl bootstrap
-//     installed (its marker line; any other rule stays, task qh4);
+//     /opt/iormesh and then the tmpfiles lines iormeshctl bootstrap
+//     installed (its marker line; any other file stays);
 //  6. only then the registry and deploy's record are edited.
 //
 // Any failure in 2–5 stops rm with the registry untouched, so the

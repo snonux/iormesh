@@ -116,7 +116,7 @@ func newClaimer(lock *claims.Lock, err error) (c claimer, close func()) {
 
 // refuseTestEnvUnderSudo refuses the claims' test variables (another
 // lock file, claims off) and the confined sessions' test setting file
-// (testConfinedFollowEnv) in a run that came through the sudoers rule
+// (testConfinedFollowEnv) in a run that came through sudo
 // (gated), as the test clock skew is refused (clockskew.go): a sudoer must
 // not choose the lock a root session trusts, turn its claims off, or point
 // it at another setting file. A confined session follows only where root's

@@ -58,7 +58,7 @@ func TestUpgradeInstallsAgentJar(t *testing.T) {
 	r.out.Reset()
 	r.throughRule()
 	if err := r.u.upgrade(r.stage(t, []byte("agent jar"), agentMeta), false); err != nil {
-		t.Fatalf("same jar again through the rule: %v", err)
+		t.Fatalf("same jar again through sudo: %v", err)
 	}
 	if !strings.Contains(r.out.String(), "already installed") {
 		t.Errorf("rerun output %q", r.out.String())
@@ -104,7 +104,7 @@ func runAgentRefusals(t *testing.T, tests []agentRefusal) {
 }
 
 // TestUpgradeRefusesAgentJar: a tampered or foreign-signed jar, one whose
-// version is not the tracer's, a rebuild through the rule and a jar
+// version is not the tracer's, a rebuild through sudo and a jar
 // slipped in as the tracer's name are all refused before lib/ is written.
 func TestUpgradeRefusesAgentJar(t *testing.T) {
 	runAgentRefusals(t, []agentRefusal{
@@ -135,7 +135,7 @@ func TestUpgradeRefusesAgentJar(t *testing.T) {
 		{"allow-downgrade", false, func(t *testing.T, r *upgradeRig) (string, bool) {
 			return r.stage(t, []byte("agent jar"), agentMeta), true
 		}, "applies to the tracer only"},
-		{"rebuild through the rule", true, func(t *testing.T, r *upgradeRig) (string, bool) {
+		{"rebuild through sudo", true, func(t *testing.T, r *upgradeRig) (string, bool) {
 			r.throughRule()
 			return r.stage(t, []byte("rebuilt jar"), agentMeta), false
 		}, "installed with other bytes"},
@@ -177,7 +177,7 @@ func TestUpgradeRefusesAgentLayout(t *testing.T) {
 	})
 }
 
-// TestUpgradeAgentRootReinstall: root itself, not through the rule, may
+// TestUpgradeAgentRootReinstall: root itself, not through sudo, may
 // replace the jar with other bytes of the same version.
 func TestUpgradeAgentRootReinstall(t *testing.T) {
 	r := newUpgradeRig(t)

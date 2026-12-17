@@ -38,10 +38,8 @@ version: grep for its fixed part.
 - The tracer prints `iormesh: <error>`. A session `deploy`
   started runs as the systemd unit `iormesh-<project>.service`;
   its log is on the host:
-  `journalctl -u iormesh-<project>.service` as a user who may
-  read the system journal (root, or a member of `wheel`, `adm` or
-  `systemd-journal`). The sudoers rule only lets `ops` run the
-  tracer, not journalctl.
+  `sudo journalctl -u iormesh-<project>.service`, or without sudo
+  as a member of `wheel`, `adm` or `systemd-journal`.
 - `iormeshctl status` shows each session's state and end reason
   without changing anything, and in its NOTE column whether an
   ended or dead session was stopped by the operator, which
@@ -71,17 +69,18 @@ version: grep for its fixed part.
 
 | Message contains | Meaning and fix |
 |---|---|
-| `sudo -n failed (…): -apply needs the SSH user's own sudo without a password` | `ops` needs a password for sudo, and `-apply` has no terminal to type it in. Run `iormeshctl bootstrap -user ops HOST` without `-apply` and run the printed steps by hand. |
-| `/etc/sudoers.d/iormesh already exists: the host is bootstrapped (iormeshctl deploy upgrades it) or another rule is there` | Bootstrap never overwrites a rule. Deploy instead; to start over, `iormeshctl rm HOST` (it removes the rule bootstrap installed) and add the host again. A rule laid down by hand stays; remove it with `sudo rm /etc/sudoers.d/iormesh`. |
-| `-user …: the SSH user on the host is …` / `-arch …: the host is …` | `-apply` reads both from the host; drop the flag or fix it. |
-| `SSH user name "…" cannot be named in a sudoers rule: pass -user` | The default user (HOST's `user@` part, else your login name) is not a valid name for the rule. A `User` from `~/.ssh/config` is not seen: pass `-user`. |
+| `sudo -n failed (…): iormesh needs the SSH user to have sudo without a password and changes no sudoers file itself; …` | `ops` needs a password for sudo, and ssh runs without a terminal to type it in. The host's administrator allows `ops` sudo without one; iormesh assumes it and never writes a sudoers file (decision #78). Check with `ssh HOST sudo -n true`. |
+| `/etc/tmpfiles.d/iormesh.conf already exists: the host is bootstrapped, iormeshctl deploy upgrades it` | That file is the last one bootstrap installs. Deploy instead; to start over, `iormeshctl rm HOST` (it removes the file) and add the host again. One laid down by hand stays; remove it with `sudo rm /etc/tmpfiles.d/iormesh.conf`. |
+| `-arch …: the host is …` | `-apply` reads the arch from the host; drop the flag or fix it. |
+| `flag provided but not defined: -user` | Up to 0.5.0 `-user` named the user of a sudoers rule. There is no rule any more (decision #78): drop the flag. |
 | `pinned key: open …: no such file or directory` | No pinned key at `~/.config/iormesh/minisign.pub` (or at `-key`). Make or copy it ([build.md](build/signing-releases.md#signing)). |
-| a printed step fails with `upgrade: unsafe file: …/.iormesh/staging/iormesh-linux-… is owned by uid N, not by the caller` | The steps ran in a root shell (`sudo -i`, `su -`), so sudo was called by root while the staged build belongs to the SSH user. Run them as that user, the one `-user` named; the steps before it are safe to repeat. |
+| a printed step fails with `upgrade: unsafe file: …/.iormesh/staging/iormesh-linux-… is owned by uid N, not by the caller` | The steps ran in a root shell (`sudo -i`, `su -`), so sudo was called by root while the staged build belongs to the SSH user. Run them as the SSH user; the steps before it are safe to repeat. |
 | `transport: control socket path under … would be N bytes, over the 104 a unix socket allows` | Not bootstrap's own: every ssh iormeshctl runs shares a control socket under `$XDG_CACHE_HOME/iormesh/ssh` (default `~/.cache`), and a long home path does not fit a unix socket. Point `XDG_CACHE_HOME` at a shorter directory. |
 | a printed step fails with `install layout: …` | The tracer's own `upgrade` check refused the layout: `/opt` or `/opt/iormesh` is not root's or is writable by others. Fix the ownership; nothing after that step ran. |
 
 With `-apply`, a failed step ends in `…; stopped here, nothing
-undone`. Until the rule is in place a rerun starts over.
+undone`. Until `/etc/tmpfiles.d/iormesh.conf` is in place a rerun
+starts over.
 
 ## Signatures and pinned keys
 
@@ -93,17 +92,17 @@ undone`. Until the rule is in place a rerun starts over.
 | `artifact is not stamped with the version being signed: … rebuild it` (from `mage sign` or `iormeshctl sign`) | A tracer, controller or jar is from another version than the one signed. For `dist/`, rebuild it from the current commit, then sign; for an unpacked release, pass its version with `iormeshctl sign -version`. |
 | `upgrade of iormesh-linux-… refused, nothing started: …` | The host's tracer refused the staged build; the reason follows (the rest of this table and the next). The host keeps what it ran. |
 | `upgrade: refusing to downgrade from … to … (root may pass -allow-downgrade)` | `dist/` is older than the installed tracer. Build and sign the current version. |
-| `upgrade: … is installed with other bytes; through the sudoers rule a new build must carry a new version` | A rebuild at the same version. Bump `internal/version.Version` for a release ([build.md](build/signing-releases.md#signing)), or reinstall as root on a test host. |
+| `upgrade: … is installed with other bytes; through sudo a new build must carry a new version` | A rebuild at the same version. Bump `internal/version.Version` for a release ([build.md](build/signing-releases.md#signing)), or reinstall as root on a test host. |
 | `upgrade: iormesh-agent.jar … does not match the installed tracer …; upgrade the tracer first` | The jar in `dist/` is from another version than the tracer. Sign one release's jar and tracer together (`iormeshctl sign`), or run `mage agentBuild` and `mage sign` with the tracer build. |
 
-## Deploy and the sudoers rule
+## Deploy and sudo
 
 | Message contains | Meaning and fix |
 |---|---|
 | `/opt/iormesh/bin/iormesh is not installed: deploy only upgrades an installed tracer` | The host was never bootstrapped (or `rm` uninstalled it — `rm -project` of the host's last project does too): run `iormeshctl bootstrap` first. |
-| `sudo: a password is required` | The sudoers rule is missing or names another user. Check `/etc/sudoers.d/iormesh` on the host names the SSH user deploy logs in as; bootstrap again if it is gone. |
-| `… is not allowed through the sudoers rule (only run, start, stop, status, upgrade and uninstall are)` | Only the lifecycle subcommands pass the rule; run others as root directly. |
-| `flag …: not allowed through the sudoers rule` / `flag -… …: a deployed session may only use …` | A tracer flag a confined session may not use (`-out`, `-cpuprofile`, `-ready`), or `-trace-dir`, `-spool` or `-agent` off its pinned path. `add` refuses these up front (`iormeshctl: usage: flag -cpuprofile: …`); at deploy they come from a hand-edited or older registry. Drop them from the project's `flags:` in the registry and deploy again (changed flags restart the session), or remove the project (`iormeshctl rm -project P HOST`) and add it again without them — when it is the host's last project, rm uninstalls the host and it needs bootstrap again. |
+| `sudo: a password is required` | The SSH user deploy logs in as has no sudo without a password on the host. Its administrator allows it; iormesh changes no sudoers file (decision #78). |
+| `… is not allowed through sudo (only run, start, stop, status, upgrade and uninstall are)` | Only the lifecycle subcommands run through sudo; run others as root directly. |
+| `flag …: not allowed through sudo` / `flag -… …: a deployed session may only use …` | A tracer flag a confined session may not use (`-out`, `-cpuprofile`, `-ready`), or `-trace-dir`, `-spool` or `-agent` off its pinned path. `add` refuses these up front (`iormeshctl: usage: flag -cpuprofile: …`); at deploy they come from a hand-edited or older registry. Drop them from the project's `flags:` in the registry and deploy again (changed flags restart the session), or remove the project (`iormeshctl rm -project P HOST`) and add it again without them — when it is the host's last project, rm uninstalls the host and it needs bootstrap again. |
 | `session stopped, not restarted: start: …` | Deploy stopped a running session to restart it and the new start failed: the project has no session now. Fix the cause and deploy again; `ensure` will not restart it. |
 | `project … already running this build with these flags, left alone (-restart restarts it)` | Not an error: re-deploying the same build changes nothing. |
 | `<host>: host_id <machine-id>-<16 hex digits> assigned: machine-id shared with <host>, hostname …` (`deploy`, `ensure`) | Not an error: machines cloned from one image share `/etc/machine-id`, and each clone with a hostname of its own gets a `host_id` of its own, recorded in its registry entry and passed to its tracer as `-host-id` (decision #77). Nothing to fix; their segments build together. |

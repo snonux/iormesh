@@ -424,7 +424,7 @@ func TestClaimsTestEnvSaid(t *testing.T) {
 }
 
 // TestRunRefusesClaimsTestEnv: runCommand itself refuses the claims' test
-// variables when the run came through the sudoers rule, before it traces.
+// variables when the run came through sudo, before it traces.
 func TestRunRefusesClaimsTestEnv(t *testing.T) {
 	old := runGated
 	t.Cleanup(func() { runGated = old })

@@ -448,8 +448,8 @@ func TestDeployRefusedFlags(t *testing.T) {
 		"-trace-dir /tmp/x":           "may only use /opt/iormesh/traces",
 		"-trace-dir=/opt/iormesh/x":   "may only use /opt/iormesh/traces",
 		"-spool /run/iormesh/spool/x": "may only use /run/iormesh/spool/shop",
-		"-cpuprofile /tmp/p":          "not allowed through the sudoers rule",
-		"--ready=/tmp/r":              "not allowed through the sudoers rule",
+		"-cpuprofile /tmp/p":          "not allowed through sudo",
+		"--ready=/tmp/r":              "not allowed through sudo",
 		"-pid 1":                      "the entry sets it itself",
 		// Task kf4: -agent is the jar deploy installs, nothing else.
 		"-spool /run/iormesh/spool/shop -agent /tmp/a.jar":                         "may only use /opt/iormesh/lib/iormesh-agent.jar",

@@ -97,7 +97,7 @@ func TestStopDoesNotRollBackRunEnd(t *testing.T) {
 	}
 }
 
-// TestStopMarkUnderTraceRoot: through the sudoers rule the mark is
+// TestStopMarkUnderTraceRoot: through sudo the mark is
 // written when -trace-dir is the confined trace root, and no temporary
 // is left behind.
 func TestStopMarkUnderTraceRoot(t *testing.T) {
@@ -141,7 +141,7 @@ func TestStopMarksUncleanEnd(t *testing.T) {
 	}
 }
 
-// TestStopMarkConfined is the negative side: through the sudoers rule
+// TestStopMarkConfined is the negative side: through sudo
 // stop takes any -trace-dir, but writes state.json only under the
 // confined trace root — never as root into a directory the caller
 // chose. The stop itself still happens.

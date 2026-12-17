@@ -264,8 +264,8 @@ func TestFollowConfinedRefusalNamesSetting(t *testing.T) {
 }
 
 // TestRunConfinementTestSetting: a confined run that did not come through
-// the sudoers rule (the unit's run) reads the test variable's file and
-// says so; through the rule it reads the real file only.
+// sudo (the unit's run) reads the test variable's file and
+// says so; through sudo it reads the real file only.
 func TestRunConfinementTestSetting(t *testing.T) {
 	unit := map[string]string{unitConfinedEnv: "1", testConfinedFollowEnv: "/test/setting"}
 	k, ok := runConfinement("/home/u/iormesh", func(n string) string { return unit[n] })
@@ -280,7 +280,7 @@ func TestRunConfinementTestSetting(t *testing.T) {
 	sudo := map[string]string{"SUDO_UID": "1000", "SUDO_GID": "1000", testConfinedFollowEnv: "/test/setting"}
 	k, ok = runConfinement(installedBinary, func(n string) string { return sudo[n] })
 	if !ok || k.follow.test || k.follow.path != settingPath {
-		t.Errorf("through the rule: %+v, %v; want the real file", k.follow, ok)
+		t.Errorf("through sudo: %+v, %v; want the real file", k.follow, ok)
 	}
 	w.Reset()
 	sayConfinedFollowTest(&w, k.follow)

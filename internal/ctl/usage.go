@@ -23,7 +23,7 @@ const usageSynopsis = `usage:
                     [K8S] [-image IMG] [-selinux-type TYPE] [-selinux-level LEVEL]
                     [-attach-timeout D] HOST|POD...
   iormeshctl bootstrap [-apply] [-registry FILE] [-dist DIR] [-key FILE] [-arch ARCH]
-                       [-user NAME] HOST
+                       HOST
   iormeshctl status [-project NAME]... [-registry FILE] [K8S] [HOST|POD...]
   iormeshctl ensure [-project NAME]... [-registry FILE] [-store DIR] [HOST|POD...]
   iormeshctl list [-registry FILE]
@@ -73,11 +73,10 @@ run, kept until deleted), dist/ to ./dist. open prints the newest site's
 path and opens it with xdg-open (open on macOS) when there is one.
 deploy only upgrades a tracer already installed on the host
 (docs/decisions.md #1); bootstrap is the first install of a registered
-host with your own sudo: it prints the exact steps (for -arch, default
-amd64, and the SSH user -user, default HOST's user@ part or yours; a User in
-~/.ssh/config is not seen) and contacts nothing, or with -apply
-runs them over ssh with sudo -n, which needs sudo without a password.
-rm's uninstall removes the sudoers rule bootstrap installed. sign
+host: it prints the exact steps (for -arch, default amd64) and contacts
+nothing, or with -apply runs them over ssh with sudo -n. iormeshctl needs
+the SSH user to have sudo without a password on every host, and never
+creates, changes or removes a sudoers file (docs/decisions.md #78). sign
 signs the release builds in DIR (an unpacked release archive or dist/)
 with your own minisign secret key (mode 0600, password from
 $IORMESH_MINISIGN_PASSWORD or the terminal, never echoed), each at

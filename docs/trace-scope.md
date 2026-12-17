@@ -380,7 +380,7 @@ traced a process counts its connections, bytes and requests once.
 
 Deployed sessions follow only where the server's root allows it
 (decision #59). On a server, `iormesh start`, and `run` through
-the sudoers rule, do not follow, refuse `-follow-local` and
+sudo, do not follow, refuse `-follow-local` and
 accept `-follow-local=false`, unless root wrote `on` into the
 root-owned file `/etc/iormesh/confined-follow-local`. Then they
 follow as a plain run does, and `-follow-local=false` (also as a

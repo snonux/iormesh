@@ -52,29 +52,30 @@ checkpoint and quote the line that proves it.
 
 ## A step with a Human step inside
 
-`bootstrap` without `-apply` prints commands that use `sudo` on
-the host:
+A host where `ssh app1 sudo -n true` fails cannot be bootstrapped.
+iormesh changes no sudoers file, and neither do you:
 
 ```text
 Step 7: the first install of the tracer on app1 (guide chapter 4)
-Runs on: the laptop; contacts: nothing (bootstrap only prints)
-Commands:
-  1. iormeshctl bootstrap -dist ~/iormesh-0.5.0-amd64 -user ops app1
-Changes: nothing
-Data leaving this machine: the printed steps go to my model provider
-Success: a list of steps ending in "sudo -n /opt/iormesh/bin/iormesh status"
-Approve? yes / no / change
+cannot run yet: ops needs a password for sudo on app1.
+This step is yours: have app1's administrator allow ops sudo
+without a password, then run
+  ssh app1 sudo -n true
+It should print nothing and exit 0. Tell me when it does.
 ```
 
-After it ran, do not run the printed steps. Hand them over:
+Once it does, the step is an ordinary one:
 
 ```text
-These steps are yours (sudo may ask for your password):
-  1. On the laptop, from the directory you ran bootstrap in: the
-     two "On the controller" lines.
-  2. On app1, as ops (not in a root shell): the rest.
-Paste me the output of the last one; it should read
-"iormesh: no sessions".
+Step 7: the first install of the tracer on app1 (guide chapter 4)
+Runs on: the laptop; contacts: app1
+Commands:
+  1. iormeshctl bootstrap -dist ~/iormesh-0.5.0-amd64 -apply app1
+Changes: installs the tracer and its key in /opt/iormesh and
+  /etc/tmpfiles.d/iormesh.conf on app1, as root
+Data leaving this machine: the steps' output goes to my model provider
+Success: "app1: iormesh: no sessions", then "app1: bootstrapped"
+Approve? yes / no / change
 ```
 
 ## Before you read trace data

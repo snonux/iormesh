@@ -323,3 +323,45 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   every node id; regenerating the clones' machine-ids from the
   controller — root and a reboot on every clone, which the owner
   did not choose.
+
+- **#78 iormesh handles no sudoers file; the SSH user has sudo
+  without a password** (owner, 2026-12-17, task k45; amends #1).
+  No iormesh program and no step the docs give creates, changes or
+  removes a sudoers file on any host, the controller included.
+  iormesh assumes instead that the SSH user of every traced host
+  becomes root with `sudo -n`; who grants that, and how, is the
+  host's administrator's business.
+  - **Bootstrap** installs the tracer, the pinned key and the
+    tmpfiles lines (#55), no rule. `-apply` is the ordinary way;
+    without it the same steps are printed, contacting nothing. A
+    host whose `sudo -n true` fails is refused. The `-user` flag,
+    which only named the rule's user, is gone.
+  - **Already bootstrapped** was the rule's presence. It is now
+    `/etc/tmpfiles.d/iormesh.conf`, the last file bootstrap
+    installs: there, bootstrap refuses and points at `deploy`;
+    missing, a rerun starts over, after a failed bootstrap or on a
+    host bootstrapped before #55 (its tracer and key are replaced
+    by the controller's verified ones).
+  - **Uninstall** (rm's last step) removes `/opt/iormesh` and the
+    marked tmpfiles lines only. A rule that a bootstrap up to 0.5.0
+    installed stays where it is: it names a binary in a root-owned
+    directory, so left behind it grants nothing while the binary
+    is gone, and the administrator removes it when they like.
+  - **The tracer's gate stays** (`internal/cli/confine.go`): with
+    `SUDO_UID` set the installed binary runs only the lifecycle
+    subcommands, sessions keep their pinned paths, and `upgrade`
+    installs only signed builds. Against a user with full sudo
+    that is no privilege boundary. It keeps a wrong or hostile
+    registry entry from becoming a root write, and it still bounds
+    a user whose administrator allows them this binary only.
+    Messages say "through sudo"; where older decisions say
+    "through the sudoers rule", read the same.
+  - **The cost**: whoever can log in as the SSH user, so whoever
+    holds the operator's SSH key, is root on every traced host.
+    Before, they could only run the tracer. The key and the
+    account are to be guarded as root's.
+
+  Rejected: keeping the rule as an option (`-apply -rule`) — the
+  owner wants no sudoers file handled at all; removing old rules
+  on uninstall — that is handling one; dropping the gate with the
+  rule — it costs nothing and catches mistakes.

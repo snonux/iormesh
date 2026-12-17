@@ -181,8 +181,7 @@ names the service database if `build` used another one.
 
 When you are done with a host, `rm` stops each project, syncs its
 last segments off, uninstalls `/opt/iormesh` together with the
-tmpfiles lines and the sudoers rule bootstrap installed, then
-unregisters the host:
+tmpfiles lines bootstrap installed, then unregisters the host:
 
 ```sh
 iormeshctl rm app1
@@ -191,7 +190,8 @@ iormeshctl rm -project billing app2      # one project only
 
 Run on Rocky 9.9 (task 4k4; the `tmpfiles.d` line was added by
 hand for task qq4, which installs that file, and was not captured
-on that host):
+on that host; the line for the sudoers rule that version removed is
+left out):
 
 ```text
 $ iormeshctl rm -project billing iom2
@@ -199,7 +199,6 @@ iom2: iormesh: stopped iormesh-billing.service: session d91a44d0 ended (stop) at
 iom2: project billing: 1 new files in ~/.local/share/iormesh/traces/billing/iom2
 iom2: iormesh: removed /opt/iormesh
 iom2: iormesh: removed /etc/tmpfiles.d/iormesh.conf
-iom2: iormesh: removed /etc/sudoers.d/iormesh
 removed iom2 project billing (~/.config/iormesh/servers.yaml)
 ```
 
@@ -208,10 +207,13 @@ the host too: a host's last project takes the install with it.
 rm refuses to uninstall over traces it could not sync off;
 `-force` uninstalls anyway and loses them. The collected traces
 stay in your store until you delete them. On the host, rm leaves
-the SSH user's `~/.iormesh/staging` (the staged builds, the key
-and the rule's text) and an empty `/run/iormesh/spool` of a
+the SSH user's `~/.iormesh/staging` (the staged builds and the
+key) and an empty `/run/iormesh/spool` of a
 project that used the agent (gone at the next boot); remove them
-by hand if you want the host as it was.
+by hand if you want the host as it was. A host bootstrapped with
+0.5.0 or earlier may also still have the rule that version put in
+`/etc/sudoers.d/iormesh`; iormesh no longer touches it (decision
+#78), and it is yours to keep or delete.
 
 > **Human step.** `rm` uninstalls from a production host, and
 > `-force` loses data. Ask first.

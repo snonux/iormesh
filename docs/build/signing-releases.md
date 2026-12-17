@@ -76,8 +76,8 @@ iormeshctl verify dist/iormesh-linux-amd64   # the controller's check
   `-buildvcs` has nothing to embed, and the jar would need its
   own — so the release rule is to bump the version, commit, and
   rebuild `dist/` from that commit right before `mage sign`.
-- **Rebuilding without a version bump**: through the sudoers
-  rule `upgrade` refuses a jar (as a tracer) with other bytes
+- **Rebuilding without a version bump**: through sudo
+  `upgrade` refuses a jar (as a tracer) with other bytes
   under an installed version, so a rebuilt and re-signed jar at
   the same version makes `iormeshctl deploy` fail on every host
   that already has the jar — closed, nothing is started there.

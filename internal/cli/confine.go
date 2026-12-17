@@ -11,22 +11,26 @@ import (
 	"git.buetow.org/iormesh/internal/segment"
 )
 
-// The one sudoers rule (docs/milestones.md M4, decision #1) lets a deploying
-// user run the installed binary as root with arguments of their choosing. A
-// run's path flags would then be root writes wherever the caller points
+// iormeshctl runs the installed binary as root through the SSH user's sudo
+// (docs/milestones.md M4, decision #1). iormesh assumes that sudo needs no
+// password and installs no sudoers rule (decision #78), so the gate below is
+// not what keeps that user from being root: it keeps a wrong or hostile
+// registry entry or flag from turning a tracing session into a root write,
+// and it still bounds a user whose administrator allows them this binary
+// only. A run's path flags would then be root writes wherever the caller points
 // them — -out and -cpuprofile truncate a file, -ready removes and creates
 // one, -trace-dir chowns and fills a directory, -spool makes one
-// world-writable. So through the rule only the lifecycle subcommands run
+// world-writable. So through sudo only the lifecycle subcommands run
 // at all (sudoAllowed; normalize -out, say, would overwrite any file),
 // and every session started that way is confined: start always (whoever
-// calls it, its unit runs as root), run when it came through the rule
+// calls it, its unit runs as root), run when it came through sudo
 // (sudoGated), and the unit's run of a start again (unitConfinedEnv),
 // which gets exactly the values start checked. A confined session's -agent is pinned too: root
-// live-loads it into JVMs of every user, so through the rule it may name
+// live-loads it into JVMs of every user, so through sudo it may name
 // only the jar `iormesh upgrade` verified and installed (task kf4).
 const (
-	// installedBinary is the path the sudoers rule names: hostlayout's,
-	// the one source of the rule bootstrap installs (task qh4).
+	// installedBinary is where bootstrap installs the tracer:
+	// hostlayout's, the one source of that path (task qh4).
 	installedBinary = hostlayout.Binary
 	// defaultSpoolRoot holds the confined sessions' agent spools, one per
 	// project: /run is root's, so nothing in the path can be planted.
@@ -64,9 +68,9 @@ func newConfinement(env func(string) string, follow followSetting) confinement {
 	return k
 }
 
-// sudoAllowed are the only subcommands the sudoers rule may run (run
+// sudoAllowed are the only subcommands that run through sudo (run
 // confined): the server lifecycle. Everything else — normalize, attach,
-// and any subcommand added later — is refused through the rule, so a new
+// and any subcommand added later — is refused through sudo, so a new
 // one is closed until it is deliberately added here. upgrade is here
 // because its only input is a staged file, which it installs only once the
 // signature verifies against the root-owned pinned key, names this arch's
@@ -75,7 +79,7 @@ func newConfinement(env func(string) string, follow followSetting) confinement {
 var sudoAllowed = map[string]bool{"run": true, "start": true, "stop": true, "status": true,
 	"upgrade": true, "uninstall": true, "help": true, "-h": true, "--help": true}
 
-// sudoGated reports whether this process came through the sudoers rule:
+// sudoGated reports whether this process came through sudo:
 // SUDO_UID is set and the binary (self, os.Executable's resolved path)
 // lies under installRoot. It fails closed: an installed path that is a
 // symlink — whose resolved target lies elsewhere and so would not match —
@@ -94,14 +98,14 @@ func sudoGated(self string, env func(string) string, lstat func(string) (os.File
 	return err == nil && fi.Mode()&os.ModeSymlink != 0
 }
 
-// checkSudoCommand refuses cmd when the process came through the sudoers
-// rule and cmd is not a lifecycle subcommand: normalize, say, would
+// checkSudoCommand refuses cmd when the process came through sudo
+// and cmd is not a lifecycle subcommand: normalize, say, would
 // create and overwrite files as root wherever -out points.
 func checkSudoCommand(cmd, self string, env func(string) string, lstat func(string) (os.FileInfo, error)) error {
 	if !sudoGated(self, env, lstat) || sudoAllowed[cmd] {
 		return nil
 	}
-	return fmt.Errorf("%s is not allowed through the sudoers rule (only run, start, stop, status, "+
+	return fmt.Errorf("%s is not allowed through sudo (only run, start, stop, status, "+
 		"upgrade and uninstall are); run it without sudo or as root directly", cmd)
 }
 
@@ -120,17 +124,17 @@ func sudoCommandGate(cmd string) error {
 // start checked but something changed before the unit ran (task kf4's
 // review: a re-pointed -agent symlink) is refused there too. The variable
 // only ever adds confinement, so setting it by hand gains nothing: with it
-// a run not through the rule also reads testConfinedFollowEnv's setting
+// a run not through sudo also reads testConfinedFollowEnv's setting
 // file, but that is a run as its caller, and the file must still be
 // root's (decision #59).
 const unitConfinedEnv = "IORMESH_CONFINED_UNIT"
 
-// runConfinement decides whether a run is confined: it came through the
-// sudoers rule (sudoGated), or it is the unit's run of a start
+// runConfinement decides whether a run is confined: it came through
+// sudo (sudoGated), or it is the unit's run of a start
 // (unitConfinedEnv). A build run with `sudo bin/iormesh run -out DIR` —
 // standalone use, the operator's own full sudo — is not. Only a confined
-// run that did not come through the rule may read the test variable's
-// setting file (testConfinedFollowEnv); through the rule the run refuses
+// run that did not come through sudo may read the test variable's
+// setting file (testConfinedFollowEnv); through sudo the run refuses
 // that variable (refuseTestEnvUnderSudo).
 func runConfinement(self string, env func(string) string) (confinement, bool) {
 	gated := sudoGated(self, env, os.Lstat)
@@ -158,7 +162,7 @@ func (k confinement) check(cfg runConfig) error {
 	case cfg.spool != "" && filepath.Clean(cfg.spool) != k.spool(cfg.project):
 		return refuse("-spool "+cfg.spool, "the project's spool is "+k.spool(cfg.project))
 	case !k.follow.on && cfg.followLocal && (cfg.followLocalSet || cfg.followHops > 0 || cfg.followMax > 0):
-		return refuse("-follow-local", "it traces processes the sudoers rule may not let you name; "+
+		return refuse("-follow-local", "it traces processes beyond the named targets; "+
 			k.follow.followOffConfined())
 	case cfg.agent != "" && !k.isAgent(cfg.agent):
 		return refuse("-agent "+cfg.agent, "only the installed, signature-checked "+k.agent+" (iormesh upgrade)")
@@ -170,9 +174,9 @@ func (k confinement) check(cfg runConfig) error {
 
 // apply checks cfg and returns it as a confined session runs it. Without
 // root's setting it does not follow local peers, whatever the default
-// (decision #45): a site may have narrowed the sudoers rule to one
-// target, which following would reach past, and the tracer cannot tell
-// which rule let it run. With the setting on (decision #59) root allowed
+// (decision #45): a site may allow its user this binary for one target
+// only, which following would reach past, and the tracer cannot tell what
+// let it run. With the setting on (decision #59) root allowed
 // that, and the session follows as a plain run does: by the default
 // parseRunFlags worked out (off in a pod or a container), or as its flags
 // ask, -follow-local=false included; the start line names the setting.

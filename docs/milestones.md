@@ -64,10 +64,10 @@ then open only the part you need.
 - [M3 — Java agent: code-flow attribution](milestones/m3.md) — the agent, the
   Java↔syscall join, HTTP and OTEL capture, live attach.
 - [M4 — Controller (`iormeshctl`): push, collect, merge
-  locally](milestones/m4.md) — registry, deploy, the sudoers rule, collect,
+  locally](milestones/m4.md) — registry, deploy, sudo, collect,
   build, clock reconciliation, service database.
-  - [M4 hosts, deploy and the sudoers rule](milestones/m4/hosts-deploy.md) —
-    CLI conventions, registry, deploy, the systemd unit, the sudoers rule.
+  - [M4 hosts, deploy and sudo](milestones/m4/hosts-deploy.md) —
+    CLI conventions, registry, deploy, the systemd unit, sudo.
   - [M4 trace files, disk watchdog and
     collect](milestones/m4/trace-files-collect.md) — trace files, the watchdog,
     the three commands, collect.

@@ -36,7 +36,7 @@ import (
 //     unknown ssh host key fails here with a known_hosts hint: no trust
 //     on first use, expansion included. Otherwise deploy's own
 //     steps run unchanged (deploy.go): preflight, verify, stage, upgrade
-//     and start through the one sudoers rule — no new sudo path.
+//     and start through sudo — no new sudo path.
 //
 // A round is one invocation. The next comes after traffic flowed and a
 // refresh: the new hosts' traces then reveal the next ring, the hops

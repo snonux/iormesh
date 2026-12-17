@@ -21,12 +21,11 @@ import (
 // a host.
 
 // newBootstrapFixture is deploy's fixture answering like a healthy amd64
-// host with NOPASSWD sudo for ops and no sudoers rule yet.
+// host whose SSH user has sudo without a password, not bootstrapped yet.
 func newBootstrapFixture(t *testing.T) *deployFixture {
 	t.Helper()
 	f := newDeployFixture(t)
-	f.answers["app1 id -un"] = reply{out: "ops\n"}
-	f.answers["app1 sudo -n test -e "+hostlayout.SudoersFile] = reply{err: exitStatus(t, 1)}
+	f.answers["app1 test -e "+hostlayout.TmpfilesFile] = reply{err: exitStatus(t, 1)}
 	return f
 }
 
@@ -47,29 +46,26 @@ func pinnedKeyText(t *testing.T, f *deployFixture) []byte {
 	return append(data, '\n')
 }
 
-// sudoRun is an expected run of argv under the operator's own sudo -n.
+// sudoRun is an expected run of argv under the SSH user's sudo -n.
 func sudoRun(host string, argv ...string) []string {
 	return call(host, "run", slices.Concat([]string{"sudo", "-n"}, argv)...)
 }
 
 // placeLog is the calls installing one staged file at dest, checked.
-func placeLog(host, staged, dest, mode, sum string, visudo bool) [][]string {
+func placeLog(host, staged, dest, mode, sum string) [][]string {
 	tmp := filepath.Dir(dest) + "/." + filepath.Base(dest) + ".new"
-	log := [][]string{
+	return [][]string{
 		sudoRun(host, "install", "-o", "root", "-g", "root", "-m", mode, staged, tmp),
 		sudoRun(host, "sh", "-c", hashCheck, "sh", tmp, sum),
+		sudoRun(host, "mv", "-f", "-T", tmp, dest),
 	}
-	if visudo {
-		log = append(log, sudoRun(host, "visudo", "-cf", tmp))
-	}
-	return append(log, sudoRun(host, "mv", "-f", "-T", tmp, dest))
 }
 
 // TestBootstrapApplyArgv pins task qh4's -apply: the exact call sequence,
-// every privileged step under the operator's own sudo -n, each installed
-// file checked against the SHA-256 of the bytes the controller verified
-// before it is renamed into place, the tracer's own upgrade check before
-// the rule goes live, and the rule proved through itself last.
+// every privileged step under the SSH user's sudo -n, each installed file
+// checked against the SHA-256 of the bytes the controller verified before
+// it is renamed into place, the tracer's own upgrade check, and the
+// installed tracer run last. No step names a sudoers file (decision #78).
 func TestBootstrapApplyArgv(t *testing.T) {
 	f := newBootstrapFixture(t)
 	f.mustRun(t, "bootstrap", "-apply", "-dist", f.dist, "app1")
@@ -79,31 +75,28 @@ func TestBootstrapApplyArgv(t *testing.T) {
 		call("app1", "run", "command", "-v", "rsync"),
 		call("app1", "run", "command", "-v", "systemd-run"),
 		sudoRun("app1", "true"),
-		call("app1", "run", "id", "-un"),
-		sudoRun("app1", "test", "-e", hostlayout.SudoersFile),
+		call("app1", "run", "test", "-e", hostlayout.TmpfilesFile),
 		call("app1", "run", "pwd"),
 		call("app1", "run", "mkdir", "-p", "-m", "0700", staging),
 		call("app1", "push", staging, "iormesh-linux-amd64", "iormesh-linux-amd64.minisig", "minisign.pub",
-			"iormesh.sudoers", "iormesh.tmpfiles"),
+			"iormesh.tmpfiles"),
 		sudoRun("app1", "install", "-d", "-o", "root", "-g", "root", "-m", "0755", "/opt/iormesh",
 			"/opt/iormesh/bin", "/opt/iormesh/etc"),
 	},
-		placeLog("app1", bin, hostlayout.Binary, "0755", sha256Hex([]byte("iormesh-linux-amd64")), false),
-		placeLog("app1", staging+"/minisign.pub", hostlayout.Key, "0644", sha256Hex(pinnedKeyText(t, f)), false),
+		placeLog("app1", bin, hostlayout.Binary, "0755", sha256Hex([]byte("iormesh-linux-amd64"))),
+		placeLog("app1", staging+"/minisign.pub", hostlayout.Key, "0644", sha256Hex(pinnedKeyText(t, f))),
 		[][]string{sudoRun("app1", hostlayout.Binary, "upgrade", bin)},
 		placeLog("app1", staging+"/iormesh.tmpfiles", hostlayout.TmpfilesFile, "0644",
-			sha256Hex([]byte(hostlayout.TmpfilesContent())), false),
+			sha256Hex([]byte(hostlayout.TmpfilesContent()))),
 		[][]string{sudoRun("app1", "systemd-tmpfiles", "--create", hostlayout.TmpfilesFile)},
-		placeLog("app1", staging+"/iormesh.sudoers", hostlayout.SudoersFile, "0440",
-			sha256Hex([]byte(hostlayout.SudoersContent("ops"))), true),
 		[][]string{sudoRun("app1", hostlayout.Binary, "status")},
 	)
 	checkLog(t, f.log, want)
 }
 
 // TestBootstrapApplyStagesVerifiedBytes: what -apply pushes is exactly
-// the verified build, its signature, the pinned key and the generated
-// rule — read back from the files the fake transport was handed.
+// the verified build, its signature, the pinned key and the tmpfiles
+// lines — read back from the files the fake transport was handed.
 func TestBootstrapApplyStagesVerifiedBytes(t *testing.T) {
 	f := newBootstrapFixture(t)
 	got := map[string][]byte{}
@@ -119,12 +112,15 @@ func TestBootstrapApplyStagesVerifiedBytes(t *testing.T) {
 		"iormesh-linux-amd64":         []byte("iormesh-linux-amd64"),
 		"iormesh-linux-amd64.minisig": sig,
 		"minisign.pub":                pinnedKeyText(t, f),
-		"iormesh.sudoers":             []byte(hostlayout.SudoersContent("ops")),
 		"iormesh.tmpfiles":            []byte(hostlayout.TmpfilesContent()),
 	} {
 		if string(got[name]) != string(want) {
 			t.Errorf("staged %s = %q, want %q", name, got[name], want)
 		}
+		delete(got, name)
+	}
+	if len(got) != 0 {
+		t.Errorf("staged more than the install needs: %q", got)
 	}
 }
 
@@ -147,16 +143,16 @@ func (p pushCapture) Push(ctx context.Context, dir string, files ...string) erro
 }
 
 // TestBootstrapPrintsSteps: without -apply nothing is contacted, and the
-// printed steps are -apply's own privileged steps (with sudo, which may
-// ask for a password), the staged files' exact content, the verified
-// hashes and the generated rule.
+// printed steps are -apply's own privileged steps, the staged files' exact
+// content and the verified hashes, and none touches a sudoers file
+// (decision #78).
 func TestBootstrapPrintsSteps(t *testing.T) {
 	f := newBootstrapFixture(t)
 	f.e.transport = func(string) (federate.Transport, error) {
 		t.Fatal("bootstrap without -apply contacted the host")
 		return nil, nil
 	}
-	f.mustRun(t, "bootstrap", "-dist", f.dist, "-user", "ops", "-arch", "arm64", "app1")
+	f.mustRun(t, "bootstrap", "-dist", f.dist, "-arch", "arm64", "app1")
 	out := f.stdout.String()
 	for _, want := range []string{
 		"scp " + filepath.Join(f.dist, "iormesh-linux-arm64") + " " +
@@ -165,10 +161,7 @@ func TestBootstrapPrintsSteps(t *testing.T) {
 		"sudo install -o root -g root -m 0755 ~/.iormesh/staging/iormesh-linux-arm64 " +
 			"/opt/iormesh/bin/.iormesh.new\n",
 		sha256Hex([]byte("iormesh-linux-arm64")),
-		sha256Hex([]byte(hostlayout.SudoersContent("ops"))),
-		"'" + hostlayout.Rule("ops") + "'",
-		"'" + hostlayout.SudoersMarker + "'",
-		"sudo visudo -cf /etc/sudoers.d/.iormesh.new\n",
+		"'" + hostlayout.TmpfilesMarker + "'",
 		"sudo /opt/iormesh/bin/iormesh upgrade ~/.iormesh/staging/iormesh-linux-arm64\n",
 		"sudo -n /opt/iormesh/bin/iormesh status\n",
 		"'f /run/iormesh/follow.lock 0600 root root -' > ~/.iormesh/staging/iormesh.tmpfiles\n",
@@ -178,24 +171,10 @@ func TestBootstrapPrintsSteps(t *testing.T) {
 			t.Errorf("printed steps lack %q:\n%s", want, out)
 		}
 	}
-	if strings.Contains(out, "sudo -n install") {
-		t.Errorf("printed steps use sudo -n for the operator's own sudo:\n%s", out)
-	}
-}
-
-// TestBootstrapPrintDefaultUserFromHost: without -user, a registry host
-// written user@host names its SSH user, so the printed rule grants that
-// user — not the controller's own name (review of qh4). -user still wins.
-func TestBootstrapPrintDefaultUserFromHost(t *testing.T) {
-	f := newBootstrapFixture(t)
-	f.mustRun(t, "add", "-project", "shop", "-pattern", "*orders*", "ops@app3")
-	f.mustRun(t, "bootstrap", "-dist", f.dist, "ops@app3")
-	if out := f.stdout.String(); !strings.Contains(out, "'"+hostlayout.Rule("ops")+"'") {
-		t.Errorf("printed rule does not name ops from ops@app3:\n%s", out)
-	}
-	f.mustRun(t, "bootstrap", "-dist", f.dist, "-user", "deploy", "ops@app3")
-	if out := f.stdout.String(); !strings.Contains(out, "'"+hostlayout.Rule("deploy")+"'") {
-		t.Errorf("-user deploy not used:\n%s", out)
+	for _, never := range []string{"sudoers", "visudo", "NOPASSWD"} {
+		if strings.Contains(out, never) {
+			t.Errorf("printed steps name %q:\n%s", never, out)
+		}
 	}
 }
 
@@ -214,23 +193,18 @@ func TestBootstrapRefusals(t *testing.T) {
 		{name: "unregistered print", args: []string{"nope"}, want: "host not registered"},
 		{name: "password sudo", args: []string{"-apply", "app1"},
 			answers: map[string]reply{"app1 sudo -n true": {err: errors.New("sudo: a password is required")}},
-			want:    "without -apply"},
-		{name: "rule exists", args: []string{"-apply", "app1"},
-			answers: map[string]reply{"app1 sudo -n test -e " + hostlayout.SudoersFile: {}},
+			want:    "sudo without a password"},
+		{name: "already bootstrapped", args: []string{"-apply", "app1"},
+			answers: map[string]reply{"app1 test -e " + hostlayout.TmpfilesFile: {}},
 			want:    "already exists"},
 		{name: "arch differs", args: []string{"-apply", "-arch", "arm64", "app1"}, want: "-arch arm64"},
-		{name: "user differs", args: []string{"-apply", "-user", "deploy", "app1"}, want: "-user deploy"},
-		{name: "bad user", args: []string{"-apply", "app1"},
-			answers: map[string]reply{"app1 id -un": {out: "ops,root\n"}}, want: "user name"},
-		{name: "bad -user", args: []string{"-user", "a b", "app1"}, want: "-user", code: exitUsage},
-		{name: "-user ALL", args: []string{"-user", "ALL", "app1"}, want: "-user", code: exitUsage},
-		{name: "-user alias", args: []string{"-user", "OPS", "app1"}, want: "-user", code: exitUsage},
+		{name: "-user is gone", args: []string{"-user", "ops", "app1"}, want: "-user", code: exitUsage},
 		{name: "bad -arch", args: []string{"-arch", "mips", "app1"}, want: "-arch", code: exitUsage},
 		{name: "two hosts", args: []string{"app1", "app2"}, want: "exactly one HOST", code: exitUsage},
 		{name: "unsigned build", args: []string{"-apply", "app1"},
 			prep: func(f *deployFixture) { rm(t, filepath.Join(f.dist, "iormesh-linux-amd64.minisig")) },
 			want: "nothing pushed"},
-		{name: "unsigned build print", args: []string{"-user", "ops", "app1"},
+		{name: "unsigned build print", args: []string{"app1"},
 			prep: func(f *deployFixture) { rm(t, filepath.Join(f.dist, "iormesh-linux-amd64.minisig")) },
 			want: "minisig"},
 	} {

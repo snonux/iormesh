@@ -1,4 +1,4 @@
-# M4 hosts, deploy and the sudoers rule
+# M4 hosts, deploy and sudo
 
 Part of [M4 — Controller (`iormeshctl`): push, collect, merge
 locally](../m4.md), in [Milestones](../../milestones.md).
@@ -68,15 +68,16 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   then ended with its end reason); `start` waits for it, `status`
   reads it, and `start` refuses a project whose unit is live —
   flags change by stop and start (#19).
-- **One sudoers rule**: every privileged action is a tracer
+- **One privileged binary**: every privileged action is a tracer
   subcommand — `start`, `stop`, `status`, `upgrade`,
   `uninstall` (and `run`, the foreground tracer `start`
-  wraps) — so a
-  single pinned rule for `/opt/iormesh/bin/iormesh` covers the
-  whole lifecycle; nothing else on the server needs sudo. The
-  binary is root-owned; how it gets installed and upgraded
-  without turning that rule into full sudo is decision #1.
-  Since every argument under the rule is the caller's, a
+  wraps) of `/opt/iormesh/bin/iormesh`; after the first install
+  nothing else on the server needs sudo. The
+  binary is root-owned; how it gets installed and upgraded is
+  decision #1. The SSH user's sudo needs no password, and iormesh
+  installs no sudoers rule (decision #78, which replaced M4's one
+  pinned rule).
+  Since every argument under sudo is the caller's, a
   session started through it is confined (task 9b4): `start`
   always, and `run` of the installed binary under sudo, refuse
   `-out`, `-cpuprofile` and `-ready`, pin `-trace-dir` to
@@ -85,8 +86,8 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   signature-checked `/opt/iormesh/lib/iormesh-agent.jar` (task
   kf4), and give `ready/` only to the
   sudo caller; no existing directory is ever chmod'ed. Through
-  the rule only `run`, `start`, `stop`, `status`, `upgrade`
+  sudo only `run`, `start`, `stop`, `status`, `upgrade`
   (signature-checked, decision #1) and `uninstall` run — every
   other subcommand is refused, fail closed
-  ([docs/security.md](../../security.md) has the rule's text
+  ([docs/security.md](../../security.md) has the gate
   and the install's ownership requirements).

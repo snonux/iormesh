@@ -77,14 +77,18 @@ Run these on the host as `ops`:
 | rsync (a minimal install lacks it) | `command -v rsync` | a path; else `sudo dnf install -y rsync` |
 | a POSIX login shell for `ops` | `getent passwd ops` | ends in `/bin/bash` or another POSIX shell |
 | `/opt` root-owned, not writable by others | `stat -c '%U %a' /opt` | `root 755` |
-| sudo for `ops`, once | `sudo -l` | lists `(ALL) ALL` or a rule that covers the install (a password prompt is fine) |
+| sudo without a password for `ops` | `sudo -n true` | exit 0, no prompt |
 
 No firewall change is needed: the tracer listens on nothing, and
 everything goes through SSH.
 
-> **Human step.** `ops` needs sudo once, for the first install
-> ([chapter 4](04-register-bootstrap.md)). Granting it, and typing
-> the password, is the host owner's call.
+> **Human step.** iormesh assumes that `ops` becomes root with sudo
+> and no password, on every host, for the install and for every
+> session after it. It never creates, changes or removes a sudoers
+> file (decision #78 in [decisions.md](../decisions.md)): granting
+> that access is the host owner's call, made outside iormesh.
+> Whoever holds the SSH key of `ops` is then root there, so guard it
+> as such.
 
 ## Before you trace anything
 

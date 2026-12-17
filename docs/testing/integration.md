@@ -56,7 +56,7 @@ the replacement:
   (a DNAT hop between namespaces). Built (task ye4): the knob
   is the environment variable `IORMESH_TEST_CLOCK_SKEW` on
   `run` — not a flag, so no usage text shows it and `start`
-  cannot forward it; refused through the sudoers rule and by
+  cannot forward it; refused through sudo and by
   `start` — and shifts `wall_ns` only, the clock the fusion
   window and the bounds use; `boot_ns`, shared by the emulated
   hosts, is the truth the tests order against. Skews of

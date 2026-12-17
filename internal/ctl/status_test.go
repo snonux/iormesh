@@ -19,7 +19,7 @@ func statusLine(out, target, project string) []string {
 }
 
 // TestStatusHosts (task ph4): status asks each registered host once,
-// through the sudoers rule's `status -json`, and prints a row per
+// through sudo's `status -json`, and prints a row per
 // project: state, end reason, ends-by, the run's tracer version
 // ("unknown" for a state.json from before the field) and the ready/
 // segments awaiting collection. A registered project the host does not

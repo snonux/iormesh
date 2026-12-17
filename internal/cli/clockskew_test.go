@@ -9,7 +9,7 @@ import (
 )
 
 // TestTestClockSkew: the test-only skew parses as a signed duration, is
-// absent by default, and is refused under the sudoers rule, malformed or
+// absent by default, and is refused under sudo, malformed or
 // beyond a day.
 func TestTestClockSkew(t *testing.T) {
 	for _, tc := range []struct {

@@ -11,7 +11,7 @@ every option and every sharp edge.
 
 The guide is written so a human can follow it alone, or an LLM
 agent can drive it together with a human: steps only a human can
-do (a sudo password, a passphrase, a host key fingerprint, a yes
+do (granting sudo, a passphrase, a host key fingerprint, a yes
 to a change on a production host) are marked **Human step**, and
 every step has a checkpoint. [Chapter 13](13-agents.md) is the
 agent's own chapter, and the

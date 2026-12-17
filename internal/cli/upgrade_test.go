@@ -226,24 +226,24 @@ func TestUpgradeRefusesLayout(t *testing.T) {
 	})
 }
 
-// throughRule makes the rig's upgrade one that came through the sudoers
-// rule, called by the test's own uid.
+// throughRule makes the rig's upgrade one that came through sudo,
+// called by the test's own uid.
 func (r *upgradeRig) throughRule() {
 	r.u.gated, r.u.sudoUID = true, os.Getuid()
 }
 
-// TestUpgradeRefusesVersion: downgrades, and through the rule a same
+// TestUpgradeRefusesVersion: downgrades, and through sudo a same
 // version with other bytes or an install that changed under this process.
 func TestUpgradeRefusesVersion(t *testing.T) {
 	runRefusals(t, []refusal{
 		{"downgrade", func(t *testing.T, r *upgradeRig) (string, bool) {
 			return r.stage(t, []byte("old build"), release.Meta{File: goodMeta.File, Version: "1.1.9"}), false
 		}, "refusing to downgrade from 1.2.0 to 1.1.9"},
-		{"downgrade forced through the rule", func(t *testing.T, r *upgradeRig) (string, bool) {
+		{"downgrade forced through sudo", func(t *testing.T, r *upgradeRig) (string, bool) {
 			r.throughRule()
 			return r.stage(t, []byte("old build"), release.Meta{File: goodMeta.File, Version: "1.1.9"}), true
-		}, "-allow-downgrade is not allowed through the sudoers rule"},
-		{"same version, other bytes, through the rule", func(t *testing.T, r *upgradeRig) (string, bool) {
+		}, "-allow-downgrade is not allowed through sudo"},
+		{"same version, other bytes, through sudo", func(t *testing.T, r *upgradeRig) (string, bool) {
 			r.throughRule()
 			return r.stage(t, []byte("rebuild"), release.Meta{File: goodMeta.File, Version: "1.2.0"}), false
 		}, "must carry a new version"},
@@ -262,7 +262,7 @@ func TestUpgradeRefusesVersion(t *testing.T) {
 	})
 }
 
-// TestUpgradeThroughRule: the rule's happy path — the installed binary is
+// TestUpgradeThroughRule: the happy path through sudo — the installed binary is
 // this process's, the staged build newer.
 func TestUpgradeThroughRule(t *testing.T) {
 	r := newUpgradeRig(t)
@@ -301,8 +301,8 @@ func TestUpgradeWaitsForLock(t *testing.T) {
 	}
 }
 
-// TestUpgradeStagedOwner: through the rule root reads a staged file only
-// if the sudo caller owns it, so the rule cannot probe others' files;
+// TestUpgradeStagedOwner: through sudo root reads a staged file only
+// if the sudo caller owns it, so a sudo caller cannot probe others' files;
 // root directly may stage its own. The rig's uid plays root (owner).
 func TestUpgradeStagedOwner(t *testing.T) {
 	r := newUpgradeRig(t)
@@ -344,7 +344,7 @@ func mustStat(t *testing.T, path string) os.FileInfo {
 
 // TestUpgradeDowngradeAndReinstall: root directly may downgrade with the
 // flag; the same version's identical bytes are a no-op, and a rebuild of
-// the same version is installed (root only: the rule refuses it).
+// the same version is installed (root only: refused through sudo).
 func TestUpgradeDowngradeAndReinstall(t *testing.T) {
 	r := newUpgradeRig(t)
 	staged := r.stage(t, []byte("old build"), release.Meta{File: "iormesh-linux-amd64", Version: "1.1.9"})

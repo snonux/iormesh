@@ -135,9 +135,10 @@ Notes:
 - Full stack: `show sequence ID -json` or `query -frames`;
   `query -file` globs match whole paths
   ([ch. 8](../../guide/08-java-query.md#from-a-step-to-its-raw-events-query)).
-- Use `-apply` on bootstrap only when the SSH user has sudo
-  without a password (`ssh HOST sudo -n true` exits 0). Else
-  print the steps and hand them to the user.
+- Every host needs sudo without a password for the SSH user
+  (`ssh HOST sudo -n true` exits 0). Where it fails, stop and ask
+  the user to have it granted. Never create, change or remove a
+  sudoers file, on any machine. Install with `bootstrap -apply`.
 - Start the traced services before `deploy`; the step after it
   begins with `sleep 120`.
 - Reading: start small (`show`, `show health`, `show edges`),
@@ -153,18 +154,16 @@ Hand each guide **Human step** to the user, with the exact text
 to type, even in automatic mode:
 
 1. Accept a host key (compare its fingerprint first).
-2. Grant sudo, or type a sudo password.
+2. Grant the SSH user sudo without a password on a host.
 3. Choose or type the signing key's password. Once the user has
    put it in `$IORMESH_MINISIGN_PASSWORD`, you may run `keygen`
    (it never replaces a key) and `sign`. If it is not set, ask the user
    to set it; do not run `minisign -G`, which asks on a terminal.
    Never print, echo or write the password.
-4. Run bootstrap's printed steps on a host when sudo asks for a
-   password.
-5. Apply a `-javaagent` drop-in, a systemd timer or a Kubernetes
+4. Apply a `-javaagent` drop-in, a systemd timer or a Kubernetes
    patch — ch. 8, 9, 11. You may draft it.
-6. Write the `expand:` allowlist — ch. 10.
-7. Decide where trace data may go.
+5. Write the `expand:` allowlist — ch. 10.
+6. Decide where trace data may go.
 
 The guide's Human-step boxes on `deploy`, `prune -apply`, `rm`
 and `expand -apply` are different: in

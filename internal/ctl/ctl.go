@@ -20,10 +20,10 @@
 // with the operator's own key (sign.go, decision #32), which keygen makes
 // without a terminal (keygen.go, decision #38); deploy verifies the tracer build,
 // stages it on registered hosts over the Transport, upgrades the installed
-// tracer through the sudoers rule and starts the projects (deploy.go).
+// tracer through sudo and starts the projects (deploy.go).
 // bootstrap is the first install deploy cannot do: it prints the steps
-// that lay down the tracer, the pinned key and the sudoers rule with the
-// operator's own sudo, or runs them with -apply (bootstrap.go, decision
+// that lay down the tracer, the pinned key and the tmpfiles lines with the
+// SSH user's sudo, or runs them with -apply (bootstrap.go, decision
 // #1). status prints a table of each target's tracer state from the tracers'
 // own status reports (status.go), and list prints the registry (list.go).
 // ensure restarts the sessions that ended on their own and collects, for

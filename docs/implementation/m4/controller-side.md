@@ -104,22 +104,22 @@ ssh H sudo -n /opt/iormesh/bin/iormesh status -project shop
   deploy one after the other; a failed host is reported and the
   next one still deployed, and the command then exits 1.
 - First install on a host has no binary to `upgrade` with — that
-  bootstrap is decision #1, the operator's own sudo or
+  bootstrap is decision #1, `iormeshctl bootstrap` or
   configuration management; deploy stops at the `test -x` with
   that message and never tries to install. `iormeshctl
   bootstrap HOST` (`internal/ctl/bootstrap.go`, task qh4) prints
   the steps, or runs them with `-apply` as `sudo -n` over the
   same Transport: preflight (`uname -m`, the tools, `sudo -n
-  true`, `id -un`, no `/etc/sudoers.d/iormesh` yet), the build
+  true`, no `/etc/tmpfiles.d/iormesh.conf` yet), the build
   read once and verified (`release.ReadVerified`), one push of
-  build, signature, key and rule into the staging directory,
+  build, signature, key and tmpfiles lines into the staging directory,
   then per file `install` to a dot-named temporary, a
-  `sh -c 'test "$(sha256sum < "$1")" = "$2  -"'` check, `visudo
-  -cf` for the rule, and `mv -f -T` into place; the installed
-  tracer's `upgrade` of the staged build before the rule, `sudo
-  -n iormesh status` after it. One step list
-  (`bootstrapSteps`) serves both modes; the paths and the rule
-  come from `internal/hostlayout`.
+  `sh -c 'test "$(sha256sum < "$1")" = "$2  -"'` check
+  and `mv -f -T` into place; the installed tracer's `upgrade` of
+  the staged build before the tmpfiles lines, `sudo -n iormesh
+  status` last. One step list (`bootstrapSteps`) serves both
+  modes; the paths come from `internal/hostlayout`. No sudoers
+  file is touched (decision #78).
 - The build is verified on the controller before each host's
   push (per host, not once per arch, so a build replaced
   mid-run is caught at the next host):

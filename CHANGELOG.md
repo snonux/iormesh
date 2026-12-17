@@ -8,6 +8,24 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+### Changed
+
+- iormesh creates, changes and removes no sudoers file on any host
+  (decision #78, amending #1, task k45). It assumes that the SSH
+  user of every traced host has sudo without a password, so
+  whoever holds that user's SSH key is root there. `iormeshctl
+  bootstrap` installs the tracer, the key and the tmpfiles lines
+  only, and takes `/etc/tmpfiles.d/iormesh.conf` as the sign of a
+  bootstrapped host; `iormesh uninstall` (`iormeshctl rm`) leaves
+  sudoers files alone, also the `/etc/sudoers.d/iormesh` that a
+  bootstrap up to 0.5.0 installed (a host's tracer removes it
+  until `deploy` has upgraded it). Messages say "through sudo"
+  instead of "through the sudoers rule".
+
+### Removed
+
+- `iormeshctl bootstrap -user`: it named the rule's user.
+
 ## [0.5.0] - 2026-12-11
 
 ### Changed

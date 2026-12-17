@@ -19,7 +19,7 @@ import (
 // show in run's usage and be forwarded by start to its unit. It is read
 // by a foreground run only and refused wherever a session is not the
 // operator's own:
-//   - run through the sudoers rule (sudoGated) refuses it — a sudoer must
+//   - run through sudo (sudoGated) refuses it — a sudoer must
 //     not be able to falsify the timestamps a root session records
 //     (sudo's env_reset normally drops it anyway);
 //   - start refuses it rather than silently not applying it: systemd-run
@@ -33,7 +33,7 @@ const (
 
 // testClockSkew parses the test-only skew from env ("" is none): a Go
 // duration such as 1.5s or -3m, at most a day either way. gated says the
-// process came through the sudoers rule, which refuses any skew. Every
+// process came through sudo, which refuses any skew. Every
 // error wraps errUsage.
 func testClockSkew(env func(string) string, gated bool) (time.Duration, error) {
 	v := env(testClockSkewEnv)

@@ -58,7 +58,7 @@ type sessionStatus struct {
 	ReadySegments int `json:"ready_segments"`
 }
 
-// status reads one project's session state through the sudoers rule
+// status reads one project's session state through sudo
 // (status is one of the subcommands it allows; read-only).
 func (r *Runner) status(ctx context.Context, host, proj string) (sessionStatus, error) {
 	out, err := r.remote(ctx, host, "sudo", "-n", installedBin, "status", "-json", "-project", proj)

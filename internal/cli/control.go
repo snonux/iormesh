@@ -21,9 +21,8 @@ import (
 
 // installRoot is what uninstall removes: the binary and the default
 // trace dir under it (docs/milestones.md M4 "Cleanup"). It is deliberately not
-// a flag: uninstall runs under the one sudoers rule, and a path argument
-// would turn it into "delete any tree as root". The path comes from
-// internal/hostlayout, which the controller's bootstrap reads too.
+// a flag: uninstall runs under sudo, and a path argument would turn it
+// into "delete any tree as root". The path comes from internal/hostlayout, which the controller's bootstrap reads too.
 const installRoot = hostlayout.Root
 
 // statusReport is one project's line in `iormesh status` (-json prints
@@ -125,8 +124,7 @@ func (c control) stop(ctx context.Context, args []string) error {
 }
 
 // markStop records the operator's stop in dir's state.json
-// (markOperatorStop). Through the sudoers rule stop takes any
-// -trace-dir, and only reads there; it writes only under the confined
+// (markOperatorStop). Through sudo stop takes any -trace-dir, and only reads there; it writes only under the confined
 // trace root, which is root's, never as root into a directory the
 // caller chose. Elsewhere it is a no-op, as for a session that was never
 // started confined.
@@ -303,16 +301,17 @@ func (r statusReport) stopLine() string {
 	return ""
 }
 
-// uninstall stops every iormesh unit, then removes installRoot, the
-// systemd-tmpfiles lines of the claims' lock file (decision #55) and, last,
-// the sudoers rule iormeshctl bootstrap installed (task qh4).
+// uninstall stops every iormesh unit, then removes installRoot and the
+// systemd-tmpfiles lines of the claims' lock file (decision #55). It never
+// touches a sudoers file (decision #78), not even the rule a bootstrap up
+// to 0.5.0 installed.
 func (c control) uninstall(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
 	fs.SetOutput(c.stderr)
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
-	return c.uninstallFrom(ctx, installRoot, hostlayout.TmpfilesFile, hostlayout.SudoersFile)
+	return c.uninstallFrom(ctx, installRoot, hostlayout.TmpfilesFile)
 }
 
 // uninstallFrom is uninstall over root (a temporary directory in tests).
@@ -323,13 +322,11 @@ func (c control) uninstall(ctx context.Context, args []string) error {
 // trace dir /opt/iormesh/traces (confine.go), which lies under
 // installRoot, so its segments go with the tree; the agent spools under
 // /run/iormesh/spool are outside root and left alone (/run is emptied at
-// boot). Once the tree is gone the bootstrap's files, marked, go too, in
-// the order given (removeBootstrapRule; temporary paths in tests): the
-// tmpfiles lines, whose lock file in /run stays until boot, and last the
-// sudoers rule, which names a binary that no longer exists; a host
-// bootstrapped again gets new ones. A failed removal keeps the rule, so
-// the operator can rerun uninstall through it.
-func (c control) uninstallFrom(ctx context.Context, root string, marked ...string) error {
+// boot). Once the tree is gone the tmpfiles lines bootstrap installed go
+// too (removeTmpfiles; a temporary path in tests); their lock file in /run
+// stays until boot. bootstrap takes them as the sign of a bootstrapped
+// host, so without them the host can be bootstrapped again.
+func (c control) uninstallFrom(ctx context.Context, root, tmpfiles string) error {
 	projects, err := listUnits(ctx, c.sys)
 	if err != nil {
 		return err
@@ -345,29 +342,22 @@ func (c control) uninstallFrom(ctx context.Context, root string, marked ...strin
 		return fmt.Errorf("uninstall: %w", err)
 	}
 	_, _ = fmt.Fprintf(c.stdout, "iormesh: removed %s\n", root)
-	for _, path := range marked {
-		if err := c.removeBootstrapRule(path); err != nil {
-			return err
-		}
-	}
-	return nil
+	return c.removeTmpfiles(tmpfiles)
 }
 
-// maxSudoersSize bounds what uninstall reads of the rule file: the
-// bootstrap's is two short lines.
-const maxSudoersSize = 4 << 10
+// maxTmpfilesSize bounds what uninstall reads of the tmpfiles lines: the
+// bootstrap's are three short lines.
+const maxTmpfilesSize = 4 << 10
 
-// removeBootstrapRule removes the file at path, the sudoers rule or the
-// tmpfiles lines, when it is the one iormeshctl bootstrap installed: a
-// regular file, not a symlink (read with O_NOFOLLOW by release.ReadFile),
-// whose first line is hostlayout.SudoersMarker (hostlayout.TmpfilesMarker
-// is the same line). The path is fixed, never the caller's:
-// uninstall runs through the rule. Anything else there — a rule
+// removeTmpfiles removes the tmpfiles lines at path when they are the ones
+// iormeshctl bootstrap installed: a regular file, not a symlink (read with
+// O_NOFOLLOW by release.ReadFile), whose first line is
+// hostlayout.TmpfilesMarker. The path is fixed, never the caller's:
+// uninstall runs as root under sudo. Anything else there — a file
 // configuration management laid down, a planted symlink — is left alone
-// and reported, so uninstall only ever removes the privilege bootstrap
-// granted. No file is nothing to do.
-func (c control) removeBootstrapRule(path string) error {
-	data, err := release.ReadFile(path, maxSudoersSize, nil)
+// and reported. No file is nothing to do.
+func (c control) removeTmpfiles(path string) error {
+	data, err := release.ReadFile(path, maxTmpfilesSize, nil)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		return nil
@@ -376,7 +366,7 @@ func (c control) removeBootstrapRule(path string) error {
 		return nil
 	}
 	first, _, _ := strings.Cut(string(data), "\n")
-	if first != hostlayout.SudoersMarker {
+	if first != hostlayout.TmpfilesMarker {
 		_, _ = fmt.Fprintf(c.stdout, "iormesh: left %s: not installed by iormeshctl bootstrap\n", path)
 		return nil
 	}

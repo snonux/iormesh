@@ -28,9 +28,8 @@ path without it.
    (and why), `dead`, `none`? A host it could not ask shows
    `STATE error` with the reason in `NOTE`. It changes nothing.
 2. **The session's journal on the host** — `journalctl -u
-   iormesh-<project>.service`, as root or a member of `wheel`,
-   `adm` or `systemd-journal` (the sudoers rule lets `ops` run the
-   tracer, not journalctl). Agent attach, port following and the
+   iormesh-<project>.service`, with `sudo`, or as a member of
+   `wheel`, `adm` or `systemd-journal`. Agent attach, port following and the
    disk watchdog log there. `deploy` and `ensure` already print
    the journal's tail when a start fails.
 3. **`iormeshctl show health`** — what a build saw: lost records,
@@ -54,10 +53,10 @@ it; `…` stands for the part that varies.
 | `rsync not found on the server, deploy and collect need it` | `sudo dnf install -y rsync` on the host. |
 | `pinned key: open …: no such file or directory` | No key at `~/.config/iormesh/minisign.pub`: make it or copy it ([chapter 3](03-release.md)). |
 | `signature verification failed: …` | The file changed after signing, or was signed with another key than the pinned one: sign the release again with your key ([chapter 3](03-release.md)). Nothing left the laptop. |
-| `sudo -n failed (…): -apply needs the SSH user's own sudo without a password` | `ops` needs a password for sudo: run `bootstrap` without `-apply` and let the human run the printed steps ([chapter 4](04-register-bootstrap.md)). |
-| `/etc/sudoers.d/iormesh already exists: …` | The host is bootstrapped already: deploy instead. |
+| `sudo -n failed (…): iormesh needs the SSH user to have sudo without a password …` | `ops` needs a password for sudo: the host owner allows it without one ([chapter 2](02-prerequisites.md)). iormesh changes no sudoers file. |
+| `/etc/tmpfiles.d/iormesh.conf already exists: …` | The host is bootstrapped already: deploy instead. |
 | `/opt/iormesh/bin/iormesh is not installed: deploy only upgrades an installed tracer` | Bootstrap the host first ([chapter 4](04-register-bootstrap.md)). |
-| `sudo: a password is required` (deploy) | The sudoers rule is missing or names another user than the one deploy logs in as: bootstrap again. |
+| `sudo: a password is required` (deploy) | `ops` has no sudo without a password on that host: the host owner grants it ([chapter 2](02-prerequisites.md)). |
 | `target spec: nothing listens on TCP port …` | A `-listen-port` session needs the server listening at its start: start the server, then deploy again. |
 | `iormesh-….service exited before the tracer attached; …` | The cause is the last journal line printed under the error (often `nothing listens on TCP port …`); fix it, deploy again. |
 | `no /opt/iormesh/traces/…/ready yet, nothing to collect`, or `0 new files` | No minute has completed yet: wait a minute or two (`sleep 120`) and collect again; check `iormeshctl status` says `running`. |
@@ -79,7 +78,7 @@ hold the rest:
 | `Host key verification failed.`, `Permission denied (publickey…)` | [SSH, rsync and the registry](../troubleshooting.md#ssh-rsync-and-the-registry) |
 | a refused signature or upgrade | [Signatures and pinned keys](../troubleshooting.md#signatures-and-pinned-keys) |
 | `bootstrap` fails | [Bootstrap](../troubleshooting.md#bootstrap) |
-| `deploy` fails before a session starts | [Deploy and the sudoers rule](../troubleshooting.md#deploy-and-the-sudoers-rule) |
+| `deploy` fails before a session starts | [Deploy and sudo](../troubleshooting.md#deploy-and-sudo) |
 | a session that does not start or ends at once | [A session that does not start](../troubleshooting.md#a-session-that-does-not-start) |
 | a server restarted under a port session | [A port session after a restart](../troubleshooting.md#a-port-session-after-a-restart) |
 | `load BPF object`, a verifier log | [BPF load and the el9 kernel](../troubleshooting.md#bpf-load-and-the-el9-kernel) |

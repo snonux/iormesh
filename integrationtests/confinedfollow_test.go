@@ -5,8 +5,8 @@ package integrationtests
 // (IORMESH_CONFINED_UNIT=1), follows local peers only where the setting
 // file says "on" and it and its directories are root's alone. The test
 // never writes /etc: IORMESH_TEST_CONFINED_FOLLOW points the run at a
-// setting file in a directory the test makes, which a run not through the
-// sudoers rule accepts and announces as TEST ONLY. The target is a sleep
+// setting file in a directory the test makes, which a run not through
+// sudo accepts and announces as TEST ONLY. The target is a sleep
 // the test starts, which has no connection, so the session follows
 // nothing of the machine; the claims' lock is a test file too. The trace
 // goes to the pinned /opt/iormesh/traces/<project>, which a confined run
@@ -133,7 +133,7 @@ func confinedRun(t *testing.T, bin, dir, path string) string {
 }
 
 // withoutSudo drops sudo's variables, so the run is the unit's run of a
-// start, as systemd starts it, and not a run through the sudoers rule.
+// start, as systemd starts it, and not a run through sudo.
 func withoutSudo(env []string) []string {
 	var out []string
 	for _, kv := range env {

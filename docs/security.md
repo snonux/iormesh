@@ -9,8 +9,8 @@ then open only the part you need.
 
 - [Access and trust boundaries](security/access.md) — read-only tracing, SSH,
   the registry, hostile servers and trace text, host keys, expansion.
-- [Signed tracer binary and the sudoers rule](security/sudoers.md) — bootstrap,
-  signing, upgrade, deploy/status/ensure, what the one rule grants and refuses,
+- [Signed tracer binary and sudo](security/sudoers.md) — bootstrap, signing,
+  upgrade, deploy/status/ensure, what the tracer allows and refuses under sudo,
   and the root-only file that lets confined sessions follow local peers.
 - [The Java agent](security/java-agent.md) — the untrusted spool, live and late
   attach.

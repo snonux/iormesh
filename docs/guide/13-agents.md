@@ -60,7 +60,7 @@ between "reads" and "changes" the one that matters:
 | nothing, or only reads local files | `version`, `list`, `verify`, `bootstrap` (prints), `show …`, `query …`, `services`, `services rules`, `services edges`, `expand` (lists), `prune` (lists) | no |
 | the human's signing key and the builds' signatures | `keygen` (writes a new key pair, never over an old one), `sign` (writes `NAME.minisig` next to each build) | **the human runs them**, or the agent once the password is in `$IORMESH_MINISIGN_PASSWORD`; say where `keygen` writes |
 | the laptop's store, registry or service database | `build` (writes the builds dir and the service database), `add`, `services name`, `services unname` | say what you add |
-| reads hosts | `status` (runs the tracer's read-only `status` as root through the narrow sudoers rule) | no |
+| reads hosts | `status` (runs the tracer's read-only `status` as root with sudo) | no |
 | moves segments off hosts | `collect`, `refresh` | no, once tracing is agreed |
 | changes hosts | `bootstrap -apply`, `deploy`, `ensure`, `expand -apply`, `rm` | **yes, every time** |
 | deletes trace data | `prune -apply`, `rm -force` | **yes, every time** |

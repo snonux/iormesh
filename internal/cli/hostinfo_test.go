@@ -167,8 +167,8 @@ func TestRunFlagsHostID(t *testing.T) {
 	}
 }
 
-// TestStartHostID (decision #77): a confined start through the sudoers
-// rule forwards the host's own -host-id to the unit's run, and refuses
+// TestStartHostID (decision #77): a confined start through sudo
+// forwards the host's own -host-id to the unit's run, and refuses
 // another clone's before launching anything.
 func TestStartHostID(t *testing.T) {
 	fakeMachineID(t, cloneMID)

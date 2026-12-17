@@ -53,20 +53,21 @@ not).
 |---|---|
 | keeps the registry, the pinned release key and the store | keeps one installed tracer in `/opt/iormesh/bin/` and its root-owned key |
 | verifies a signed build before it leaves the laptop | verifies it again before it installs it |
-| starts and stops sessions over SSH, through one sudoers rule | runs sessions as systemd units, writes segments |
+| starts and stops sessions over SSH, with sudo | runs sessions as systemd units, writes segments |
 | collects `ready/` segments over rsync | hands finished segments to `ready/` |
 | merges, fuses edges, renders, answers queries | nothing of that: no host ever sees another's trace |
 
-The sudoers rule lets your SSH user run exactly
-`/opt/iormesh/bin/iormesh`, and the tracer only lets a few
-subcommands through it (run, start, stop, status, upgrade,
-uninstall). The first install needs your own sudo once
-([chapter 4](04-register-bootstrap.md)); every later upgrade goes
-through the rule.
+iormesh assumes that your SSH user has sudo without a password on
+every host ([chapter 2](02-prerequisites.md)), and never creates or
+changes a sudoers file. After the first install
+([chapter 4](04-register-bootstrap.md)) it runs only
+`/opt/iormesh/bin/iormesh` as root, and that tracer lets only a few
+subcommands through sudo (run, start, stop, status, upgrade,
+uninstall).
 
 Reference: [security.md](../security.md),
-[decisions.md](../decisions.md) #1 (the install path) and #28
-(signing).
+[decisions.md](../decisions.md) #1 (the install path), #28
+(signing) and #78 (sudo).
 
 ## Two joins make the picture
 

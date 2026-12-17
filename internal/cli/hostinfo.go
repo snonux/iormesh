@@ -81,7 +81,7 @@ var errHostIDInPod = fmt.Errorf("%w: -host-id is a cloned host's identity (decis
 // hostname: the machine-id, or assigned when set. assigned is the
 // controller's choice for a cloned host (decision #77), and is accepted
 // only when it is what this host's own machine-id and hostname derive
-// (hostid.Check): through the sudoers rule nobody can stamp another
+// (hostid.Check): through sudo nobody can stamp another
 // machine's identity, and a host renamed since its id was recorded
 // fails here instead of changing identity behind the build's pins.
 func hostIdentity(assigned string) (id, host string, err error) {

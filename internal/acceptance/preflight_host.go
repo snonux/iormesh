@@ -13,8 +13,8 @@ import (
 var archOf = map[string]string{"x86_64": "amd64", "aarch64": "arm64"}
 
 // preflightHost checks one server: reachable over key-based SSH with its
-// host key known, bootstrapped (binary, root-owned key, the sudoers
-// rule), the tools the run needs, and no iormesh session or trace on it
+// host key known, bootstrapped (binary, root-owned key, sudo
+// without a password), the tools the run needs, and no iormesh session or trace on it
 // already — the run's rm uninstalls /opt/iormesh, which must never
 // destroy someone else's traces.
 func (r *Runner) preflightHost(ctx context.Context, h string) (*hostInfo, error) {
@@ -76,9 +76,9 @@ func (r *Runner) checkBootstrap(ctx context.Context, h string) error {
 		}
 	}
 	// -l with a command exits 0 only when sudo would run it without a
-	// password: the rule is checked, not exercised.
+	// password: sudo is checked, not exercised.
 	if _, err := r.remote(ctx, h, "sudo", "-n", "-l", installedBin); err != nil {
-		return fmt.Errorf("sudoers rule for %s missing or wants a password: %w", installedBin, err)
+		return fmt.Errorf("sudo without a password for %s is missing: %w", installedBin, err)
 	}
 	return nil
 }

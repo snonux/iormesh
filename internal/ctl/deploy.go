@@ -28,9 +28,9 @@ import (
 //
 //  1. preflight: uname -m picks the build (amd64/arm64); rsync and
 //     systemd-run must be there (decision #12: fail fast), and so must the
-//     installed tracer — deploy only upgrades: the first install needs the
-//     operator's own sudo (iormeshctl bootstrap, bootstrap.go) or
-//     configuration management (decision #1), and deploy says so instead
+//     installed tracer — deploy only upgrades: the first install is
+//     iormeshctl bootstrap's (bootstrap.go) or configuration
+//     management (decision #1), and deploy says so instead
 //     of pretending otherwise;
 //  2. verify dist/iormesh-linux-<arch> and its .minisig against the pinned
 //     key (decision #28) — before anything is pushed; when a project of
@@ -50,13 +50,13 @@ import (
 //     or build changed (decision #19; see deployedRecord), then print its
 //     status.
 //
-// Only the installed binary ever runs under sudo, through the one sudoers
-// rule, and only with the subcommands it lets through (upgrade, start,
-// stop, status); never -allow-downgrade, which is root's alone.
+// Only the installed binary ever runs under sudo (the SSH user's, without a
+// password: decision #78), and only with the subcommands it lets through
+// (upgrade, start, stop, status); never -allow-downgrade, which is root's alone.
 
 const (
-	// installedTracer is the binary the sudoers rule names, from
-	// internal/hostlayout like the rule bootstrap installs.
+	// installedTracer is the binary bootstrap installs, from
+	// internal/hostlayout.
 	installedTracer = hostlayout.Binary
 	// stagingRel is the staging directory under the login user's home on
 	// the server: private to the user and not shared like /tmp, where
@@ -80,7 +80,7 @@ var unameArch = map[string]string{
 	"aarch64": "arm64", "arm64": "arm64",
 }
 
-// refusedFlags are run flags a session started through the sudoers rule
+// refusedFlags are run flags a session started through sudo
 // may not carry at all (internal/cli confine.go): each creates, truncates
 // or removes whatever file it names.
 var refusedFlags = map[string]bool{"out": true, "cpuprofile": true, "ready": true}
@@ -291,7 +291,7 @@ func checkDeployFlags(p federate.Project) error {
 		}
 		key, val, hasVal := strings.Cut(strings.TrimLeft(f, "-"), "=")
 		if refusedFlags[key] {
-			return fmt.Errorf("flag %s: not allowed through the sudoers rule", f)
+			return fmt.Errorf("flag %s: not allowed through sudo", f)
 		}
 		if followsLocal(key, val, hasVal) {
 			return fmt.Errorf("flag %s: %w", f, errFollowDeployed)
@@ -385,7 +385,7 @@ func preflight(ctx context.Context, t federate.Transport) (string, error) {
 	}
 	if _, err := t.Run(ctx, "test", "-x", installedTracer); err != nil {
 		return "", fmt.Errorf("%s is not installed: deploy only upgrades an installed tracer; "+
-			"the first install takes the operator's own sudo (iormeshctl bootstrap) or configuration "+
+			"the first install is iormeshctl bootstrap's or configuration "+
 			"management (decision #1 in docs/decisions.md, docs/security.md): %w", installedTracer, err)
 	}
 	return arch, nil
@@ -538,7 +538,7 @@ func (d deployer) start(ctx context.Context, t federate.Transport, host string, 
 	return nil
 }
 
-// sudo runs the installed tracer's subcommand through the sudoers rule and
+// sudo runs the installed tracer's subcommand through sudo and
 // relays its output.
 func (d deployer) sudo(ctx context.Context, t federate.Transport, host string, args ...string) error {
 	out, err := t.Run(ctx, sudoTracer(args...)...)
@@ -567,7 +567,7 @@ func relay(w io.Writer, host string, out []byte) {
 }
 
 // sudoTracer is the argv running the installed tracer under sudo. -n:
-// a missing or changed sudoers rule fails at once instead of prompting.
+// a sudo that wants a password fails at once instead of prompting.
 func sudoTracer(args ...string) []string {
 	return append([]string{"sudo", "-n", installedTracer}, args...)
 }

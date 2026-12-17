@@ -305,7 +305,12 @@ Part of [Decisions](../decisions.md).
 
 ## Open — raised for M4 (built on the default)
 
-- **#1 Remote bootstrapping and sudo scope** — transport is
+- **#1 Remote bootstrapping and sudo scope** — *Amended by #78
+  (owner, 2026-12-17): iormesh installs no sudoers rule and
+  assumes the SSH user has sudo without a password. The rule, its
+  `visudo` check, `-user` and the rule's removal below are how it
+  was up to 0.5.0; the signed, checked install is unchanged.*
+  Transport is
   settled: SSH, key-based, from the controller only. The sudo
   scope is one pinned sudoers rule for exactly
   `/opt/iormesh/bin/iormesh` (ior precedent: scoped sudoers

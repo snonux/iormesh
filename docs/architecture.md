@@ -238,8 +238,9 @@ Each component at a glance; the sections below describe them.
     fails the start with the unit's journal tail and, under
     enforcing SELinux, a hint naming the binary's label.
   - Every privileged action is a tracer subcommand (`start`,
-    `stop`, `status`, `uninstall`), so one pinned sudoers rule
-    covers the whole lifecycle.
+    `stop`, `status`, `uninstall`), run with the SSH user's
+    sudo, which must need no password; iormesh installs no
+    sudoers rule (decision #78).
   - Three commands: `collect` only syncs segments, `build` only
     builds from what was collected (offline, repeatable),
     `refresh` does both.
@@ -351,8 +352,8 @@ iormesh status` prints the same as a line under the session, and
 `status -json` carries `operator_stop` itself.
 
 then collects every selected project of the host. A start uses
-deploy's argv for the registry entry and goes through the same
-sudoers rule (`status`, `start`); ensure never pushes or
+deploy's argv for the registry entry and runs the same
+tracer subcommands with sudo (`status`, `start`); ensure never pushes or
 upgrades. A `disk_limit` end whose disk is still over the
 limit is refused by the new run's own watchdog at its start,
 so a timer never loops a full disk. To keep a session ended,
@@ -499,7 +500,7 @@ internal/javaattach/  # live attach of the Java agent (HotSpot
 internal/stacks/      # native stack table (opt-in)
 internal/release/     # minisign signing and verification
 internal/dist/        # mage release's reproducible archives
-internal/hostlayout/  # the server install's paths and sudoers rule
+internal/hostlayout/  # the server install's paths
 internal/version/     # release version and its ordering
 internal/termsafe/    # terminal-safe printing of trace text
 internal/acceptance/  # M4's real-host acceptance driver

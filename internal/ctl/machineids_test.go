@@ -93,7 +93,7 @@ func TestDeployRefusesOneMachineTwoNames(t *testing.T) {
 		whole := "iormeshctl: app1 and app2 are one machine under two names (machine-id " + cloneID +
 			", hostname node): iormeshctl rm the second name\n" +
 			"iormeshctl: " + identityFix + "nothing started, registry unchanged " +
-			"(docs/troubleshooting.md, \"Deploy and the sudoers rule\")\n"
+			"(docs/troubleshooting.md, \"Deploy and sudo\")\n"
 		if f.stderr.String() != whole {
 			t.Errorf("%v: stderr\n got %s\nwant %s", args, f.stderr, whole)
 		}
@@ -416,7 +416,7 @@ func TestEnsureSkipsOneMachineTwoNames(t *testing.T) {
 	whole := "iormeshctl: app2 and app3 are one machine under two names (machine-id clone, hostname node): " +
 		"iormeshctl rm the second name\n" +
 		"iormeshctl: " + identityFix + "no session restarted on app2 app3, their segments still collected " +
-		"(docs/troubleshooting.md, \"Deploy and the sudoers rule\")\n"
+		"(docs/troubleshooting.md, \"Deploy and sudo\")\n"
 	if f.stderr.String() != whole {
 		t.Errorf("stderr\n got %s\nwant %s", f.stderr, whole)
 	}

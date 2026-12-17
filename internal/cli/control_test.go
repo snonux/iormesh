@@ -235,7 +235,7 @@ func TestStartRejects(t *testing.T) {
 		"bad sudo uid":    {"-pattern", "x", "-project", "p"},
 		"duration > 7d":   {"-pattern", "x", "-project", "p", "-duration", "169h"},
 		"$ expanded":      {"-pattern", "$HOME", "-project", "p"},
-		// The root-write attacks of the one sudoers rule (confine.go).
+		// The root-write attacks through sudo (confine.go).
 		"-out":             {"-pattern", "x", "-project", "p", "-out", "/etc"},
 		"-cpuprofile":      {"-pattern", "x", "-project", "p", "-cpuprofile", "/etc/passwd"},
 		"-ready":           {"-pattern", "x", "-project", "p", "-ready", "/etc/passwd"},
@@ -286,10 +286,10 @@ type symlinkInfo struct{ os.FileInfo }
 
 func (symlinkInfo) Mode() os.FileMode { return os.ModeSymlink | 0o777 }
 
-// TestSudoCommandGate: through the sudoers rule — SUDO_UID set and the
+// TestSudoCommandGate: through sudo — SUDO_UID set and the
 // binary under /opt/iormesh, a symlinked install, or an unknown binary
 // path (fail closed) — only the lifecycle subcommands run; normalize,
-// attach and any other (a future one too) are refused. Outside the rule
+// attach and any other (a future one too) are refused. Otherwise
 // (no SUDO_UID, or a build's binary with a real install) all run.
 func TestSudoCommandGate(t *testing.T) {
 	sudo := func(k string) string { return map[string]string{"SUDO_UID": "1000", "SUDO_GID": "1000"}[k] }
@@ -314,7 +314,7 @@ func TestSudoCommandGate(t *testing.T) {
 	} {
 		for _, cmd := range []string{"normalize", "attach", "version", "frobnicate"} {
 			err := checkSudoCommand(cmd, tc.self, tc.env, tc.lstat)
-			if tc.gated != (err != nil) || (err != nil && !strings.Contains(err.Error(), "not allowed through the sudoers rule")) {
+			if tc.gated != (err != nil) || (err != nil && !strings.Contains(err.Error(), "not allowed through sudo")) {
 				t.Errorf("%s: %s: %v, gated %v", tc.name, cmd, err, tc.gated)
 			}
 		}
@@ -326,15 +326,15 @@ func TestSudoCommandGate(t *testing.T) {
 	}
 }
 
-// TestNormalizeAttachRunOutsideTheRule: with SUDO_UID set but this test
+// TestNormalizeAttachRunOutsideTheGate: with SUDO_UID set but this test
 // binary (not the install) running, Main still dispatches normalize and
 // attach — they fail on their missing arguments, not on the gate.
-func TestNormalizeAttachRunOutsideTheRule(t *testing.T) {
+func TestNormalizeAttachRunOutsideTheGate(t *testing.T) {
 	t.Setenv("SUDO_UID", "1000")
 	for _, cmd := range []string{"normalize", "attach"} {
 		var stderr bytes.Buffer
 		code := Main([]string{cmd}, &bytes.Buffer{}, &stderr)
-		if code != exitUsage || strings.Contains(stderr.String(), "sudoers") {
+		if code != exitUsage || strings.Contains(stderr.String(), "through sudo") {
 			t.Errorf("%s: exit %d, %q; want its own usage error", cmd, code, stderr.String())
 		}
 	}
@@ -686,7 +686,7 @@ func TestUninstall(t *testing.T) {
 	sys.units["iormesh-shop.service"] = running
 	sys.units["iormesh-x.y.service"] = failedUnit
 	c, out := testControl(sys, nil)
-	if err := c.uninstallFrom(context.Background(), root, filepath.Join(t.TempDir(), "sudoers-iormesh")); err != nil {
+	if err := c.uninstallFrom(context.Background(), root, filepath.Join(t.TempDir(), "iormesh.conf")); err != nil {
 		t.Fatal(err)
 	}
 	for _, unit := range []string{"iormesh-shop.service", "iormesh-x.y.service"} {
@@ -706,7 +706,7 @@ func TestUninstall(t *testing.T) {
 	}
 	sys.units["iormesh-shop.service"] = running
 	sys.fail["stop"] = errors.New("job failed")
-	if err := c.uninstallFrom(context.Background(), root, filepath.Join(t.TempDir(), "sudoers-iormesh")); err == nil {
+	if err := c.uninstallFrom(context.Background(), root, filepath.Join(t.TempDir(), "iormesh.conf")); err == nil {
 		t.Fatal("uninstall ignored a failed stop")
 	}
 	if _, err := os.Stat(root); err != nil {
@@ -718,93 +718,42 @@ func TestUninstall(t *testing.T) {
 }
 
 // TestUninstallRemovesTmpfiles: uninstall removes the systemd-tmpfiles
-// lines bootstrap installed for the claims' lock file (decision #55), with
-// the rule, and leaves a file without the marker.
+// lines bootstrap installed for the claims' lock file (decision #55) once
+// the tree is gone, says so, and leaves alone a file without the marker
+// (configuration management's) and a symlink planted in its place.
 func TestUninstallRemovesTmpfiles(t *testing.T) {
 	dir := t.TempDir()
 	root := filepath.Join(dir, "opt-iormesh")
-	tmpfiles, rule := filepath.Join(dir, "iormesh.conf"), filepath.Join(dir, "iormesh")
-	for path, content := range map[string]string{tmpfiles: hostlayout.TmpfilesContent(),
-		rule: hostlayout.SudoersContent("ops")} {
-		if err := os.WriteFile(path, []byte(content), 0o440); err != nil {
+	uninstall := func(t *testing.T, tmpfiles string) string {
+		t.Helper()
+		c, out := testControl(newFakeSystemd(), nil)
+		if err := c.uninstallFrom(context.Background(), root, tmpfiles); err != nil {
+			t.Fatalf("%s: %v", tmpfiles, err)
+		}
+		return out.String()
+	}
+	ours, foreign := filepath.Join(dir, "ours.conf"), filepath.Join(dir, "foreign.conf")
+	target, link := filepath.Join(dir, "target.conf"), filepath.Join(dir, "link.conf")
+	for path, content := range map[string]string{ours: hostlayout.TmpfilesContent(),
+		target: hostlayout.TmpfilesContent(), foreign: "f /run/iormesh/follow.lock 0600 root root -\n"} {
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	c, out := testControl(newFakeSystemd(), nil)
-	if err := c.uninstallFrom(context.Background(), root, tmpfiles, rule); err != nil {
+	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	for _, path := range []string{tmpfiles, rule} {
-		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) || !strings.Contains(out.String(), "removed "+path) {
-			t.Errorf("%s left (%v); output %q", path, err, out)
-		}
-	}
-	if err := os.WriteFile(tmpfiles, []byte("f /run/iormesh/follow.lock 0600 root root -\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := c.uninstallFrom(context.Background(), root, tmpfiles); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(tmpfiles); err != nil {
-		t.Errorf("a file without the marker was removed: %v", err)
-	}
-	if !strings.Contains(hostlayout.TmpfilesContent(), "\nf /run/iormesh/follow.lock 0600 root root -\n") {
-		t.Errorf("the lines make no root-only lock file:\n%s", hostlayout.TmpfilesContent())
-	}
-}
-
-// TestUninstallRemovesBootstrapRule pins task qh4: uninstall (rm's last
-// step) removes the sudoers rule iormeshctl bootstrap installed — the file
-// starting with hostlayout.SudoersMarker — once the tree is gone, and
-// leaves alone a rule without the marker (configuration management's) or
-// a symlink planted in its place.
-func TestUninstallRemovesBootstrapRule(t *testing.T) {
-	newRoot := func() string {
-		root := filepath.Join(t.TempDir(), "opt-iormesh")
-		if err := os.MkdirAll(filepath.Join(root, "bin"), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		return root
-	}
-	rule := filepath.Join(t.TempDir(), "iormesh")
-	if err := os.WriteFile(rule, []byte(hostlayout.SudoersContent("ops")), 0o440); err != nil {
-		t.Fatal(err)
-	}
-	c, out := testControl(newFakeSystemd(), nil)
-	if err := c.uninstallFrom(context.Background(), newRoot(), rule); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Lstat(rule); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("bootstrap's rule left: %v", err)
-	}
-	if !strings.Contains(out.String(), "removed "+rule) {
-		t.Errorf("output %q does not report the rule", out)
-	}
-	// Someone else's rule, and a symlink, stay; uninstall still succeeds.
-	foreign := filepath.Join(t.TempDir(), "iormesh")
-	if err := os.WriteFile(foreign, []byte(hostlayout.Rule("ops")+"\n"), 0o440); err != nil {
-		t.Fatal(err)
-	}
-	link := filepath.Join(t.TempDir(), "iormesh")
-	if err := os.Symlink(rule+"-target", link); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(rule+"-target", []byte(hostlayout.SudoersContent("ops")), 0o440); err != nil {
-		t.Fatal(err)
+	out := uninstall(t, ours)
+	if _, err := os.Lstat(ours); !errors.Is(err, os.ErrNotExist) || !strings.Contains(out, "removed "+ours) {
+		t.Errorf("bootstrap's lines left (%v); output %q", err, out)
 	}
 	for _, keep := range []string{foreign, link} {
-		c, out := testControl(newFakeSystemd(), nil)
-		if err := c.uninstallFrom(context.Background(), newRoot(), keep); err != nil {
-			t.Fatalf("%s: %v", keep, err)
-		}
-		if _, err := os.Lstat(keep); err != nil {
-			t.Errorf("%s removed: %v", keep, err)
-		}
-		if !strings.Contains(out.String(), "left "+keep) {
-			t.Errorf("%s: output %q does not say it was left", keep, out)
+		out := uninstall(t, keep)
+		if _, err := os.Lstat(keep); err != nil || !strings.Contains(out, "left "+keep) {
+			t.Errorf("%s: %v; output %q; want it left and named", keep, err, out)
 		}
 	}
-	if _, err := os.Stat(rule + "-target"); err != nil {
+	if _, err := os.Stat(target); err != nil {
 		t.Errorf("symlink target removed: %v", err)
 	}
 }

@@ -11,13 +11,13 @@ import (
 // lost (bpf.Config.TestLoseForks), which is what the session sees when the
 // ring had no room for it: the kernel gave the child its entry all the same.
 // Like the test clock skew (clockskew.go) it is an environment variable,
-// read by a foreground run only, refused through the sudoers rule (a sudoer
+// read by a foreground run only, refused through sudo (a sudoer
 // must not make a root session lose records) and by start (the unit would
 // never see it), and announced loudly.
 const testLoseForksEnv = "IORMESH_TEST_LOSE_FORKS"
 
 // testLoseForks parses the test-only forced loss from env: "" is off, "1"
-// on. gated says the process came through the sudoers rule, which refuses
+// on. gated says the process came through sudo, which refuses
 // it. Every error wraps errUsage.
 func testLoseForks(env func(string) string, gated bool) (bool, error) {
 	switch v := env(testLoseForksEnv); {

@@ -25,10 +25,10 @@ import (
 func (u upgrader) agentPath() string { return filepath.Join(u.root, agentRel) }
 
 // lockedInstallAgent installs a verified jar, under the upgrade lock. Its
-// signed version must equal the running tracer's, which through the rule
+// signed version must equal the running tracer's, which through sudo
 // is the installed one (checkInstalled): deploy upgrades the tracer first
 // and the jar with the new binary. The very bytes installed already are a
-// no-op; through the rule the same version with other bytes is refused,
+// no-op; through sudo the same version with other bytes is refused,
 // as for the tracer — a rebuild may not stand in for the release.
 func (u upgrader) lockedInstallAgent(m release.Meta, data []byte) error {
 	if err := u.checkInstalled(); err != nil {
@@ -96,7 +96,7 @@ func (u upgrader) agentCheck(path string, info fs.FileInfo) error {
 // sameAgent reports whether data is the installed jar's content. No jar
 // yet is false; an installed jar that is not a regular file agentCheck
 // admits is refused, never repaired; other bytes under the same version
-// are refused through the rule (lockedInstallAgent's reasoning).
+// are refused through sudo (lockedInstallAgent's reasoning).
 func (u upgrader) sameAgent(data []byte) (bool, error) {
 	installed, err := release.ReadFile(u.agentPath(), release.MaxBinarySize, u.agentCheck)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -109,7 +109,7 @@ func (u upgrader) sameAgent(data []byte) (bool, error) {
 		return true, nil
 	}
 	if u.gated {
-		return false, fmt.Errorf("upgrade: %s %s is installed with other bytes; through the sudoers rule a "+
+		return false, fmt.Errorf("upgrade: %s %s is installed with other bytes; through sudo a "+
 			"new build must carry a new version", release.AgentFile, u.running)
 	}
 	return false, nil

@@ -26,7 +26,7 @@ import (
 // composes what the tracers already report and changes nothing:
 //
 //   - a host answers `sudo -n /opt/iormesh/bin/iormesh status -json`
-//     through the sudoers rule, which already lets status through
+//     through sudo, which already lets status through
 //     (internal/cli confine.go) — one call per host, every session it
 //     knows of, a registered project it does not know being "none" and a
 //     session the registry does not list shown too (a dropped project

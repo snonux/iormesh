@@ -27,7 +27,7 @@ import (
 // which must never write /etc (decision #59, "The test variable"). It is
 // safe because: the file it names must pass the same checks, so only a
 // root-owned file in root-owned directories turns following on; any run
-// through the sudoers rule refuses it (refuseTestEnvUnderSudo), so a
+// through sudo refuses it (refuseTestEnvUnderSudo), so a
 // sudoer cannot point a root session at some other root-owned file that
 // happens to say "on"; start refuses it and forwards no environment to
 // its unit but unitConfinedEnv, so a unit's run sees it only if root put
@@ -220,7 +220,7 @@ func sameFile(a, b os.FileInfo) bool {
 
 // readConfinedFollow is the setting a confined session follows by: the
 // real file, or, where testOK (a confined run that did not come through
-// the sudoers rule; never start), the test variable's
+// sudo; never start), the test variable's
 // (testConfinedFollowEnv).
 func readConfinedFollow(env func(string) string, testOK bool) followSetting {
 	if p := env(testConfinedFollowEnv); p != "" && testOK {

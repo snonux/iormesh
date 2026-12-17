@@ -46,8 +46,8 @@ func runCommand(args []string, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// The installed binary run through sudo is confined (confine.go): the
-	// sudoers rule must not be a way to write files as root.
+	// The installed binary run through sudo is confined (confine.go): a
+	// session's flags must not be a way to write files as root.
 	if cfg, err = confineRun(cfg, stderr); err != nil {
 		return err
 	}

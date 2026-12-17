@@ -210,7 +210,7 @@ func TestCommandErrors(t *testing.T) {
 		{"host id is deploy's", []string{"add", "-project", "x", "-pattern", "java", "app2", "--", "-host-id=x"}, exitUsage, "go before HOST"},
 		{"pinned tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-trace-dir", "/data"}, exitUsage, "a deployed session may only use"},
 		{"pinned tracer flag joined", []string{"add", "-project", "x", "-pattern", "j", "host", "--", "--spool=/tmp/s"}, exitUsage, "a deployed session may only use"},
-		{"refused tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-cpuprofile", "/tmp/p"}, exitUsage, "not allowed through the sudoers rule"},
+		{"refused tracer flag", []string{"add", "-project", "x", "-pattern", "j", "host", "-cpuprofile", "/tmp/p"}, exitUsage, "not allowed through sudo"},
 		{"following turned on", []string{"add", "-project", "x", "-pattern", "j", "host", "-follow-local"}, exitUsage, "only -follow-local=false"},
 		{"port range", []string{"add", "-project", "x", "-listen-port", "70000", "app2"}, exitUsage, "out of range"},
 		{"rm two hosts", []string{"rm", "a", "b"}, exitUsage, "exactly one HOST"},

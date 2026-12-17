@@ -20,8 +20,8 @@ import (
 )
 
 // `iormesh upgrade FILE` replaces the installed binary with a staged one
-// (docs/decisions.md #1 and #28). It runs through the one sudoers
-// rule, so it is the most sensitive subcommand there is: whoever controls what
+// (docs/decisions.md #1 and #28). It runs under the
+// deploying user's sudo, so it is the most sensitive subcommand there is: whoever controls what
 // lands at installedBinary owns every later sudo call. What makes it safe
 // to offer a deploying user:
 //
@@ -36,11 +36,11 @@ import (
 //     (upgrade_agent.go): the jar and the tracer speak one ring format,
 //     and an older signed jar may carry a fixed hole like an older tracer;
 //   - the signed version may not be older than the installed binary's,
-//     unless root itself, not the rule, passes -allow-downgrade: an old
-//     signed build may carry a fixed hole. Through the rule a same
+//     unless root itself, not a sudo caller, passes -allow-downgrade: an old
+//     signed build may carry a fixed hole. Through sudo a same
 //     version with other bytes is refused too, so every signed build a
 //     caller can install bumps Version. The check and the rename run
-//     under an exclusive lock on bin/, and through the rule only while
+//     under an exclusive lock on bin/, and through sudo only while
 //     the installed binary is still the one this process runs — else an
 //     upgrade started (and stopped, ^Z) before a fix could install the
 //     old build over it (lockedInstall);
@@ -78,7 +78,7 @@ type upgrader struct {
 	// sudoUID is the sudo caller (-1 without sudo), who must own the
 	// staged file (stagedCheck).
 	sudoUID int
-	// gated is sudoGated: this run came through the sudoers rule.
+	// gated is sudoGated: this run came through sudo.
 	gated bool
 	// running is this binary's version, goarch its arch.
 	running, goarch string
@@ -108,7 +108,7 @@ func upgradeCommand(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("upgrade", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	allowDowngrade := flags.Bool("allow-downgrade", false,
-		"install an older signed build (root only, not through the sudoers rule)")
+		"install an older signed build (root only, not through sudo)")
 	if err := flags.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
 	}
@@ -126,7 +126,7 @@ func upgradeCommand(args []string, stdout, stderr io.Writer) error {
 // signature, the artifact name and the version all passed.
 func (u upgrader) upgrade(staged string, allowDowngrade bool) error {
 	if allowDowngrade && u.gated {
-		return fmt.Errorf("%w: -allow-downgrade is not allowed through the sudoers rule; run it as root directly",
+		return fmt.Errorf("%w: -allow-downgrade is not allowed through sudo; run it as root directly",
 			errUsage)
 	}
 	if err := u.checkLayout(); err != nil {
@@ -174,7 +174,7 @@ func (u upgrader) lock() (func(), error) {
 }
 
 // lockedInstall is the version check and the install, under lock. The
-// version compared is the running binary's, so through the rule the
+// version compared is the running binary's, so through sudo the
 // installed binary must still be that very file (same device and inode):
 // if another upgrade replaced it since this process started, its version
 // is unknown here and the call is refused, to be rerun by the new binary.
@@ -234,7 +234,7 @@ func (u upgrader) installedInfo() (fs.FileInfo, error) {
 }
 
 // checkInstalled re-checks the installed binary under the lock and,
-// through the rule, that it is still this process's executable.
+// through sudo, that it is still this process's executable.
 func (u upgrader) checkInstalled() error {
 	info, err := u.installedInfo()
 	if err != nil || !u.gated {
@@ -283,9 +283,9 @@ func (u upgrader) verifyStaged(key minisign.PublicKey, staged string) ([]byte, r
 	return data, m, nil
 }
 
-// stagedCheck admits a staged file the sudo caller owns — through the
-// rule only theirs, since root reading root's files (or another user's)
-// on their behalf is not what the rule grants, even if a signature over
+// stagedCheck admits a staged file the sudo caller owns — through
+// sudo only theirs, since root reading root's files (or another user's)
+// on their behalf is nothing upgrade needs, even if a signature over
 // them could never verify. Root directly may stage its own files too.
 func (u upgrader) stagedCheck(path string, info fs.FileInfo) error {
 	uid, ok := release.Owner(info)
@@ -298,9 +298,9 @@ func (u upgrader) stagedCheck(path string, info fs.FileInfo) error {
 // checkVersion refuses a signed version older than the running binary's
 // unless allowDowngrade. same reports that the very bytes are installed
 // already (deploy re-pushes the current build), so nothing is rewritten;
-// through the rule the same version with other bytes is refused — a
+// through sudo the same version with other bytes is refused — a
 // release bumps Version, and without the bump a rebuild could stand in
-// for a fix. Through the rule the running binary is the installed one
+// for a fix. Through sudo the running binary is the installed one
 // (checkInstalled), so this compares installed and staged; root running
 // another binary compares against that one, which is root's own choice.
 func (u upgrader) checkVersion(m release.Meta, data []byte, allowDowngrade bool) (same bool, err error) {
@@ -323,7 +323,7 @@ func (u upgrader) checkVersion(m release.Meta, data []byte, allowDowngrade bool)
 		return true, nil
 	}
 	if u.gated {
-		return false, fmt.Errorf("upgrade: %s is installed with other bytes; through the sudoers rule a new "+
+		return false, fmt.Errorf("upgrade: %s is installed with other bytes; through sudo a new "+
 			"build must carry a new version", m.Version)
 	}
 	return false, nil

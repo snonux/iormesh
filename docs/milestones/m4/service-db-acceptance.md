@@ -68,8 +68,8 @@ locally](../m4.md), in [Milestones](../../milestones.md).
 - **Cleanup (`rm`)**: removes the host from the registry and
   tears down the deployment on it — `sudo iormesh uninstall`
   stops every session and removes `/opt/iormesh` (binary and
-  traces), then the sudoers rule `iormeshctl bootstrap`
-  installed (decision #1). Trace files are synced off first (rsync, same as
+  traces), then the tmpfiles lines `iormeshctl bootstrap`
+  installed (decision #55). Trace files are synced off first (rsync, same as
   collect), so `rm` never destroys uncollected traces unless
   the operator says so with `-force`; an unreachable host
   warns and only drops the host (or the `-project`) from the
@@ -109,8 +109,8 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   state files. The only way into a server is the operator's
   SSH key. Built (task ph4, owner-approved 2026-11-22):
   `iormeshctl status [-project P]... [HOST|POD...]` asks every
-  registered target (or the named ones) — a host through the
-  sudoers rule's `status -json`, which the rule already allows,
+  registered target (or the named ones) — a host through
+  the tracer's `status -json`, run with sudo,
   a pod through `kubectl exec … iormesh ready -status` — and
   prints one row per target and project: state, end reason,
   ends-by, tracer version and the segments in `ready/` awaiting

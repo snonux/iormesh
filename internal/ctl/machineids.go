@@ -169,7 +169,7 @@ func (e env) hostFacts(ctx context.Context, host string) (hostFacts, error) {
 // above carry each host's fix.
 func errIdentity(problems int, done string) error {
 	return fmt.Errorf("registered hosts have no host identity of their own (%d listed above) and iormeshctl "+
-		"build would reject their segments; %s (docs/troubleshooting.md, \"Deploy and the sudoers rule\")",
+		"build would reject their segments; %s (docs/troubleshooting.md, \"Deploy and sudo\")",
 		problems, done)
 }
 

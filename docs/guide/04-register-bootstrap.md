@@ -2,8 +2,8 @@
 
 `add` writes a host and a project into the registry; it contacts
 nothing. `bootstrap` installs the tracer on a registered host,
-once, with your own sudo. After this chapter each host has
-`/opt/iormesh/bin/iormesh`, its pinned key and one sudoers rule.
+once, with the SSH user's sudo. After this chapter each host has
+`/opt/iormesh/bin/iormesh` and its pinned key.
 
 ## Register the hosts
 
@@ -57,7 +57,7 @@ An entry may also carry `host_id:`, which `deploy` writes for a
 machine cloned from the image of another registered host
 ([chapter 5](05-deploy-status.md#deploy), decision #77). Leave
 it as it is; deleting it is a fix for a renamed clone
-([troubleshooting.md](../troubleshooting.md#deploy-and-the-sudoers-rule)).
+([troubleshooting.md](../troubleshooting.md#deploy-and-sudo)).
 
 ### Choosing the target
 
@@ -166,83 +166,68 @@ a port across restarts).
 
 ## Bootstrap: the one-time install
 
-`deploy` only upgrades a tracer that is already installed, through
-a narrow sudoers rule. The first install is your own sudo, once
-per host. `bootstrap` verifies `dist/iormesh-linux-<arch>` against
-the pinned key before anything leaves the laptop, then prints the
-exact steps (default) or runs them (`-apply`).
+`deploy` only upgrades a tracer that is already installed;
+`bootstrap` is the first install, once per host. It verifies
+`dist/iormesh-linux-<arch>` against the pinned key before anything
+leaves the laptop, then prints the exact steps (default) or runs
+them (`-apply`). It needs the SSH user to have sudo without a
+password ([chapter 2](02-prerequisites.md)) and touches no sudoers
+file (decision #78 in [decisions.md](../decisions.md)).
 
-### Printed steps (sudo with a password)
+### Read the steps
 
 ```sh
-iormeshctl bootstrap -user ops app1     # prints the steps, contacts nothing
+iormeshctl bootstrap app1     # prints the steps, contacts nothing
 ```
 
-Run for this guide (for an arm64 host, `-arch arm64`, because
-that build was the freshly signed one; key and hashes cut):
+Run for this guide (2026-12-17, scratch key and registry; key and
+hashes cut; for an arm64 host add `-arch arm64`):
 
 ```text
 # iormeshctl bootstrap app1: the first install of the tracer (decision #1 in docs/decisions.md).
-# Verified dist/iormesh-linux-arm64: iormesh-linux-arm64 0.1.0 against the pinned key, sha256 5803dd20….
-# The rule names the SSH user ops (-user); the build is for iormesh-linux-arm64 (-arch).
+# Verified dist/iormesh-linux-amd64: iormesh-linux-amd64 0.5.0 against the pinned key, sha256 1509a48f….
+# The build is for iormesh-linux-amd64 (-arch).
 #
 # On the controller:
 ssh app1 mkdir -p -m 0700 .iormesh/staging
-scp dist/iormesh-linux-arm64 dist/iormesh-linux-arm64.minisig app1:.iormesh/staging/
+scp dist/iormesh-linux-amd64 dist/iormesh-linux-amd64.minisig app1:.iormesh/staging/
 #
-# On app1, as ops, on a terminal (sudo may ask for your password):
+# On app1, as the SSH user, not in a root shell (sudo must need no password):
 printf '%s\n' 'untrusted comment: minisign public key: …' … > ~/.iormesh/staging/minisign.pub
-printf '%s\n' '# iormesh: installed by iormeshctl bootstrap; iormesh uninstall removes it' 'ops ALL=(root) NOPASSWD: /opt/iormesh/bin/iormesh' > ~/.iormesh/staging/iormesh.sudoers
+…
 # create /opt/iormesh, bin/ and etc/, root's 0755
 sudo install -d -o root -g root -m 0755 /opt/iormesh /opt/iormesh/bin /opt/iormesh/etc
 …
-# check the rule's syntax
-sudo visudo -cf /etc/sudoers.d/.iormesh.new
-# move the sudoers rule into place at /etc/sudoers.d/iormesh
-sudo mv -f -T /etc/sudoers.d/.iormesh.new /etc/sudoers.d/iormesh
-# the rule runs the tracer without a password
+# the installed tracer re-verifies the build against its root-owned key and checks the layout (same bytes: a no-op)
+sudo /opt/iormesh/bin/iormesh upgrade ~/.iormesh/staging/iormesh-linux-amd64
+…
+# make the following sessions' lock file now
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/iormesh.conf
+# sudo runs the installed tracer without a password
 sudo -n /opt/iormesh/bin/iormesh status
 ```
 
-The `scp` line names the build as bootstrap read it (`dist/…`,
-or the `-dist` directory), so run the controller lines from the
-directory you ran bootstrap in. The cut part installs the tracer
-and the key, each through a temporary name and a SHA-256 check
-against the laptop's, and runs
-`sudo /opt/iormesh/bin/iormesh upgrade` on the staged build, which
-re-verifies it against the root-owned key and checks the layout.
-Since task qq4 it also installs `/etc/tmpfiles.d/iormesh.conf` the
-same way, from one more staged file, `iormesh.tmpfiles`, and runs
-`sudo systemd-tmpfiles --create` on it. Those lines make the lock
-file of sessions that follow local peers at every boot
-([decisions #55](../decisions/decided/following/claims.md)); the
-outputs here were captured before that step existed.
-`iormesh uninstall` removes the file again.
+The cut part installs the tracer, the key and
+`/etc/tmpfiles.d/iormesh.conf`, each through a temporary name and a
+SHA-256 check against the laptop's. The tmpfiles lines make the
+lock file of sessions that follow local peers at every boot
+([decisions #55](../decisions/decided/following/claims.md)).
 
-> **Human step.** Run the `On the controller` lines on the laptop,
-> then the rest on `app1` as `ops` in a terminal, where sudo may
-> ask for the password. Read the steps before you run them: they
-> are the whole install. Run them as `ops`, not in a root shell
-> (`sudo -i`): there `~` is root's home, and the `upgrade` step
-> refuses the staged build (`unsafe file: … is owned by uid 1000,
-> not by the caller`), since it must belong to the user sudo was
-> called by.
+These are the whole install. You can run them by hand instead of
+`-apply`: the controller lines from the directory you ran bootstrap
+in, the rest on the host as `ops`, not in a root shell (`sudo -i`).
+There `~` is root's home, and the `upgrade` step refuses the staged
+build (`unsafe file: … is owned by uid 1000, not by the caller`).
 
-**Checkpoint:** the last step, `sudo -n /opt/iormesh/bin/iormesh
-status`, runs without a password prompt and, with no session yet,
-prints `iormesh: no sessions`. That proves the rule.
-
-### Applied over SSH (sudo without a password)
-
-If `ops` already has sudo without a password, let iormeshctl run
-the same steps; it reads the arch and the user from the host:
+### Run them over SSH
 
 ```sh
 iormeshctl bootstrap -apply app2
 ```
 
-Run on Rocky 9.9 (task 4k4; the host `iom2`, a temporary
-`NOPASSWD: ALL` rule for its SSH user, removed after):
+It reads the arch from the host. Run on Rocky 9.9 (task 4k4; the
+host `iom2`; the sudoers steps that version still had are left out,
+and the line before the status is today's wording):
 
 ```text
 $ iormeshctl bootstrap -apply iom2
@@ -253,18 +238,21 @@ iom2: install the tracer as /opt/iormesh/bin/.iormesh.new, root's 0755
 iom2: the installed tracer re-verifies the build against its root-owned key and checks the layout (same bytes: a no-op)
 iom2: iormesh: iormesh-linux-amd64 0.1.0 is already installed
 …
-iom2: move the sudoers rule into place at /etc/sudoers.d/iormesh
-iom2: the rule runs the tracer without a password
+iom2: sudo runs the installed tracer without a password
 iom2: iormesh: no sessions
 iom2: bootstrapped; iormeshctl deploy iom2 starts its projects
 ```
 
-The `-apply` rule is needed only for this one command; take it
-away again once the host is bootstrapped, since deploy and the
-rest go through the narrow rule alone.
+> **Human step.** `-apply` changes a production host. An agent asks
+> first.
+
+**Checkpoint:** the last step, `sudo -n /opt/iormesh/bin/iormesh
+status`, ran without a password prompt and, with no session yet,
+printed `iormesh: no sessions`.
 
 A failed step ends with `…; stopped here, nothing undone`; until
-the rule is in place a rerun starts over.
+`/etc/tmpfiles.d/iormesh.conf`, the last file installed, is in
+place a rerun starts over.
 
 **If not:**
 
@@ -273,21 +261,16 @@ the rule is in place a rerun starts over.
 | `registry: host not registered: app9 (iormeshctl add it first)` | `add` the host, or check the spelling against `list` |
 | `pinned key: open …/minisign.pub: no such file or directory` | make or copy the key ([chapter 3](03-release.md)) |
 | `local build, nothing pushed: … signature verification failed: …` | sign the `-dist` directory again with the pinned key's secret half ([chapter 3](03-release.md)) |
-| `sudo -n failed (…): -apply needs the SSH user's own sudo without a password` | drop `-apply`, run the printed steps by hand |
-| `/etc/sudoers.d/iormesh already exists: …` | the host is bootstrapped: go on with `deploy` |
+| `sudo -n failed (…): iormesh needs the SSH user to have sudo without a password …` | the host owner grants it; iormesh changes no sudoers file |
+| `/etc/tmpfiles.d/iormesh.conf already exists: …` | the host is bootstrapped: go on with `deploy` |
 | `upgrade: unsafe file: … is owned by uid 1000, not by the caller` | the printed steps ran in a root shell: run them as `ops` |
 | `transport: control socket path under … would be N bytes, over the 104 a unix socket allows` | your home (or `$XDG_CACHE_HOME`) path is too long for ssh's control socket: point `XDG_CACHE_HOME` at a shorter directory |
 
-The first three were run for this guide, the last four on Rocky
-9.9 (task 4k4); the rest are in
-[troubleshooting.md](../troubleshooting.md#bootstrap).
+The rest are in [troubleshooting.md](../troubleshooting.md#bootstrap).
 
-`-user` defaults to HOST's `user@` part, else your own login
-name; a `User` in `~/.ssh/config` is not seen, so name it.
-
-Reference: [decisions.md](../decisions.md) #1 (why the first
-install is yours), [security.md](../security.md) (the sudoers
-rule and what passes it).
+Reference: [decisions.md](../decisions.md) #1 (how the install is
+checked) and #78 (no sudoers file), [security.md](../security.md)
+(what the tracer does under sudo).
 
 ---
 

@@ -7,7 +7,7 @@ import (
 )
 
 // TestLoseForksEnv: the test-only forced loss is off unless set to 1,
-// refused for any other value, refused through the sudoers rule, and
+// refused for any other value, refused through sudo, and
 // refused by start, whose unit would never see it (decision #57's
 // end-to-end test).
 func TestLoseForksEnv(t *testing.T) {

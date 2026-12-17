@@ -35,8 +35,7 @@ iormeshctl; the runner itself runs the workloads (each under
 `timeout 300`, killed with `pkill` when its scenario fails),
 read-only probes, one fill file, and one privileged command —
 the read-only `sudo -n /opt/iormesh/bin/iormesh status -json`,
-through the same sudoers rule. The operator's own sudo is never
-used on a server. HOST1 gets the clients, the single-host
+as iormeshctl runs it. HOST1 gets the clients, the single-host
 scenarios and the microservices; HOST2 the servers and the
 watchdog project.
 

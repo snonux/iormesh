@@ -6,7 +6,7 @@
 //
 // What it does, in order: a preflight that refuses to start unless both
 // hosts are bootstrapped (decision #1: installed tracer, root-owned key,
-// the one sudoers rule) and idle; `iormeshctl add` and `deploy` of one
+// sudo without a password) and idle; `iormeshctl add` and `deploy` of one
 // project per scenario role; the M0/M4 workloads run over SSH; repeated
 // `collect` during the live sessions (streaming); `refresh` and offline
 // `build`s whose outputs are checked per criterion; service naming; a
@@ -26,10 +26,8 @@
 //     probes (ls, test, df, stat, ss, systemctl list-units) and the
 //     watchdog's fill file in a directory the SSH user owns.
 //   - The one privileged command the runner issues itself is the
-//     read-only `sudo -n /opt/iormesh/bin/iormesh status -json`,
-//     through the same narrow sudoers rule iormeshctl uses; the rule is
-//     otherwise only probed with `sudo -n -l`. The operator's own sudo
-//     is never used on a server.
+//     read-only `sudo -n /opt/iormesh/bin/iormesh status -json`, as
+//     iormeshctl does; sudo is otherwise only probed with `sudo -n -l`.
 //   - Teardown (rm, stopping leftover roles, removing the run's files)
 //     runs on a context that outlives ^C, bounded by cleanupTimeout.
 //

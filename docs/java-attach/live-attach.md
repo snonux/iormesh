@@ -13,7 +13,7 @@ sudo /opt/iormesh/bin/iormesh run -pid 4242 -project shop \
 ```
 
 Such a session is confined
-([sudoers.md](../security/sudoers.md#signed-tracer-binary-and-the-sudoers-rule)):
+([sudoers.md](../security/sudoers.md#signed-tracer-binary-and-sudo)):
 it refuses `-out`, its spool must be `/run/iormesh/spool/<project>`
 (it creates the directories) and its jar the installed one. It writes
 parquet segments to `/opt/iormesh/traces/<project>/ready`. Through
