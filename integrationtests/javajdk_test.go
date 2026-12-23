@@ -52,8 +52,12 @@ type followJDK struct {
 	name, exe string
 }
 
-// forEachJDK runs f as one subtest per JDK of followJDKs.
+// forEachJDK runs f as one subtest per JDK of followJDKs. Every such test
+// needs root, so without it the test skips before a JDK is looked for: an
+// unprivileged `mage test` (CI) has no reason to have a JDK 25.
 func forEachJDK(t *testing.T, f func(t *testing.T, jdk followJDK)) {
+	t.Helper()
+	requireRootForProbe(t)
 	for _, s := range followJDKs {
 		t.Run(s.name, func(t *testing.T) { f(t, s.resolve(t)) })
 	}
