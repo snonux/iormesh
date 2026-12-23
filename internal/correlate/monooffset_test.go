@@ -70,12 +70,14 @@ func TestMonoOffsetRaw(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer boottime.SetForTest(boottime.Offset() + hour)()
+	// An hour less, not more: Raw stops at 0, so on a machine up for less
+	// than an hour (a CI runner) a larger offset has no raw clock to give.
+	defer boottime.SetForTest(boottime.Offset() - hour)()
 	shifted, err := MonoOffset()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := plain - shifted - hour; d > 50_000_000 || d < -50_000_000 {
-		t.Fatalf("offset %d in the namespace, %d outside: not an hour less (off by %d ns)", shifted, plain, d)
+	if d := shifted - plain - hour; d > 50_000_000 || d < -50_000_000 {
+		t.Fatalf("offset %d in the namespace, %d outside: not an hour more (off by %d ns)", shifted, plain, d)
 	}
 }
