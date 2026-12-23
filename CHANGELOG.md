@@ -15,6 +15,9 @@ decisions; this file only summarises.
   whether the new one started. A later `deploy` with the old
   command line could take the session for unchanged and leave the
   wrong one running.
+- A `-pattern` session no longer traces the `sudo … iormesh start`
+  command that started it, whose command line names the pattern.
+  It showed up as a process of the application.
 - A UDP flow ends when `dup2` or `dup3` puts another file on its
   descriptor, as it does on a `close`.
 - In `iormeshctl tui`, `esc` brings back the conversation, the
