@@ -373,7 +373,8 @@ func (c *Correlator) flow(p *procState, fd int32, local, remote netip.AddrPort, 
 	return s
 }
 
-// dropFlows ends the UDP flows fd started when it is closed, so the flow
+// dropFlows ends the UDP flows fd started when it is closed, by close or by
+// a dup2, dup3 or F_DUPFD copy put onto its number (dupDetail), so the flow
 // table does not grow with every peer a long-lived process ever had, and a
 // later socket reusing the tuple is a flow of its own. A flow outlives an
 // exec or the process's exit (no close record) until the session ends —

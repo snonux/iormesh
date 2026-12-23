@@ -343,6 +343,29 @@ func TestUDPFlowEndsWithItsFd(t *testing.T) {
 	}
 }
 
+// TestUDPFlowEndsWithDupOverItsFd: a dup2 onto the fd that started a flow
+// closes that socket, so its flow ends as with a close: a later socket on
+// the same tuple is a new flow, not the replaced socket's.
+func TestUDPFlowEndsWithDupOverItsFd(t *testing.T) {
+	c, sink := newTest(t)
+	f := feeder{t, c, 20, 21, new(uint64)}
+	send := func(fd int32) {
+		f.addrCall(types.SYS_ENTER_SENDTO, types.SYS_EXIT_SENDTO, fd,
+			udpAddr("0.0.0.0:40000", "192.0.2.1:53"), 5)
+	}
+	f.open("/dev/null", 0, 4)
+	send(5)
+	f.fdCall(types.SYS_ENTER_DUP2, types.SYS_EXIT_DUP2, 4, 5)
+	send(6)
+	if err := c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s := byKind(sink.events, schema.KindSendto)
+	if len(s) != 2 || s[0].ConnID == "" || s[1].ConnID == "" || s[0].ConnID == s[1].ConnID {
+		t.Fatalf("sendto events %+v, want two flows", s)
+	}
+}
+
 // TestUnixDatagramConnectStaysUnpaired: an AF_UNIX datagram socket has a
 // path but no stream pairing, so its connect names the path and joins no
 // connection.

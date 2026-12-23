@@ -275,7 +275,7 @@ func (c *Correlator) fdDetail(ev *schema.Event, p *procState, en enter, ret int6
 		schema.KindSendfile64, schema.KindSplice, schema.KindTee, schema.KindCopyFileRange:
 		sock = c.socketFdDetail(ev, p, en, ret, sock)
 	default:
-		fdFileDetail(ev, p, en, ret)
+		c.fdFileDetail(ev, p, en, ret)
 	}
 	return sock
 }
