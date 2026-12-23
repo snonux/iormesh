@@ -276,11 +276,20 @@ func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, tg col
 
 // start starts p on srv through deploy's start path, with deploy's
 // argv for the registry entry and the host's identity (hostIDs); the
-// unit is not live (ensureDecide), so nothing is stopped first. The
-// deploy record is left as it is: it holds what deploy started and on
-// which build, which ensure does not know.
+// unit is not live (ensureDecide), so nothing is stopped first. ensure
+// does not know the installed build, so it never records a start as
+// deploy's; but when the registry entry was edited since the last deploy,
+// the record's entry is cleared before the start (outdate): it would name
+// flags the session no longer runs, and a deploy after the edit is
+// reverted would leave the session alone.
 func (en ensurer) start(ctx context.Context, t federate.Transport, srv federate.Server, p federate.Project) error {
-	return deployer{e: en.e}.start(ctx, t, srv, startArgs(p, en.hostIDs[srv.Host]), false)
+	argv := startArgs(p, en.hostIDs[srv.Host])
+	if err := editDeployed(en.e, func(r deployedRecord) bool {
+		return r.outdate(srv.Host, srv.TracerHome(), p.Name, argv)
+	}); err != nil {
+		return err
+	}
+	return deployer{e: en.e}.start(ctx, t, srv, argv, false)
 }
 
 // say prints one project's outcome.
