@@ -326,7 +326,7 @@ func TestDeployRestartFailures(t *testing.T) {
 		calls        [][]string
 	}{
 		{stop, "stop for restart failed, nothing started", [][]string{show, stopCall}},
-		{start, "session stopped, not restarted: start: exit status 1: boom", [][]string{show, stopCall,
+		{start, "the old session is stopped, the new one's start failed: exit status 1: boom", [][]string{show, stopCall,
 			sudoCall("app2", "start", "-project", "shop", "-pattern=*orders*")}},
 	} {
 		f := newDeployFixture(t)

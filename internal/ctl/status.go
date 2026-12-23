@@ -194,6 +194,29 @@ func hostReports(ctx context.Context, t federate.Transport, home hostlayout.Home
 	return reports, nil
 }
 
+// stateStarting is how the table shows a session whose unit runs and
+// whose tracer has written no state yet: it is loading its probes, which
+// takes seconds, or minutes on a busy host.
+const stateStarting = "starting"
+
+// unitActive is the ActiveState of r's unit ("active" of
+// "active/running").
+func unitActive(r remoteStatus) string {
+	active, _, _ := strings.Cut(r.UnitState, "/")
+	return active
+}
+
+// starting reports a session whose unit runs while its tracer has not
+// written its state: there is none, or the last session's end is still
+// what the state says.
+func starting(r remoteStatus) bool {
+	switch unitActive(r) {
+	case "active", "activating":
+		return r.State == "" || r.State == k8s.AttachEnded || r.State == k8s.AttachDead
+	}
+	return false
+}
+
 // reportRow is the row of one tracer report; a report carrying an error
 // (a corrupt state.json, systemctl failing) is a failed row.
 func reportRow(target string, r remoteStatus, note string) statusRow {
@@ -201,6 +224,9 @@ func reportRow(target string, r remoteStatus, note string) statusRow {
 	switch {
 	case r.Error != "":
 		row.note, row.failed = r.Error, true
+	case starting(r):
+		row.st.State = stateStarting
+		row.note = strings.TrimPrefix(note+"; attaching its probes", "; ")
 	case r.State == "" && r.UnitState != "":
 		row.note = "unit " + r.UnitState + ", no state yet"
 	case r.State == k8s.AttachDead && note == "":

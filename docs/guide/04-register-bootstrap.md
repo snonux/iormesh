@@ -145,13 +145,18 @@ it as it is; deleting it is a fix for a renamed clone
   project that revealed it ([chapter 10](10-expand.md)). What such
   a trace holds and lacks:
   [trace-scope.md](../trace-scope.md#network-only-runs).
-- For Java stacks, add `-spool` and `-agent` after HOST now
+- For Java stacks, add `-java` before HOST now
   ([chapter 8](08-java-query.md)); a project is registered once
   per host, and `add` refuses it again
   (`registry: already registered: project "shop" on app1`).
 
-**If not:** a flag in the wrong place is refused with the usage
-text (exit 2), for example
+Choose the project's name with care: it names the service in the
+mesh ([chapter 6](06-collect-build.md#name-your-services)). One
+project per service, `-project orders`, `-project billing`, reads
+best.
+
+**If not:** a flag in the wrong place is refused with the
+synopsis of `add` (exit 2), for example
 `iormeshctl: usage: -pattern after HOST: iormeshctl flags go before HOST, and the registry entry sets the tracer's`;
 a project without a target with
 `target spec: give exactly one of PIDs, a pattern or a listening port (0 given)`.
@@ -217,10 +222,11 @@ is owned by uid 1000, not by the caller`).
 ### Run them over SSH
 
 ```sh
-iormeshctl bootstrap -apply app2
+iormeshctl bootstrap -apply app2        # or several: app1 app2 app3
 ```
 
-It reads the arch from the host. Run on Rocky 9.9 (task 4k4; the
+Several hosts are bootstrapped at once, and one that fails does not
+keep the others from going on. It reads the arch from the host. Run on Rocky 9.9 (task 4k4; the
 host `iom2`; the steps for files outside `/opt/iormesh` that version
 still had are left out, the line before the status is today's
 wording, and today the key goes first and the tracer last):

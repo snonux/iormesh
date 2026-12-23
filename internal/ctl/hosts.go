@@ -17,6 +17,8 @@ import (
 // hostsAtOnce is how many hosts one command works on at a time. Below
 // sshd's default MaxStartups (10), from which on a jump host all these
 // connections pass through starts dropping them before authentication.
+// deploy -at-once sets another number: attaching costs a host tens of
+// CPU seconds, so VMs that share one busy machine start slower together.
 const hostsAtOnce = 8
 
 // eachHost runs work(i, e) for every i below n, up to e.hosts at a time,

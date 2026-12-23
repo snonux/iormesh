@@ -19,9 +19,6 @@ import (
 // of a -pattern session ("" for a -pid or -listen-port session).
 type Program struct{ Project, App string }
 
-// program is the end's Program.
-func (e End) program() Program { return Program{e.Project, e.App} }
-
 // Names maps programs to the service names their processes are shown by.
 // A program without one is shown as its app or process name.
 type Names map[Program]string

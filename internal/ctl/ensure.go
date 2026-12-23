@@ -308,7 +308,7 @@ func ensureDecide(r *remoteStatus) (ensureAction, string) {
 		return ensureLeave, "no session here: deploy starts it, ensure only restarts"
 	case r.Error != "":
 		return ensureFail, r.Error
-	case liveState(strings.SplitN(r.UnitState, "/", 2)[0]):
+	case liveState(unitActive(*r)):
 		return ensureLeave, "running, nothing to do"
 	}
 	operator := r.Session != nil && r.Session.OperatorStop != nil && *r.Session.OperatorStop

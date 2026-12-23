@@ -9,14 +9,14 @@ import (
 )
 
 // TestWhy: each reason an edge can have for its unresolved connections,
-// decided by the newest of them against the sessions' starts.
+// decided by the newest of them against the sessions' times.
 func TestWhy(t *testing.T) {
 	at := func(s int) time.Time { return time.Date(2026, 12, 23, 10, 0, s, 0, time.UTC) }
 	sessions := []Session{
-		{Project: "edge", Host: "web1", First: at(0)},
-		{Project: "orders", Host: "app1", First: at(30)},
-		{Project: "orders", Host: "app1", First: at(50)}, // restarted: its gap is no "before"
-		{Project: "load", Host: "load1", First: at(40)},
+		{Project: "edge", Host: "web1", First: at(0), Last: at(59)},
+		{Project: "orders", Host: "app1", First: at(30), Last: at(44)},
+		{Project: "orders", Host: "app1", First: at(50), Last: at(57)}, // restarted
+		{Project: "load", Host: "load1", First: at(20), Last: at(59)},
 	}
 	w := newWhys(sessions, []servicedb.Endpoint{
 		{IP: "10.0.0.2", Port: 80, Default: "orders", Servers: []servicedb.Program{{Project: "orders"}}},
@@ -26,19 +26,22 @@ func TestWhy(t *testing.T) {
 		unresolved int64
 		newest     int
 		want       string
-		harmless   bool
 	}{
-		{"edge", "orders", 0, 0, "", false},
-		{"edge", "orders", 3, 29, "all before orders/app1 was traced (since 10:00:30)", true},
-		{"edge", "orders", 3, 45, "newest 10:00:45, while the server was traced", false},
-		{"edge", "10.0.0.9:53", 3, 1, "no session traces the server", false},
-		{servicedb.Untraced, "orders", 3, 35, "all before load/load1 was traced (since 10:00:40)", true},
-		{servicedb.Untraced, "orders", 3, 55, "no session traces the client", false},
+		{"edge", "orders", 0, 0, ""},
+		{"edge", "orders", 3, 29, "all before orders/app1 was traced (since 10:00:30)"},
+		{"edge", "orders", 3, 40, "newest 10:00:40, while the server was traced"},
+		{"edge", "orders", 3, 46, "newest 10:00:46, while orders/app1 was not traced (10:00:44 to 10:00:50)"},
+		{"edge", "orders", 3, 55, "newest 10:00:55, while the server was traced"},
+		{"edge", "orders", 3, 58, "newest 10:00:58, after the last session of orders was over (10:00:57)"},
+		{"edge", "10.0.0.9:53", 3, 1, "no session traces the server"},
+		{servicedb.Untraced, "orders", 3, 29, "all before orders/app1 was traced (since 10:00:30)"},
+		{servicedb.Untraced, "orders", 3, 55, "no session traces the client"},
+		{servicedb.Untraced, "orders", 3, 46, "newest 10:00:46, while orders/app1 was not traced"},
 	} {
 		in := servicedb.Interaction{From: c.from, To: c.to, Conns: 9, Unresolved: c.unresolved,
 			LastUnresolved: uint64(at(c.newest).UnixNano())}
 		got := w.of(in)
-		if got != c.want || (Edge{Why: got}).Harmless() != c.harmless {
+		if got != c.want {
 			t.Errorf("%s -> %s at :%02d: %q, want %q", c.from, c.to, c.newest, got, c.want)
 		}
 	}

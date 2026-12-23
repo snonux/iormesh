@@ -1,6 +1,7 @@
 package ctl
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"aead.dev/minisign"
 
@@ -98,6 +100,7 @@ func deployCommand(args []string, e env) error {
 	dist := fs.String("dist", defaultDist, "directory holding iormesh-linux-<arch> and its "+release.SigSuffix)
 	keyPath := fs.String("key", "", "pinned minisign public key (default ~/.iormesh/"+keyFileName+")")
 	all := fs.Bool("all", false, "deploy to every registered host and pod entry (with -project: that has it)")
+	atOnce := fs.Int("at-once", hostsAtOnce, "how many hosts to deploy to at a time")
 	restart := fs.Bool("restart", false, "restart a running session even if its flags and build are unchanged")
 	attach := fs.Duration("attach-timeout", k8s.DefaultAttachTimeout,
 		"how long to wait for each pod's debug tracer to attach its probes")
@@ -107,6 +110,9 @@ func deployCommand(args []string, e env) error {
 	}
 	if *all == (fs.NArg() > 0) {
 		return fmt.Errorf("%w: deploy needs one or more HOSTs or pod entries, or -all", errUsage)
+	}
+	if *atOnce < 1 {
+		return fmt.Errorf("%w: -at-once %d: want at least 1", errUsage, *atOnce)
 	}
 	if *attach <= 0 {
 		return fmt.Errorf("%w: -attach-timeout %s: want a positive duration", errUsage, *attach)
@@ -129,6 +135,9 @@ func deployCommand(args []string, e env) error {
 	pods, err := podDeployTargets(&r, refs, *name, kf)
 	if err != nil {
 		return err
+	}
+	if e.hosts > 0 {
+		e.hosts = *atOnce
 	}
 	ctx := e.root()
 	var hostErr error
@@ -570,7 +579,7 @@ func (d deployer) project(ctx context.Context, t federate.Transport, srv federat
 		_, _ = fmt.Fprintf(d.e.stdout, "%s: project %s already running this build with these flags, "+
 			"left alone (-restart restarts it)\n", termsafe.String(host), termsafe.String(p.Name))
 	} else {
-		if err := d.start(ctx, t, srv, argv, live); err != nil {
+		if err := d.awaitAttach(ctx, t, srv, p.Name, d.start(ctx, t, srv, argv, live)); err != nil {
 			return err
 		}
 		d.record.set(host, srv.TracerHome(), p.Name, argv, version)
@@ -593,11 +602,60 @@ func (d deployer) start(ctx context.Context, t federate.Transport, srv federate.
 	}
 	if err := d.sudo(ctx, t, srv, argv...); err != nil {
 		if live {
-			return fmt.Errorf("session stopped, not restarted: start: %w", err)
+			return fmt.Errorf("the old session is stopped, the new one's start failed: %w", err)
 		}
 		return fmt.Errorf("start: %w", err)
 	}
 	return nil
+}
+
+// The tracer's start gives up waiting for its probes after two minutes
+// and leaves the session loading them: a busy or small host needs longer.
+// deploy then looks every defaultSlowPoll, for at most slowAttach more.
+const (
+	slowAttach      = 5 * time.Minute
+	defaultSlowPoll = 5 * time.Second
+)
+
+// keepsRunning is what the tracer's start says of a unit it leaves
+// attaching (internal/cli waitAttached), the installed tracer being the
+// one this deploy just upgraded.
+const keepsRunning = "it keeps running"
+
+// awaitAttach turns the failed start err of a session that is merely slow
+// into a success once it runs: as long as the unit is live and has not
+// written its state (starting) it is attaching, whatever start's exit said, and calling that
+// a failed deploy would have the operator restart what is about to work.
+// Any other failure, or one that outlasts slowAttach, is returned as it
+// is; so is one whose status cannot be read.
+func (d deployer) awaitAttach(ctx context.Context, t federate.Transport, srv federate.Server, project string,
+	err error) error {
+	if err == nil || !strings.Contains(err.Error(), keepsRunning) {
+		return err
+	}
+	every := cmp.Or(d.e.slowPoll, defaultSlowPoll)
+	for waited := time.Duration(0); waited < slowAttach; waited += every {
+		reports, rerr := hostReports(ctx, t, srv.TracerHome())
+		r := reportOf(reports, project)
+		switch {
+		case rerr != nil || r == nil || r.Error != "" || !liveState(unitActive(*r)):
+			return err
+		case r.State == k8s.AttachRunning:
+			return nil
+		case !starting(*r):
+			return err
+		}
+		if waited == 0 {
+			_, _ = fmt.Fprintf(d.e.stdout, "%s: project %s: slow to attach its probes, waiting up to %s more\n",
+				safe(srv.Host), safe(project), slowAttach)
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(every):
+		}
+	}
+	return err
 }
 
 // sudo runs the subcommand of srv's installed tracer through sudo and

@@ -8,6 +8,33 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+### Added
+
+- `deploy -all`, `deploy -at-once N`, `bootstrap -apply` for several
+  hosts, and `add -java` for the flags of a Java project (decisions
+  #82 and #83).
+- An edge says why connections of it are unresolved: no session
+  traces the other end, or they are older than its session (`WHY
+  UNRESOLVED` in `show edges`, `why` in the model; decision #81).
+
+### Changed
+
+- A server without a naming rule is named after the project that
+  traces it, as its client side already was, so one process is one
+  service in the mesh (decision #80). Rules still win. `show services`
+  says `project` under `NAMED`.
+- `deploy`, `ensure`, `collect`, `refresh`, `status` and `bootstrap
+  -apply` work on eight hosts at once; the output stays in host order
+  (decision #82).
+- `deploy` waits up to five minutes more for a session that is slow to
+  attach, in place of calling it failed, and ends with a line that
+  counts the sessions; `status` shows such a session as `starting`.
+- A usage error prints the message and the subcommand's synopsis, not
+  130 lines of usage; `iormeshctl -h` lists the subcommands by task,
+  `help SUBCMD` one's flags, `help all` everything (decision #83).
+- `expand` folds the ports of one address skipped for one reason into
+  one line, and the summary puts all sessions still running in one.
+
 ## [0.6.0] - 2026-12-17
 
 ### Changed

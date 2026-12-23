@@ -19,7 +19,7 @@ const usageSynopsis = `usage:
                  HOST [TRACER-FLAG...]
   iormeshctl rm [-project NAME] [-registry FILE] [-store DIR] [-force] [K8S] HOST|POD
   iormeshctl collect [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [K8S] [HOST|POD...]
-  iormeshctl deploy [-project NAME] [-registry FILE] [-dist DIR] [-key FILE] [-restart]
+  iormeshctl deploy [-project NAME] [-registry FILE] [-dist DIR] [-key FILE] [-restart] [-at-once N]
                     [K8S] [-image IMG] [-selinux-type TYPE] [-selinux-level LEVEL]
                     [-attach-timeout D] (HOST|POD... | -all)
   iormeshctl bootstrap [-apply] [-registry FILE] [-dist DIR] [-key FILE] [-arch ARCH]

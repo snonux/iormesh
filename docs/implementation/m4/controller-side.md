@@ -104,9 +104,11 @@ ssh H sudo -n /opt/iormesh/bin/iormesh status -project shop
   accepts: no entry-owned flag (`-project`, `-pattern`, `-pid`,
   …, possible in a hand-edited registry), no `-out`,
   `-cpuprofile` or `-ready`, `-trace-dir`, `-spool` and `-agent`
-  only at their pinned paths (`internal/cli/confine.go`). Hosts
-  deploy one after the other; a failed host is reported and the
-  next one still deployed, and the command then exits 1.
+  only at their pinned paths (`internal/cli/confine.go`). Up to
+  eight hosts deploy at once (`-at-once`, decision #82), their
+  output in the order they were named (`internal/ctl/hosts.go`); a
+  failed host is reported and the others still deployed, and the
+  command then exits 1.
 - First install on a host has no binary to `upgrade` with — that
   bootstrap is decision #1, `iormeshctl bootstrap` or
   configuration management; deploy stops at the `test -x` with

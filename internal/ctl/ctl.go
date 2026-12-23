@@ -119,6 +119,9 @@ type env struct {
 	// hostsAtOnce in production; zero is one, as in most tests, whose
 	// fakes log one host's calls after the other's.
 	hosts int
+	// slowPoll is how often deploy looks at a session that attaches
+	// slowly (deployer.awaitAttach); zero is defaultSlowPoll.
+	slowPoll time.Duration
 	// ctx is the root context every command runs under (root): Main's
 	// is cancelled by SIGINT or SIGTERM (interruptContext), so a Ctrl-C
 	// ends the command's ssh and kubectl calls and it cleans up and

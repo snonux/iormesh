@@ -233,3 +233,71 @@ func TestAddJava(t *testing.T) {
 		t.Errorf("registry:\n%s", data)
 	}
 }
+
+// slowStart is start's error for a unit still loading its probes when its
+// two minutes were over, as the tracer words it.
+var slowStart = errors.New("exit status 1: iormesh: iormesh-shop.service has not attached after 2m0s; " +
+	"it keeps running (iormesh status, journalctl -u iormesh-shop.service)")
+
+// TestDeploySlowAttach: a session start gave up waiting for is a success
+// once its status says running, the last session's end not being taken for
+// this one's; one that ends instead, or whose tracer reports an error, is
+// start's failure, and so is any other start error, without a look.
+func TestDeploySlowAttach(t *testing.T) {
+	report := func(unit, state string) string {
+		return fmt.Sprintf(`[{"project":"shop","unit_state":%q,"state":%q}]`, unit, state)
+	}
+	for i, tc := range []struct {
+		start   error
+		answers []string
+		code    int
+	}{
+		{slowStart, []string{report("active/running", ""), report("active/running", "ended"),
+			report("active/running", "running")}, exitOK},
+		{slowStart, []string{report("active/running", ""), report("failed/failed", "ended")}, exitError},
+		{slowStart, []string{`[]`}, exitError},
+		{errors.New("exit status 1: boom"), nil, exitError},
+	} {
+		f := newDeployFixture(t)
+		f.e.slowPoll = time.Millisecond
+		f.answers["app2 sudo -n /opt/iormesh/bin/iormesh start"] = reply{err: tc.start}
+		asked := 0
+		f.e.transport = func(host string) (federate.Transport, error) {
+			ft := f.transport(host)
+			ft.respond = func(host string, argv []string) ([]byte, error) {
+				if argv[len(argv)-1] != "-json" {
+					return f.respond(host, argv)
+				}
+				asked++
+				return []byte(tc.answers[min(asked, len(tc.answers))-1]), nil
+			}
+			return ft, nil
+		}
+		code := f.run("deploy", "-dist", f.dist, "app2")
+		if code != tc.code || asked != len(tc.answers) {
+			t.Errorf("case %d: exit %d after %d looks, want %d after %d; stderr %s", i, code, asked, tc.code,
+				len(tc.answers), f.stderr)
+		}
+		if rec, err := loadDeployed(f.record); err != nil || (len(rec["app2"]) == 1) != (tc.code == exitOK) {
+			t.Errorf("case %d: record %v (%v)", i, rec, err)
+		}
+	}
+}
+
+// TestStatusStarting: a live unit without a state of its own yet, also
+// one whose state is still the last session's end, reads "starting".
+func TestStatusStarting(t *testing.T) {
+	f := newDeployFixture(t)
+	f.answers["app1 sudo -n /opt/iormesh/bin/iormesh status -json"] = reply{out: `[
+	 {"project":"shop","unit_state":"active/running","state":""},
+	 {"project":"billing","unit_state":"active/running","state":"ended",
+	  "session":{"end_reason":"stop","operator_stop":true}}]`}
+	f.mustRun(t, "status", "app1")
+	for _, p := range []string{"shop", "billing"} {
+		row := strings.Join(statusLine(f.stdout.String(), "app1", p), " ")
+		if !strings.Contains(row, " starting - ") || !strings.Contains(row, "attaching its probes") ||
+			strings.Contains(row, "operator") {
+			t.Errorf("%s: %q", p, row)
+		}
+	}
+}

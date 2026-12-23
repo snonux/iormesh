@@ -324,7 +324,8 @@
     const bar = el('div', 'toolbar');
     parent.appendChild(bar); parent.appendChild(root);
     const vw = root.clientWidth || 900, vh = root.clientHeight || 600;
-    const k = Math.min(1, vw / Math.max(w, 1), vh / Math.max(h, 1));
+    // 40: the offset on both sides, and a scrollbar the page may still get.
+    const k = Math.min(1, (vw - 40) / Math.max(w, 1), (vh - 40) / Math.max(h, 1));
     const pz = panZoom(root, g, { x: 10, y: 10, k: Math.max(k, 0.1) });
     add(bar, [button('+', function () { pz.zoom(1.25); }), button('−', function () { pz.zoom(0.8); }),
       button('fit', pz.reset), el('span', 'muted', 'drag to pan, wheel to zoom')]);

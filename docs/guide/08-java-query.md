@@ -13,15 +13,17 @@ it (or `mage agentBuild` puts it in `dist/iormesh-agent.jar`),
 you sign it with the tracer (`iormeshctl sign` or `mage sign`,
 [chapter 3](03-release.md)), and `deploy` pushes it to every host
 with a project that uses it, where the tracer installs it as
-`/opt/iormesh/lib/iormesh-agent.jar`. A project uses it when its
-registry entry carries `-spool` and `-agent` after HOST:
+`/opt/iormesh/lib/iormesh-agent.jar`. `add -java` turns it on:
 
 ```sh
-iormeshctl add -project shop -pattern 'java -jar */shop.jar*' app1 \
-    -duration 8h \
-    -spool /opt/iormesh/spool/shop -agent /opt/iormesh/lib/iormesh-agent.jar
+iormeshctl add -project shop -pattern 'java -jar */shop.jar*' -java app1 \
+    -duration 8h
 iormeshctl deploy app1
 ```
+
+It stores the two tracer flags behind it with the entry, `-spool
+/opt/iormesh/spool/shop -agent /opt/iormesh/lib/iormesh-agent.jar`,
+as `list` shows; given after HOST by hand they do the same.
 
 A deployed session may use only that jar and its own project's
 spool, `/opt/iormesh/spool/<project>`. `add` refuses a project
@@ -44,7 +46,7 @@ and restart those JVMs (decision #79).
 The agent needs a home that every JVM's user can reach. On a host
 with another home than `/opt/iormesh`
 ([chapter 4](04-register-bootstrap.md#another-directory-on-a-host)),
-put that directory into the two paths. If it lies in a home
+`-java` puts that directory into the two paths. If it lies in a home
 directory (0700 on Rocky 9), the session refuses JVMs of other
 users: `the JVM's user cannot reach the agent's files: uid 991 is
 shut out by /home/ops (mode 0700)`.
