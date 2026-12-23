@@ -230,8 +230,10 @@ func TestFindMappedTimeNS(t *testing.T) {
 func TestBootMinusMonoRaw(t *testing.T) {
 	const hour = 3600_000_000_000
 	plain := bootMinusMono()
-	defer boottime.SetForTest(boottime.Offset() + hour)()
-	if d := plain - bootMinusMono() - hour; d > 50_000_000 || d < -50_000_000 {
+	// An hour less, not more: Raw stops at 0, so on a machine up for less
+	// than an hour (a CI runner) a larger offset has no raw clock to give.
+	defer boottime.SetForTest(boottime.Offset() - hour)()
+	if d := bootMinusMono() - plain - hour; d > 50_000_000 || d < -50_000_000 {
 		t.Fatalf("offset moved by %d ns more than the hour", d)
 	}
 }
