@@ -11,7 +11,7 @@
       "app": "",
       "argv": [],
       "serves": [
-        "orders.example:8080"
+        "billing"
       ],
       "events": 7,
       "java_events": 0,
@@ -24,7 +24,7 @@
           "role": "server",
           "local": "10.0.2.2:8080",
           "remote": "10.0.1.1:45678",
-          "service": "orders.example:8080",
+          "service": "billing",
           "peer_state": "traced",
           "peers": [
             "shop/app1/java[100]"
@@ -72,7 +72,7 @@
               "path": "/orders/1",
               "status": 200,
               "conn": "34a93de6a0731466",
-              "service": "orders.example:8080",
+              "service": "billing",
               "peers": [
                 "shop/app1/java[100]"
               ]
@@ -84,7 +84,7 @@
               "path": "/orders/2",
               "status": 200,
               "conn": "34a93de6a0731466",
-              "service": "orders.example:8080",
+              "service": "billing",
               "peers": [
                 "shop/app1/java[100]"
               ]
@@ -96,7 +96,7 @@
               "path": "/orders/2",
               "status": 200,
               "conn": "34a93de6a0731466",
-              "service": "orders.example:8080",
+              "service": "billing",
               "peers": [
                 "shop/app1/java[100]"
               ]
@@ -142,7 +142,7 @@
           "role": "client",
           "local": "10.0.1.1:45678",
           "remote": "10.0.2.2:8080",
-          "service": "orders.example:8080",
+          "service": "billing",
           "peer_state": "traced",
           "peers": [
             "billing/app2/java[200]"
@@ -204,7 +204,7 @@
               "path": "/orders/1",
               "status": 200,
               "conn": "34a93de6a0731466",
-              "service": "orders.example:8080",
+              "service": "billing",
               "peers": [
                 "billing/app2/java[200]"
               ]
@@ -216,7 +216,7 @@
               "path": "/orders/2",
               "status": 200,
               "conn": "34a93de6a0731466",
-              "service": "orders.example:8080",
+              "service": "billing",
               "peers": [
                 "billing/app2/java[200]"
               ]
@@ -228,7 +228,7 @@
               "path": "/orders/2",
               "status": 200,
               "conn": "34a93de6a0731466",
-              "service": "orders.example:8080",
+              "service": "billing",
               "peers": [
                 "billing/app2/java[200]"
               ]

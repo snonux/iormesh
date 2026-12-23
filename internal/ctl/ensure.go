@@ -79,8 +79,8 @@ func ensureCommand(args []string, e env) error {
 	fs.Var(&projects, "project", "ensure only this project (repeatable; default: every project)")
 	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	store := fs.String("store", "", "local trace store (default ~/.iormesh/store)")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	r, err := loadRegistry(*regPath, e)
 	if err != nil {
@@ -106,9 +106,9 @@ func ensureCommand(args []string, e env) error {
 	return ensurer{e: e, r: r, regPath: *regPath, c: c}.all(e.root(), targets)
 }
 
-// all ensures every target in turn — a host (host) or a pod entry
+// all ensures every target, several hosts at once (eachTarget) — a host (host) or a pod entry
 // (podEntry, ensure_pods.go) — each under its own deadline
-// (env.onHost), so a target that stalls is reported and the next still
+// (env.onHost), so a target that stalls is reported and the others still
 // ensured; the command then fails naming the failed targets. Ensure
 // collects from every host it handles, so the controller's rsync is
 // checked first (fetchReady), before a tracer is started or restarted;
@@ -130,22 +130,23 @@ func (en ensurer) all(ctx context.Context, targets []collectTarget) error {
 		return err
 	}
 	en.hostIDs = ids.ids
-	var failed []string
-	for _, tg := range targets {
-		err := en.e.onHost(ctx, func(ctx context.Context) error {
+	failed := eachTarget(en.e, targets, func(e env, tg collectTarget) bool {
+		he := en
+		he.e, he.c.e = e, e
+		err := e.onHost(ctx, func(ctx context.Context) error {
 			switch {
 			case tg.pod != nil:
-				return en.podEntry(ctx, tg)
+				return he.podEntry(ctx, tg)
 			case slices.Contains(ids.refused, tg.host):
-				return en.collectOnly(ctx, tg)
+				return he.collectOnly(ctx, tg)
 			}
-			return en.host(ctx, tg)
+			return he.host(ctx, tg)
 		})
 		if err != nil {
-			_, _ = fmt.Fprintf(en.e.stderr, "iormeshctl: %s: %s\n", safe(tg.host), errLines(err))
-			failed = append(failed, tg.host)
+			_, _ = fmt.Fprintf(e.stderr, "iormeshctl: %s: %s\n", safe(tg.host), errLines(err))
 		}
-	}
+		return err == nil
+	})
 	return ensureOutcome(failed, ids, len(targets))
 }
 

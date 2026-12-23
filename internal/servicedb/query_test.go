@@ -19,17 +19,17 @@ func TestEndpoints(t *testing.T) {
 		t.Fatal(err)
 	}
 	orders, inventory := schema.AppNodeID("shop", "orders"), schema.AppNodeID("inv", "inventory")
-	want := []Endpoint{
-		{IP: "10.0.0.2", Port: 8443, Conns: 1, Unresolved: 1, First: wall0 + 70, Last: wall0 + 70,
-			Clients: []string{Untraced}, ServerApps: []string{inventory}},
-		{IP: "127.0.0.1", Port: 9000, Host: "hA", Conns: 1, TLS: "plain", First: wall0 + 50, Last: wall0 + 560,
-			Clients: []string{"curl"}, ServerApps: []string{orders},
-			Requests: []EndpointRequest{{"GET", "/orders", 1}}},
+	want := []Endpoint{ // the one no session serves first: only it has no name
 		{IP: "203.0.113.9", Port: 5432, Conns: 1, Unresolved: 1, First: wall0 + 40, Last: wall0 + 40,
-			Clients: []string{orders}},
-		{Hostname: "inventory.svc", IP: "10.0.0.2", Port: 8443, Conns: 1, TLS: "tls",
-			First: wall0 + 10, Last: wall0 + 535, Clients: []string{orders},
-			ServerApps: []string{inventory}, Requests: []EndpointRequest{{"GET", "/items", 2}}},
+			Clients: []string{"shop"}},
+		{IP: "10.0.0.2", Port: 8443, Default: "inv", Conns: 1, Unresolved: 1, First: wall0 + 70, Last: wall0 + 70,
+			Clients: []string{Untraced}, Servers: []Program{{"inv", inventory}}},
+		{IP: "127.0.0.1", Port: 9000, Host: "hA", Default: "shop", Conns: 1, TLS: "plain", First: wall0 + 50,
+			Last: wall0 + 560, Clients: []string{"curl"}, Servers: []Program{{"shop", orders}},
+			Requests: []EndpointRequest{{"GET", "/orders", 1}}},
+		{Hostname: "inventory.svc", IP: "10.0.0.2", Port: 8443, Default: "inv", Conns: 1, TLS: "tls",
+			First: wall0 + 10, Last: wall0 + 535, Clients: []string{"shop"},
+			Servers: []Program{{"inv", inventory}}, Requests: []EndpointRequest{{"GET", "/items", 2}}},
 	}
 	if !reflect.DeepEqual(eps, want) {
 		t.Errorf("endpoints:\n got %+v\nwant %+v", eps, want)
@@ -80,7 +80,7 @@ func TestFilterHosts(t *testing.T) {
 		want []string
 	}{
 		"hB":         {Filter{Hosts: []string{"hB"}}, []string{"/10.0.0.2", "inventory.svc/10.0.0.2"}},
-		"hA":         {Filter{Hosts: []string{"hA"}}, []string{"/127.0.0.1", "/203.0.113.9", "inventory.svc/10.0.0.2"}},
+		"hA":         {Filter{Hosts: []string{"hA"}}, []string{"/203.0.113.9", "/127.0.0.1", "inventory.svc/10.0.0.2"}},
 		"shop on hB": {Filter{Project: "shop", Hosts: []string{"hB"}}, []string{"inventory.svc/10.0.0.2"}},
 		"nosuch":     {Filter{Hosts: []string{"nosuch"}}, nil},
 	} {
@@ -117,9 +117,10 @@ func TestInteractions(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []Interaction{
-		{From: Untraced, To: "inventory", Conns: 1, Unresolved: 1, First: wall0 + 70, Last: wall0 + 70},
+		{From: Untraced, To: "inventory", Conns: 1, Unresolved: 1, First: wall0 + 70, Last: wall0 + 70, LastUnresolved: wall0 + 70},
 		{From: "curl", To: "orders", Conns: 1, First: wall0 + 50, Last: wall0 + 560},
-		{From: "orders", To: "203.0.113.9:5432", Conns: 1, Unresolved: 1, First: wall0 + 40, Last: wall0 + 40},
+		{From: "orders", To: "203.0.113.9:5432", Conns: 1, Unresolved: 1, First: wall0 + 40, Last: wall0 + 40,
+			LastUnresolved: wall0 + 40},
 		{From: "orders", To: "inventory", Conns: 1, First: wall0 + 10, Last: wall0 + 535},
 	}
 	if !reflect.DeepEqual(got, want) {
@@ -127,9 +128,10 @@ func TestInteractions(t *testing.T) {
 	}
 }
 
-// TestInteractionsUnnamedClient: an app whose endpoints are not all
-// named the same keeps its app id rather than a guessed name.
-func TestInteractionsUnnamedClient(t *testing.T) {
+// TestInteractionsUnruled: without a rule a program goes by its project,
+// as client and as server alike, so "shop" that serves curl is the "shop"
+// that calls inv; a process that is no program's keeps its process name.
+func TestInteractionsUnruled(t *testing.T) {
 	ctx := context.Background()
 	d, _ := openTemp(t)
 	importSnap(t, d, observeMesh(t))
@@ -137,12 +139,11 @@ func TestInteractionsUnnamedClient(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	orders := schema.AppNodeID("shop", "orders")
-	var froms []string
+	var edges []string
 	for _, in := range got {
-		froms = append(froms, in.From)
+		edges = append(edges, in.From+" -> "+in.To)
 	}
-	if want := []string{orders, orders, "curl"}; !reflect.DeepEqual(froms, want) {
-		t.Errorf("clients %v, want %v", froms, want)
+	if want := []string{"curl -> shop", "shop -> 203.0.113.9:5432", "shop -> inv"}; !reflect.DeepEqual(edges, want) {
+		t.Errorf("edges %v, want %v", edges, want)
 	}
 }

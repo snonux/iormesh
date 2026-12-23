@@ -52,7 +52,7 @@ func TestLocalEndpointsPerHost(t *testing.T) {
 	for _, e := range eps {
 		got = append(got, row{e.Host, e.IP, e.Port, e.Conns, e.Clients})
 	}
-	orders, billing := schema.AppNodeID("p", "orders"), schema.AppNodeID("p", "billing")
+	orders, billing := "p/orders", "p/billing" // two apps in one project
 	want := []row{
 		{"", "10.0.0.9", 443, 2, []string{billing, orders}},
 		{"hostA", "127.0.0.1", 5432, 1, []string{orders}},
@@ -72,7 +72,7 @@ func TestLocalEndpointsPerHost(t *testing.T) {
 		from[in.To] = append(from[in.To], in.From)
 	}
 	for to, clients := range from {
-		if len(clients) > 1 && to != "10.0.0.9:443" {
+		if len(clients) > 1 && to != "p/api" {
 			t.Errorf("target %q shared by %v: one host's local service drawn as another's", to, clients)
 		}
 	}

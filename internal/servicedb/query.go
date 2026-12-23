@@ -50,15 +50,18 @@ type Endpoint struct {
 	// running a local service on 127.0.0.1:5432 are two endpoints.
 	Host        string
 	Service     string // "" when no rule names it
+	Default     string // its name without a rule (decision #80), "" for none
 	Conns       int64  // connections seen
 	Unresolved  int64  // of which the far end stayed unresolved
 	TLS         string // "tls", "plain", "mixed" or "" (unknown)
 	First, Last uint64 // wall ns
 	Clients     []string
-	// ServerApps are the traced apps that accepted these connections:
+	// Servers are the traced programs that accepted these connections:
 	// what lets a client be named after the service it serves too.
-	ServerApps []string
-	Requests   []EndpointRequest
+	Servers  []Program
+	Requests []EndpointRequest
+	// clients are Clients as the rows tell them, until they are named.
+	clients []client
 }
 
 // EndpointRequest counts one method and path at an endpoint.
@@ -67,15 +70,16 @@ type EndpointRequest struct {
 	Count        int64
 }
 
-// Label is the endpoint's display name: its service, else
+// Label is the endpoint's display name: its service, else its default
+// name (the project that traces its server, decision #80), else
 // hostname:port, else ip:port; the unnamed forms of a host-scoped
 // endpoint (a loopback or link-local IP) end in "@host", so two hosts'
 // 127.0.0.1:5432 stay two nodes of the interaction graph, which keys by
-// label. A service name is the rules' choice and stands alone.
-func (e Endpoint) Label() string {
-	if e.Service != "" {
-		return e.Service
-	}
+// label. A service name is the operator's choice and stands alone.
+func (e Endpoint) Label() string { return cmp.Or(e.Service, e.Default, e.Address()) }
+
+// Address is the endpoint's Label without its names.
+func (e Endpoint) Address() string {
 	at := ""
 	if e.Host != "" {
 		at = "@" + e.Host
@@ -90,8 +94,8 @@ func (e Endpoint) Label() string {
 }
 
 // Endpoints lists the observed endpoints — unnamed ones first, the ones
-// a human still has to name (docs/milestones.md M4), then by hostname, IP and
-// port. Connections whose anchor had no role name no endpoint and are left
+// a human still has to name (docs/milestones.md M4), then those named after
+// their project, then the rules', each by hostname, IP and port. Connections whose anchor had no role name no endpoint and are left
 // out.
 func (d *DB) Endpoints(ctx context.Context, f Filter) ([]Endpoint, error) {
 	rules, err := d.Rules(ctx)
@@ -102,8 +106,13 @@ func (d *DB) Endpoints(ctx context.Context, f Filter) ([]Endpoint, error) {
 	if err != nil {
 		return nil, err
 	}
+	progs, err := d.programs(ctx)
+	if err != nil {
+		return nil, err
+	}
 	byKey := map[epKey]*Endpoint{}
 	for i := range eps {
+		eps[i].Default = progs.endpoint(addrKey{eps[i].IP, eps[i].Port, eps[i].Host})
 		eps[i].Service = resolve(rules, eps[i].Hostname, eps[i].IP, eps[i].Port)
 		byKey[keyOf(eps[i])] = &eps[i]
 	}
@@ -113,10 +122,46 @@ func (d *DB) Endpoints(ctx context.Context, f Filter) ([]Endpoint, error) {
 	if err := d.endpointRequests(ctx, f, byKey); err != nil {
 		return nil, err
 	}
+	names := progs.names(eps)
+	for i := range eps {
+		eps[i].nameClients(names)
+	}
 	slices.SortStableFunc(eps, func(a, b Endpoint) int {
-		return cmp.Compare(btoi(a.Service != ""), btoi(b.Service != ""))
+		return cmp.Compare(a.namedBy(), b.namedBy())
 	})
 	return eps, nil
+}
+
+// namedBy orders the endpoints by who named them: nobody, the project, a
+// rule.
+func (e Endpoint) namedBy() int {
+	switch {
+	case e.Service != "":
+		return 2
+	case e.Default != "":
+		return 1
+	}
+	return 0
+}
+
+// nameClients turns the endpoint's client programs into their names.
+func (e *Endpoint) nameClients(names Names) {
+	e.Clients = nil
+	for _, c := range e.clients {
+		e.Clients = addSorted(e.Clients, c.name(names))
+	}
+	e.clients = nil
+}
+
+// client is one connection's client end as a row tells it; host is ""
+// when only the server end was traced.
+type client struct{ host, project, app, comm string }
+
+func (c client) name(names Names) string {
+	if c.host == "" {
+		return Untraced
+	}
+	return names.Of(c.project, c.app, c.comm)
 }
 
 // epKey identifies an endpoint row: hostname, IP and port, plus the
@@ -219,14 +264,13 @@ func tlsLabel(lo, hi sql.NullInt64) string {
 	return "mixed"
 }
 
-// endpointLists fills each endpoint's clients and server apps, sorted.
+// endpointLists fills each endpoint's clients (named later, nameClients)
+// and its server programs, sorted.
 func (d *DB) endpointLists(ctx context.Context, f Filter, byKey map[epKey]*Endpoint) error {
 	rows, err := d.db.QueryContext(ctx, `SELECT DISTINCT hostname, ip, port, `+endpointHostSQL+`,
-		CASE WHEN client_host = '' THEN '`+Untraced+`'
-			ELSE COALESCE(NULLIF(client_app, ''), client_comm, '') END,
-		COALESCE(NULLIF(server_app, ''), '')
+		client_host, client_project, client_app, client_comm, server_host, server_project, server_app
 		FROM conn WHERE role <> 'unknown' AND ip <> '' AND `+projectClause+`
-		ORDER BY 1, 2, 3, 4, 5, 6`, f.args()...)
+		ORDER BY server_project, server_app`, f.args()...)
 	if err != nil {
 		return fmt.Errorf("servicedb: %w", err)
 	}
@@ -234,14 +278,19 @@ func (d *DB) endpointLists(ctx context.Context, f Filter, byKey map[epKey]*Endpo
 	for rows.Next() {
 		var k epKey
 		var port int64
-		var client, server string
-		if err := rows.Scan(&k.hostname, &k.ip, &port, &k.host, &client, &server); err != nil {
+		var c client
+		var serverHost string
+		var g Program
+		if err := rows.Scan(&k.hostname, &k.ip, &port, &k.host, &c.host, &c.project, &c.app, &c.comm,
+			&serverHost, &g.Project, &g.App); err != nil {
 			return fmt.Errorf("servicedb: %w", err)
 		}
 		k.port = uint16(port)
 		if e := byKey[k]; e != nil {
-			e.Clients = addSorted(e.Clients, client)
-			e.ServerApps = addSorted(e.ServerApps, server)
+			e.clients = append(e.clients, c)
+			if serverHost != "" && !slices.Contains(e.Servers, g) {
+				e.Servers = append(e.Servers, g)
+			}
 		}
 	}
 	return rows.Err()
@@ -309,11 +358,4 @@ func addSorted(set []string, s string) []string {
 		return set
 	}
 	return slices.Insert(set, i, s)
-}
-
-func btoi(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }

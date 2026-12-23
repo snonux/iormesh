@@ -542,7 +542,7 @@
   function serviceDetail(d, i) {
     const s = arr(M.services)[i];
     if (!s) { return add(d, el('p', 'empty', 'no such service')); }
-    add(d, [el('h2', '', s.name), kv([['named', s.named ? 'yes (naming rule)' : 'no'], ['TLS', s.tls || 'unknown'],
+    add(d, [el('h2', '', s.name), kv([['named', s.named ? 'yes (naming rule)' : s.by_project ? 'after its project' : 'no'], ['TLS', s.tls || 'unknown'],
       ['connections', String(s.conns)], ['unresolved', String(s.unresolved)], ['requests', String(s.requests)],
       ['hosts', hostsOfService(s.name).join(', ')]])]);
     add(d, [el('h3', '', 'endpoints'), list(arr(s.endpoints).map(function (e) { return e; }))]);
@@ -574,7 +574,7 @@
     add(d, el('p', '', ['follow: ', fi >= 0 ? link(['mesh', 'svc', fi], 'client ' + e.from) : 'client ' + e.from,
       ' → ', ti >= 0 ? link(['mesh', 'svc', ti], 'server ' + e.to) : 'server ' + e.to]));
     if (e.state !== 'fused') {
-      add(d, el('p', 'warn', 'part of this edge is unresolved: the far end was not traced (iormeshctl expand)'));
+      add(d, el('p', 'warn', e.unresolved + ' of ' + e.conns + ' connections are unresolved: ' + (e.why || 'the far end was not traced (iormeshctl expand)')));
     }
     add(d, [el('h3', '', 'hops on this edge'), list(hopLinks(e))]);
   }

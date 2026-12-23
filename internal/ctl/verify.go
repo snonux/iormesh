@@ -39,8 +39,8 @@ func pinnedKey(path string, e env) (minisign.PublicKey, error) {
 func verifyCommand(args []string, e env) error {
 	fs := newFlagSet("verify", e.stderr)
 	keyPath := fs.String("key", "", "pinned minisign public key (default ~/.iormesh/"+keyFileName+")")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() == 0 {
 		return fmt.Errorf("%w: verify takes one or more FILEs", errUsage)

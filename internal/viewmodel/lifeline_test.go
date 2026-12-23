@@ -14,7 +14,7 @@ import (
 // stories builds r's conversations and thread stories with an empty
 // namer.
 func stories(r *Recorder) ([]Conversation, []ThreadStory) {
-	return r.conversations(newNamer(schema.Graph{}, nil, nil))
+	return r.conversations(newNamer(schema.Graph{}, nil, nil, nil))
 }
 
 // TestCarrierLifeline: a virtual thread's request, named by its carrier
@@ -156,7 +156,7 @@ func TestProcessesProjection(t *testing.T) {
 			Conns: []report.Conn{{ID: "m-c1", FD: 5, Role: report.RoleClient},
 				{ID: "m-c1", FD: 6, Role: report.RoleServer}}},
 	}}
-	ps, more := processes(r, newNamer(schema.Graph{}, nil, nil), nil)
+	ps, more := processes(r, newNamer(schema.Graph{}, nil, nil, nil), nil)
 	if len(ps) != 2 || more != 3 || ps[0].Incarnations != 2 || ps[1].Service != "pid 7" {
 		t.Fatalf("processes: %+v, %d more", ps, more)
 	}

@@ -26,6 +26,8 @@ type Input struct {
 	Ignored      []string
 	Endpoints    []servicedb.Endpoint
 	Interactions []servicedb.Interaction
+	// Names are the traced programs' service names (servicedb.DB.Names).
+	Names servicedb.Names
 	// Observations are this build's connections as servicedb.Observe saw
 	// them: what names a conversation's endpoints. Conversations is the
 	// build's recording, planned and read (Recorder); nil for none.
@@ -66,9 +68,9 @@ func New(in Input) Model {
 	}
 	m.Health.Ignored = slices.Sorted(slices.Values(in.Ignored))
 	m.Services = services(in.Endpoints, in.Interactions)
-	m.Edges = edges(in.Interactions)
+	m.Edges = edges(in.Interactions, newWhys(m.Health.Sessions, in.Endpoints))
 	m.Conversations, m.Threads = []Conversation{}, []ThreadStory{}
-	n := newNamer(in.Merge.Graph, in.Observations, in.Endpoints)
+	n := newNamer(in.Merge.Graph, in.Observations, in.Endpoints, in.Names)
 	if r := in.Conversations; r != nil {
 		m.Conversations, m.Threads = r.conversations(n)
 		m.MoreConversations, m.Health.RequestsCut = r.more, r.cut
@@ -77,7 +79,7 @@ func New(in Input) Model {
 	if in.Report != nil {
 		m.Untracked = in.Report.Untracked
 	}
-	m.Routes, m.Health.RouteFlags = routes(in.Routes, in.Observations, in.Merge.Conns, in.Endpoints,
+	m.Routes, m.Health.RouteFlags = routes(in.Routes, in.Observations, in.Merge.Conns, in.Names,
 		tracedHosts(in.Tally, in.Observations))
 	return m
 }
@@ -127,9 +129,11 @@ func services(eps []servicedb.Endpoint, ins []servicedb.Interaction) []Service {
 		name := e.Label()
 		s := byName[name]
 		if s == nil {
-			s = &Service{Name: name, Named: e.Service != "", TLS: e.TLS}
+			s = &Service{Name: name, TLS: e.TLS}
 			byName[name], paths[name] = s, map[[2]string]int64{}
 		}
+		s.Named = s.Named || e.Service != ""
+		s.ByProject = !s.Named && e.Default != ""
 		s.Endpoints = append(s.Endpoints, endpointString(e))
 		s.Conns += e.Conns
 		s.Unresolved += e.Unresolved
@@ -172,8 +176,8 @@ func topPaths(counts map[[2]string]int64) ([]PathStat, int) {
 }
 
 // edges turns the database's interactions (sorted by From, To) into
-// edges with a state.
-func edges(ins []servicedb.Interaction) []Edge {
+// edges with a state and, for unresolved connections, the reason.
+func edges(ins []servicedb.Interaction, w whys) []Edge {
 	out := make([]Edge, 0, len(ins))
 	for _, in := range ins {
 		state := StateMixed
@@ -184,17 +188,17 @@ func edges(ins []servicedb.Interaction) []Edge {
 			state = StateUnresolved
 		}
 		out = append(out, Edge{From: in.From, To: in.To, State: state, Conns: in.Conns,
-			Unresolved: in.Unresolved, First: wallTime(in.First), Last: wallTime(in.Last)})
+			Unresolved: in.Unresolved, First: wallTime(in.First), Last: wallTime(in.Last),
+			Why: w.of(in)})
 	}
 	return out
 }
 
 // endpointString is hostname:port when the endpoint has a name, else
 // ip:port (IPv6 bracketed), ending in "@host" for a loopback or
-// link-local endpoint: the endpoint's Label without its service.
+// link-local endpoint: the endpoint's Label without its names.
 func endpointString(e servicedb.Endpoint) string {
-	e.Service = ""
-	return e.Label()
+	return e.Address()
 }
 
 // mergeTLS combines two TLS labels: unknown yields to known, and two

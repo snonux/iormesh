@@ -84,8 +84,8 @@ func statusCommand(args []string, e env) error {
 	fs.Var(&projects, "project", "report only this project (repeatable; default: every project)")
 	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	kf := addK8sFlags(fs, false)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	r, err := loadRegistry(*regPath, e)
 	if err != nil {
@@ -99,10 +99,11 @@ func statusCommand(args []string, e env) error {
 		_, err := fmt.Fprintln(e.stdout, "no hosts or pods registered")
 		return err
 	}
+	asked := make([][]statusRow, len(targets))
+	e.eachHost(len(targets), func(i int, e env) { asked[i] = targetStatus(e, targets[i], len(projects) == 0) })
 	var rows []statusRow
 	failed := 0
-	for _, tg := range targets {
-		tr := targetStatus(e, tg, len(projects) == 0)
+	for _, tr := range asked {
 		if slices.ContainsFunc(tr, func(r statusRow) bool { return r.failed }) {
 			failed++
 		}

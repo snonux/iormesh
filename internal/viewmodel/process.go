@@ -45,8 +45,8 @@ type Process struct {
 	// JSON when empty.
 	ContainerID string `json:"container_id,omitempty"`
 	Container   string `json:"container,omitempty"`
-	// Service is its name on the conversations' lifelines: the service
-	// its app serves, else the app, else the comm (namer.process).
+	// Service is its name on the conversations' lifelines: its
+	// program's name, else the app, else the comm (namer.process).
 	Service     string       `json:"service"`
 	Serves      []string     `json:"serves"`
 	Events      uint64       `json:"events"`
@@ -120,7 +120,7 @@ func processes(r *report.Report, n namer, containers map[string]map[string]strin
 		out = append(out, Process{ID: p.ID, Project: p.Project, Host: p.Host, FQDN: p.FQDN, PID: p.PID,
 			Incarnation: p.Incarnation, Incarnations: incs[key], Comm: p.Comm,
 			App: p.App, ContainerID: p.ContainerID, Container: containerName(containers, p.Host, p.ContainerID),
-			Service: n.processID(p.ID, p.PID), Serves: nonNil(p.Serves), Events: p.Events,
+			Service: n.processID(p.Project, p.ID, p.PID), Serves: nonNil(p.Serves), Events: p.Events,
 			JavaEvents: p.JavaEvents, Threads: procThreads(p.Threads), MoreThreads: p.MoreThreads,
 			Files: procFiles(p.Files), MoreFiles: p.MoreFiles, Sockets: procSockets(p.Conns),
 			MoreSockets: p.MoreConns})

@@ -1,9 +1,9 @@
 // Package ctl implements iormeshctl, the controller (docs/milestones.md M4).
 // Its usage text lives in one place, the constants of usage.go that usage()
-// prints (`iormeshctl -h`), held to every subcommand and flag by
+// prints (`iormeshctl help all`), held to every subcommand and flag by
 // TestUsageNamesEverySubcommandAndFlag; this comment does not repeat it,
 // so the two cannot drift apart (task 2l4). `SUBCMD -h` prints only that
-// subcommand's flags and exits 0 (task vh4).
+// subcommand's synopsis and flags and exits 0 (help.go, decision #83).
 //
 // K8S is -context CTX and -namespace NS, and POD a registry pods: entry's
 // reference, <cluster>/<namespace>/<pod or selector>: deploy, collect,
@@ -115,6 +115,10 @@ type env struct {
 	// hostTimeout bounds everything one command does on one host
 	// (onHost); zero is defaultHostTimeout. Tests shorten it.
 	hostTimeout time.Duration
+	// hosts is how many hosts a command works on at once (eachHost):
+	// hostsAtOnce in production; zero is one, as in most tests, whose
+	// fakes log one host's calls after the other's.
+	hosts int
 	// ctx is the root context every command runs under (root): Main's
 	// is cancelled by SIGINT or SIGTERM (interruptContext), so a Ctrl-C
 	// ends the command's ssh and kubectl calls and it cleans up and
@@ -148,7 +152,7 @@ func defaultEnv(stdout, stderr io.Writer) env {
 	return env{stdout: stdout, stderr: stderr, registry: federate.DefaultRegistryPath,
 		servicedb: servicedb.DefaultPath, releaseKey: defaultKeyPath, deployed: defaultDeployedPath,
 		traces: defaultStorePath, builds: defaultBuildsPath, transport: sshTransport,
-		rsync:  federate.CheckFetchRsync,
+		rsync: federate.CheckFetchRsync, hosts: hostsAtOnce,
 		opener: systemOpener, terminal: stdioIsTerminal, tui: tui.Run}
 }
 
@@ -247,7 +251,7 @@ var commands = map[string]func([]string, env) error{
 
 func run(args []string, e env) int {
 	if len(args) == 0 {
-		usage(e.stderr)
+		_, _ = fmt.Fprint(e.stderr, usageOverview)
 		return exitUsage
 	}
 	switch args[0] {
@@ -255,14 +259,13 @@ func run(args []string, e env) int {
 		_, _ = fmt.Fprintln(e.stdout, "iormeshctl", safe(version.Stamped())) // keeps version.Stamp linked in
 		return exitOK
 	case "help", "-h", "--help":
-		usage(e.stdout)
-		return exitOK
+		return help(args[1:], e)
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {
-		return exitCodeOf(fmt.Errorf("%w: unknown subcommand %q", errUsage, args[0]), e.stderr)
+		return exitCodeOf(fmt.Errorf("%w: unknown subcommand %q", errUsage, args[0]), nil, e.stderr)
 	}
-	return exitCodeOf(interrupted(e.root(), cmd(args[1:], e)), e.stderr)
+	return exitCodeOf(interrupted(e.root(), cmd(args[1:], e)), args, e.stderr)
 }
 
 // interrupted marks a command's failure as the interrupt's once the
@@ -280,13 +283,16 @@ func interrupted(ctx context.Context, err error) error {
 // help, so flag.ErrHelp exits 0 with nothing added — no "flag: help
 // requested" line, no full usage. Every flag parse wraps its error with
 // %w for this.
-func exitCodeOf(err error, stderr io.Writer) int {
+//
+// args is the command line, whose subcommand's synopsis follows a usage
+// error (usageHint); nil when it names none.
+func exitCodeOf(err error, args []string, stderr io.Writer) int {
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		return exitOK
 	case errors.Is(err, errUsage):
 		_, _ = fmt.Fprintf(stderr, "iormeshctl: %s\n", errText(err))
-		usage(stderr)
+		usageHint(stderr, args)
 		return exitUsage
 	case errors.Is(err, ctlhome.ErrOldFiles): // its lines are commands to paste
 		_, _ = fmt.Fprintf(stderr, "iormeshctl: %s\n", errLines(err))

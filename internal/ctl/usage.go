@@ -5,8 +5,7 @@ import (
 	"io"
 )
 
-// The full usage text iormeshctl prints for -h, help, no arguments and a
-// command-line error, held to every subcommand and flag by
+// The full usage text iormeshctl help all prints, held to every subcommand and flag by
 // TestUsageNamesEverySubcommandAndFlag. It is data, not code: four
 // constants, one per section, so usage stays a one-line function (task
 // qk4). They are constants, not an embedded file, because
@@ -16,15 +15,15 @@ import (
 
 // usageSynopsis is the one-line synopsis of each subcommand.
 const usageSynopsis = `usage:
-  iormeshctl add -project NAME (-pattern GLOB | -listen-port N) [-home DIR] [-registry FILE]
+  iormeshctl add -project NAME (-pattern GLOB | -listen-port N) [-java] [-home DIR] [-registry FILE]
                  HOST [TRACER-FLAG...]
   iormeshctl rm [-project NAME] [-registry FILE] [-store DIR] [-force] [K8S] HOST|POD
   iormeshctl collect [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [K8S] [HOST|POD...]
   iormeshctl deploy [-project NAME] [-registry FILE] [-dist DIR] [-key FILE] [-restart]
                     [K8S] [-image IMG] [-selinux-type TYPE] [-selinux-level LEVEL]
-                    [-attach-timeout D] HOST|POD...
+                    [-attach-timeout D] (HOST|POD... | -all)
   iormeshctl bootstrap [-apply] [-registry FILE] [-dist DIR] [-key FILE] [-arch ARCH]
-                       HOST
+                       HOST...
   iormeshctl status [-project NAME]... [-registry FILE] [K8S] [HOST|POD...]
   iormeshctl ensure [-project NAME]... [-registry FILE] [-store DIR] [HOST|POD...]
   iormeshctl list [-registry FILE]
@@ -72,11 +71,14 @@ build outputs builds/ (<project>[+<project>...]/graph.json, model.json,
 report.json and sites/<run>/index.html, one site folder per run, kept until
 deleted). The flags win over it. dist/ defaults to ./dist. add -home names
 the directory that holds everything of the tracer on that host (default
-/opt/iormesh); IORMESH_HOME does not change it. open prints the newest site's
+/opt/iormesh); IORMESH_HOME does not change it. add -java turns on the
+Java agent: it adds the -spool and -agent a project needs, in that home.
+open prints the newest site's
 path and opens it with xdg-open (open on macOS) when there is one.
 deploy only upgrades a tracer already installed on the host
-(docs/decisions.md #1); bootstrap is the first install of a registered
-host: it prints the exact steps (for -arch, default amd64) and contacts
+(docs/decisions.md #1); deploy -all takes every registered
+host and pod entry. bootstrap is the first install of registered
+hosts: it prints the exact steps (for -arch, default amd64) and contacts
 nothing, or with -apply runs them over ssh with sudo -n. iormeshctl needs
 the SSH user to have sudo without a password on every host, and never
 creates, changes or removes a sudoers file (docs/decisions.md #78). sign

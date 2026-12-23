@@ -55,7 +55,7 @@ func record(bounds []federate.ClockBound, evs []*schema.Event, files []*schema.E
 
 // convs builds r's conversations with an empty namer.
 func convs(r *Recorder) []Conversation {
-	cs, _ := r.conversations(newNamer(schema.Graph{}, nil, nil))
+	cs, _ := r.conversations(newNamer(schema.Graph{}, nil, nil, nil))
 	return cs
 }
 

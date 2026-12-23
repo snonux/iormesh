@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
 	"git.buetow.org/iormesh/internal/expand"
 	"git.buetow.org/iormesh/internal/federate"
@@ -78,7 +79,7 @@ func applyExpansion(ctx context.Context, e env, f expandFlags, x expansion) erro
 		_, _ = fmt.Fprintf(e.stdout, "enrolled %s hop %d project %s listen-port %d%s (%s)\n", safe(n.Server.Host),
 			n.Server.Hop, safe(p.Name), p.Target.ListenPort, safe(inheritedText(p.Flags)), safe(x.regPath))
 	}
-	a := &applier{d: d, known: maps.Clone(x.hostIDs)}
+	a := &applier{known: maps.Clone(x.hostIDs)}
 	deployErr := d.all(ctx, servers, recPath, a.host)
 	if err := a.unregisterDuplicates(&x.reg, x.regPath); err != nil {
 		return errors.Join(deployErr, err)
@@ -104,7 +105,8 @@ func inheritedText(flags []string) string {
 // applier deploys to newly enrolled hosts, refusing a machine the store
 // already traces.
 type applier struct {
-	d deployer
+	// mu guards the fields below: the hosts are deployed to at once.
+	mu sync.Mutex
 	// known maps host_ids the store holds to their directories.
 	known map[string]string
 	// dups are the enrolled hosts found to be known machines.
@@ -117,11 +119,13 @@ type applier struct {
 // host runs check, then deploy's steps on srv, and records why a host
 // failed: a duplicate is unregistered again, any other failure stays
 // registered for a retry.
-func (a *applier) host(ctx context.Context, srv federate.Server) error {
-	err := a.check(ctx, srv)
+func (a *applier) host(ctx context.Context, d deployer, srv federate.Server) error {
+	err := a.check(ctx, d.e, srv)
 	if err == nil {
-		err = a.d.host(ctx, srv)
+		err = d.host(ctx, srv)
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	switch {
 	case err == nil, slices.Contains(a.dups, srv.Host):
 	case isHostKeyFailure(err):
@@ -151,8 +155,8 @@ func isHostKeyFailure(err error) bool {
 // round is deployed to once. A clone of a known machine (decision #77)
 // is refused the same way (knownMachine): the hostname would tell it
 // apart, but expansion leaves identities to deploy.
-func (a *applier) check(ctx context.Context, srv federate.Server) error {
-	t, err := a.d.e.transport(srv.Host)
+func (a *applier) check(ctx context.Context, e env, srv federate.Server) error {
+	t, err := e.transport(srv.Host)
 	if err != nil {
 		return err
 	}
@@ -164,6 +168,8 @@ func (a *applier) check(ctx context.Context, srv federate.Server) error {
 	if id == "" {
 		return errors.New("machine id: /etc/machine-id is empty, nothing deployed")
 	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	if dir, ok := a.knownMachine(id); ok {
 		a.dups = append(a.dups, srv.Host)
 		return fmt.Errorf("same machine as %s, or a clone of it (machine-id %s): unregistered again, "+
