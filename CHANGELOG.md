@@ -18,6 +18,11 @@ decisions; this file only summarises.
 - A `-pattern` session no longer traces the `sudo … iormesh start`
   command that started it, whose command line names the pattern.
   It showed up as a process of the application.
+- The Java agent loads into a JVM that has only just started. The
+  tracer asked too early and gave up on the first refusal, which
+  left a JVM started during a `-pattern -agent` session without
+  Java attribution now and then, most often with JDK 25. It now
+  waits for the JVM's start to end.
 - A UDP flow ends when `dup2` or `dup3` puts another file on its
   descriptor, as it does on a `close`.
 - In `iormeshctl tui`, `esc` brings back the conversation, the
