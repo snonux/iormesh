@@ -370,39 +370,83 @@ func checkBounds(f io.ReaderAt, size int64) error {
 	return nil
 }
 
-// streamRows decodes pf's rows into a reused batch. parquet-go's reader
-// panics on some damaged pages instead of returning an error; a segment
-// on the controller came over the network from a server, so damage is
-// an input error, never a reason to crash the build — the panic is
-// turned into a rowError naming the file.
+// batch is one read's rows, and the error that ended the reading (io.EOF
+// at the end of the file): the rows before it are good.
+type batch[T any] struct {
+	rows []T // readBatch long, lent out again once fn saw the first n
+	n    int
+	err  error
+}
+
+// streamRows decodes pf's rows in batches and hands them to fn, in order.
+// A goroutine of its own decodes the next batch while fn works on this
+// one: decoding is most of a pass over a segment, and a build makes
+// several. Two batches go round, so the rows held stay as few as one
+// batch more than without it. fn runs on the caller's goroutine, and the
+// decoder has ended when streamRows returns, so the caller may close the
+// file.
 func streamRows[T any](ctx context.Context, pf *parquetgo.File, fn func(*T) error) (err error) {
-	defer func() {
+	defer func() { // fn checks what a server wrote: see decodeRows
 		if p := recover(); p != nil {
 			err = &rowError{fmt.Errorf("unreadable: %v", p)}
 		}
 	}()
-	r := parquetgo.NewGenericReader[T](pf)
-	defer func() { _ = r.Close() }() // releases buffers; reading is done
-	rows := make([]T, readBatch)
-	for {
+	free, full := make(chan []T, 2), make(chan batch[T], 2)
+	free <- make([]T, readBatch)
+	free <- make([]T, readBatch)
+	go func() {
+		defer close(full)
+		decodeRows(pf, free, full)
+	}()
+	defer func() {
+		close(free) // ends a decoder that would decode on
+		for range full {
+		}
+	}()
+	for b := range full {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		// Zeroed per batch: the decoder writes only the columns a row
-		// has, and a nil pointer from the previous row must not survive
-		// as a set field.
-		clear(rows)
-		n, rerr := r.Read(rows)
-		for i := range n {
-			if err := fn(&rows[i]); err != nil {
+		for i := range b.n {
+			if err := fn(&b.rows[i]); err != nil {
 				return err
 			}
 		}
 		switch {
-		case errors.Is(rerr, io.EOF):
+		case errors.Is(b.err, io.EOF):
 			return nil
-		case rerr != nil:
-			return &rowError{rerr}
+		case b.err != nil:
+			return &rowError{b.err}
+		}
+		free <- b.rows
+	}
+	return nil // not reached: the decoder's last batch has an error
+}
+
+// decodeRows fills the batches of free with pf's rows and sends each to
+// full, until the file ends, a read fails or free is closed; full has room
+// for every batch there is, so it never blocks there. parquet-go's reader
+// panics on some damaged pages instead of returning an error; a segment
+// on the controller came over the network from a server, so damage is an
+// input error, never a reason to crash the build — the panic becomes the
+// last batch's error, which names the file.
+func decodeRows[T any](pf *parquetgo.File, free <-chan []T, full chan<- batch[T]) {
+	defer func() {
+		if p := recover(); p != nil {
+			full <- batch[T]{err: fmt.Errorf("unreadable: %v", p)}
+		}
+	}()
+	r := parquetgo.NewGenericReader[T](pf)
+	defer func() { _ = r.Close() }() // releases buffers; reading is done
+	for rows := range free {
+		// Zeroed per batch: the decoder writes only the columns a row
+		// has, and a nil pointer from the previous row must not survive
+		// as a set field.
+		clear(rows)
+		n, err := r.Read(rows)
+		full <- batch[T]{rows: rows, n: n, err: err}
+		if err != nil {
+			return
 		}
 	}
 }

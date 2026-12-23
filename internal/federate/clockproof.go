@@ -152,6 +152,21 @@ func newDropRec(ev *schema.Event) dropRec {
 	return r
 }
 
+// addDrop adds d to a session's drops, keeping the latest of each reason:
+// whether a drop taints a connection depends on its reason, and of one
+// reason a later drop taints whatever an earlier one does (dropTaints). A
+// long session under load writes a drop every poll, and every connection
+// is held against all of them.
+func addDrop(drops []dropRec, d dropRec) []dropRec {
+	for i := range drops {
+		if drops[i].reason == d.reason {
+			drops[i].boot = max(drops[i].boot, d.boot)
+			return drops
+		}
+	}
+	return append(drops, d)
+}
+
 // end is one end of a fused connection as the bounds see it.
 type end struct {
 	host   string

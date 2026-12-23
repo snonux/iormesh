@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"git.buetow.org/iormesh/internal/federate"
@@ -501,13 +503,17 @@ func checkedSegmentsIn(ctx context.Context, paths buildPaths, projects []string,
 	check := childChecker(exe, checkAddressSpace)
 	if paths.checked != nil { // a test counts the segments decoded
 		inner := check
+		var mu sync.Mutex // the checks run beside each other
 		check = func(ctx context.Context, path string) (segment.Summary, error) {
+			mu.Lock()
 			paths.checked(path)
+			mu.Unlock()
 			return inner(ctx, path)
 		}
 	}
 	segs, err := federate.LoadSegments(ctx, paths.store, projects, federate.LoadOptions{
-		Check: check, Known: pins.known, Window: window})
+		Check: check, Known: pins.known, Window: window,
+		Parallel: min(runtime.GOMAXPROCS(0), maxParallelChecks)})
 	return segs, pins, err
 }
 

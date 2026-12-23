@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/netip"
 	"slices"
+	"sort"
 
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/pathtmpl"
@@ -18,7 +19,9 @@ import (
 // lookups.
 type traffic struct {
 	conns map[federate.LocalConn]*connAcc
-	dns   map[string][]lookup // by process node id
+	// dns lists, per process and address, the names looked up for it;
+	// index sorts them once, for hostname's search.
+	dns map[dnsKey][]lookup
 	// source names the source whose events are being read: requests are
 	// counted per source, so a sum over sources stays exact whichever of
 	// them a later build still has.
@@ -45,29 +48,34 @@ type connAcc struct {
 // — stay apart: the reads count one view, never both.
 type reqKey struct{ source, method, scheme, host, path string }
 
-// lookup is one DNS mapping a process recorded.
+// dnsKey is an address a process (its node id) looked a name up for.
+type dnsKey struct {
+	proc string
+	addr netip.Addr
+}
+
+// lookup is one DNS lookup that returned a dnsKey's address.
 type lookup struct {
-	wall  uint64
-	name  string
-	addrs []netip.Addr
+	wall uint64
+	name string
 }
 
 func newTraffic() *traffic {
-	return &traffic{conns: map[federate.LocalConn]*connAcc{}, dns: map[string][]lookup{}}
+	return &traffic{conns: map[federate.LocalConn]*connAcc{}, dns: map[dnsKey][]lookup{}}
 }
 
 // add folds one event in. It is a federate.Source callback, so it only
 // borrows ev: everything kept is copied (strings are immutable, the DNS
 // addresses are parsed into values).
 func (t *traffic) add(ev *schema.Event) error {
-	pid := schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc)
 	if ev.Event == schema.KindDNS && ev.DNS != nil {
-		t.dns[pid] = append(t.dns[pid], newLookup(ev))
+		t.lookedUp(ev)
 		return nil
 	}
 	if ev.ConnID == "" {
-		return nil
+		return nil // most events: name no process for them
 	}
+	pid := schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc)
 	a := t.acc(federate.LocalConn{Host: ev.HostID, ConnID: ev.ConnID}, ev)
 	// An http event starts at wall_ns and ends latency_ns later.
 	a.first, a.last = min(a.first, ev.WallNS), max(a.last, endOf(ev))
@@ -164,16 +172,26 @@ func (a *connAcc) request(source string, paths *pathtmpl.Rules, ev *schema.Event
 	r.First, r.Last = min(r.First, ev.WallNS), max(r.Last, end)
 }
 
-// newLookup copies a dns event's mapping; an address the JDK printed in
+// lookedUp copies a dns event's mapping; an address the JDK printed in
 // a form netip cannot parse is skipped, never guessed.
-func newLookup(ev *schema.Event) lookup {
-	l := lookup{wall: ev.WallNS, name: ev.DNS.Host}
+func (t *traffic) lookedUp(ev *schema.Event) {
+	pid := schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc)
 	for _, s := range ev.DNS.Addrs {
 		if a, err := netip.ParseAddr(s); err == nil {
-			l.addrs = append(l.addrs, a.Unmap())
+			k := dnsKey{pid, a.Unmap()}
+			t.dns[k] = append(t.dns[k], lookup{ev.WallNS, ev.DNS.Host})
 		}
 	}
-	return l
+}
+
+// index sorts every address's lookups by time, of one time the smaller
+// name last, for hostname. Call it once every source was read.
+func (t *traffic) index() {
+	for _, ls := range t.dns {
+		slices.SortFunc(ls, func(a, b lookup) int {
+			return cmp.Or(cmp.Compare(a.wall, b.wall), cmp.Compare(b.name, a.name))
+		})
+	}
 }
 
 // addrPort parses an address and port pair of an event's args.
@@ -191,22 +209,22 @@ func addrPort(addr *string, port *uint16) (netip.AddrPort, bool) {
 // hostname is the name procs looked up for addr: the latest of their
 // DNS mappings recorded no later than the connection's first record
 // (the lookup precedes the connect) that contains addr. Ties go to the
-// smaller name, so the answer never depends on read order.
+// smaller name, so the answer never depends on read order. It searches
+// the sorted lookups (index): a client may look a name up before each of
+// its connections, and walking them all for each would be quadratic.
 func (t *traffic) hostname(procs []string, addr netip.Addr, first uint64) string {
-	var best *lookup
+	var best lookup
+	found := false
 	for _, p := range procs {
-		for i := range t.dns[p] {
-			l := &t.dns[p][i]
-			if l.wall > first || !slices.Contains(l.addrs, addr.Unmap()) {
-				continue
-			}
-			if best == nil || l.wall > best.wall || (l.wall == best.wall && l.name < best.name) {
-				best = l
-			}
+		ls := t.dns[dnsKey{p, addr.Unmap()}]
+		n := sort.Search(len(ls), func(i int) bool { return ls[i].wall > first })
+		if n == 0 {
+			continue
 		}
-	}
-	if best == nil {
-		return ""
+		l := ls[n-1]
+		if !found || l.wall > best.wall || (l.wall == best.wall && l.name < best.name) {
+			best, found = l, true
+		}
 	}
 	return best.name
 }

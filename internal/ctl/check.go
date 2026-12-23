@@ -41,6 +41,11 @@ const (
 	// segment.MaxFileSize (128 MiB), and decoding holds a row group's
 	// pages, far below it.
 	checkAddressSpace = 1 << 30
+	// maxParallelChecks bounds the children running at once: a store holds
+	// a segment a minute per host, and one check after the other left most
+	// of a build's time to one CPU. An honest check needs tens of MiB; four
+	// hostile files together reach four times checkAddressSpace.
+	maxParallelChecks = 4
 	// checkTimeout bounds one segment's check: decoding 128 MiB takes
 	// seconds, a decompression bomb spinning must not stall the build.
 	checkTimeout = 2 * time.Minute

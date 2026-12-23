@@ -8,6 +8,24 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+### Fixed
+
+- The tracer's cost of a rename or unlink no longer grows with the
+  files the traced processes hold open: with 20,000 open files one
+  rename and unlink took 0.9 ms of the tracer's CPU, now under
+  1 µs.
+- `iormeshctl build` and `refresh` no longer slow down quadratically
+  with a client's DNS lookups, or by every drop event of a session
+  for each of its connections.
+
+### Changed
+
+- `iormeshctl build` and `refresh` take about half the time: up to
+  four segments are checked, and sessions loaded, at once (each
+  check child keeps its own 1 GiB cap), segments are decoded
+  beside the work on them, and the service database's statements
+  are prepared once.
+
 ## [0.6.0] - 2026-12-17
 
 ### Changed

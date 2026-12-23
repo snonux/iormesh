@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"git.buetow.org/iormesh/internal/project"
 	"git.buetow.org/iormesh/internal/schema"
@@ -186,6 +188,10 @@ type LoadOptions struct {
 	// decoded, except those of a host directory Known does not pin yet,
 	// which the host vetting needs whole (Window.toCheck).
 	Window *Window
+	// Parallel is how many segments are checked, and sessions rebuilt, at
+	// once; below 2 is one after the other. Check must then be safe for
+	// concurrent use, and each running check holds its own memory.
+	Parallel int
 }
 
 // LoadSegments lists the events segments of projects (every project
@@ -207,17 +213,24 @@ func LoadSegments(ctx context.Context, store string, projects []string, opt Load
 	if err != nil {
 		return Segments{}, err
 	}
-	checked, err := checkAll(ctx, opt.Window.toCheck(segs, opt.Known), opt.Check, &out)
+	checked, err := checkAll(ctx, opt.Window.toCheck(segs, opt.Known), opt, &out)
 	if err != nil {
 		return Segments{}, err
 	}
 	sessions := opt.Window.narrow(vetHosts(groupSessions(checked), opt.Known, &out))
-	for _, group := range sessions {
-		good, err := loadSession(ctx, group, &out)
-		if err != nil {
-			return Segments{}, err
+	// Each session's own result, joined in order after.
+	loaded, errs := make([]Segments, len(sessions)), make([]error, len(sessions))
+	inParallel(len(sessions), opt.Parallel, func(i int) {
+		loaded[i].Sources, errs[i] = loadSession(ctx, sessions[i], &loaded[i])
+	})
+	if err := errors.Join(errs...); err != nil {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return Segments{}, ctxErr // one error, not every session's
 		}
-		out.Sources = append(out.Sources, good...)
+		return Segments{}, err
+	}
+	for _, l := range loaded {
+		out.Sources, out.Bad = append(out.Sources, l.Sources...), append(out.Bad, l.Bad...)
 	}
 	slices.SortFunc(out.Sources, func(a, b *Segment) int { return cmp.Compare(a.Name(), b.Name()) })
 	slices.SortFunc(out.Bad, func(a, b BadSegment) int { return cmp.Compare(a.Name, b.Name) })
@@ -225,20 +238,43 @@ func LoadSegments(ctx context.Context, store string, projects []string, opt Load
 	return out, nil
 }
 
-// checkAll runs check on every segment and keeps the ones that pass,
-// each with the host id its events carry; the rest go to out.Bad.
-func checkAll(ctx context.Context, segs []*Segment, check Checker, out *Segments) ([]*Segment, error) {
+// inParallel calls fn for every i below n, at most parallel of them at
+// once, and returns when all have returned.
+func inParallel(n, parallel int, fn func(i int)) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(n, max(parallel, 1)) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < n; i = int(next.Add(1)) - 1 {
+				fn(i)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// checkAll runs opt.Check on every segment, opt.Parallel at once, and
+// keeps the ones that pass, each with the host id its events carry; the
+// rest go to out.Bad, in the segments' order.
+func checkAll(ctx context.Context, segs []*Segment, opt LoadOptions, out *Segments) ([]*Segment, error) {
+	check := opt.Check
 	if check == nil {
 		check = func(ctx context.Context, path string) (segment.Summary, error) {
 			return segment.CheckEvents(ctx, path, nil)
 		}
 	}
-	var good []*Segment
-	for _, s := range segs {
-		sum, err := check(ctx, s.Path)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return nil, ctxErr
+	sums, errs := make([]segment.Summary, len(segs)), make([]error, len(segs))
+	inParallel(len(segs), opt.Parallel, func(i int) {
+		if ctx.Err() == nil {
+			sums[i], errs[i] = check(ctx, segs[i].Path)
 		}
+	})
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	var good []*Segment
+	for i, s := range segs {
+		sum, err := sums[i], errs[i]
 		if err == nil {
 			if err = s.wantMeta(sum.Meta); err != nil {
 				err = fmt.Errorf("segment: %s: %w", s.Path, err)

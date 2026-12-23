@@ -2,7 +2,6 @@ package servicedb
 
 import (
 	"context"
-	"database/sql"
 	"database/sql/driver"
 
 	"modernc.org/sqlite"
@@ -47,7 +46,7 @@ func init() {
 // request a source holds (sources are read whole), so its rows replace
 // the source's earlier ones, whatever path keys those were stored under.
 // Sources o does not name keep their rows.
-func clearSources(ctx context.Context, tx *sql.Tx, o Observation) error {
+func clearSources(ctx context.Context, tx *txn, o Observation) error {
 	done := map[string]bool{}
 	for _, r := range o.Requests {
 		if done[r.Source] {
