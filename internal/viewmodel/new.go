@@ -67,7 +67,7 @@ func New(in Input) Model {
 		m.Health.BadSegments = append(m.Health.BadSegments, BadSegment{Name: b.Name, Error: b.Err.Error()})
 	}
 	m.Health.Ignored = slices.Sorted(slices.Values(in.Ignored))
-	m.Services = services(in.Endpoints, in.Interactions)
+	m.Services = services(in.Endpoints, in.Interactions, in.Names)
 	m.Edges = edges(in.Interactions, newWhys(m.Health.Sessions, in.Endpoints))
 	m.Conversations, m.Threads = []Conversation{}, []ThreadStory{}
 	n := newNamer(in.Merge.Graph, in.Observations, in.Endpoints, in.Names)
@@ -121,8 +121,9 @@ func clocks(bounds []federate.ClockBound, names map[string]string) []Clock {
 }
 
 // services groups the endpoints by label and adds every client name the
-// edges show that serves no endpoint, sorted by name.
-func services(eps []servicedb.Endpoint, ins []servicedb.Interaction) []Service {
+// edges show that serves no endpoint, sorted by name; names tells which of
+// them are their project's (decision #80).
+func services(eps []servicedb.Endpoint, ins []servicedb.Interaction, names servicedb.Names) []Service {
 	byName := map[string]*Service{}
 	paths := map[string]map[[2]string]int64{}
 	for _, e := range eps {
@@ -143,9 +144,13 @@ func services(eps []servicedb.Endpoint, ins []servicedb.Interaction) []Service {
 			paths[name][[2]string{r.Method, r.Path}] += r.Count
 		}
 	}
+	projectNames := map[string]bool{}
+	for _, name := range names {
+		projectNames[name] = true
+	}
 	for _, in := range ins {
 		if byName[in.From] == nil {
-			byName[in.From] = &Service{Name: in.From}
+			byName[in.From] = &Service{Name: in.From, ByProject: projectNames[in.From]}
 		}
 	}
 	out := make([]Service, 0, len(byName))

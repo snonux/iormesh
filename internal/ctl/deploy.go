@@ -647,7 +647,7 @@ func (d deployer) awaitAttach(ctx context.Context, t federate.Transport, srv fed
 		}
 		if waited == 0 {
 			_, _ = fmt.Fprintf(d.e.stdout, "%s: project %s: slow to attach its probes, waiting up to %s more\n",
-				safe(srv.Host), safe(project), slowAttach)
+				safe(srv.Host), safe(project), safe(slowAttach.String()))
 		}
 		select {
 		case <-ctx.Done():
