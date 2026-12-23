@@ -107,6 +107,33 @@ func (r deployedRecord) set(host string, home hostlayout.Home, project string, a
 	r[host][project] = s
 }
 
+// unknown clears what project's entry says was started, before a start
+// whose outcome the record could not tell: one that fails or times out
+// may still leave the unit running with the new argv ("has not attached
+// after …; it keeps running", a lost ssh connection). An entry kept as it
+// was would name flags the session no longer runs, and a deploy of those
+// flags would leave the wrong session alone. A cleared entry matches
+// nothing, so the next deploy restarts the project; the entry itself
+// stays, since rm collects the projects the record lists.
+func (r deployedRecord) unknown(host, project string) {
+	if last, ok := r[host][project]; ok && !last.Dropped {
+		r[host][project] = deployedSession{Home: last.Home}
+	}
+}
+
+// outdate is unknown for a start by ensure of argv from home, which the
+// record is not told of otherwise: an entry that names this very argv
+// stays, any other is cleared. It reports whether the record changed.
+func (r deployedRecord) outdate(host string, home hostlayout.Home, project string, argv []string) bool {
+	last, ok := r[host][project]
+	if !ok || last.Dropped || len(last.Start) == 0 ||
+		last.home() == home && slices.Equal(last.Start, argv) {
+		return false
+	}
+	r.unknown(host, project)
+	return true
+}
+
 // forget drops host, or only its project when project is set, as
 // iormeshctl rm drops them from the registry. It reports whether
 // anything was dropped.

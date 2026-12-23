@@ -67,6 +67,35 @@ func TestEnsureRestartsEnds(t *testing.T) {
 	}
 }
 
+// TestEnsureOutdatesTheRecord: ensure restarts with the registry's current
+// flags. When they differ from what deploy recorded, a deploy of the
+// recorded flags must restart the session, not leave it alone; when they
+// are the same, the re-deploy stays a no-op.
+func TestEnsureOutdatesTheRecord(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		flags   []string
+		restart bool
+	}{{"edited", []string{"-duration", "2h"}, true}, {"unchanged", nil, false}} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newDeployFixture(t)
+			f.mustRun(t, "deploy", "-dist", f.dist, "app2")
+			f.editShop(t, c.flags...)
+			f.answers["app2 "+strings.Join(sudoTr, " ")+" status -json"] = reply{
+				out: statusJSON(ended("shop", "duration", "false", 0))}
+			f.mustRun(t, "ensure", "app2")
+
+			f.editShop(t)
+			f.answers["app2 systemctl"] = reply{out: "active\n"}
+			f.stdout.Reset()
+			f.mustRun(t, "deploy", "-dist", f.dist, "app2")
+			if left := strings.Contains(f.stdout.String(), "left alone"); left == c.restart {
+				t.Errorf("left alone %v, want restart %v:\n%s", left, c.restart, f.stdout)
+			}
+		})
+	}
+}
+
 // TestEnsureDecisions: what ensure does with each state. Ends the
 // operator did not ask for — targets gone, a tracer error, a reboot's
 // SIGTERM (stop, operator_stop false), a crash (dead) — are restarted;
