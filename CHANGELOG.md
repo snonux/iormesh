@@ -8,6 +8,20 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+### Fixed
+
+- `iormeshctl deploy` and `ensure` no longer keep an old record of
+  what a host runs when they stop its session and cannot tell
+  whether the new one started. A later `deploy` with the old
+  command line could take the session for unchanged and leave the
+  wrong one running.
+- A UDP flow ends when `dup2` or `dup3` puts another file on its
+  descriptor, as it does on a `close`.
+- In `iormeshctl tui`, `esc` brings back the conversation, the
+  scope, the filter and the row that `⏎` was pressed on. After a
+  walk through a thread it showed that thread's newest
+  conversation instead, and an unscoped list.
+
 ## [0.6.0] - 2026-12-17
 
 ### Changed
