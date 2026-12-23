@@ -124,16 +124,18 @@ func (m *Model) switchTo(s screen) {
 	m.cur, m.back, m.scope, m.detailFocus = s, nil, scope{}, false
 }
 
-// push enters screen s from the current one (⏎), at its top.
+// push enters screen s from the current one (⏎), at its top. It
+// remembers the current place, so the caller sets the new scope or
+// conversation only after it.
 func (m *Model) push(s screen) {
-	m.back = append(m.back, m.cur)
+	m.back = append(m.back, place{screen: m.cur, pane: m.panes[m.cur], scope: m.scope, conv: m.conv})
 	m.cur, m.detailFocus = s, false
 	m.panes[s] = pane{}
 }
 
-// goBack returns to the screen ⏎ came from. Leaving the conversations
-// for the screen that scoped them drops the scope; with nothing to go
-// back to, esc drops the scope in place.
+// goBack returns to the place ⏎ came from: its screen, row, filter,
+// scope and conversation. With nothing to go back to, esc drops the
+// scope in place.
 func (m *Model) goBack() {
 	if m.detailFocus {
 		m.detailFocus = false
@@ -145,10 +147,10 @@ func (m *Model) goBack() {
 		}
 		return
 	}
-	m.cur, m.back = m.back[len(m.back)-1], m.back[:len(m.back)-1]
-	if m.cur != scrConversations && m.cur != scrSequence {
-		m.scope = scope{}
-	}
+	p := m.back[len(m.back)-1]
+	m.back = m.back[:len(m.back)-1]
+	m.cur, m.scope, m.conv = p.screen, p.scope, p.conv
+	m.panes[p.screen] = p.pane
 }
 
 // open is ⏎: one step further down the walk mesh → conversation → step →
@@ -170,8 +172,8 @@ func (m *Model) open() {
 		m.push(scrConversations)
 		m.scope = scope{from: m.vm.Edges[i].From, to: m.vm.Edges[i].To}
 	case scrConversations:
-		m.conv = i
 		m.push(scrSequence)
+		m.conv = i
 	case scrSequence:
 		m.openThread(i)
 	case scrThreads:
@@ -212,7 +214,7 @@ func (m *Model) openStory(i int) {
 		m.note = "no conversation: " + e.Conversation + " is past the model's cap of kept conversations"
 		return
 	}
-	m.conv = c
 	m.push(scrSequence)
+	m.conv = c
 	m.panes[scrSequence].cursor = e.Step - 1
 }
