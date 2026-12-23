@@ -550,10 +550,16 @@ func sameArgvStart(argv []string, block []byte) bool {
 	return strings.HasPrefix(joined, string(block))
 }
 
-// execInfo is the correlator's view of an exec record with its argv.
+// execInfo is the correlator's view of an exec record with its argv. An
+// executable's path that fills the record's field may be cut, so it counts
+// as unread: a cut path names another file, or none.
 func execInfo(ev *types.ExecArgvEvent, argv []string, cut bool) correlate.ExecInfo {
+	exe := types.StringValue(ev.Exe[:])
+	if len(exe) >= len(ev.Exe)-1 {
+		exe = ""
+	}
 	return correlate.ExecInfo{PID: ev.Pid, TID: ev.Tid, BootNS: ev.Time,
-		Exe: types.StringValue(ev.Exe[:]), Argv: argv, Cut: cut}
+		Exe: exe, Argv: argv, Cut: cut}
 }
 
 // isTracer reports whether a matching exec is another iormesh session —

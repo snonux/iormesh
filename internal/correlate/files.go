@@ -18,16 +18,16 @@ const creatFlags = 0o1101
 func (c *Correlator) enterPath(r *types.PathEvent) {
 	c.advance(r.Time)
 	c.enters[r.Tid] = enter{name: r.TraceId.Name(), shape: shapePath, time: r.Time,
-		pid: r.Pid, fd: r.Dirfd, path: types.StringValue(r.Pathname[:]),
-		pathKnown: r.PathnameStatus != types.PATH_READ_FAILED, flags: int32(r.Flags)}
+		pid: r.Pid, fd: r.Dirfd, path: pathIfRead(r.Pathname[:], r.PathnameStatus),
+		pathKnown: pathRead(r.PathnameStatus), flags: int32(r.Flags)}
 }
 
 func (c *Correlator) enterName(r *types.NameEvent) {
 	c.advance(r.Time)
 	c.enters[r.Tid] = enter{name: r.TraceId.Name(), shape: shapeName, time: r.Time,
 		pid: r.Pid, fd: r.Olddirfd, newDirfd: r.Newdirfd,
-		path: types.StringValue(r.Oldname[:]), newPath: types.StringValue(r.Newname[:]),
-		pathKnown: r.OldnameStatus != types.PATH_READ_FAILED, flags: int32(r.Flags)}
+		path: pathIfRead(r.Oldname[:], r.OldnameStatus), newPath: pathIfRead(r.Newname[:], r.NewnameStatus),
+		pathKnown: pathRead(r.OldnameStatus), flags: int32(r.Flags)}
 }
 
 // pathDetail fills a path kind: the dirfd as fd (none for AT_FDCWD), the

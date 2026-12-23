@@ -48,9 +48,9 @@ type enter struct {
 	newDirfd int32
 	path     string
 	newPath  string
-	// pathKnown is false when the path read faulted (and no fixup came
-	// yet): an empty path then is unknown, not AT_EMPTY_PATH's "the fd
-	// itself".
+	// pathKnown is false when the path read faulted or was cut (and no
+	// fixup came yet): an empty path then is unknown, not
+	// AT_EMPTY_PATH's "the fd itself".
 	pathKnown bool
 	flags     int32
 	arg       uint64
@@ -71,28 +71,43 @@ func (c *Correlator) enterOpen(r *types.OpenEvent) {
 		p.comm = comm
 	}
 	c.enters[r.Tid] = enter{name: r.TraceId.Name(), shape: shapeOpen, time: r.Time,
-		pid: r.Pid, fd: r.Dirfd, path: types.StringValue(r.Filename[:]),
-		pathKnown: r.FilenameStatus != types.PATH_READ_FAILED, flags: r.Flags}
+		pid: r.Pid, fd: r.Dirfd, path: pathIfRead(r.Filename[:], r.FilenameStatus),
+		pathKnown: pathRead(r.FilenameStatus), flags: r.Flags}
 }
 
-// fixupName applies the path the BPF side re-read at sys_exit after the
-// enter-time read faulted. It is submitted before the exit record, so the
-// enter is still pending (filter.c, ior_emit_name_fixup). The second slot
-// is a name_event's new name.
-func (c *Correlator) fixupName(r *types.OpenNameFixupEvent) {
-	en, ok := c.enters[r.Tid]
-	if !ok || en.name != r.TraceId.Name() {
+// pathRead reports whether an enter record holds its path: the read did
+// not fault, and the path was not longer than the record's field.
+func pathRead(status uint32) bool {
+	return status != types.PATH_READ_FAILED && status != types.PATH_READ_CUT
+}
+
+// pathIfRead is an enter record's path, or "" for one that is not the whole
+// path: a cut path names another file, or none.
+func pathIfRead(name []byte, status uint32) string {
+	if !pathRead(status) {
+		return ""
+	}
+	return types.StringValue(name)
+}
+
+// fixupName applies the path the BPF side read at sys_exit after the
+// enter-time read faulted or did not fit the enter record. It is submitted
+// before the exit record, so the enter is still pending (filter.c,
+// ior_emit_name_fixup). The second slot is a name_event's new name.
+func (c *Correlator) fixupName(tid uint32, id types.TraceId, slot uint32, name []byte) {
+	en, ok := c.enters[tid]
+	if !ok || en.name != id.Name() {
 		return
 	}
-	switch r.Slot {
+	switch slot {
 	case types.OPEN_NAME_FIXUP_SLOT_FIRST:
-		en.path, en.pathKnown = types.StringValue(r.Filename[:]), true
+		en.path, en.pathKnown = types.StringValue(name), true
 	case types.OPEN_NAME_FIXUP_SLOT_SECOND:
-		en.newPath = types.StringValue(r.Filename[:])
+		en.newPath = types.StringValue(name)
 	default:
 		return
 	}
-	c.enters[r.Tid] = en
+	c.enters[tid] = en
 }
 
 // enterFd keeps an fd call's descriptor and, for the receives that take

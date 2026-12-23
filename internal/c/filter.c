@@ -17,7 +17,9 @@
 // descriptor filter dropped at its enter (fdfilter.c, task gv4); the exit
 // hook is split into its lookup (ior_exit_enter_state) and its work on the
 // state (ior_on_syscall_exit_state), so that the filtered calls' exits can
-// ask ior_exit_was_filtered before they read the clock (task xv4).
+// ask ior_exit_was_filtered before they read the clock (task xv4); a path
+// that does not fit its enter record is read whole at the exit
+// (ior_emit_long_name_fixup).
 
 //+build ignore
 
@@ -814,6 +816,57 @@ static __always_inline void ior_stash_pending_filename2(__u32 tid, __u64 filenam
         state->pending_filename2 = filename_ptr;
 }
 
+// Paths longer than the enter record's field (iormesh).
+//
+// A path field holds MAX_FILENAME_LENGTH bytes, and bpf_probe_read_user_str
+// cuts a longer path to that and calls it a success. ior showed the head as if
+// it were the path; in iormesh a file's path is its identity in the trace and
+// the graph, so two files in one deep directory became one, under a path that
+// does not exist. So the enter handlers mark a path that fills its field
+// PATH_READ_CUT and stash its pointer as for a faulted read, and the exit
+// handler sends the whole path (ior_emit_long_name_fixup). Without that record
+// (a full ring, a page gone by the exit) the path is unknown.
+//
+// How a full field is told: iormesh_path_begin clears the byte before the
+// terminator's last possible place, the capture runs, and iormesh_path_end
+// looks at that byte again. Only a string of MAX_FILENAME_LENGTH - 1 bytes,
+// uncut, or a longer one, cut, writes it: behind a shorter string's NUL the
+// helper writes nothing or zeros (Linux 5.10, commit 6fa6d28051e9), and a
+// failed read zeroes the field. The two full cases look alike, so both take
+// the long record. The helper's result would say the same; the byte leaves
+// the capture between the two hooks as ior generates it.
+
+// IORMESH_PATH_LAST is the index of a full path field's last character.
+#define IORMESH_PATH_LAST (MAX_FILENAME_LENGTH - 2)
+
+// iormesh_path_begin prepares a path field for iormesh_path_end's test and
+// returns the path's user pointer for it. The pointer is read here, once: with
+// a second read of ctx->args behind the capture's branches clang computed its
+// offset once for all of them, and the verifier refuses a ctx pointer with a
+// variable added.
+static __always_inline __u64 iormesh_path_begin(char *path, __u64 ptr) {
+    path[IORMESH_PATH_LAST] = 0;
+    return ptr;
+}
+
+// iormesh_path_end marks a path that fills its field and stashes its user
+// pointer, for the first (or only) path of an enter record. A path that fits
+// costs one load and a compare.
+static __always_inline void iormesh_path_end(__u32 tid, const char *path, __u32 *status, __u64 ptr) {
+    if (!path[IORMESH_PATH_LAST])
+        return;
+    *status = PATH_READ_CUT;
+    ior_stash_pending_filename(tid, ptr);
+}
+
+// iormesh_path_end2 is iormesh_path_end for the second path.
+static __always_inline void iormesh_path_end2(__u32 tid, const char *path, __u32 *status, __u64 ptr) {
+    if (!path[IORMESH_PATH_LAST])
+        return;
+    *status = PATH_READ_CUT;
+    ior_stash_pending_filename2(tid, ptr);
+}
+
 // String fields in ring-buffer records.
 //
 // bpf_ringbuf_reserve() hands out memory that is not zeroed: until a handler
@@ -854,6 +907,31 @@ static __always_inline void ior_stash_pending_filename2(__u32 tid, __u64 filenam
 // ior internal/eventloop_stringtail_test.go). In iormesh the reader is the
 // tracer (internal/bpf), which maps the ring the same way.
 
+// ior_emit_long_name_fixup is ior_emit_name_fixup for a path that fills the
+// compact record's field: it sends the path, up to PATH_MAX, in a
+// LONG_NAME_FIXUP_EVENT.
+static __always_inline void ior_emit_long_name_fixup(__u32 tid, __u32 enter_trace_id,
+                                                     __u64 filename_ptr, __u32 slot) {
+    struct long_name_fixup_event *ev;
+
+    ev = bpf_ringbuf_reserve(&event_map, sizeof(struct long_name_fixup_event), 0);
+    if (!ev) {
+        ior_count_ringbuf_drop();
+        return;
+    }
+
+    ev->event_type = LONG_NAME_FIXUP_EVENT;
+    ev->trace_id = enter_trace_id;
+    ev->tid = tid;
+    ev->slot = slot;
+    if (bpf_probe_read_user_str(ev->filename, sizeof(ev->filename), (void *)filename_ptr) < 0) {
+        bpf_ringbuf_discard(ev, 0);
+        return;
+    }
+
+    bpf_ringbuf_submit(ev, 0);
+}
+
 // ior_emit_name_fixup reads the identifying string at sys_exit - a second
 // read of a faulted path, or the first read of getcwd's output buffer, which
 // the generated caller guards with ctx->ret > 0 - and publishes it as a
@@ -865,10 +943,13 @@ static __always_inline void ior_stash_pending_filename2(__u32 tid, __u64 filenam
 //
 // A still-failing read is discarded rather than submitted. A successful read
 // of an empty C string returns 1 and is deliberately submitted: that control
-// record proves the original non-NULL pathname was a valid empty string.
+// record proves the original non-NULL pathname was a valid empty string. A
+// string that fills the field may be cut, and goes out whole in the long
+// record instead.
 static __always_inline void ior_emit_name_fixup(__u32 tid, __u32 enter_trace_id,
                                                 __u64 filename_ptr, __u32 slot) {
     struct open_name_fixup_event *ev;
+    long len;
 
     if (!filename_ptr)
         return;
@@ -885,8 +966,14 @@ static __always_inline void ior_emit_name_fixup(__u32 tid, __u32 enter_trace_id,
     ev->slot = slot;
     // No memset: a submitted record always holds a successful read, which is
     // NUL-terminated (see "String fields in ring-buffer records" above).
-    if (bpf_probe_read_user_str(ev->filename, sizeof(ev->filename), (void *)filename_ptr) < 0) {
+    len = bpf_probe_read_user_str(ev->filename, sizeof(ev->filename), (void *)filename_ptr);
+    if (len < 0) {
         bpf_ringbuf_discard(ev, 0);
+        return;
+    }
+    if (len == sizeof(ev->filename)) {
+        bpf_ringbuf_discard(ev, 0);
+        ior_emit_long_name_fixup(tid, enter_trace_id, filename_ptr, slot);
         return;
     }
 

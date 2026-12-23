@@ -2900,6 +2900,7 @@ int handle_sys_enter_mq_open(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 filename_ptr = iormesh_path_begin(ev->filename, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->filename[0] = 0;
         ev->filename_status = PATH_READ_NULL;
@@ -2911,6 +2912,7 @@ int handle_sys_enter_mq_open(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->filename, &ev->filename_status, filename_ptr);
     bpf_get_current_comm(&ev->comm, sizeof(ev->comm));
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->schema_version = OPEN_EVENT_SCHEMA_VERSION;
@@ -2979,6 +2981,7 @@ int handle_sys_enter_mq_unlink(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -2990,6 +2993,7 @@ int handle_sys_enter_mq_unlink(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -4011,6 +4015,7 @@ int handle_sys_enter_quotactl(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -4022,6 +4027,7 @@ int handle_sys_enter_quotactl(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -4154,6 +4160,7 @@ int handle_sys_enter_name_to_handle_at(struct trace_event_raw_sys_enter___iormes
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -4165,6 +4172,7 @@ int handle_sys_enter_name_to_handle_at(struct trace_event_raw_sys_enter___iormes
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[4];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -5690,6 +5698,7 @@ int handle_sys_enter_fanotify_mark(struct trace_event_raw_sys_enter___iormesh *c
     ev->tid = tid;
     ev->time = now;
     ev->fd = (__s32)ctx->args[0];
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[4]);
     if (ctx->args[4] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -5701,6 +5710,7 @@ int handle_sys_enter_fanotify_mark(struct trace_event_raw_sys_enter___iormesh *c
             ior_stash_pending_filename(tid, ctx->args[4]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[3];
     ev->flags = (__u32)ctx->args[1];
     ev->schema_version = FD_PATH_EVENT_SCHEMA_VERSION;
@@ -5910,6 +5920,7 @@ int handle_sys_enter_inotify_add_watch(struct trace_event_raw_sys_enter___iormes
     ev->tid = tid;
     ev->time = now;
     ev->fd = (__s32)ctx->args[0];
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -5921,6 +5932,7 @@ int handle_sys_enter_inotify_add_watch(struct trace_event_raw_sys_enter___iormes
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->schema_version = FD_PATH_EVENT_SCHEMA_VERSION;
@@ -6048,6 +6060,7 @@ int handle_sys_enter_file_getattr(struct trace_event_raw_sys_enter___iormesh *ct
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -6059,6 +6072,7 @@ int handle_sys_enter_file_getattr(struct trace_event_raw_sys_enter___iormesh *ct
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[4];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -6128,6 +6142,7 @@ int handle_sys_enter_file_setattr(struct trace_event_raw_sys_enter___iormesh *ct
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -6139,6 +6154,7 @@ int handle_sys_enter_file_setattr(struct trace_event_raw_sys_enter___iormesh *ct
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[4];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -6208,6 +6224,7 @@ int handle_sys_enter_fsopen(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 filename_ptr = iormesh_path_begin(ev->filename, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->filename[0] = 0;
         ev->filename_status = PATH_READ_NULL;
@@ -6219,6 +6236,7 @@ int handle_sys_enter_fsopen(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->filename, &ev->filename_status, filename_ptr);
     ev->schema_version = EVENTFD_NAME_EVENT_SCHEMA_VERSION;
     __s32 flags = (__s32)ctx->args[1];
     bpf_map_update_elem(&eventfd_flags_map, &tid, &flags, BPF_ANY);
@@ -6295,6 +6313,7 @@ int handle_sys_enter_fspick(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -6306,6 +6325,7 @@ int handle_sys_enter_fspick(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[2];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -6436,6 +6456,7 @@ int handle_sys_enter_statfs(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -6447,6 +6468,7 @@ int handle_sys_enter_statfs(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -6702,6 +6724,7 @@ int handle_sys_enter_utimensat(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -6713,6 +6736,7 @@ int handle_sys_enter_utimensat(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[3];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -6791,6 +6815,7 @@ int handle_sys_enter_futimesat(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -6802,6 +6827,7 @@ int handle_sys_enter_futimesat(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -6871,6 +6897,7 @@ int handle_sys_enter_utimes(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -6882,6 +6909,7 @@ int handle_sys_enter_utimes(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -6951,6 +6979,7 @@ int handle_sys_enter_utime(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -6962,6 +6991,7 @@ int handle_sys_enter_utime(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -7517,6 +7547,7 @@ int handle_sys_enter_setxattrat(struct trace_event_raw_sys_enter___iormesh *ctx)
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -7528,6 +7559,7 @@ int handle_sys_enter_setxattrat(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[2];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -7597,6 +7629,7 @@ int handle_sys_enter_setxattr(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -7608,6 +7641,7 @@ int handle_sys_enter_setxattr(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -7677,6 +7711,7 @@ int handle_sys_enter_lsetxattr(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -7688,6 +7723,7 @@ int handle_sys_enter_lsetxattr(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -7818,6 +7854,7 @@ int handle_sys_enter_getxattrat(struct trace_event_raw_sys_enter___iormesh *ctx)
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -7829,6 +7866,7 @@ int handle_sys_enter_getxattrat(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[2];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -7905,6 +7943,7 @@ int handle_sys_enter_getxattr(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -7916,6 +7955,7 @@ int handle_sys_enter_getxattr(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -7987,6 +8027,7 @@ int handle_sys_enter_lgetxattr(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -7998,6 +8039,7 @@ int handle_sys_enter_lgetxattr(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -8135,6 +8177,7 @@ int handle_sys_enter_listxattrat(struct trace_event_raw_sys_enter___iormesh *ctx
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -8146,6 +8189,7 @@ int handle_sys_enter_listxattrat(struct trace_event_raw_sys_enter___iormesh *ctx
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[2];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -8217,6 +8261,7 @@ int handle_sys_enter_listxattr(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -8228,6 +8273,7 @@ int handle_sys_enter_listxattr(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -8299,6 +8345,7 @@ int handle_sys_enter_llistxattr(struct trace_event_raw_sys_enter___iormesh *ctx)
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -8310,6 +8357,7 @@ int handle_sys_enter_llistxattr(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -8447,6 +8495,7 @@ int handle_sys_enter_removexattrat(struct trace_event_raw_sys_enter___iormesh *c
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -8458,6 +8507,7 @@ int handle_sys_enter_removexattrat(struct trace_event_raw_sys_enter___iormesh *c
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[2];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -8527,6 +8577,7 @@ int handle_sys_enter_removexattr(struct trace_event_raw_sys_enter___iormesh *ctx
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -8538,6 +8589,7 @@ int handle_sys_enter_removexattr(struct trace_event_raw_sys_enter___iormesh *ctx
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -8607,6 +8659,7 @@ int handle_sys_enter_lremovexattr(struct trace_event_raw_sys_enter___iormesh *ct
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -8618,6 +8671,7 @@ int handle_sys_enter_lremovexattr(struct trace_event_raw_sys_enter___iormesh *ct
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -8748,6 +8802,7 @@ int handle_sys_enter_umount(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -8759,6 +8814,7 @@ int handle_sys_enter_umount(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -8828,6 +8884,7 @@ int handle_sys_enter_open_tree(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 filename_ptr = iormesh_path_begin(ev->filename, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->filename[0] = 0;
         ev->filename_status = PATH_READ_NULL;
@@ -8839,6 +8896,7 @@ int handle_sys_enter_open_tree(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->filename, &ev->filename_status, filename_ptr);
     bpf_get_current_comm(&ev->comm, sizeof(ev->comm));
     ev->dirfd = (__s32)ctx->args[0];
     ev->schema_version = OPEN_EVENT_SCHEMA_VERSION;
@@ -8907,6 +8965,7 @@ int handle_sys_enter_mount(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -8918,6 +8977,7 @@ int handle_sys_enter_mount(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -9061,6 +9121,7 @@ int handle_sys_enter_move_mount(struct trace_event_raw_sys_enter___iormesh *ctx)
     ev->fd_a = (__s32)ctx->args[0];
     ev->fd_b = (__s32)ctx->args[2];
     ev->extra = (__u64)ctx->args[4];
+    __u64 oldname_ptr = iormesh_path_begin(ev->oldname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->oldname[0] = 0;
         ev->oldname_status = PATH_READ_NULL;
@@ -9072,6 +9133,8 @@ int handle_sys_enter_move_mount(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->oldname, &ev->oldname_status, oldname_ptr);
+    __u64 newname_ptr = iormesh_path_begin(ev->newname, ctx->args[3]);
     if (ctx->args[3] == 0) {
         ev->newname[0] = 0;
         ev->newname_status = PATH_READ_NULL;
@@ -9083,6 +9146,7 @@ int handle_sys_enter_move_mount(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename2(tid, ctx->args[3]);
         }
     }
+    iormesh_path_end2(tid, ev->newname, &ev->newname_status, newname_ptr);
     ev->schema_version = TWO_FD_EVENT_SCHEMA_VERSION;
 
     bpf_ringbuf_submit(ev, 0);
@@ -9149,6 +9213,7 @@ int handle_sys_enter_pivot_root(struct trace_event_raw_sys_enter___iormesh *ctx)
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -9160,6 +9225,7 @@ int handle_sys_enter_pivot_root(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -9229,6 +9295,7 @@ int handle_sys_enter_mount_setattr(struct trace_event_raw_sys_enter___iormesh *c
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -9240,6 +9307,7 @@ int handle_sys_enter_mount_setattr(struct trace_event_raw_sys_enter___iormesh *c
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[2];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -9309,6 +9377,7 @@ int handle_sys_enter_open_tree_attr(struct trace_event_raw_sys_enter___iormesh *
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 filename_ptr = iormesh_path_begin(ev->filename, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->filename[0] = 0;
         ev->filename_status = PATH_READ_NULL;
@@ -9320,6 +9389,7 @@ int handle_sys_enter_open_tree_attr(struct trace_event_raw_sys_enter___iormesh *
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->filename, &ev->filename_status, filename_ptr);
     bpf_get_current_comm(&ev->comm, sizeof(ev->comm));
     ev->dirfd = (__s32)ctx->args[0];
     ev->schema_version = OPEN_EVENT_SCHEMA_VERSION;
@@ -10382,6 +10452,7 @@ int handle_sys_enter_mknodat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -10393,6 +10464,7 @@ int handle_sys_enter_mknodat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -10462,6 +10534,7 @@ int handle_sys_enter_mknod(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -10473,6 +10546,7 @@ int handle_sys_enter_mknod(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -10542,6 +10616,7 @@ int handle_sys_enter_mkdirat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -10553,6 +10628,7 @@ int handle_sys_enter_mkdirat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -10622,6 +10698,7 @@ int handle_sys_enter_mkdir(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -10633,6 +10710,7 @@ int handle_sys_enter_mkdir(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -10702,6 +10780,7 @@ int handle_sys_enter_rmdir(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -10713,6 +10792,7 @@ int handle_sys_enter_rmdir(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -10782,6 +10862,7 @@ int handle_sys_enter_unlinkat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -10793,6 +10874,7 @@ int handle_sys_enter_unlinkat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -10862,6 +10944,7 @@ int handle_sys_enter_unlink(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -10873,6 +10956,7 @@ int handle_sys_enter_unlink(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -10942,6 +11026,7 @@ int handle_sys_enter_symlinkat(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 oldname_ptr = iormesh_path_begin(ev->oldname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->oldname[0] = 0;
         ev->oldname_status = PATH_READ_NULL;
@@ -10953,6 +11038,8 @@ int handle_sys_enter_symlinkat(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->oldname, &ev->oldname_status, oldname_ptr);
+    __u64 newname_ptr = iormesh_path_begin(ev->newname, ctx->args[2]);
     if (ctx->args[2] == 0) {
         ev->newname[0] = 0;
         ev->newname_status = PATH_READ_NULL;
@@ -10964,6 +11051,7 @@ int handle_sys_enter_symlinkat(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename2(tid, ctx->args[2]);
         }
     }
+    iormesh_path_end2(tid, ev->newname, &ev->newname_status, newname_ptr);
     ev->olddirfd = -100; // AT_FDCWD: no dirfd argument
     ev->newdirfd = (__s32)ctx->args[1];
     ev->flags = 0;
@@ -11033,6 +11121,7 @@ int handle_sys_enter_symlink(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 oldname_ptr = iormesh_path_begin(ev->oldname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->oldname[0] = 0;
         ev->oldname_status = PATH_READ_NULL;
@@ -11044,6 +11133,8 @@ int handle_sys_enter_symlink(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->oldname, &ev->oldname_status, oldname_ptr);
+    __u64 newname_ptr = iormesh_path_begin(ev->newname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->newname[0] = 0;
         ev->newname_status = PATH_READ_NULL;
@@ -11055,6 +11146,7 @@ int handle_sys_enter_symlink(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename2(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end2(tid, ev->newname, &ev->newname_status, newname_ptr);
     ev->olddirfd = -100; // AT_FDCWD: no dirfd argument
     ev->newdirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
@@ -11124,6 +11216,7 @@ int handle_sys_enter_linkat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 oldname_ptr = iormesh_path_begin(ev->oldname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->oldname[0] = 0;
         ev->oldname_status = PATH_READ_NULL;
@@ -11135,6 +11228,8 @@ int handle_sys_enter_linkat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->oldname, &ev->oldname_status, oldname_ptr);
+    __u64 newname_ptr = iormesh_path_begin(ev->newname, ctx->args[3]);
     if (ctx->args[3] == 0) {
         ev->newname[0] = 0;
         ev->newname_status = PATH_READ_NULL;
@@ -11146,6 +11241,7 @@ int handle_sys_enter_linkat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename2(tid, ctx->args[3]);
         }
     }
+    iormesh_path_end2(tid, ev->newname, &ev->newname_status, newname_ptr);
     ev->olddirfd = (__s32)ctx->args[0];
     ev->newdirfd = (__s32)ctx->args[2];
     ev->flags = (__u32)ctx->args[4];
@@ -11215,6 +11311,7 @@ int handle_sys_enter_link(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 oldname_ptr = iormesh_path_begin(ev->oldname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->oldname[0] = 0;
         ev->oldname_status = PATH_READ_NULL;
@@ -11226,6 +11323,8 @@ int handle_sys_enter_link(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->oldname, &ev->oldname_status, oldname_ptr);
+    __u64 newname_ptr = iormesh_path_begin(ev->newname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->newname[0] = 0;
         ev->newname_status = PATH_READ_NULL;
@@ -11237,6 +11336,7 @@ int handle_sys_enter_link(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename2(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end2(tid, ev->newname, &ev->newname_status, newname_ptr);
     ev->olddirfd = -100; // AT_FDCWD: no dirfd argument
     ev->newdirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
@@ -11306,6 +11406,7 @@ int handle_sys_enter_renameat2(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 oldname_ptr = iormesh_path_begin(ev->oldname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->oldname[0] = 0;
         ev->oldname_status = PATH_READ_NULL;
@@ -11317,6 +11418,8 @@ int handle_sys_enter_renameat2(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->oldname, &ev->oldname_status, oldname_ptr);
+    __u64 newname_ptr = iormesh_path_begin(ev->newname, ctx->args[3]);
     if (ctx->args[3] == 0) {
         ev->newname[0] = 0;
         ev->newname_status = PATH_READ_NULL;
@@ -11328,6 +11431,7 @@ int handle_sys_enter_renameat2(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename2(tid, ctx->args[3]);
         }
     }
+    iormesh_path_end2(tid, ev->newname, &ev->newname_status, newname_ptr);
     ev->olddirfd = (__s32)ctx->args[0];
     ev->newdirfd = (__s32)ctx->args[2];
     ev->flags = 0;
@@ -11397,6 +11501,7 @@ int handle_sys_enter_renameat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 oldname_ptr = iormesh_path_begin(ev->oldname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->oldname[0] = 0;
         ev->oldname_status = PATH_READ_NULL;
@@ -11408,6 +11513,8 @@ int handle_sys_enter_renameat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->oldname, &ev->oldname_status, oldname_ptr);
+    __u64 newname_ptr = iormesh_path_begin(ev->newname, ctx->args[3]);
     if (ctx->args[3] == 0) {
         ev->newname[0] = 0;
         ev->newname_status = PATH_READ_NULL;
@@ -11419,6 +11526,7 @@ int handle_sys_enter_renameat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename2(tid, ctx->args[3]);
         }
     }
+    iormesh_path_end2(tid, ev->newname, &ev->newname_status, newname_ptr);
     ev->olddirfd = (__s32)ctx->args[0];
     ev->newdirfd = (__s32)ctx->args[2];
     ev->flags = 0;
@@ -11488,6 +11596,7 @@ int handle_sys_enter_rename(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 oldname_ptr = iormesh_path_begin(ev->oldname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->oldname[0] = 0;
         ev->oldname_status = PATH_READ_NULL;
@@ -11499,6 +11608,8 @@ int handle_sys_enter_rename(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->oldname, &ev->oldname_status, oldname_ptr);
+    __u64 newname_ptr = iormesh_path_begin(ev->newname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->newname[0] = 0;
         ev->newname_status = PATH_READ_NULL;
@@ -11510,6 +11621,7 @@ int handle_sys_enter_rename(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename2(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end2(tid, ev->newname, &ev->newname_status, newname_ptr);
     ev->olddirfd = -100; // AT_FDCWD: no dirfd argument
     ev->newdirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
@@ -11893,6 +12005,7 @@ int handle_sys_enter_newstat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -11904,6 +12017,7 @@ int handle_sys_enter_newstat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -11973,6 +12087,7 @@ int handle_sys_enter_newlstat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -11984,6 +12099,7 @@ int handle_sys_enter_newlstat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -12053,6 +12169,7 @@ int handle_sys_enter_newfstatat(struct trace_event_raw_sys_enter___iormesh *ctx)
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -12064,6 +12181,7 @@ int handle_sys_enter_newfstatat(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[3];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -12194,6 +12312,7 @@ int handle_sys_enter_readlinkat(struct trace_event_raw_sys_enter___iormesh *ctx)
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -12205,6 +12324,7 @@ int handle_sys_enter_readlinkat(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -12274,6 +12394,7 @@ int handle_sys_enter_readlink(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -12285,6 +12406,7 @@ int handle_sys_enter_readlink(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -12354,6 +12476,7 @@ int handle_sys_enter_statx(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -12365,6 +12488,7 @@ int handle_sys_enter_statx(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[2];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -13280,6 +13404,7 @@ int handle_sys_enter_truncate(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -13291,6 +13416,7 @@ int handle_sys_enter_truncate(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -13482,6 +13608,7 @@ int handle_sys_enter_faccessat(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -13493,6 +13620,7 @@ int handle_sys_enter_faccessat(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -13562,6 +13690,7 @@ int handle_sys_enter_faccessat2(struct trace_event_raw_sys_enter___iormesh *ctx)
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -13573,6 +13702,7 @@ int handle_sys_enter_faccessat2(struct trace_event_raw_sys_enter___iormesh *ctx)
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[3];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -13642,6 +13772,7 @@ int handle_sys_enter_access(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -13653,6 +13784,7 @@ int handle_sys_enter_access(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -13722,6 +13854,7 @@ int handle_sys_enter_chdir(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -13733,6 +13866,7 @@ int handle_sys_enter_chdir(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -13863,6 +13997,7 @@ int handle_sys_enter_chroot(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -13874,6 +14009,7 @@ int handle_sys_enter_chroot(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -14065,6 +14201,7 @@ int handle_sys_enter_fchmodat2(struct trace_event_raw_sys_enter___iormesh *ctx) 
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -14076,6 +14213,7 @@ int handle_sys_enter_fchmodat2(struct trace_event_raw_sys_enter___iormesh *ctx) 
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[3];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -14145,6 +14283,7 @@ int handle_sys_enter_fchmodat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -14156,6 +14295,7 @@ int handle_sys_enter_fchmodat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -14225,6 +14365,7 @@ int handle_sys_enter_chmod(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -14236,6 +14377,7 @@ int handle_sys_enter_chmod(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -14305,6 +14447,7 @@ int handle_sys_enter_fchownat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -14316,6 +14459,7 @@ int handle_sys_enter_fchownat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = (__s32)ctx->args[0];
     ev->flags = (__u32)ctx->args[4];
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -14385,6 +14529,7 @@ int handle_sys_enter_chown(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -14396,6 +14541,7 @@ int handle_sys_enter_chown(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -14465,6 +14611,7 @@ int handle_sys_enter_lchown(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -14476,6 +14623,7 @@ int handle_sys_enter_lchown(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -14606,6 +14754,7 @@ int handle_sys_enter_open(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 filename_ptr = iormesh_path_begin(ev->filename, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->filename[0] = 0;
         ev->filename_status = PATH_READ_NULL;
@@ -14617,6 +14766,7 @@ int handle_sys_enter_open(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->filename, &ev->filename_status, filename_ptr);
     bpf_get_current_comm(&ev->comm, sizeof(ev->comm));
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->schema_version = OPEN_EVENT_SCHEMA_VERSION;
@@ -14685,6 +14835,7 @@ int handle_sys_enter_openat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 filename_ptr = iormesh_path_begin(ev->filename, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->filename[0] = 0;
         ev->filename_status = PATH_READ_NULL;
@@ -14696,6 +14847,7 @@ int handle_sys_enter_openat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->filename, &ev->filename_status, filename_ptr);
     bpf_get_current_comm(&ev->comm, sizeof(ev->comm));
     ev->dirfd = (__s32)ctx->args[0];
     ev->schema_version = OPEN_EVENT_SCHEMA_VERSION;
@@ -14764,6 +14916,7 @@ int handle_sys_enter_openat2(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 filename_ptr = iormesh_path_begin(ev->filename, ctx->args[1]);
     if (ctx->args[1] == 0) {
         ev->filename[0] = 0;
         ev->filename_status = PATH_READ_NULL;
@@ -14775,6 +14928,7 @@ int handle_sys_enter_openat2(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[1]);
         }
     }
+    iormesh_path_end(tid, ev->filename, &ev->filename_status, filename_ptr);
     bpf_get_current_comm(&ev->comm, sizeof(ev->comm));
     ev->dirfd = (__s32)ctx->args[0];
     ev->schema_version = OPEN_EVENT_SCHEMA_VERSION;
@@ -14849,6 +15003,7 @@ int handle_sys_enter_creat(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -14860,6 +15015,7 @@ int handle_sys_enter_creat(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -15060,6 +15216,7 @@ int handle_sys_enter_memfd_create(struct trace_event_raw_sys_enter___iormesh *ct
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 filename_ptr = iormesh_path_begin(ev->filename, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->filename[0] = 0;
         ev->filename_status = PATH_READ_NULL;
@@ -15071,6 +15228,7 @@ int handle_sys_enter_memfd_create(struct trace_event_raw_sys_enter___iormesh *ct
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->filename, &ev->filename_status, filename_ptr);
     ev->schema_version = EVENTFD_NAME_EVENT_SCHEMA_VERSION;
     __s32 flags = (__s32)ctx->args[1];
     bpf_map_update_elem(&eventfd_flags_map, &tid, &flags, BPF_ANY);
@@ -15643,6 +15801,7 @@ int handle_sys_enter_swapoff(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -15654,6 +15813,7 @@ int handle_sys_enter_swapoff(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -15723,6 +15883,7 @@ int handle_sys_enter_swapon(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -15734,6 +15895,7 @@ int handle_sys_enter_swapon(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;
@@ -17657,6 +17819,7 @@ int handle_sys_enter_acct(struct trace_event_raw_sys_enter___iormesh *ctx) {
     ev->pid = pid;
     ev->tid = tid;
     ev->time = now;
+    __u64 pathname_ptr = iormesh_path_begin(ev->pathname, ctx->args[0]);
     if (ctx->args[0] == 0) {
         ev->pathname[0] = 0;
         ev->pathname_status = PATH_READ_NULL;
@@ -17668,6 +17831,7 @@ int handle_sys_enter_acct(struct trace_event_raw_sys_enter___iormesh *ctx) {
             ior_stash_pending_filename(tid, ctx->args[0]);
         }
     }
+    iormesh_path_end(tid, ev->pathname, &ev->pathname_status, pathname_ptr);
     ev->dirfd = -100; // AT_FDCWD: no dirfd argument
     ev->flags = 0;
     ev->target_status = PATH_TARGET_REQUIRED;

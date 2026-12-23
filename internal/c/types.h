@@ -160,6 +160,10 @@
 // iormesh: a process started after its entry's bound, so the entry was an
 // earlier process's and is withdrawn (the same struct, filter.c, task kq4).
 #define REFUSAL_EVENT 80
+// iormesh: a path of MAX_FILENAME_LENGTH bytes or more, which the enter
+// record holds only the head of, whole, sent by the call's exit (struct
+// long_name_fixup_event, filter.c, ior_emit_long_name_fixup).
+#define LONG_NAME_FIXUP_EVENT 81
 
 #define UNCLASSIFIED 0
 #define READ_CLASSIFIED 1
@@ -171,10 +175,13 @@
 // syscall argument, and PATH_READ_FAILED records a non-NULL pointer the nofault
 // helper could not read. Userspace may attribute an empty OK/NULL value to a
 // concrete dirfd only when that exact syscall, side, flags, and result permit
-// descriptor semantics; it must never do so for FAILED.
+// descriptor semantics; it must never do so for FAILED. PATH_READ_CUT records a
+// path that filled its field, so the field may hold only its head: it is no
+// path until the exit's fixup brings the whole one.
 #define PATH_READ_OK 0
 #define PATH_READ_NULL 1
 #define PATH_READ_FAILED 2
+#define PATH_READ_CUT 3
 
 // Whether a successful path syscall necessarily validated its target. Most
 // path syscalls always do. utimensat is exceptional: two UTIME_OMIT values
@@ -265,6 +272,21 @@ struct open_name_fixup_event {
     __u32 tid;
     char filename[MAX_FILENAME_LENGTH];
     __u32 slot;
+};
+
+// long_name_fixup_event is open_name_fixup_event for a path that does not fit
+// MAX_FILENAME_LENGTH (iormesh). MAX_PATH_LENGTH is the kernel's PATH_MAX,
+// terminator included: getname refuses a longer path, so none is cut here.
+// A record of its own, because the ring is paid for by the reserved size:
+// 4112 bytes on every open would shrink event_map to a tenth of its opens,
+// and paths this long are rare. No implicit padding.
+#define MAX_PATH_LENGTH 4096
+struct long_name_fixup_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u32 tid;
+    __u32 slot;
+    char filename[MAX_PATH_LENGTH];
 };
 
 struct exec_event {

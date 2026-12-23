@@ -20,6 +20,15 @@ from the compiled object's ELF symbols rather than a regex over
 the C, and requires every attached program to be in the object
 (task bg4).
 
+## Long paths
+
+An enter record holds 256 bytes of a path; a longer one is read
+whole at the call's exit (`filter.c`, `ior_emit_long_name_fixup`).
+`TestLongPathsAreWhole` (root, `internal/longpath_root_test.go`)
+opens two files that share the first 255 bytes of their paths,
+paths of 254 and 255 bytes and one near `PATH_MAX`; each open must
+name its own file. correlate's `TestLongPath` and `TestLongRename`
+hold that a cut path without its exit record is unknown.
 
 ## Command-line help (task vh4)
 

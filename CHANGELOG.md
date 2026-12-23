@@ -8,6 +8,14 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
+### Fixed
+
+- A file path longer than 255 bytes is recorded whole. The tracer
+  kept its first 255 bytes and said nothing, so all files deep in
+  one directory were one file in the trace and the graph, under a
+  path that does not exist. An executable's path that long is left
+  out of its `exec` event instead of being cut.
+
 ## [0.6.0] - 2026-12-17
 
 ### Changed

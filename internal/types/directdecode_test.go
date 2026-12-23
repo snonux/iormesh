@@ -41,6 +41,7 @@ func directDecodeCases() []directDecodeCase {
 	return []directDecodeCase{
 		c("OpenEvent", func(r []byte) any { return NewOpenEvent(r) }, func() any { return &OpenEvent{} }),
 		c("OpenNameFixupEvent", func(r []byte) any { return NewOpenNameFixupEvent(r) }, func() any { return &OpenNameFixupEvent{} }),
+		c("LongNameFixupEvent", func(r []byte) any { return NewLongNameFixupEvent(r) }, func() any { return &LongNameFixupEvent{} }),
 		c("ExecEvent", func(r []byte) any { return NewExecEvent(r) }, func() any { return &ExecEvent{} }),
 		c("NullEvent", func(r []byte) any { return NewNullEvent(r) }, func() any { return &NullEvent{} }),
 		c("RetEvent", func(r []byte) any { return NewRetEvent(r) }, func() any { return &RetEvent{} }),
