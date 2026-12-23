@@ -40,7 +40,8 @@ func (s Spec) Resolve(p ProcFS, self uint32) ([]uint32, error) {
 // resolvePattern scans the tree for running matches. A process that
 // vanishes during the scan is simply not a match. Skipped: self and its
 // ancestors, and every process running self's executable — another
-// iormesh session's command line names its pattern too (IsTracer).
+// iormesh session's command line names its pattern too (IsTracer) — or
+// starting it (LaunchesTracer).
 func (s Spec) resolvePattern(p ProcFS, self uint32) ([]uint32, error) {
 	m, err := s.Matcher()
 	if err != nil {
@@ -61,7 +62,7 @@ func (s Spec) resolvePattern(p ProcFS, self uint32) ([]uint32, error) {
 			continue
 		}
 		exe := p.Exe(pid)
-		if m.Match(exe, argv) && !IsTracer(exe, selfExe) {
+		if m.Match(exe, argv) && !IsTracer(exe, selfExe) && !LaunchesTracer(argv, selfExe) {
 			out = append(out, pid)
 		}
 	}
@@ -75,6 +76,43 @@ func (s Spec) resolvePattern(p ProcFS, self uint32) ([]uint32, error) {
 // unknown is no evidence.
 func IsTracer(exe, selfExe string) bool {
 	return exe != "" && exe == selfExe
+}
+
+// LaunchesTracer reports whether argv, a process's command line, names the
+// tracer's executable selfExe: the sudo, the login shell's -c or the
+// systemd-run of "iormesh start -pattern X", whose command line matches X
+// as the tracer's own does. The unit's session is no descendant of theirs,
+// and they wait for it to attach, so its start scan would find them. The
+// path counts as a whole only, also inside an argument (a shell's command
+// string): another file whose path merely contains it is no launcher.
+func LaunchesTracer(argv []string, selfExe string) bool {
+	if selfExe == "" {
+		return false
+	}
+	for _, arg := range argv {
+		for rest := arg; ; {
+			before, after, found := strings.Cut(rest, selfExe)
+			if !found {
+				break
+			}
+			if !endsInPathByte(before) && !startsWithPathByte(after) {
+				return true
+			}
+			rest = after
+		}
+	}
+	return false
+}
+
+// startsWithPathByte and endsInPathByte report whether s goes on with a
+// path name at its start or its end.
+func startsWithPathByte(s string) bool { return s != "" && isPathByte(s[0]) }
+func endsInPathByte(s string) bool     { return s != "" && isPathByte(s[len(s)-1]) }
+
+// isPathByte reports whether c is a byte of an ordinary path name.
+func isPathByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+		strings.IndexByte("._-/", c) >= 0
 }
 
 // ListenOwners returns the processes holding a TCP socket (IPv4 or IPv6)
