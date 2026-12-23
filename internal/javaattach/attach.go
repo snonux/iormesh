@@ -78,29 +78,50 @@ func (a Attacher) Load(ctx context.Context, r Request) error {
 		ctx, cancel = context.WithTimeout(ctx, DefaultTimeout)
 		defer cancel()
 	}
-	info, err := a.check(r.PID)
+	info, err := a.check(ctx, r.PID)
 	if err != nil {
 		return fmt.Errorf("attach pid %d: %w", r.PID, err)
 	}
-	conn, err := a.connect(ctx, r.PID, info)
-	if err != nil {
-		return fmt.Errorf("attach pid %d: %w", r.PID, err)
-	}
-	defer func() { _ = conn.Close() }()
-	if err := exchange(ctx, conn, loadRequest(r.Jar, r.Options)); err != nil {
+	if err := a.request(ctx, r, info); err != nil {
 		return fmt.Errorf("attach pid %d: %w", r.PID, err)
 	}
 	return nil
 }
 
-// check refuses a target that cannot take the handshake safely.
-func (a Attacher) check(pid uint32) (procInfo, error) {
+// request connects and sends r, again while the JVM refuses it as one
+// still starting (errTooEarly) and ctx allows. It has a listener by then,
+// so only the first connect may send a SIGQUIT.
+func (a Attacher) request(ctx context.Context, r Request, info procInfo) error {
+	for {
+		conn, err := a.connect(ctx, r.PID, info)
+		if err != nil {
+			return err
+		}
+		err = errors.Join(exchange(ctx, conn, loadRequest(r.Jar, r.Options)), conn.Close())
+		if !errors.Is(err, errTooEarly) {
+			return err
+		}
+		info.quitCaught = false // the one SIGQUIT is spent
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(socketPoll):
+		}
+	}
+}
+
+// check refuses a target that cannot take the handshake safely, and waits
+// for one still starting (waitStarted).
+func (a Attacher) check(ctx context.Context, pid uint32) (procInfo, error) {
 	jvm, err := mapsJVM(a.ProcRoot, pid)
 	if err != nil {
 		return procInfo{}, err
 	}
 	if !jvm {
 		return procInfo{}, ErrNotJVM
+	}
+	if err := a.waitStarted(ctx, pid); err != nil {
+		return procInfo{}, err
 	}
 	info, err := readProcInfo(a.ProcRoot, pid)
 	if err != nil {

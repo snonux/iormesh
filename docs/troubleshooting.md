@@ -202,6 +202,7 @@ execs `java`, a restarted `-listen-port` owner — is tried every
 |---|---|
 | `no Java attribution for pid …: … dynamic agent loading is disabled in the target JVM (start it with -XX:+EnableDynamicAgentLoading, or use -javaagent)` | The JVM was started with `-XX:-EnableDynamicAgentLoading`. Start it with `-javaagent:/opt/iormesh/lib/iormesh-agent.jar=spool=/opt/iormesh/spool/<project>` instead ([java-attach.md](java-attach/deploy.md#on-hosts-iormeshctl-deploys-to)). |
 | `the JVM runs with -XX:+DisableAttachMechanism` | No live attach possible: use `-javaagent`. |
+| `the JVM is still starting` | The JVM did not finish its start within the attach's time limit, on a very slow host: use `-javaagent`. |
 | `the JVM has no SIGQUIT handler (still starting, or -Xrs)` | Started with `-Xrs`, or attached too early: use `-javaagent`. |
 | `the JVM is in another PID namespace than the tracer` | A containerised JVM seen from the host. Trace it from inside the pod ([kubernetes.md](kubernetes.md)). |
 | `pid … is not a JVM, no agent loaded` | The target is not a HotSpot JVM: nothing to attach; its syscalls are traced as usual. |
