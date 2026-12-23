@@ -1,9 +1,9 @@
 package federate
 
 import (
-	"maps"
 	"strings"
 
+	"git.buetow.org/iormesh/internal/pathindex"
 	"git.buetow.org/iormesh/internal/schema"
 )
 
@@ -26,14 +26,53 @@ func (g *graphRebuilder) table(ev *schema.Event) *procFDs {
 	return t
 }
 
+// put makes st the state of fd, in the table and its index. An entry is
+// overwritten, never deleted and added again: unlinked and renamed call it
+// for the fd their walk of the table is at.
+func (t *procFDs) put(fd int32, st fdState) {
+	if old, ok := t.fds[fd]; ok && old.hasPath {
+		t.names.Remove(old.path)
+	}
+	t.fds[fd] = st
+	if st.hasPath {
+		t.names.Add(st.path)
+	}
+}
+
+// drop forgets fd, if the table has it.
+func (t *procFDs) drop(fd int32) {
+	if old, ok := t.fds[fd]; ok && old.hasPath {
+		t.names.Remove(old.path)
+	}
+	delete(t.fds, fd)
+}
+
+// holds reports whether a rename or unlink of name may concern one of t's
+// fds: always for a small table, by an index of its names, made at the
+// first question, for a larger one (the correlator's procState.holds).
+func (t *procFDs) holds(name string) bool {
+	if t.names == nil {
+		if len(t.fds) < pathindex.MinPaths {
+			return true
+		}
+		t.names = pathindex.New()
+		for _, st := range t.fds {
+			if st.hasPath {
+				t.names.Add(st.path)
+			}
+		}
+	}
+	return t.names.Holds(name)
+}
+
 // file follows the open fds and adds the opened edges.
 func (g *graphRebuilder) file(proc string, ev *schema.Event) {
 	switch ev.Event {
 	case schema.KindOpen, schema.KindOpenat, schema.KindOpenat2, schema.KindCreat:
 		if ev.Ret >= 0 && ev.Args.Path != nil {
 			g.opened(proc, ev.HostID, *ev.Args.Path)
-			g.table(ev).fds[ev.FD] = fdState{path: *ev.Args.Path, hasPath: true, known: true,
-				cloexec: ev.Args.Flags != nil && *ev.Args.Flags&oCloexec != 0}
+			g.table(ev).put(ev.FD, fdState{path: *ev.Args.Path, hasPath: true, known: true,
+				cloexec: ev.Args.Flags != nil && *ev.Args.Flags&oCloexec != 0})
 		}
 	case schema.KindDup, schema.KindDup2, schema.KindDup3:
 		g.table(ev).dup(ev, ev.Event == schema.KindDup3 && ev.Args.Flags != nil && *ev.Args.Flags&oCloexec != 0)
@@ -45,7 +84,7 @@ func (g *graphRebuilder) file(proc string, ev *schema.Event) {
 		// Linux releases the fd even when close fails, except with EBADF:
 		// then there was nothing to release (correlate's close).
 		if ev.Ret != -eBADF {
-			delete(g.table(ev).fds, ev.FD)
+			g.table(ev).drop(ev.FD)
 		}
 	case schema.KindUnlink, schema.KindUnlinkat, schema.KindRmdir:
 		if ev.Ret == 0 && ev.Args.Path != nil {
@@ -69,12 +108,12 @@ func (g *graphRebuilder) created(ev *schema.Event) {
 	}
 	switch ev.Event {
 	case schema.KindAccept, schema.KindAccept4, schema.KindEpollCreate, schema.KindEpollCreate1:
-		delete(g.table(ev).fds, ev.FD)
+		g.table(ev).drop(ev.FD)
 	case schema.KindPipe, schema.KindPipe2, schema.KindSocketpair:
 		t := g.table(ev)
-		delete(t.fds, ev.FD)
+		t.drop(ev.FD)
 		if ev.Args.FD2 != nil {
-			delete(t.fds, *ev.Args.FD2)
+			t.drop(*ev.Args.FD2)
 		}
 	}
 }
@@ -115,19 +154,18 @@ func (t *procFDs) dup(ev *schema.Event, cloexec bool) {
 		return
 	}
 	old := t.fds[ev.FD]
-	t.fds[int32(ev.Ret)] = fdState{path: old.path, hasPath: old.hasPath, cloexec: cloexec, known: true}
+	t.put(int32(ev.Ret), fdState{path: old.path, hasPath: old.hasPath, cloexec: cloexec, known: true})
 }
 
 // exec closes what the kernel closed (correlate's closeOnExec and
 // survivesExec): the fds whose close-on-exec state is set, or unknown
 // unless stdio. A rename after the exec no longer moves them.
 func (t *procFDs) exec() {
-	maps.DeleteFunc(t.fds, func(fd int32, st fdState) bool {
-		if st.known {
-			return st.cloexec
+	for fd, st := range t.fds {
+		if (st.known && st.cloexec) || (!st.known && (fd < 0 || fd > 2)) {
+			t.drop(fd)
 		}
-		return fd < 0 || fd > 2
-	})
+	}
 }
 
 func (g *graphRebuilder) opened(proc, hostID, path string) {
@@ -143,10 +181,13 @@ func (g *graphRebuilder) unlinked(name string) {
 		return
 	}
 	for _, t := range g.procs {
+		if !t.holds(name) {
+			continue
+		}
 		for fd, st := range t.fds {
 			if st.hasPath && st.path == name {
 				st.hasPath = false
-				t.fds[fd] = st
+				t.put(fd, st)
 			}
 		}
 	}
@@ -162,21 +203,18 @@ func (g *graphRebuilder) renamed(hostID, old, new string) {
 	}
 	g.unlinked(new)
 	for pid, t := range g.procs {
+		if !t.holds(old) {
+			continue
+		}
 		for fd, st := range t.fds {
-			if !st.hasPath || !below(st.path, old) {
+			if !st.hasPath || !pathindex.Below(st.path, old) {
 				continue
 			}
 			st.path = new + st.path[len(old):]
-			t.fds[fd] = st
+			t.put(fd, st)
 			g.opened(schema.ProcessNodeID(hostID, pid, t.inc), hostID, st.path)
 		}
 	}
-}
-
-// below: path is name or lies under it (correlate's below).
-func below(path, name string) bool {
-	return path == name ||
-		(len(path) > len(name) && strings.HasPrefix(path, name) && path[len(name)] == '/')
 }
 
 // trimSlash drops a trailing slash ("dir/" names dir) except of "/".
