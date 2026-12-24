@@ -14,11 +14,14 @@ import (
 // minute or at 64 MiB, whichever comes first, so one never outgrows what
 // a collect moves comfortably. The disk is checked every five seconds:
 // at decision #25's reference rate (18 MB a minute) that is 1.5 MB a
-// check, far inside the free-bytes floor.
+// check, far inside the free-bytes floor. A burst does not wait for the
+// clock: every checkGrowth bytes of events the disk is checked as well, so
+// a small drive cannot fill between two checks (decision #84).
 const (
 	DefaultInterval   = time.Minute
 	DefaultMaxBytes   = 64 << 20
 	DefaultCheckEvery = 5 * time.Second
+	checkGrowth       = 4 << 20
 )
 
 // Config describes a Writer. Dir, FQDN, Session and Project are
@@ -36,8 +39,8 @@ type Config struct {
 	CheckEvery time.Duration
 	// Owner, if set, owns ready/ (-ready-owner).
 	Owner *Owner
-	// Watchdog, if set, is checked by New, every CheckEvery in Tick, and
-	// before every rotation.
+	// Watchdog, if set, is checked by New, every CheckEvery and every
+	// checkGrowth bytes in Tick, and before every rotation.
 	Watchdog *Watchdog
 	// Now is the clock New opens the first segment by; nil is time.Now.
 	Now func() time.Time
@@ -76,6 +79,7 @@ type Writer struct {
 	start     time.Time // the active segment was opened; names it
 	rotateAt  time.Time
 	nextCheck time.Time
+	checkedAt int64 // the active segment's size at the last check
 	events    *eventStream
 	footer    *footerTemplate // every events file's schema footer, built once
 	methods   table[schema.Method]
@@ -195,7 +199,7 @@ func (w *Writer) Stack(s schema.Stack) error {
 }
 
 // Tick is the writer's clock, called from the tracer's loop (every
-// 200 ms): it checks the disk every CheckEvery and rotates once the
+// 200 ms): it checks the disk (Config.Watchdog) and rotates once the
 // segment is a minute old or over the size cap. Rotation lives here, not
 // in Event, so the per-event path reads no clock, and an idle stream
 // still publishes its last events on time.
@@ -209,8 +213,8 @@ func (w *Writer) Tick(now time.Time) error {
 	if err := w.usable(); err != nil {
 		return err
 	}
-	if !now.Before(w.nextCheck) {
-		w.nextCheck = now.Add(w.cfg.CheckEvery)
+	if size := w.events.size(); !now.Before(w.nextCheck) || size-w.checkedAt >= checkGrowth {
+		w.nextCheck, w.checkedAt = now.Add(w.cfg.CheckEvery), size
 		if err := w.checkDisk(); err != nil {
 			return err
 		}

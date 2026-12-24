@@ -196,7 +196,7 @@ iom2    billing  running  -           2026-11-26T16:33:24Z  0.1.0    1
 | `END-REASON` | why an ended session ended: `duration`, `targets_exited`, `stop`, `disk_limit`, `error` |
 | `ENDS-BY` | when the session's `-duration` runs out |
 | `UNCOLLECTED` | segments waiting in the host's `ready/` |
-| `NOTE` | e.g. `stopped by operator: ensure leaves it` |
+| `NOTE` | e.g. `stopped by operator: ensure leaves it`; `ERROR: …` when a drive is 95% used and tracing stopped ([Disk limit](../troubleshooting.md#disk-limit)); `status` then exits 1 |
 
 **Checkpoint:** every row reads `running`. Now make the client
 talk to the server, so there is something to see, and wait two

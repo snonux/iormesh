@@ -126,7 +126,8 @@ func readyState(stdout io.Writer, dir string) error {
 // take for a session.
 func readyStatus(stdout io.Writer, root, label string) error {
 	dir := filepath.Join(root, label)
-	r := statusReport{Project: label, ReadySegments: countReady(filepath.Join(dir, segment.ReadyDir))}
+	r := statusReport{Project: label, ReadySegments: countReady(filepath.Join(dir, segment.ReadyDir)),
+		DiskError: diskError(root)}
 	st, err := readState(dir)
 	switch {
 	case errors.Is(err, os.ErrNotExist):

@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"time"
 
+	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/version"
 )
 
@@ -50,6 +51,10 @@ type sessionState struct {
 	EndsBy       time.Time `json:"ends_by"`
 	EndedAt      time.Time `json:"ended_at,omitzero"`
 	EndReason    string    `json:"end_reason,omitempty"`
+	// EndDetail is the disk limit that ended the session, with its
+	// numbers, for the ERROR of iormeshctl status (decision #84); empty
+	// for every other end and from older tracers.
+	EndDetail string `json:"end_detail,omitempty"`
 	// Version and Argv are the build and the command line of the run
 	// (task ph4): upgrade replaces the binary, not a running session, so
 	// only the run itself can say which tracer and flags it has.
@@ -122,6 +127,9 @@ func (o *segOutput) markEnded(reason string, now time.Time) error {
 		return err
 	}
 	st.State, st.EndReason, st.EndedAt = stateEnded, reason, now.UTC()
+	if reason == schema.EndDiskLimit {
+		st.EndDetail = o.limit
+	}
 	return writeState(o.dir, st)
 }
 

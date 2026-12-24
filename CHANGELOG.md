@@ -21,6 +21,11 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Changed
 
+- iormesh writes no trace to a drive that is 95% used, and no flag
+  lifts that (decision #84). `-disk-limit` defaults to 95, was 90; 0 now
+  means 95, and more is refused. `run -out`, pods, `collect` and `build`
+  keep to it too. `iormeshctl status` shows an `ERROR` with the numbers
+  and exits 1 when the limit stopped a session or a drive is that full.
 - `iormeshctl build` and `refresh` take about half the time: up to
   four segments are checked, and sessions loaded, at once (each
   check child keeps its own 1 GiB cap), segments are decoded

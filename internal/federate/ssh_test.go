@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // recorder is an execFunc that records each command instead of running
@@ -103,7 +105,30 @@ func TestQuoteArgvThroughShell(t *testing.T) {
 	}
 }
 
+// fakeDrive makes Fetch see a local drive of size bytes, half used.
+func fakeDrive(t *testing.T, size uint64) {
+	t.Helper()
+	old := fetchStatfs
+	fetchStatfs = func(string) (segment.Usage, error) { return segment.Usage{Used: size / 2, Avail: size / 2}, nil }
+	t.Cleanup(func() { fetchStatfs = old })
+}
+
+// TestDriveRate: a fetch onto a small drive is held to 2% of it a second,
+// so the drive cannot fill while the rsync ends (decision #84); a large
+// one sets no limit.
+func TestDriveRate(t *testing.T) {
+	for size, want := range map[uint64][]string{
+		500 << 20: {"--bwlimit=10240"}, 1 << 10: {"--bwlimit=1"}, 0: {"--bwlimit=1"}, 100 << 30: nil,
+	} {
+		fakeDrive(t, size)
+		if got := driveRate("/x"); !slices.Equal(got, want) {
+			t.Errorf("drive of %d bytes: %q, want %q", size, got, want)
+		}
+	}
+}
+
 func TestSSHFetchArgv(t *testing.T) {
+	fakeDrive(t, 1<<40)
 	s, rec := newTestSSH(t, "app1")
 	local := filepath.Join(t.TempDir(), "traces", "shop")
 	if err := s.Fetch(context.Background(), "/opt/iormesh/traces/shop/ready", local); err != nil {

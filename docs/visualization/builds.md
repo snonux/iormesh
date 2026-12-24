@@ -59,8 +59,8 @@ A `session` line names each session the operator must look at:
 one that recorded no end, and one whose end reason is not a
 normal one (`duration`, `stop`, `targets_exited`), so a run the
 disk watchdog cut short reads `session    m4disk/iom2 …: ended
-disk_limit (the disk watchdog stopped the tracer)` — milestones.md M4
-puts the exit reason in the summary (task lf4). `show health`
+disk_limit (ERROR: the disk watchdog stopped the tracer)` —
+milestones.md M4 puts the exit reason in the summary (task lf4). `show health`
 lists every session's end. Several sessions with no recorded end,
 as every one is while tracing goes on, share one line. An
 `unresolved` line ends in the edge's `why` (decision #81): no

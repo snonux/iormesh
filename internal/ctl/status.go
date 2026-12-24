@@ -52,6 +52,7 @@ type remoteStatus struct {
 	State         string         `json:"state"`
 	Session       *remoteSession `json:"session"`
 	ReadySegments int            `json:"ready_segments"`
+	DiskError     string         `json:"disk_error"`
 	Error         string         `json:"error"`
 }
 
@@ -62,6 +63,7 @@ type remoteStatus struct {
 type remoteSession struct {
 	EndsBy       time.Time `json:"ends_by"`
 	EndReason    string    `json:"end_reason"`
+	EndDetail    string    `json:"end_detail"`
 	Version      string    `json:"version"`
 	OperatorStop *bool     `json:"operator_stop"`
 }
@@ -112,10 +114,28 @@ func statusCommand(args []string, e env) error {
 	if err := printStatusTable(e.stdout, rows); err != nil {
 		return err
 	}
+	var errs []error
 	if failed > 0 {
-		return fmt.Errorf("status failed on %d of %d targets", failed, len(targets))
+		errs = append(errs, fmt.Errorf("status failed on %d of %d targets", failed, len(targets)))
 	}
-	return nil
+	return errors.Join(append(errs, diskErrors(rows))...)
+}
+
+// diskErrors is status's error for the rows whose tracing the disk limit
+// stopped (diskNote), naming them: it makes the command exit 1, so a cron
+// job or a script sees it too (decision #84). nil when there is none.
+func diskErrors(rows []statusRow) error {
+	var full []string
+	for _, r := range rows {
+		if r.diskNote() != "" {
+			full = append(full, safe(r.target)+"/"+safe(r.project))
+		}
+	}
+	if len(full) == 0 {
+		return nil
+	}
+	return fmt.Errorf("ERROR: disk limit reached, no trace is written for %s (docs/troubleshooting.md, "+
+		"\"Disk limit\")", strings.Join(full, ", "))
 }
 
 // targetStatus asks one target under its own deadline (env.onHost). A
@@ -345,16 +365,30 @@ func printStatusTable(w io.Writer, rows []statusRow) error {
 	return tw.Flush()
 }
 
-// noteCell is the row's note joined with its stopNote, "; " apart.
+// noteCell is the row's diskNote, note and stopNote, "; " apart: the
+// ERROR comes first.
 func (r statusRow) noteCell() string {
-	stop := r.stopNote()
+	notes := slices.DeleteFunc([]string{r.diskNote(), r.note, r.stopNote()},
+		func(n string) bool { return n == "" })
+	return strings.Join(notes, "; ")
+}
+
+// diskNote is the ERROR of a row whose tracing the disk limit stopped
+// (decision #84), "" for any other: the drive is at the ceiling now, or it
+// is not and the session is still ended for it. A tracer from before
+// end_detail says no numbers.
+func (r statusRow) diskNote() string {
+	s := r.st.Session
+	ended := s != nil && r.st.State == k8s.AttachEnded && s.EndReason == schema.EndDiskLimit
 	switch {
-	case stop == "":
-		return r.note
-	case r.note == "":
-		return stop
+	case r.st.DiskError != "":
+		return "ERROR: no trace is written: " + r.st.DiskError
+	case ended && s.EndDetail != "":
+		return "ERROR: tracing stopped: " + s.EndDetail
+	case ended:
+		return "ERROR: tracing stopped: disk limit reached"
 	}
-	return r.note + "; " + stop
+	return ""
 }
 
 // stopNote says, for an ended or dead session, what ensure reads beyond

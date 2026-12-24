@@ -190,7 +190,7 @@ func (w *Writer) rotate(now time.Time) error {
   can read and unlink them, which is all rsync
   `--remove-source-files` needs.
 - `Watchdog.Check()`: `statfs` on `-trace-dir`; trips at
-  `-disk-limit` percent used (df's used/(used+avail)) or under
+  `-disk-limit` (at most 95, decision #84) percent used (df's used/(used+avail)) or under
   `-disk-min-free`. It runs in `preflight` before the BPF load
   (failing the run), in `segment.New`, every 5 s in `Tick` and
   before each rotation. A trip in the loop returns

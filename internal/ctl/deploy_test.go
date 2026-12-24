@@ -100,7 +100,7 @@ func newDeployFixture(t *testing.T) *deployFixture {
 	signed(t, priv, filepath.Join(f.dist, "iormesh-linux-amd64"))
 	signed(t, priv, filepath.Join(f.dist, "iormesh-linux-arm64"))
 	signed(t, priv, filepath.Join(f.dist, release.AgentFile))
-	f.e = env{stdout: f.stdout, stderr: f.stderr,
+	f.e = env{stdout: f.stdout, stderr: f.stderr, statfs: roomyDisk,
 		registry:   func() (string, error) { return f.registry, nil },
 		releaseKey: func() (string, error) { return keyPath, nil },
 		deployed:   func() (string, error) { return f.record, nil },

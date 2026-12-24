@@ -105,13 +105,14 @@ func (m Manifests) sidecarArgs() []string {
 //   - -disk-max-bytes TraceCap(limit): the trace dir's own byte cap, so
 //     the tracer ends its trace before the kubelet evicts the pod — the
 //     app with it — for outgrowing the emptyDir's sizeLimit;
-//   - -disk-limit 0: no percent-used limit. statfs on a disk-backed
+//   - -disk-limit 0: no percent-used limit below the ceiling
+//     (segment.MaxUsedPercentCeiling, 95 %, decision #84). statfs on a disk-backed
 //     emptyDir sees the node's partition, not the volume, so the
-//     default 90 % stopped every tracer on a node at once whenever the
+//     former default of 90 % stopped every tracer on a node at once whenever the
 //     node's disk was that full for reasons of its own (seen on kind,
-//     task yb4: a 96 %-full dev disk). The node's fullness is the
-//     kubelet's to manage (its eviction thresholds), the volume's is the
-//     byte cap's.
+//     task yb4: a 96 %-full dev disk). Below the ceiling the node's
+//     fullness is the kubelet's to manage (its eviction thresholds),
+//     the volume's is the byte cap's.
 //
 // -disk-min-free keeps its default (256 MiB free on the partition): a
 // tracer still never writes a node's last bytes.

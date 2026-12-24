@@ -239,7 +239,7 @@ rules). The lines that leave a session down:
 | `running outside its unit, left alone` | A run outside the systemd unit (an `iormesh run` by hand) holds the project. Stop it on the host if the unit should run instead. |
 | `…, restart failed` | The start failed; the error printed for the host names the cause, with the unit's journal tail ([above](#a-session-that-does-not-start)). |
 | `ended (disk_limit): collecting first` | Not an error: the restart waits for the collect ([next section](#disk-limit)). |
-| `collect failed, not restarted` | A `disk_limit` end whose collect failed; the collect's error follows. |
+| `ERROR: ended (disk_limit): collect failed, not restarted` | A `disk_limit` end whose collect failed; the collect's error follows. |
 | `no readable status after the collect, not restarted` / `status after collect, disk_limit ends not restarted: …` | The status read after the collect failed; run `ensure` again. |
 | `tracer container "…" terminated (…, exit code 0), stopped on purpose, left stopped` | A pod's debug tracer was ended with a signal; its collect is skipped (`collect skipped: …`). `deploy` starts the next tracer, which serves what it published. |
 | `…: a running debug tracer cannot be restarted, restart the pod for a new session` | A pod's debug session ended after its `-duration` or at its disk cap and lingers; restart the pod, then `deploy`. |
@@ -254,20 +254,22 @@ ensure leaves it too; the next `deploy` starts it.
 
 ## Disk limit
 
-The disk watchdog ends a session before the trace fills the
-disk: by default at 90% use of the trace directory's partition or
-under 256 MiB free (`-disk-limit`, `-disk-min-free`,
-`-disk-max-bytes` on `iormesh run`).
+iormesh writes no trace to a drive that is 95% used (decision
+#84). The disk watchdog ends a session there, or under 256 MiB
+free. `-disk-limit`, `-disk-min-free` and `-disk-max-bytes` on
+`iormesh run` can stop it earlier; none lifts the 95%. On the
+controller, `collect` and `build` stop at 95% as well.
 
 | Where | What you see |
 |---|---|
-| `iormeshctl status` | `STATE ended`, `END-REASON disk_limit` |
-| the unit's journal | `disk limit reached: … is …% used (limit 90%)`, or `… has … bytes free (floor …)` |
-| `iormeshctl build` / `show` | `session    <project>/<host> <id>: ended disk_limit (the disk watchdog stopped the tracer)` |
-| `iormeshctl ensure` | `ended (disk_limit): N segments still in ready/ after the collect, not restarted`, `ended (disk_limit): restart after collecting failed`, or `ended (disk_limit), restarted after collecting` |
+| `iormeshctl status` | `STATE ended`, `END-REASON disk_limit`, a NOTE starting `ERROR: tracing stopped: disk limit reached: …`, and exit status 1. `ERROR: no trace is written: …` means that the drive is at 95% right now, whatever the session's state. |
+| `iormeshctl collect` / `build` / `refresh` | `ERROR: disk limit reached: … on this machine`: the controller's own drive is at 95%. Segments not fetched stay on the server. Free space, for example with `iormeshctl prune`. |
+| the unit's journal | `ERROR: disk limit reached: the drive of … is …% used (limit 95%)`, or `… has … bytes free (floor …)` |
+| `iormeshctl build` / `show` | `session    <project>/<host> <id>: ended disk_limit (ERROR: the disk watchdog stopped the tracer)` |
+| `iormeshctl ensure` | `ERROR: ended (disk_limit): N segments still in ready/ after the collect, not restarted`, `ERROR: ended (disk_limit): restart after collecting failed`, or `ended (disk_limit), restarted after collecting` |
 
 Fix: collect (the collected segments leave the host), free space
-on the partition holding `/opt/iormesh`, or adjust the limits on
+on the partition holding `/opt/iormesh`, or adjust a lower limit on
 the registry entry, then `deploy` (or let `ensure` restart it
 once `ready/` is empty). A restart while the disk is still over
 the limit is refused by the new run's own watchdog at its start,

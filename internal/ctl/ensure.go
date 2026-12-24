@@ -205,7 +205,7 @@ func (en ensurer) host(ctx context.Context, tg collectTarget) error {
 	}
 	if err := en.c.host(ctx, tg); err != nil {
 		for _, p := range full {
-			en.say(tg.host, p.Name, "collect failed, not restarted")
+			en.say(tg.host, p.Name, "ERROR: ended (disk_limit): collect failed, not restarted")
 		}
 		return errors.Join(append(errs, err)...)
 	}
@@ -264,12 +264,12 @@ func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, tg col
 			en.say(host, p.Name, "no readable status after the collect, not restarted")
 			continue
 		case r.ReadySegments > 0:
-			en.say(host, p.Name, fmt.Sprintf("ended (disk_limit): %d segments still in ready/ after the "+
+			en.say(host, p.Name, fmt.Sprintf("ERROR: ended (disk_limit): %d segments still in ready/ after the "+
 				"collect, not restarted", r.ReadySegments))
 			continue
 		}
 		if err := en.start(ctx, t, srv, p); err != nil {
-			en.say(host, p.Name, "ended (disk_limit): restart after collecting failed")
+			en.say(host, p.Name, "ERROR: ended (disk_limit): restart after collecting failed")
 			errs = append(errs, fmt.Errorf("project %s: %w", p.Name, err))
 			continue
 		}

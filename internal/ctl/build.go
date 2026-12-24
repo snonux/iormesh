@@ -300,6 +300,11 @@ func build(ctx context.Context, e env, f buildFlags) (buildOutput, error) {
 	if err != nil {
 		return buildOutput{}, err
 	}
+	for _, dir := range []string{filepath.Dir(paths.db), paths.builds} {
+		if err := e.diskRoom(dir); err != nil {
+			return buildOutput{}, fmt.Errorf("build: %w", err)
+		}
+	}
 	// The route map is read first: a map others could write fails the
 	// build before any segment is read, as a bad registry fails deploy.
 	routes, err := loadRoutes(e, f, paths.db)
