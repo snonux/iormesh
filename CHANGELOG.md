@@ -20,6 +20,23 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   `build` say when it is at work. With a
   [runbook](docs/skills/iormesh/references/sampling.md) for the agent
   (decision #86).
+
+### Changed
+
+- `iormeshctl build` is about 15 times faster (3.6 million events:
+  89 s before, 6 s now), needs a bounded amount of memory per
+  connection, and says how long a store of a GiB or more takes
+  (decision #86).
+- The local site has a new look, dark neon in the logo's colours; it
+  no longer follows a light system theme. The drawing fills the
+  window, a selection keeps its pan and zoom, a long conversation
+  opens at a readable size with the lifelines' names in sight, and
+  the health numbers are tiles that turn amber when not 0.
+
+## [0.6.1] - 2026-12-25
+
+### Added
+
 - `deploy -all`, `deploy -at-once N`, `bootstrap -apply` for several
   hosts, and `add -java` for the flags of a Java project (decisions
   #82 and #83).
@@ -34,15 +51,6 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Changed
 
-- `iormeshctl build` is about 15 times faster (3.6 million events:
-  89 s before, 6 s now), needs a bounded amount of memory per
-  connection, and says how long a store of a GiB or more takes
-  (decision #86).
-- The local site has a new look, dark neon in the logo's colours; it
-  no longer follows a light system theme. The drawing fills the
-  window, a selection keeps its pan and zoom, a long conversation
-  opens at a readable size with the lifelines' names in sight, and
-  the health numbers are tiles that turn amber when not 0.
 - In `iormeshctl tui`, `h` goes back and no longer shows the health
   screen; `7` does (decision #84).
 - `iormeshctl build` and `refresh` take about half the time: up to
@@ -68,6 +76,8 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Fixed
 
+- The container build recognizes the controller’s short help output.
+  The release check previously rejected working controller binaries.
 - `iormeshctl deploy` and `ensure` no longer keep an old record of
   what a host runs when they stop its session and cannot tell
   whether the new one started. A later `deploy` with the old
