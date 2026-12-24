@@ -159,15 +159,13 @@ Seven screens, each a list and a detail pane (side by side from
 | `4`/`s` | sequence | one step per row (`show sequence`'s step line) | the step: lifelines, ordering explained, hop, sizes, the whole Java stack, its ref and `iormeshctl query -ref REF` |
 | `5` | threads | lifelines (a carrier's marked `virtual`) | `show thread`'s story |
 | `6` | processes | host, comm[pid], service, restarts | `show processes`' block |
-| `7`/`h` | health | — | the build summary, then `show health` |
+| `7` | health | — | the build summary, then `show health` |
 
 `⏎` walks down: a service or an edge opens the conversations
 scoped to it, a conversation its sequence, a step its thread's
 story, a story its newest step's conversation; `esc` walks back
-and drops the scope. `tab` moves the focus to the detail (to
-scroll a long stack), `/` filters the current list
-(case-insensitive substring; `⏎` keeps, `esc` clears), `?` help,
-`q` quits. Differences from the sketch: the sequence is the
+and drops the scope. `/` filters the current list by a
+case-insensitive substring. Differences from the sketch: the sequence is the
 numbered step list `show sequence` prints, not a lifeline
 drawing (it fits any width, and the arrows' names are the
 lifelines'); the raw event is one `query -ref` away (the TUI
@@ -186,6 +184,32 @@ small. Frames are a pure function of model, size and keys. When
 story whose conversation the model's cap dropped) the footer
 says why until the next key.
 
+### Keys
+
+The keys are vi's (decision #84), with the usual ones beside them:
+
+| Key | Also | Does |
+|-----|------|------|
+| `j` `k` | `↓` `↑` | a row down, up |
+| `l` | `⏎` `→` | open: one step down the walk |
+| `h` | `esc` `⌫` `←` | back: from the detail to the list, then up the walk |
+| `gg` `G` | `g` `home`, `end` | first, last row |
+| `:N` `:$` | | row N (on the sequence screen step N), last row |
+| `H` `M` `L` | | first, middle, last row in view |
+| `ctrl+d` `ctrl+u` | `pgdn` `space`, `pgup` | about half a page down, up |
+| `ctrl+f` `ctrl+b` | | a page down, up, two rows kept in sight |
+| `/` | | filter the rows; `⏎` keeps the filter, `esc` clears it |
+| `n` `N` | | next, previous row the filter kept, around the ends |
+| `ctrl+w h` `ctrl+w l` | `tab` | focus the list, the detail (`k` and `j` too); `ctrl+w w` and `tab` the other one |
+| `1`–`7` | `s` | the screens; `s` the sequence |
+| `?` | `:help` | the keys |
+| `q` | `:q` `ctrl+c` | quit |
+
+While the detail has the focus, and on the health screen, the
+movement keys scroll its text and `:N` goes to its line N; `H`, `M`
+and `L` do nothing there. There are no counts (`5j`), because the
+digits pick screens. While a filter or a `:` line is typed, `⌫` or
+`ctrl+h` deletes a character, `ctrl+w` a word and `ctrl+u` the line.
 
 ## Plain text
 
