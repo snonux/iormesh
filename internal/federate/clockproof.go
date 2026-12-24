@@ -230,7 +230,7 @@ func sumsCover(from, to *timing, iss uint32) bool {
 			}
 		}
 	}
-	return true
+	return from.sendsThin.within(iss, from.sent) && to.recvsThin.within(iss, from.sent)
 }
 
 // ackedSlack is how many of the sequence numbers bytes_acked counts no

@@ -55,6 +55,9 @@ func (t *Tally) Add(k SessionKey, segment string, ev *schema.Event) {
 		s.first = minNonZero(s.first, ev.WallNS)
 		s.last = max(s.last, ev.WallNS)
 	}
+	if ev.Args.Unsampled != nil {
+		s.Summed += summedCalls(ev.Args)
+	}
 	switch ev.Event {
 	case schema.KindSession:
 		// The header says which families the session traced, when they
@@ -132,6 +135,7 @@ func (t *Tally) fill(m *Model) {
 		}
 		m.Health.Unattributed += s.unattributed
 		m.Health.AttachGap += s.attachGap
+		m.Health.Summed += s.Summed
 		m.Run.Segments += s.Segments
 		m.Run.Events += s.Events
 		m.Run.First = earliest(m.Run.First, s.First)
@@ -178,6 +182,14 @@ func minNonZero(a, b uint64) uint64 {
 		return b
 	}
 	return min(a, b)
+}
+
+// summedCalls is how many calls an unsampled event stands for.
+func summedCalls(a schema.Args) uint64 {
+	if a.Count == nil {
+		return 1
+	}
+	return *a.Count
 }
 
 func deref(p *string) string {

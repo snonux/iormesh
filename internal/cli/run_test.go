@@ -93,6 +93,11 @@ type fakeTracer struct {
 	promoted   []promotion
 	full       map[uint32]bool
 	fullPasses int
+	// samples are the controls SetSampling was given, sampleStats what
+	// SampleStats reports, sampleSweeps how often SweepSamples ran.
+	samples      []bpf.SampleControl
+	sampleStats  bpf.SampleStats
+	sampleSweeps int
 	// words are what Words reports, wordsErr its error (decision #57's map
 	// check).
 	words    []bpf.Word
@@ -310,6 +315,26 @@ func (f *fakeTracer) SeedSockets() error {
 	defer f.mu.Unlock()
 	f.seeded = append(f.seeded, len(f.added))
 	return f.seedErr
+}
+
+func (f *fakeTracer) SetSampling(c bpf.SampleControl) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.samples = append(f.samples, c)
+	return nil
+}
+
+func (f *fakeTracer) SampleStats() (bpf.SampleStats, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.sampleStats, nil
+}
+
+func (f *fakeTracer) SweepSamples(time.Duration, uint64) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sampleSweeps++
+	return nil
 }
 
 // StackTrace has no stacks to give: the fake sends no stack records.

@@ -51,8 +51,8 @@ func canPark(h agentspool.Hook) bool {
 // table rows the event names are written before it.
 func (j *JavaJoin) attribute(ev *schema.Event, v *jvm) error {
 	mark, marked := j.takeMark(ev)
-	if ev.Args.Count != nil {
-		j.stats.Ambiguous++ // a folded loop: many calls, maybe many brackets
+	if ev.Args.Count != nil || ev.Args.Unsampled != nil {
+		j.stats.Ambiguous++ // summed calls: maybe many brackets
 		return nil
 	}
 	if !marked {

@@ -59,8 +59,10 @@ type timing struct {
 	// (client) or a successful accept (server): no data call of this host
 	// moves the connection's bytes before it (dropTaints).
 	opened earliest
-	sends  []streamRec
-	recvs  []streamRec
+	// sends and recvs are the data records with a sequence range, thinned
+	// past maxStreamRecs (thin.go).
+	sends, recvs         []streamRec
+	sendsThin, recvsThin thinner
 	// sent and received sum the bytes of every data record of the half,
 	// folded ones and those without a tcp_seq included; maxCount is the
 	// largest tcp_sock byte counter any tcp_state record carried. Any of
@@ -157,9 +159,9 @@ func (t *timing) data(ev *schema.Event) {
 		enter: ev.WallNS, exit: ev.WallNS + ev.LatencyNS,
 		bootEnter: ev.BootNS, bootExit: ev.BootNS + ev.LatencyNS}
 	if send {
-		t.sends = append(t.sends, r)
+		t.sends = t.sendsThin.add(t.sends, r, true)
 	} else {
-		t.recvs = append(t.recvs, r)
+		t.recvs = t.recvsThin.add(t.recvs, r, false)
 	}
 }
 

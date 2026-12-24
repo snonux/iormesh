@@ -16,7 +16,8 @@ which were provisional until then. M4 appended the `fork` and
 (task sf4), the four `tcp_sock` fields of `tcp_state`
 (`args.snd_una`, `args.rcv_nxt`, `args.bytes_acked`,
 `args.bytes_received`), `args.tcp_seq`, `args.bytes_partial` (task
-oh4) and `args.peek` (task ok4); `args.sock_snapshot` gained the
+oh4) and `args.peek` (task ok4), and later `args.unsampled` (decision
+#86); `args.sock_snapshot` gained the
 values `initial_client` and `initial_server` (task cm4). Fields are only ever
 appended, and appended fields are optional, so an older reader never
 sees a changed meaning. Enum values (`drop_reason`, `end_reason`, …)

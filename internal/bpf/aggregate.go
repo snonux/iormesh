@@ -48,7 +48,7 @@ func (t *Tracer) StopAggregation() error {
 // PendingAggregates returns the folded read/write calls rw_agg_map still
 // holds, one record per key with pending calls, oldest first. They are the
 // calls of threads that have not reached a flush point when the session
-// ends: a thread that folded and then blocked in an untraced call, or one
+// ends, and the sampling's sums (sampling.go): a thread that folded and then blocked in an untraced call, or one
 // still running when a stop or the duration ended the trace. Call it after
 // the records in flight were handled and before Close — the map dies with
 // the tracer — and hand the records to the correlator like any other.
@@ -79,7 +79,8 @@ func (t *Tracer) PendingAggregates() ([]*types.RwAggregateEvent, error) {
 	slices.SortFunc(recs, func(a, b *types.RwAggregateEvent) int {
 		return cmp.Compare(a.Time, b.Time)
 	})
-	return recs, nil
+	held, err := t.pendingSamples()
+	return append(recs, held...), err
 }
 
 // parseRWState turns one thread's struct iormesh_rw_state into a record

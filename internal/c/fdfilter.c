@@ -192,10 +192,11 @@ static __always_inline int iormesh_fd_filter_drops(__u32 tid, __u32 enter_trace_
 }
 
 // iormesh_fd_filter_forget drops an exiting thread's enter state, which may
-// be the verdict of a call the thread died in (see above). Only with the
-// filter on: no other run leaves an entry a later call would not replace.
+// be the verdict of a call the thread died in (see above), or a call the
+// sampling held there (sample.c). Only with one of them on: no other run
+// leaves an entry a later call would not replace.
 static __always_inline void iormesh_fd_filter_forget(__u32 tid) {
-    if (!IORMESH_FD_FILTER)
+    if (!IORMESH_FD_FILTER && !IORMESH_SAMPLING)
         return;
     bpf_map_delete_elem(&syscall_enter_state_map, &tid);
 }

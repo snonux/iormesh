@@ -188,6 +188,10 @@ type LoadOptions struct {
 	// decoded, except those of a host directory Known does not pin yet,
 	// which the host vetting needs whole (Window.toCheck).
 	Window *Window
+	// Listed, if set, is told before anything is decoded how many
+	// segments are to be and their size on disk, so the caller can say
+	// that a large store takes a while.
+	Listed func(segments int, bytes int64)
 	// Parallel is how many segments are checked, and sessions rebuilt, at
 	// once; below 2 is one after the other. Check must then be safe for
 	// concurrent use, and each running check holds its own memory.
@@ -213,7 +217,11 @@ func LoadSegments(ctx context.Context, store string, projects []string, opt Load
 	if err != nil {
 		return Segments{}, err
 	}
-	checked, err := checkAll(ctx, opt.Window.toCheck(segs, opt.Known), opt, &out)
+	segs = opt.Window.toCheck(segs, opt.Known)
+	if opt.Listed != nil {
+		opt.Listed(len(segs), sizeOf(segs))
+	}
+	checked, err := checkAll(ctx, segs, opt, &out)
 	if err != nil {
 		return Segments{}, err
 	}
@@ -236,6 +244,18 @@ func LoadSegments(ctx context.Context, store string, projects []string, opt Load
 	slices.SortFunc(out.Bad, func(a, b BadSegment) int { return cmp.Compare(a.Name, b.Name) })
 	slices.SortFunc(out.TableFiles, func(a, b TableFile) int { return cmp.Compare(a.Name(), b.Name()) })
 	return out, nil
+}
+
+// sizeOf is the segments' size on disk. One that cannot be read counts
+// nothing here: its check reports it.
+func sizeOf(segs []*Segment) int64 {
+	var n int64
+	for _, s := range segs {
+		if st, err := os.Stat(s.Path); err == nil {
+			n += st.Size()
+		}
+	}
+	return n
 }
 
 // inParallel calls fn for every i below n, at most parallel of them at

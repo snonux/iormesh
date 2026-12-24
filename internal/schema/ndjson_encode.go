@@ -208,6 +208,7 @@ func appendArgs(dst []byte, a *Args) []byte {
 	o.optBool("bytes_partial", a.BytesPartial)
 	o.optBool("peek", a.Peek)
 	o.str("program", a.Program)
+	o.optBool("unsampled", a.Unsampled)
 	return o.close()
 }
 

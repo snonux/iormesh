@@ -5,7 +5,8 @@
 // added (javamark.c, task td4); the TID_FILTER* and IOR_FILE_IDENT comments
 // say iormesh's loader writes none of them (task gj4); IORMESH_TEST_WIDEN
 // added (task kq4), and widens the fork hook too (task nq4);
-// IORMESH_FD_FILTER added (fdfilter.c, task gv4).
+// IORMESH_FD_FILTER added (fdfilter.c, task gv4); IORMESH_SAMPLING added
+// (sample.c, decision #86).
 
 //+build ignore
 
@@ -76,3 +77,10 @@ const volatile u32 IORMESH_TEST_WIDEN = 0;
 // verifier prunes the walk from those nine handlers and the run pays
 // nothing for the filter.
 const volatile u32 IORMESH_FD_FILTER = 0;
+// IORMESH_SAMPLING (1) lets a session hold plain data calls back and sum
+// them (sample.c, decision #86; every iormesh run unless -sample off). How
+// many it holds is no constant but sample_ctl_map (maps.h), which userspace
+// rewrites while the session runs. 0 is a load-time constant like the
+// switches above, so the verifier prunes the hooks and an off switch costs
+// nothing per call.
+const volatile u32 IORMESH_SAMPLING = 0;

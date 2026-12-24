@@ -27,6 +27,9 @@ Its links into this guide resolve inside the repository; a copied
 skill names each chapter's file, so the agent still finds it in
 your copy of `docs/guide/`.
 
+For a busy host it has a runbook to choose the sampling by workload:
+[references/sampling.md](../skills/iormesh/references/sampling.md).
+
 ## Who does what
 
 | The human | The agent |

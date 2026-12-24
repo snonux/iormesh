@@ -105,6 +105,8 @@ type graphRebuilder struct {
 	// incs is each pid's newest incarnation: a signal names its sender by
 	// pid only.
 	incs map[uint32]uint64
+	ids  processIDs
+	host string // the host whose node was added last
 }
 
 func newGraphRebuilder() *graphRebuilder {
@@ -146,8 +148,10 @@ func RebuildGraph(events []schema.Event) schema.Graph {
 
 // add folds one event in; it keeps no reference to ev.
 func (g *graphRebuilder) add(ev *schema.Event) {
-	host := schema.HostNodeID(ev.HostID)
-	g.nodes[host] = schema.Node{Type: schema.NodeHost, ID: host}
+	if ev.HostID != g.host || len(g.nodes) == 0 {
+		host := schema.HostNodeID(ev.HostID)
+		g.nodes[host], g.host = schema.Node{Type: schema.NodeHost, ID: host}, ev.HostID
+	}
 	if ev.PID == 0 { // host-level records: session, drop, end
 		return
 	}
@@ -194,11 +198,10 @@ func (g *graphRebuilder) linkApp(proc string, ev *schema.Event) {
 // named after the newest name, as the correlator's is.
 func (g *graphRebuilder) process(ev *schema.Event) string {
 	id := g.processNode(ev.HostID, ev.PID, ev.PIDInc)
-	n := g.nodes[id]
-	if ev.Comm != "" && n.Attrs["comm"] != ev.Comm {
+	if n := g.nodes[id]; ev.Comm != "" && n.Attrs["comm"] != ev.Comm {
 		n.Attrs = map[string]string{"comm": ev.Comm}
+		g.nodes[id] = n
 	}
-	g.nodes[id] = n
 	g.incs[ev.PID] = ev.PIDInc
 	return id
 }
@@ -206,10 +209,11 @@ func (g *graphRebuilder) process(ev *schema.Event) string {
 // processNode adds a process node (without a comm if it is new) and its
 // runs_on edge, and returns its id.
 func (g *graphRebuilder) processNode(hostID string, pid uint32, inc uint64) string {
-	id := schema.ProcessNodeID(hostID, pid, inc)
-	if _, ok := g.nodes[id]; !ok {
-		g.nodes[id] = schema.Node{Type: schema.NodeProcess, ID: id}
+	id := g.ids.of(hostID, pid, inc)
+	if _, ok := g.nodes[id]; ok {
+		return id // and so has its edge
 	}
+	g.nodes[id] = schema.Node{Type: schema.NodeProcess, ID: id}
 	g.edge(schema.Edge{Type: schema.EdgeRunsOn, From: id, To: schema.HostNodeID(hostID)})
 	return id
 }

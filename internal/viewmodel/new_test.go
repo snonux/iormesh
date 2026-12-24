@@ -205,6 +205,35 @@ func TestSummaryPending(t *testing.T) {
 	}
 }
 
+// TestSummarySummedCalls: calls a sampling session recorded as sums only
+// (args.unsampled, decision #86) are counted per session and named in the
+// summary; a trace without any says nothing.
+func TestSummarySummedCalls(t *testing.T) {
+	tl := NewTally()
+	k := SessionKey{Project: "shop", Host: "app1", FQDN: "a.example", ID: "1"}
+	sum := &schema.Event{HostID: "ha", Event: schema.KindRead, WallNS: 5,
+		Args: schema.Args{Count: ptr(uint64(40)), Unsampled: ptr(true)}}
+	tl.Add(k, "s/a/0", sum)
+	tl.Add(k, "s/a/0", sum)
+	tl.Add(k, "s/a/0", &schema.Event{HostID: "ha", Event: schema.KindRead, WallNS: 6})
+	m := New(Input{Tally: tl})
+	if m.Health.Summed != 80 || m.Health.Sessions[0].Summed != 80 {
+		t.Errorf("summed %d, session's %d; want 80", m.Health.Summed, m.Health.Sessions[0].Summed)
+	}
+	for _, c := range []struct {
+		m    Model
+		want bool
+	}{{m, true}, {New(Input{}), false}} {
+		var b bytes.Buffer
+		if err := WriteSummary(&b, c.m); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(b.String(), "sampling   80 reads and writes"); got != c.want {
+			t.Errorf("summary names the sums: %v, want %v:\n%s", got, c.want, b.String())
+		}
+	}
+}
+
 // TestSummaryNamesEndReason: the summary names a session the disk
 // watchdog (or an error) ended, with its reason — docs/milestones.md M4 and
 // the acceptance check M4-13 read the reason from the plain summary — and

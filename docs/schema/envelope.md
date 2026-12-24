@@ -311,6 +311,23 @@ says nothing about the individual calls' sizes or gaps.
   event, for debugging; a busy loop then exceeds decision #25's
   loss budget.
 
+## Sampled reads and writes
+
+Past the session's event budget, or with a `-sample` share, plain data
+calls are summed in the kernel (decision #86;
+[sampling.md](../sampling.md)). Such an event has `args.unsampled`
+`true` (never `false`) and stands for `args.count` calls of its
+kind that one process made on one descriptor. `bytes`, `ret` and
+`latency_ns` are their sums and `boot_ns` is the first call's start.
+
+- `tid` is 0, and it has no `java`, `stack_id` or `otel`: many threads
+  may have made the calls. It carries no `args.tcp_seq`.
+- It is sent at most about 5 seconds after its first call, and before
+  the descriptor's `close`. Single events may lie inside its span.
+- `conn_id` names the connection as on a single event.
+- To count calls, add 1 for an event without `args.count`, else its
+  `args.count`. That is exact in a sampled trace too.
+
 ## Event kinds (M2 process lifecycle)
 
 | Kind | Source |

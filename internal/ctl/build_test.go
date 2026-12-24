@@ -570,3 +570,25 @@ func TestBuildKey(t *testing.T) {
 		t.Errorf("buildKey(30 projects, prod) = %q, unfiltered %q", ns, got)
 	}
 }
+
+// TestLargeStoreNote: a build of a GiB or more says so before it decodes
+// anything and names the window that reads less, unless it has one; a
+// smaller one is silent (decision #86).
+func TestLargeStoreNote(t *testing.T) {
+	for _, c := range []struct {
+		bytes    int64
+		windowed bool
+		want     string
+	}{
+		{largeStore - 1, false, ""},
+		{3 * largeStore / 2, false, "iormeshctl: reading 90 segments of 1.5 GiB, one to two minutes per GiB; " +
+			"build -last 1h reads only the newest hour\n"},
+		{largeStore, true, "iormeshctl: reading 90 segments of 1.0 GiB, one to two minutes per GiB\n"},
+	} {
+		var out bytes.Buffer
+		largeStoreNote(env{stderr: &out}, buildFlags{windowed: c.windowed})(90, c.bytes)
+		if out.String() != c.want {
+			t.Errorf("%d bytes, windowed %v: %q, want %q", c.bytes, c.windowed, out.String(), c.want)
+		}
+	}
+}

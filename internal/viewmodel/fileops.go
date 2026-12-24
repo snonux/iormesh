@@ -72,6 +72,9 @@ func (r *Recorder) File(o Origin, ev *schema.Event) {
 		return
 	}
 	r.trackFD(ev)
+	if ev.Args.Unsampled != nil {
+		return // sums of many threads' calls: no one request's step
+	}
 	srv, ok := r.within(ev)
 	if !ok {
 		return
