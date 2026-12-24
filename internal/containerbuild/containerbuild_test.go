@@ -1,6 +1,7 @@
 package containerbuild
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -8,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"git.buetow.org/iormesh/internal/ctl"
 )
 
 func TestSelect(t *testing.T) {
@@ -233,13 +236,63 @@ func TestVerifyBinaryRejectsDynamic(t *testing.T) {
 	}
 }
 
+// TestCheckSmokeOutput judges what the release binaries print for --help
+// today. It used a made-up usage text before, which went on passing when the
+// controller's help became a short overview: only mage release noticed that
+// the check refused every good controller (task dl5).
 func TestCheckSmokeOutput(t *testing.T) {
-	if err := CheckSmokeOutput("x", "usage:\n  x run\n"); err != nil {
-		t.Errorf("usage rejected: %v", err)
+	ctlHelp, tracerHelp := realCtlHelp(t), realTracerHelp(t)
+	firstLine, _, _ := strings.Cut(ctlHelp, "\n")
+	for _, arch := range []string{"amd64", "arm64"} {
+		ctlBin, tracerBin := CtlBinary("linux", arch), TracerBinary(arch)
+		for _, tt := range []struct {
+			bin, what, stdout string
+			ok                bool
+		}{
+			{ctlBin, "its help", ctlHelp, true},
+			{ctlBin, "nothing", "", false},
+			{ctlBin, "a diagnostic", "iormeshctl: usage: unknown subcommand \"--help\"\n" +
+				"iormeshctl -h lists the subcommands\n", false},
+			{ctlBin, "only the first line of its help", firstLine + "\n", false},
+			{ctlBin, "half its help", ctlHelp[:len(ctlHelp)/2], false},
+			{ctlBin, "the tracer's help", tracerHelp, false},
+			{tracerBin, "its help", tracerHelp, true},
+			{tracerBin, "nothing", "", false},
+			{tracerBin, "a diagnostic", "iormesh: usage: unknown subcommand \"--help\"\n", false},
+			{tracerBin, "the controller's help", ctlHelp, false},
+		} {
+			if err := CheckSmokeOutput(tt.bin, tt.stdout); (err == nil) != tt.ok {
+				t.Errorf("%s printing %s: error %v, want accepted %v", tt.bin, tt.what, err, tt.ok)
+			}
+		}
 	}
-	if err := CheckSmokeOutput("x", ""); err == nil {
-		t.Error("empty output accepted")
+}
+
+// realCtlHelp is what iormeshctl --help prints, from its entry point.
+func realCtlHelp(t *testing.T) string {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	if code := ctl.Main([]string{"--help"}, &stdout, &stderr); code != 0 || stderr.Len() != 0 {
+		t.Fatalf("iormeshctl --help: exit %d, stderr %q", code, stderr.String())
 	}
+	return stdout.String()
+}
+
+// realTracerHelp is what iormesh --help prints: the raw string in
+// internal/cli's usage function. It is read from the source, because a test
+// that imports internal/cli needs the built BPF object.
+func realTracerHelp(t *testing.T) string {
+	t.Helper()
+	src, err := os.ReadFile(filepath.Join("..", "cli", "cli.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ := strings.Cut(string(src), "\nfunc usage(")
+	parts := strings.SplitN(body, "`", 3)
+	if len(parts) != 3 {
+		t.Fatal("internal/cli/cli.go: no usage function printing a raw string")
+	}
+	return parts[1]
 }
 
 func mustTarget(t *testing.T, name string) Target {

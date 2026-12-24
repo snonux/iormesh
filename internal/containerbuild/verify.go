@@ -61,9 +61,29 @@ func verifyMachO(path string, b Binary) error {
 	return nil
 }
 
-// CheckSmokeOutput judges a --help smoke run: the binary must have started
-// on its target platform and printed its usage.
+// ctlHelpStart and ctlHelpEnd are the first and the last line of what
+// iormeshctl --help prints, its short overview (usageOverview in
+// internal/ctl, decision #83). They are copies, because the magefiles link
+// this package and importing internal/ctl would bring the whole controller
+// into them; TestCheckSmokeOutput holds them to the real help.
+const (
+	ctlHelpStart = "iormeshctl traces processes on many hosts and shows how they talk.\n"
+	ctlHelpEnd   = "\niormeshctl help SUBCMD prints its flags, iormeshctl help all everything.\n"
+)
+
+// CheckSmokeOutput judges the stdout of a --help smoke run of the release
+// binary name: it must have started on its target platform and printed the
+// help of its own program. For the tracer that is its usage. For the
+// controller it is the overview, from its first line to its last, so that
+// neither a diagnostic nor a help cut short passes.
 func CheckSmokeOutput(name, stdout string) error {
+	if strings.HasPrefix(name, "iormeshctl-") {
+		if !strings.HasPrefix(stdout, ctlHelpStart) || !strings.HasSuffix(stdout, ctlHelpEnd) {
+			return fmt.Errorf("%s --help: want the overview from %q to %q on stdout, got %q",
+				name, ctlHelpStart, ctlHelpEnd, stdout)
+		}
+		return nil
+	}
 	if !strings.HasPrefix(stdout, "usage:") {
 		return fmt.Errorf("%s --help: want usage on stdout, got %q", name, stdout)
 	}
