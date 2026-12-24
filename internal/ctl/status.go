@@ -123,7 +123,7 @@ func statusCommand(args []string, e env) error {
 
 // diskErrors is status's error for the rows whose tracing the disk limit
 // stopped (diskNote), naming them: it makes the command exit 1, so a cron
-// job or a script sees it too (decision #84). nil when there is none.
+// job or a script sees it too (decision #85). nil when there is none.
 func diskErrors(rows []statusRow) error {
 	var full []string
 	for _, r := range rows {
@@ -374,7 +374,7 @@ func (r statusRow) noteCell() string {
 }
 
 // diskNote is the ERROR of a row whose tracing the disk limit stopped
-// (decision #84), "" for any other: the drive is at the ceiling now, or it
+// (decision #85), "" for any other: the drive is at the ceiling now, or it
 // is not and the session is still ended for it. A tracer from before
 // end_detail says no numbers.
 func (r statusRow) diskNote() string {

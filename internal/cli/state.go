@@ -52,7 +52,7 @@ type sessionState struct {
 	EndedAt      time.Time `json:"ended_at,omitzero"`
 	EndReason    string    `json:"end_reason,omitempty"`
 	// EndDetail is the disk limit that ended the session, with its
-	// numbers, for the ERROR of iormeshctl status (decision #84); empty
+	// numbers, for the ERROR of iormeshctl status (decision #85); empty
 	// for every other end and from older tracers.
 	EndDetail string `json:"end_detail,omitempty"`
 	// Version and Argv are the build and the command line of the run

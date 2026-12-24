@@ -12,7 +12,7 @@ import (
 )
 
 // roomyDisk is the fixtures' env.statfs: a drive with room, whatever the
-// machine's is. fullDisk is one at the ceiling (decision #84).
+// machine's is. fullDisk is one at the ceiling (decision #85).
 func roomyDisk(string) (segment.Usage, error) { return segment.Usage{Used: 10, Avail: 90}, nil }
 func fullDisk(string) (segment.Usage, error)  { return segment.Usage{Used: 95, Avail: 5}, nil }
 

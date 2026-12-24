@@ -241,7 +241,7 @@ const maxDriveRate = 1 << 30
 
 // driveRate is the rsync flag that holds a fetch to 2% of dir's drive a
 // second, none for a drive that takes maxDriveRate. The caller stops a
-// fetch once the drive is 95% used (decision #84), but an rsync takes
+// fetch once the drive is 95% used (decision #85), but an rsync takes
 // some tenths of a second to end, in which a fast one filled the rest of a
 // 265 MB drive. At this rate eight hosts at once (decision #82) stay
 // well inside those 5%.
@@ -405,7 +405,7 @@ func controlBase() (string, error) {
 // The command is asked to end (SIGTERM) and killed only when it has not
 // within WaitDelay: a killed rsync leaves the file it was receiving behind
 // as a temporary, which is the last thing a drive at its limit needs
-// (decision #84).
+// (decision #85).
 func runLocal(ctx context.Context, name string, args ...string) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)

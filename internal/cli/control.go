@@ -33,7 +33,7 @@ type statusReport struct {
 	ReadySegments int `json:"ready_segments"`
 	// DiskError says that the trace dir's drive is at the disk ceiling
 	// right now, so no session writes there and none can start (decision
-	// #84). It is asked anew by every status: a run refused at its start
+	// #85). It is asked anew by every status: a run refused at its start
 	// leaves no state.json to say so.
 	DiskError string `json:"disk_error,omitempty"`
 	Error     string `json:"error,omitempty"`

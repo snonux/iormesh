@@ -114,7 +114,7 @@ func fakeDrive(t *testing.T, size uint64) {
 }
 
 // TestDriveRate: a fetch onto a small drive is held to 2% of it a second,
-// so the drive cannot fill while the rsync ends (decision #84); a large
+// so the drive cannot fill while the rsync ends (decision #85); a large
 // one sets no limit.
 func TestDriveRate(t *testing.T) {
 	for size, want := range map[uint64][]string{

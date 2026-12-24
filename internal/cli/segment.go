@@ -30,7 +30,7 @@ type segOutput struct {
 	w                  *segment.Writer
 	dir, session, fqdn string
 	// limit is the disk limit that ended the run, "" for none: the reason
-	// state.json carries to iormeshctl status (decision #84).
+	// state.json carries to iormeshctl status (decision #85).
 	limit string
 }
 
@@ -72,7 +72,7 @@ func (f segmentFlags) apply(cfg runConfig) (runConfig, error) {
 	// both ways and would silently turn the limit off) is rejected too.
 	if !(*f.limit >= 0 && *f.limit <= segment.MaxUsedPercentCeiling) {
 		return cfg, fmt.Errorf("%w: -disk-limit %g: want 0-%d (no trace is written to a drive that is %d%% used, "+
-			"decision #84)", errUsage, *f.limit, segment.MaxUsedPercentCeiling, segment.MaxUsedPercentCeiling)
+			"decision #85)", errUsage, *f.limit, segment.MaxUsedPercentCeiling, segment.MaxUsedPercentCeiling)
 	}
 	cfg.diskLimit = *f.limit
 	var err error
@@ -201,7 +201,7 @@ func (o *segOutput) tick() error {
 	return o.w.Tick(time.Now())
 }
 
-// checkOutDisk holds -out's drive to the ceiling (decision #84): the
+// checkOutDisk holds -out's drive to the ceiling (decision #85): the
 // NDJSON files know no rotation, so nothing else bounds them. A directory
 // the run has yet to create is on its nearest existing parent's drive.
 // Nothing without -out.

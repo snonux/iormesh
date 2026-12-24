@@ -119,7 +119,7 @@ func TestStartupOverLimitFails(t *testing.T) {
 }
 
 // TestBurstChecksDisk: events that outgrow checkGrowth have the disk
-// checked at the next Tick, before the clock asks for it (decision #84).
+// checked at the next Tick, before the clock asks for it (decision #85).
 func TestBurstChecksDisk(t *testing.T) {
 	disk := &fakeDisk{u: Usage{Used: 50 * gib, Avail: 50 * gib}}
 	w, _ := newTestWriter(t, func(c *Config) { c.Watchdog = &Watchdog{Statfs: disk.statfs} })

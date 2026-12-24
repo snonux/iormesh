@@ -20,7 +20,7 @@ func fullDisk(string) (segment.Usage, error) { return segment.Usage{Used: 95, Av
 
 // TestOutDiskCeiling: a run with -out alone, which has no segment writer
 // and so no watchdog, still ends as disk_limit at the ceiling, and is
-// refused at its start there without making the directory (decision #84).
+// refused at its start there without making the directory (decision #85).
 func TestOutDiskCeiling(t *testing.T) {
 	fakeProcs(t, 10)
 	t.Cleanup(func() { outStatfs = nil })

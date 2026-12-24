@@ -19,13 +19,20 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   traces the other end, or they are older than its session (`WHY
   UNRESOLVED` in `show edges`, `why` in the model; decision #81).
 
+- `iormeshctl tui` has vi's keys: `l` opens and `h` goes back, `H` `M`
+  `L`, `ctrl+d` `ctrl+u` `ctrl+f` `ctrl+b`, `n` `N` among the filtered
+  rows, `:N` for a row, `:q`, and `ctrl+w` between list and detail,
+  beside the arrows, `⏎` and `esc` (decision #84).
+
 ### Changed
 
 - iormesh writes no trace to a drive that is 95% used, and no flag
-  lifts that (decision #84). `-disk-limit` defaults to 95, was 90; 0 now
+  lifts that (decision #85). `-disk-limit` defaults to 95, was 90; 0 now
   means 95, and more is refused. `run -out`, pods, `collect` and `build`
   keep to it too. `iormeshctl status` shows an `ERROR` with the numbers
   and exits 1 when the limit stopped a session or a drive is that full.
+- In `iormeshctl tui`, `h` goes back and no longer shows the health
+  screen; `7` does (decision #84).
 - `iormeshctl build` and `refresh` take about half the time: up to
   four segments are checked, and sessions loaded, at once (each
   check child keeps its own 1 GiB cap), segments are decoded

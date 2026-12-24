@@ -106,7 +106,7 @@ func (m Manifests) sidecarArgs() []string {
 //     the tracer ends its trace before the kubelet evicts the pod — the
 //     app with it — for outgrowing the emptyDir's sizeLimit;
 //   - -disk-limit 0: no percent-used limit below the ceiling
-//     (segment.MaxUsedPercentCeiling, 95 %, decision #84). statfs on a disk-backed
+//     (segment.MaxUsedPercentCeiling, 95 %, decision #85). statfs on a disk-backed
 //     emptyDir sees the node's partition, not the volume, so the
 //     former default of 90 % stopped every tracer on a node at once whenever the
 //     node's disk was that full for reasons of its own (seen on kind,

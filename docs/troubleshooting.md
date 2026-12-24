@@ -255,7 +255,7 @@ ensure leaves it too; the next `deploy` starts it.
 ## Disk limit
 
 iormesh writes no trace to a drive that is 95% used (decision
-#84). The disk watchdog ends a session there, or under 256 MiB
+#85). The disk watchdog ends a session there, or under 256 MiB
 free. `-disk-limit`, `-disk-min-free` and `-disk-max-bytes` on
 `iormesh run` can stop it earlier; none lifts the 95%. On the
 controller, `collect` and `build` stop at 95% as well.

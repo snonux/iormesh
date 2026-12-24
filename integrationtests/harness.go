@@ -370,7 +370,7 @@ func (h *Harness) startTracer(ws []*Workload, out string) (*process, error) {
 	// the graph the controller rebuilds from the segments is graph.json.
 	// The disk watchdog is as lax as it gets: it is not under test here.
 	// A disk under TMPDIR that is 95% used still ends runs as disk_limit
-	// (decision #84).
+	// (decision #85).
 	args = append(args, "-trace-dir", out+segmentsSuffix, "-disk-limit", "0", "-disk-min-free", "0")
 	if h.JavaAgent != "" || h.AttachAgent != "" {
 		args = append(args, "-spool", h.Spool)

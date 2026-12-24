@@ -94,7 +94,12 @@ type Model struct {
 	conv        int
 	detailFocus bool
 	filtering   bool
-	help        bool
+	// commanding is the : line being typed, command its text; window a
+	// ctrl+w waiting for its second key.
+	commanding bool
+	command    string
+	window     bool
+	help       bool
 	// note is a one-key message in the footer: why enter found nothing
 	// to open, so a key that does nothing never does so silently.
 	note string

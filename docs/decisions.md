@@ -28,7 +28,7 @@ then open only the part you need.
   own, by area.
   - [Storage, transport and the join
     key](decisions/decided/storage-transport.md) — #3, #4, #12, #39,
-    #16, #26, #43, #73, #77, #78, #79, #84.
+    #16, #26, #43, #73, #77, #78, #79, #85.
   - [Test workload and overhead
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72, #74.
@@ -74,7 +74,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #85.
+next free number is #86.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -101,7 +101,7 @@ next free number is #85.
 - **#16** [Trace-file
   segmentation](decisions/decided/storage-transport.md) — decided
 - **#17** [Disk-watchdog semantics](decisions/open.md) — open,
-  its percentage amended by #84
+  its percentage amended by #85
 - **#18** [K8s debug-container config in
   iormeshctl](decisions/provisional-m7.md) — provisional
 - **#19** [Runtime control](decisions/decided/runtime-java.md) — decided
@@ -235,5 +235,7 @@ next free number is #85.
   once](decisions/decided/controller-use.md) — decided
 - **#83** [Help comes in three
   sizes](decisions/decided/controller-use.md) — decided
-- **#84** [No trace is written to a drive that is 95% used, and
+- **#84** [The terminal UI's keys are
+  vi's](decisions/decided/controller-use.md) — decided
+- **#85** [No trace is written to a drive that is 95% used, and
   iormeshctl says so](decisions/decided/storage-transport.md) — decided

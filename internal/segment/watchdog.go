@@ -12,7 +12,7 @@ import (
 
 // Watchdog defaults (decision #17: both a percentage and a free-bytes
 // floor). MaxUsedPercentCeiling is the hard stop no flag lifts (decision
-// #84): no iormesh process writes trace data to a partition this full, and
+// #85): no iormesh process writes trace data to a partition this full, and
 // a Watchdog without a limit of its own, or with a higher one, has it. The
 // floor is four
 // segments at the size cap (decision #16's 64 MB): on a large partition

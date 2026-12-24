@@ -64,7 +64,7 @@ func (r *Runner) watchdog(ctx context.Context) (string, error) {
 // startWatchdog adds and deploys the watchdog project. Its pattern
 // matches no process: the session's own records (session, end) make the
 // segment the trip must publish intact. -disk-limit 0 leaves only the
-// floor and the 95% ceiling (decision #84), so on a disk below that the
+// floor and the 95% ceiling (decision #85), so on a disk below that the
 // percentage cannot trip first.
 func (r *Runner) startWatchdog(ctx context.Context, h string) error {
 	out, err := r.remote(ctx, h, "df", "-B1", "--output=avail", traceRoot)

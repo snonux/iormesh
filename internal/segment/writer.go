@@ -16,7 +16,7 @@ import (
 // at decision #25's reference rate (18 MB a minute) that is 1.5 MB a
 // check, far inside the free-bytes floor. A burst does not wait for the
 // clock: every checkGrowth bytes of events the disk is checked as well, so
-// a small drive cannot fill between two checks (decision #84).
+// a small drive cannot fill between two checks (decision #85).
 const (
 	DefaultInterval   = time.Minute
 	DefaultMaxBytes   = 64 << 20

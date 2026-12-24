@@ -69,7 +69,7 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   rotation; a trip stops the trace with end reason
   `disk_limit`, publishes the last segment and exits 0; the
   startup check runs before the BPF object loads. Since
-  decision #84 the default is 95, which no flag lifts (0 is 95
+  decision #85 the default is 95, which no flag lifts (0 is 95
   too), and 4 MiB of new events also ask for a check.
 - **Three commands, two jobs**:
   - `iormeshctl collect` only collects: it syncs trace segments

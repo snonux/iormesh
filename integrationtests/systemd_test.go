@@ -57,7 +57,7 @@ func TestSystemdUnit(t *testing.T) {
 	}
 	// The trace is a few KiB on the pinned dir's partition, which may be
 	// nearly full on a developer's host: only the 95% ceiling (decision
-	// #84) applies, and the free-bytes floor (256 MiB) still guards the partition.
+	// #85) applies, and the free-bytes floor (256 MiB) still guards the partition.
 	out := iormesh(t, bin, "start", "-pid", strconv.Itoa(sleeper.Process.Pid), "-project", project,
 		"-duration", "10m", "-wait", "90s", "-disk-limit", "0")
 	if !strings.Contains(out, "started "+unit) {

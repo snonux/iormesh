@@ -105,19 +105,24 @@ func tabsWidth(names [numScreens]string) int {
 	return w
 }
 
-// footer is the filter being typed, else the keys.
+// footer is the line being typed, a note, else the keys: the vi ones,
+// short enough for 80 columns (the help names the others).
 func (m *Model) footer() string {
 	p := m.panes[m.cur]
 	var f string
 	switch {
 	case m.filtering:
 		f = "/" + termsafe.String(p.filter) + "_   ⏎ keep · esc clear"
+	case m.commanding:
+		f = ":" + termsafe.String(m.command) + "_   ⏎ run · esc drop · a row number, $, q or help"
+	case m.window:
+		f = "ctrl+w   h k list · l j detail · w the other"
 	case m.help:
 		f = "any key closes the help"
 	case m.note != "":
 		f = m.note + "   (any key goes on)"
 	default:
-		f = "↑↓ move · ⏎ open · esc back · tab detail · / filter · 1-7 screens · ? help · q quit"
+		f = "jk move · l open · h back · tab pane · / filter · 1-7 screens · ? help · q quit"
 		if p.filter != "" {
 			f = "filter " + termsafe.String(p.filter) + " · " + f
 		}
@@ -128,16 +133,20 @@ func (m *Model) footer() string {
 // helpLines is the key help, filling the body.
 func (m *Model) helpLines() []string {
 	help := []string{
-		"↑ ↓  k j      move (in the detail when it has the focus)",
-		"pgup pgdn     page;  g G / home end: first, last",
-		"⏎             open: service or edge -> its conversations -> sequence",
+		"j k  ↓ ↑      move (scrolls the detail when it has the focus)",
+		"l  ⏎ →        open: service or edge -> its conversations -> sequence",
 		"              -> a step's thread story -> its newest conversation",
-		"esc ⌫         back; drops a conversations scope",
-		"tab           focus the list or the detail (scroll a long stack)",
-		"/             filter the rows (⏎ keep, esc clear)",
-		"1-7 s h       screens: services, edges, conversations, sequence,",
+		"h  esc ⌫ ←    back; drops a conversations scope",
+		"gg G          first, last (home end);  :N row N, :$ last",
+		"H M L         first, middle, last row in view",
+		"ctrl+d ctrl+u half a page down, up (pgdn pgup)",
+		"ctrl+f ctrl+b a page down, up",
+		"/             filter the rows (⏎ keep, esc clear);  n N next, previous",
+		"tab           focus the list or the detail (scroll a long stack);",
+		"              ctrl+w h, ctrl+w l pick one, ctrl+w w the other",
+		"1-7 s         screens: services, edges, conversations, sequence (s),",
 		"              threads, processes, health",
-		"q ctrl+c      quit",
+		"q :q ctrl+c   quit",
 		"",
 		"A step's detail holds its whole Java stack and the",
 		"`iormeshctl query -ref` that prints its raw event.",
@@ -181,6 +190,19 @@ func (m *Model) layout() (lw, lh, dw, dh int) {
 }
 
 func (m *Model) bodyHeight() int { return max(0, m.height-chrome) }
+
+// visible is how many rows of the focused pane are in view: the list's
+// under its header, or the detail's lines.
+func (m *Model) visible() int {
+	_, lh, _, dh := m.layout()
+	switch {
+	case m.cur == scrHealth:
+		return max(1, m.bodyHeight())
+	case m.detailFocus:
+		return max(1, dh)
+	}
+	return max(1, lh-1)
+}
 
 // listLines is the column header and the visible rows, the cursor's
 // highlighted (underlined only while the detail has the focus).

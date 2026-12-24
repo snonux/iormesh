@@ -493,7 +493,7 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   would take that tree for one; a tmpfs unit or an fstab line for
   the spool — files outside the home.
 
-- **#84 No trace is written to a drive that is 95% used, and iormeshctl
+- **#85 No trace is written to a drive that is 95% used, and iormeshctl
   says so.** The owner's rule: iormesh must never fill a drive. #17's
   watchdog stopped at 90%, but `-disk-limit 0` or `100` turned it off, a
   run with `-out` alone had none, nothing bounded the controller's

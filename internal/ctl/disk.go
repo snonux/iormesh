@@ -9,7 +9,7 @@ import (
 	"git.buetow.org/iormesh/internal/segment"
 )
 
-// The controller's half of the disk ceiling (decision #84): collect moves
+// The controller's half of the disk ceiling (decision #85): collect moves
 // the servers' traces onto this machine's drive, and build writes what it
 // makes of them, so both stop where the tracer does, at
 // segment.MaxUsedPercentCeiling. What was not fetched stays on the server,
