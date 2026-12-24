@@ -208,12 +208,16 @@ func (s *sampler) sweep() error {
 func (s *sampler) collectSide() {
 	select {
 	case err := <-s.side:
-		s.side = nil
-		if err != nil && !s.failed {
-			s.failed = true
-			_, _ = fmt.Fprintf(s.log, "iormesh: sampling: some sums wait for the session's end: %v\n", err)
-		}
+		s.sideDone(err)
 	default:
+	}
+}
+
+func (s *sampler) sideDone(err error) {
+	s.side = nil
+	if err != nil && !s.failed {
+		s.failed = true
+		_, _ = fmt.Fprintf(s.log, "iormesh: sampling: some sums wait for the session's end: %v\n", err)
 	}
 }
 
@@ -221,8 +225,7 @@ func (s *sampler) collectSide() {
 // beside the session's end.
 func (s *sampler) stop() {
 	if s != nil && s.side != nil {
-		<-s.side
-		s.side = nil
+		s.sideDone(<-s.side)
 	}
 }
 
