@@ -250,3 +250,23 @@ func TestList(t *testing.T) {
 		t.Errorf("list extra: exit %d", code)
 	}
 }
+
+// TestStatusSampling: a session the event budget holds down says so in
+// its note, with the shares it records call by call; one within its
+// budget, an ended one and a tracer that does not sample say nothing
+// (decision #86).
+func TestStatusSampling(t *testing.T) {
+	f := newDeployFixture(t)
+	const limited = `"session":{"sampling":{"net_share":12.5,"file_share":1,"limited":true}}`
+	f.answers["app1 "+strings.Join(sudoTr, " ")+" status -json"] = reply{out: `[
+	 {"project":"shop","unit_state":"active/running","state":"running",` + limited + `},
+	 {"project":"billing","unit_state":"active/running","state":"running",
+	  "session":{"sampling":{"net_share":100,"file_share":100,"limited":false}}},
+	 {"project":"old","unit_state":"not loaded","state":"ended",` + limited + `}]`}
+	f.answers["app2 "] = reply{out: `[{"project":"shop","unit_state":"active/running","state":"running","session":{}}]`}
+	f.run("status")
+	const note = "busy: sampling 12.5% of connections, 1% of file calls"
+	if n := strings.Count(f.stdout.String(), "busy:"); n != 1 || !strings.Contains(f.stdout.String(), note) {
+		t.Errorf("%d busy notes, want 1 with %q:\n%s", n, note, f.stdout)
+	}
+}

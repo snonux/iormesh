@@ -69,7 +69,7 @@
 #define IORMESH_SAMPLE_SPAN_NS 5000000000ULL
 // IORMESH_SAMPLE_PID_FDS bounds the descriptors a process's end looks at; a
 // higher one's sums are left to the sweep.
-#define IORMESH_SAMPLE_PID_FDS 4096
+#define IORMESH_SAMPLE_PID_FDS 1024
 
 #define IORMESH_EAGAIN 11
 // Receive flags under which a call does not move the stream's data: such a

@@ -149,6 +149,7 @@ The tests:
 | Test | Asserts |
 |---|---|
 | `TestWalkingSkeleton` | tcp-loopback golden; exactly one fused connection (two `connected` edges, both fused, to one socket node, one from each PID); mutated goldens fail |
+| `TestSampling` | one load traced with `-sample off`, the default, everything held and a share of half: calls and bytes equal the workload's own count each time, the graph is the same, and only the last two have `args.unsampled` events (decision #86) |
 | `TestFileBasic` | file-basic golden; mutated goldens fail |
 | `TestFileLifecycle` | file-lifecycle golden, incl. `ftruncate` on the renamed path (rename-aware fd paths); mutated goldens fail |
 | `TestFileLinks` | file-links golden (symlink text unresolved, no-follow `statx`, hard link); mutated goldens fail |

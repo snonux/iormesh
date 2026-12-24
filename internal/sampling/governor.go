@@ -16,9 +16,10 @@ const (
 	// room is the part of the budget the rate must stay under before the
 	// share doubles: twice the traffic still fits then.
 	room = 0.45
-	// floor is the least that is left: some connections are always seen
-	// whole.
-	floor = 0.01
+	// floor is the least that is left, 1 in 1000: two million calls a
+	// second still fit the default budget, and the share can grow back
+	// within a minute.
+	floor = 0.001
 )
 
 // Governor turns a measured event rate into the share of the traffic to

@@ -126,6 +126,10 @@ Notes:
   file events: say so when you read it. A host `expand -apply`
   enrolls inherits the flag from the project that revealed it
   ([ch. 4](../../guide/04-register-bootstrap.md#choosing-the-target)).
+- **Busy hosts**: sampling is on by default and needs no choice.
+  When the user asks for less or more detail, `status` says `busy:`,
+  records are lost or a build takes long, follow the runbook
+  [references/sampling.md](references/sampling.md).
 - For Java stacks put `-java` before HOST in the `add` command.
 - `bootstrap`, `deploy` read `./dist` unless `-dist` names the
   signed release directory.

@@ -3,6 +3,7 @@ package sampling
 import (
 	"math"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -135,7 +136,8 @@ func TestGovernorKeepsTheRatio(t *testing.T) {
 func TestGovernorOneBusySecond(t *testing.T) {
 	g := NewGovernor(Policy{Net: 1, File: 1, Budget: 1000})
 	for range 10 {
-		if g.Step(2500, false) || g.Step(2500, false) || g.Step(900, false) {
+		// Two seconds over, one under: never overFor in a row.
+		if moved := []bool{g.Step(2500, false), g.Step(2500, false), g.Step(900, false)}; slices.Contains(moved, true) {
 			t.Fatal("moved on a burst")
 		}
 	}

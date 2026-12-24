@@ -300,6 +300,7 @@ func build(ctx context.Context, e env, f buildFlags) (buildOutput, error) {
 	if err != nil {
 		return buildOutput{}, err
 	}
+	paths.listed = largeStoreNote(e, f)
 	// The route map is read first: a map others could write fails the
 	// build before any segment is read, as a bad registry fails deploy.
 	routes, err := loadRoutes(e, f, paths.db)
@@ -512,7 +513,7 @@ func checkedSegmentsIn(ctx context.Context, paths buildPaths, projects []string,
 		}
 	}
 	segs, err := federate.LoadSegments(ctx, paths.store, projects, federate.LoadOptions{
-		Check: check, Known: pins.known, Window: window,
+		Check: check, Known: pins.known, Window: window, Listed: paths.listed,
 		Parallel: min(runtime.GOMAXPROCS(0), maxParallelChecks)})
 	return segs, pins, err
 }
@@ -590,11 +591,34 @@ func importMesh(ctx context.Context, dbPath string, sources []federate.Source, i
 	return err
 }
 
+// largeStore is the size of segments that take a build a minute or two: a
+// GiB holds some 70 million events.
+const largeStore = 1 << 30
+
+// largeStoreNote says on stderr, before the first segment is decoded,
+// that a large store takes a while and what reads less of it, so that
+// nobody waits on a silent build (decision #86).
+func largeStoreNote(e env, f buildFlags) func(int, int64) {
+	return func(segments int, bytes int64) {
+		if bytes < largeStore {
+			return
+		}
+		hint := "; build -last 1h reads only the newest hour"
+		if f.windowed {
+			hint = ""
+		}
+		_, _ = fmt.Fprintf(e.stderr, "iormeshctl: reading %d segments of %.1f GiB, one to two minutes per GiB%s\n",
+			segments, float64(bytes)/(1<<30), hint)
+	}
+}
+
 // buildPaths are the resolved store, database and outputs paths, and
 // env.checked (nil outside tests).
 type buildPaths struct {
 	store, db, builds string
 	checked           func(path string)
+	// listed hears how much is about to be read (largeStoreNote).
+	listed func(segments int, bytes int64)
 }
 
 // resolveBuildPaths fills the defaults and checks the store: a store

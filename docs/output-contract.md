@@ -69,6 +69,10 @@ The decisions it cites are in [decisions.md](decisions.md).
   re-inference; the sequence view renders exactly this. The
   limits are stated: async hops and HTTP/2 requests without
   captured stream ids render as time-ordered, never guessed.
+- **Exact totals when sampled** — past its event budget a session
+  records plain reads and writes as sums (`args.unsampled`): the
+  graph, bytes and call counts stay exact, single calls become a
+  sample ([sampling.md](sampling.md)).
 - **Explicit end** — every trace records how it ended (duration,
   disk limit, stop, targets exited, error) as a final event and
   in the summary rollup, so a reader — LLM or human — knows
