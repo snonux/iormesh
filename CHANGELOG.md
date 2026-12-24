@@ -65,6 +65,9 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   `command > file`. Those bytes were missing from the file's totals.
   A change relative to an open directory, such as an `unlinkat`, is
   listed for the path it changed, no longer for the directory.
+- The rollup lists a new symlink under the link's own path. It showed
+  the text the link holds, such as `../target`, as a changed file and
+  left the link out.
 - In `iormeshctl tui`, `esc` brings back the conversation, the
   scope, the filter and the row that `⏎` was pressed on. After a
   walk through a thread it showed that thread's newest

@@ -106,7 +106,9 @@ The Go types are `internal/report`'s `Report`.
   `unlink`, `rmdir`, `rename -> NEW` / `renamed from OLD`, link,
   symlink, truncate, chmod, chown, utime, xattr changes) once each,
   ` (ERRNO)` when the call failed — a failed open is the op
-  `open (ENOENT)`. A call fails when its `ret` is negative (a
+  `open (ENOENT)`. A symlink is an op of the link (the event's
+  `new_path`), not of the text the link holds (its `path`), which the
+  rollup does not show. A call fails when its `ret` is negative (a
   restart code too: the call run again is a later row,
   [envelope.md](envelope.md)); one whose number has no name (empty
   `err`) shows the number instead, `rename -> NEW (-524)`, and a

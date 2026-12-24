@@ -139,8 +139,9 @@ func (c *Collector) request(p *procAcc, a *connAcc, ev *schema.Event) {
 // file folds ev into the file it concerns: an open names the file and
 // its fd instance, a copy of that fd another instance of the same file
 // (collect_fd.go); the reads, writes and close of each follow it; a path
-// op that changes the file system is recorded as an op of its path, never
-// of the directory whose fd it is relative to. Other events are no file's.
+// op that changes the file system is recorded as an op of the path it
+// changed (changedPath), never of the directory whose fd it is relative
+// to. Other events are no file's.
 func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 	switch {
 	case isOpen(ev.Event):
@@ -155,10 +156,11 @@ func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 			return true
 		}
 	}
-	if ev.Args.Path == nil || !changesFS(ev.Event) {
+	path := changedPath(ev)
+	if path == nil || !changesFS(ev.Event) {
 		return true
 	}
-	f := c.fileFor(p, *ev.Args.Path)
+	f := c.fileFor(p, *path)
 	if f == nil {
 		return false
 	}
@@ -166,7 +168,7 @@ func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 	if newPath != nil && isRename(ev.Event) {
 		f.op("rename -> "+*newPath, ev)
 		if g := c.fileFor(p, *newPath); g != nil {
-			g.op("renamed from "+*ev.Args.Path, ev)
+			g.op("renamed from "+*path, ev)
 			g.method(method)
 		}
 	} else {
@@ -323,6 +325,19 @@ func changesFS(kind string) bool {
 		return true
 	}
 	return false
+}
+
+// changedPath is the path a file-system change is listed for: the call's
+// path, but for a symlink its new_path, the link made. A symlink's path is
+// only the text the link holds (internal/correlate/files.go nameDetail),
+// which may name nothing, and what it names is left as it was. nil when
+// the trace does not know the path.
+func changedPath(ev *schema.Event) *string {
+	switch ev.Event {
+	case schema.KindSymlink, schema.KindSymlinkat:
+		return ev.Args.NewPath
+	}
+	return ev.Args.Path
 }
 
 // onDirfd reports whether ev changes a path given relative to a dirfd:
