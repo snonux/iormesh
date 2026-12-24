@@ -285,10 +285,12 @@ iormeshctl tui
 
 It needs a terminal on stdin and stdout; without one it exits 1
 and points at `show`. Keys: `1`–`7` the screens (services, edges,
-conversations, sequence, threads, processes, health), `↑↓` move,
-`⏎` open (a service or edge opens its conversations, a
-conversation its sequence, a step its thread's story), `esc` back,
-`tab` into the detail pane, `/` filter, `?` help, `q` quit.
+conversations, sequence, threads, processes, health), `j` `k` move,
+`l` open (a service or edge opens its conversations, a
+conversation its sequence, a step its thread's story), `h` back,
+`tab` into the detail pane, `/` filter, `?` help, `q` quit. The
+arrows, `⏎` and `esc` work too, as do vi's `gg`, `G`, `ctrl+d`, `n`
+and `:N` ([all keys](../visualization/renderers.md#keys)).
 
 The example in a 120×28 terminal (tmux `capture-pane`; the colours
 are lost), the services screen with orders selected, blank rows
@@ -306,10 +308,10 @@ iormesh · iormesh-it · 2026-11-24 09:24:19 – 09:24:25 UTC · 4 services · 3
                                                 │
                                                 │conversations (newest first; ⏎ lists them all)
                                                 │  0002  09:24:22.477  POST /orders  3 hops
-↑↓ move · ⏎ open · esc back · tab detail · / filter · 1-7 screens · ? help · q quit
+jk move · l open · h back · tab pane · / filter · 1-7 screens · ? help · q quit
 ```
 
-`3`, the checkout, `⏎`, then down to step 17 — inventory renames
+`3`, the checkout, `l`, then `:17` for step 17 — inventory renames
 its reservation into place, and the stack shows which code did:
 
 ```text
@@ -340,7 +342,7 @@ iormesh · iormesh-it · 2026-11-24 09:24:19 – 09:24:25 UTC · 4 services · 3
  22  causal    inventory/HTTP-Dispatcher -> ord…│  at sun.net.httpserver.AuthFilter#doFilter(AuthFilter.java:76)
  23  causal    orders/HTTP-Dispatcher -> billin…│ref        iormesh-it/local/host1-79d2d3d5/3729
  24  causal    billing/HTTP-Dispatcher: open /e…│raw event  iormeshctl query -ref iormesh-it/local/host1-79d2d3d5/3729
-↑↓ move · ⏎ open · esc back · tab detail · / filter · 1-7 screens · ? help · q quit
+jk move · l open · h back · tab pane · / filter · 1-7 screens · ? help · q quit
 ```
 
 Reference: [visualization.md](../visualization/renderers.md#the-terminal-ui)
