@@ -137,46 +137,54 @@ func (c *Collector) request(p *procAcc, a *connAcc, ev *schema.Event) {
 }
 
 // file folds ev into the file it concerns: an open names the file and
-// its fd instance; the fd's reads, writes and close follow it; a path
-// op that changes the file system is recorded as an op. Other events
-// are no file's.
+// its fd instance, a copy of that fd another instance of the same file
+// (collect_fd.go); the reads, writes and close of each follow it; a path
+// op that changes the file system is recorded as an op of the path it
+// changed (changedPath), never of the directory whose fd it is relative
+// to, and a rename as one of both its paths. Other events are no file's.
+// False when the cap leaves no room for a file or fd of ev, also when only
+// a rename's new path finds none: Add counts such an event as untracked.
 func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 	switch {
 	case isOpen(ev.Event):
 		return c.open(p, ev, method)
-	case ev.FD >= 0:
-		if i, ok := p.fds[fdKey{ev.FD, ev.FDGen}]; ok {
+	case copiesFD(ev):
+		return c.dup(p, ev, method)
+	case ev.Event == schema.KindExec:
+		c.exec(p)
+	case ev.FD >= 0 && !onDirfd(ev):
+		if i, ok := p.fdFile(ev); ok {
 			c.fdEvent(p, i, ev, method)
 			return true
 		}
 	}
-	if ev.Args.Path == nil || !changesFS(ev.Event) {
+	path := changedPath(ev)
+	if path == nil || !changesFS(ev.Event) {
 		return true
 	}
-	f := c.fileFor(p, *ev.Args.Path)
+	f := c.fileFor(p, *path)
 	if f == nil {
 		return false
 	}
+	f.method(method)
 	newPath := ev.Args.NewPath
 	if newPath != nil && isRename(ev.Event) {
 		f.op("rename -> "+*newPath, ev)
-		if g := c.fileFor(p, *newPath); g != nil {
-			g.op("renamed from "+*ev.Args.Path, ev)
-			g.method(method)
+		g := c.fileFor(p, *newPath)
+		if g == nil {
+			return false // the old path keeps its half of the rename
 		}
+		g.op("renamed from "+*path, ev)
+		g.method(method)
 	} else {
 		f.op(ev.Event, ev)
 	}
-	f.method(method)
 	return true
 }
 
 // open records an open of a path: a failed one as an op, a successful
 // one as an open for reading or writing and as the fd instance its
-// later reads and writes are counted under. The fd instance holds one
-// tracked entry while it is open (fdEvent gives it back on close); an
-// instance already open (its close was lost) is pointed at the new path
-// without a second one.
+// later reads and writes are counted under (hold).
 func (c *Collector) open(p *procAcc, ev *schema.Event, method string) bool {
 	if ev.Args.Path == nil {
 		return true
@@ -202,12 +210,7 @@ func (c *Collector) open(p *procAcc, ev *schema.Event, method string) bool {
 	if ev.FD < 0 {
 		return true
 	}
-	k := fdKey{ev.FD, ev.FDGen}
-	if _, open := p.fds[k]; !open && !c.take() {
-		return false
-	}
-	p.fds[k] = p.fileIdx[*ev.Args.Path]
-	return true
+	return c.hold(p, ev.FD, &fdAcc{file: p.fileIdx[*ev.Args.Path], gen: ev.FDGen, known: true})
 }
 
 // fdEvent folds an event on a tracked file fd into file i. A close
@@ -219,8 +222,7 @@ func (c *Collector) fdEvent(p *procAcc, i int, ev *schema.Event, method string) 
 	f.method(method)
 	switch {
 	case ev.Event == schema.KindClose:
-		delete(p.fds, fdKey{ev.FD, ev.FDGen})
-		c.tracked--
+		c.forget(p, ev.FD)
 	case changesFS(ev.Event):
 		f.op(ev.Event, ev)
 	case ev.Ret < 0:
@@ -325,6 +327,33 @@ func changesFS(kind string) bool {
 		schema.KindSetxattr, schema.KindLsetxattr, schema.KindFsetxattr,
 		schema.KindRemovexattr, schema.KindLremovexattr, schema.KindFremovexattr:
 		return true
+	}
+	return false
+}
+
+// changedPath is the path a file-system change is listed for: the call's
+// path, but for a symlink its new_path, the link made. A symlink's path is
+// only the text the link holds (internal/correlate/files.go nameDetail),
+// which may name nothing, and what it names is left as it was. nil when
+// the trace does not know the path.
+func changedPath(ev *schema.Event) *string {
+	switch ev.Event {
+	case schema.KindSymlink, schema.KindSymlinkat:
+		return ev.Args.NewPath
+	}
+	return ev.Args.Path
+}
+
+// onDirfd reports whether ev changes a path given relative to a dirfd:
+// its fd is the directory's, often a copy (rm -r, SecureDirectoryStream),
+// and the change the path's. A change without a path is the fd's own
+// file's: utimensat's NULL form (futimens) has none when the file was
+// opened by a relative path.
+func onDirfd(ev *schema.Event) bool {
+	switch ev.Event {
+	case schema.KindMkdirat, schema.KindMknodat, schema.KindUnlinkat, schema.KindFutimesat, schema.KindUtimensat,
+		schema.KindFchmodat, schema.KindFchmodat2, schema.KindFchownat:
+		return ev.Args.Path != nil
 	}
 	return false
 }

@@ -97,12 +97,18 @@ The Go types are `internal/report`'s `Report`.
   changed them (past the cap, which ones stay is ranked: see
   Caps). Opens count by access mode (`O_RDONLY` vs.
   `O_WRONLY`/`O_RDWR`; `creat` writes); the bytes are the reads and
-  writes on the fd instance an open returned, until its close.
-  `ops` are the file-system changes by kind (`creat`, `mkdir`,
+  writes on the fd instance an open returned and on the copies the
+  process made of it (`dup*`, `fcntl(F_DUPFD*)`; no opens of their
+  own), each until its close. What a forked child does with an fd it
+  inherited is in no file's entry. `ops` are the file-system changes
+  of the path, also of one given relative to a directory's fd, by
+  kind (`creat`, `mkdir`,
   `unlink`, `rmdir`, `rename -> NEW` / `renamed from OLD`, link,
   symlink, truncate, chmod, chown, utime, xattr changes) once each,
   ` (ERRNO)` when the call failed — a failed open is the op
-  `open (ENOENT)`. A call fails when its `ret` is negative (a
+  `open (ENOENT)`. A symlink is an op of the link (the event's
+  `new_path`), not of the text the link holds (its `path`), which the
+  rollup does not show. A call fails when its `ret` is negative (a
   restart code too: the call run again is a later row,
   [envelope.md](envelope.md)); one whose number has no name (empty
   `err`) shows the number instead, `rename -> NEW (-524)`, and a
