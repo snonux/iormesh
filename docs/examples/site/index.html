@@ -2,106 +2,197 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-1eagrjtgYziuMEGWkgpQAnpQb3VmplQSMj3ISMt86a8='; style-src 'sha256-8kiDtajMmHSMIFv6LhYQrH3MVcciqHWboNVSW48wQbk='; img-src 'none'; connect-src 'none'; font-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-0iM0TYBZmDhMSYI63+8oOu1ERSiaRVHjN8+q10XIzD0='; style-src 'sha256-J3vtPJznDo4JiJS3GYML+uub7EzUdMcMqbwjrRtnAKk='; img-src 'none'; connect-src 'none'; font-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>iormesh iormesh-it</title>
 <style>/* The explorer's one stylesheet (internal/site). Inlined into
    index.html and allowed by its sha256 in the page's CSP: no inline
-   style attribute anywhere, so the policy needs no 'unsafe-inline'. */
+   style attribute anywhere, so the policy needs no 'unsafe-inline',
+   and no font or image either (font-src and img-src are 'none').
+   One look, dark neon, in the logo's colours (assets/logo.svg). A
+   colour means one thing: cyan is traced and clickable, violet comes
+   from the route map, amber is unresolved or a warning, and hot pink
+   is the selection. */
 :root {
-  --bg: #fbfbfa; --fg: #1d1f21; --muted: #6a6f75; --line: #d6d8db;
-  --panel: #ffffff; --accent: #2f6db5; --warn: #b5562f; --sel: #f2c14e;
-  --node: #eef3fa; --file: #f3efe4; --route: #8a3fa8;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #17191c; --fg: #e3e5e8; --muted: #9aa0a6; --line: #3a3e44;
-    --panel: #1f2226; --accent: #7fb0ef; --warn: #ef9f7f; --sel: #c99a2e;
-    --node: #243041; --file: #3a3426; --route: #c48ae0;
-  }
+  color-scheme: dark;
+  --bg: #070a18; --panel: #0d1228; --raise: #141b3a; --line: #263056;
+  --fg: #e4e9ff; --muted: #94a0c8;
+  --accent: #22d3ee; --accent-hi: #7ff0ff; --sel: #ff4d9d; --warn: #ffb454;
+  --route: #b388ff; --ok: #3df5b0;
+  --node: #0f1a38; --file: #171536;
+  --glow: 0 0 14px rgba(34, 211, 238, 0.35);
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0; background: var(--bg); color: var(--fg);
-  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  color: var(--fg); background: var(--bg);
+  background-image: radial-gradient(900px 420px at 0 0, rgba(34, 211, 238, 0.12), transparent),
+    radial-gradient(900px 480px at 100% 0, rgba(179, 136, 255, 0.14), transparent);
+  background-repeat: no-repeat;
+  font: 13px/1.5 ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
-header { padding: 8px 16px; border-bottom: 1px solid var(--line); }
-header h1 { font-size: 15px; margin: 0 0 2px; }
-header p { margin: 0; color: var(--muted); }
-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 16px; }
-nav a { padding: 3px 9px; border: 1px solid var(--line); border-radius: 4px; }
-nav a.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+::selection { background: var(--sel); color: var(--bg); }
+:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+
+/* Header: the mark, the projects, the run's numbers. */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 20px 8px; }
+header .mark { width: 38px; height: 38px; flex: none; }
+.mark line { stroke: var(--accent-hi); stroke-opacity: 0.55; stroke-width: 1.5; }
+.mark circle { fill: var(--accent); }
+.mark circle.ring { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.mark circle.hot { fill: var(--sel); }
+header h1 { font-size: 20px; line-height: 1.2; margin: 0; overflow-wrap: anywhere;
+  color: var(--accent-hi); text-shadow: 0 0 18px rgba(34, 211, 238, 0.55); }
+header p { margin: 0 0 0 auto; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; }
+header p b { color: var(--fg); font-size: 15px; }
+
+nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+nav a { padding: 8px 14px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+nav a:hover { color: var(--fg); text-decoration: none; border-color: var(--line); }
+nav a.on { color: var(--accent-hi); border-color: var(--accent);
+  background: linear-gradient(to top, rgba(34, 211, 238, 0.16), transparent);
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.6); }
 a { color: var(--accent); text-decoration: none; cursor: pointer; }
-a:hover { text-decoration: underline; }
-#filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 8px;
-  border-bottom: 1px solid var(--line); }
+a:hover { color: var(--accent-hi); text-decoration: underline; }
+
+#filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; }
 #filters label { color: var(--muted); }
-select { max-width: 16em; }
 input, select, button {
-  font: inherit; color: var(--fg); background: var(--panel);
-  border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px;
+  font: inherit; color: var(--fg); background: var(--panel); max-width: 100%;
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px;
 }
-main { display: flex; gap: 0; min-height: 70vh; }
-#view { flex: 1 1 auto; min-width: 0; padding: 8px 16px; overflow: auto; }
-#detail { overflow-wrap: anywhere; flex: 0 0 380px; max-width: 45vw; padding: 8px 12px; overflow: auto;
-  border-left: 1px solid var(--line); background: var(--panel); }
+select { max-width: 16em; }
+input::placeholder { color: var(--muted); opacity: 1; }
+input:hover, select:hover, button:hover { border-color: var(--accent); }
+input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--glow); }
+button { cursor: pointer; color: var(--accent); min-width: 32px; }
+button:hover { color: var(--accent-hi); box-shadow: var(--glow); }
+
+main { flex: 1 1 auto; display: flex; gap: 14px; padding: 4px 20px 20px; min-height: 0; }
+#view { flex: 1 1 auto; min-width: 0; overflow: auto; }
+#detail { flex: 0 0 390px; max-width: 45vw; padding: 10px 16px; overflow: auto; overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+#detail:empty { display: none; }
+/* A wide window is one fixed screen: the canvas fills it, and the view
+   and the detail scroll on their own. */
+@media (min-width: 801px) and (min-height: 500px) {
+  body { height: 100vh; }
+  #view { display: flex; flex-direction: column; }
+  #view > * { flex-shrink: 0; }
+  #view > .canvas { flex: 1 1 0; min-height: 260px; }
+}
 @media (max-width: 800px) {
+  header p { margin-left: 0; }
+  header, nav, #filters, main { padding-left: 12px; padding-right: 12px; }
   main { flex-direction: column; }
-  #detail { max-width: none; border-left: 0; border-top: 1px solid var(--line); }
+  #detail { flex: none; max-width: none; }
 }
-h2 { font-size: 14px; margin: 8px 0 6px; }
-h3 { font-size: 13px; margin: 10px 0 4px; color: var(--muted); }
-table { border-collapse: collapse; margin: 4px 0 8px; }
-th, td { overflow-wrap: anywhere; text-align: left; padding: 2px 10px 2px 0; vertical-align: top; }
-th { color: var(--muted); font-weight: normal; border-bottom: 1px solid var(--line); }
-tr.sel td { background: var(--sel); }
+
+h2 { font-size: 16px; line-height: 1.35; margin: 6px 0; overflow-wrap: anywhere; }
+h3 { font-size: 13px; margin: 18px 0 4px; color: var(--accent-hi); }
+#view > p { margin: 0 0 8px; }
+table { border-collapse: collapse; margin: 4px 0 10px; }
+#view table { width: 100%; }
+#view table.kv { width: auto; align-self: flex-start; }
+th, td { overflow-wrap: anywhere; text-align: left; padding: 5px 16px 5px 8px; vertical-align: top;
+  border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: normal; overflow-wrap: normal; border-bottom-color: var(--accent); }
+#view td:first-child { min-width: 7em; }
+tr:hover td { background: var(--raise); }
+.kv td { padding-left: 0; }
+.kv tr:hover td { background: none; }
+.kv td:first-child { color: var(--muted); overflow-wrap: normal; }
 ol, ul { margin: 2px 0 8px; padding-left: 22px; }
+li { margin: 3px 0; }
+li::marker { color: var(--muted); }
 .muted { color: var(--muted); }
 .warn { color: var(--warn); }
 .more { color: var(--warn); font-style: italic; }
 .empty { color: var(--muted); font-style: italic; }
-pre.cmd { background: var(--bg); border: 1px solid var(--line); padding: 4px 6px;
-  white-space: pre-wrap; word-break: break-all; margin: 4px 0; }
-.toolbar { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; }
-.canvas { width: 100%; height: 72vh; border: 1px solid var(--line);
-  background: var(--panel); touch-action: none; cursor: grab; display: block; }
-.canvas.drag { cursor: grabbing; }
-svg text { fill: var(--fg); font: 11px ui-monospace, Menlo, Consolas, monospace; }
-svg .node rect { fill: var(--node); stroke: var(--accent); }
-svg .node.client rect { stroke-dasharray: 3 2; }
-svg .node.dim, svg .edge.dim { opacity: 0.2; }
-svg .node.sel rect { stroke: var(--sel); stroke-width: 3; }
-svg .node, svg .edge, svg .step, svg .lanehead { cursor: pointer; }
-svg .edge path { fill: none; stroke: var(--muted); }
-svg .edge.unresolved path { stroke: var(--warn); stroke-dasharray: 6 4; }
-svg .edge.mixed path { stroke: var(--warn); }
-svg .edge.sel path { stroke: var(--sel); }
-svg g.edge path.hit { stroke: transparent; stroke-width: 12; fill: none; stroke-dasharray: none; }
-svg g.step rect.hit { fill: transparent; stroke: transparent; }
-svg g.step.sel rect.hit { stroke: var(--sel); stroke-width: 3; }
-svg marker path { fill: var(--muted); }
-svg .life { stroke: var(--line); stroke-dasharray: 4 3; }
-svg .lanehead rect { fill: var(--node); stroke: var(--accent); }
-svg .lanehead.carrier rect { stroke-dasharray: 4 2; }
-svg .arrow { stroke: var(--fg); }
-svg .arrow.time-ordered { stroke-dasharray: 6 4; }
-svg .arrow.unordered { stroke-dasharray: 2 3; stroke: var(--warn); }
-svg .note rect { fill: var(--file); stroke: var(--line); }
-svg .label { fill: var(--muted); }
+.tag { display: inline-block; padding: 0 8px; border: 1px solid; border-radius: 99px; font-size: 11px; color: var(--muted); }
+.tag.fused { color: var(--ok); }
+.tag.unresolved, .tag.mixed { color: var(--warn); }
+.tiles { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 10px; }
+.tile { flex: 1 1 150px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--muted); }
+.tile b { display: block; font-size: 24px; line-height: 1.3; color: var(--fg); }
+.tile.ok b { color: var(--ok); text-shadow: 0 0 16px rgba(61, 245, 176, 0.45); }
+.tile.bad { border-color: var(--warn); }
+.tile.bad b { color: var(--warn); text-shadow: 0 0 16px rgba(255, 180, 84, 0.45); }
+pre.cmd { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+  color: var(--ok); white-space: pre-wrap; word-break: break-all; margin: 4px 0 8px; }
 #selftest { white-space: pre-wrap; }
+
+/* The drawings. Glow comes from wide translucent strokes, and filters
+   and motion only touch the hovered or selected element, so a large
+   mesh pans as fast as a plain one. */
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+.canvas { width: 100%; height: 72vh; border: 1px solid var(--line); border-radius: 10px; display: block;
+  background-color: var(--panel); touch-action: none; cursor: grab;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px; }
+.canvas.drag { cursor: grabbing; }
+.canvas text { fill: var(--fg); font: 11px ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; }
+.canvas text.label { fill: var(--muted); }
+.node, .edge, .step, .lanehead, .routed { cursor: pointer; }
+.node rect, .lanehead rect { fill: var(--node); stroke: var(--accent); }
+.node rect.halo { fill: none; stroke-width: 7; stroke-opacity: 0.13; }
+.node.client rect, .lanehead.carrier rect { stroke-dasharray: 3 2; }
+.node.client rect.halo { stroke-dasharray: none; }
+.node:hover rect, .lanehead:hover rect { stroke: var(--accent-hi); fill: var(--raise); }
+.node:hover rect.halo { fill: none; stroke-opacity: 0.3; }
+.node.sel rect { stroke: var(--sel); stroke-width: 2; }
+.node.sel rect.halo { stroke-width: 10; stroke-opacity: 0.3; }
+.node.dim, .edge.dim, .routed.dim { opacity: 0.2; }
+
+.edge path { fill: none; stroke: var(--accent); }
+.edge path.halo { stroke-width: 9; stroke-opacity: 0.12; }
+.edge.unresolved path, .edge.mixed path { stroke: var(--warn); }
+.edge.unresolved path.wire { stroke-dasharray: 6 4; }
+.edge.other path { stroke: var(--muted); }
+.edge:hover path { stroke: var(--accent-hi); }
+.edge.sel path { stroke: var(--sel); }
+.edge.sel path.halo, .edge:hover path.halo { stroke-opacity: 0.3; }
+/* The pulse runs from client to server. */
+.edge path.pulse { display: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 3 45; }
+.edge.sel path.pulse, .edge:hover path.pulse { display: inline; animation: pulse 1s linear infinite; }
+@keyframes pulse { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
+.edge path.hit { stroke: transparent; stroke-width: 14; }
+
+/* One arrowhead per colour: a marker does not take its line's. */
+marker path { fill: var(--accent); }
+#arrow-warn path { fill: var(--warn); }
+#arrow-route path { fill: var(--route); }
+#arrow-sel path { fill: var(--sel); }
+.edge.unresolved .wire, .edge.mixed .wire, .arrow.unordered { marker-end: url(#arrow-warn); }
+.edge.sel .wire, .step.sel .arrow, .routed.sel .hopline { marker-end: url(#arrow-sel); }
+
+.headback { fill: var(--panel); }
+.life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.arrow { stroke: var(--accent); stroke-width: 1.5; }
+.arrow.time-ordered { stroke-dasharray: 6 4; }
+.arrow.unordered { stroke-dasharray: 2 3; stroke: var(--warn); }
+.note rect { fill: var(--file); stroke: #4a3f86; }
+.step rect.hit { fill: transparent; stroke: transparent; }
+.step:hover rect.hit { fill: rgba(34, 211, 238, 0.12); }
+.step.sel .arrow { stroke: var(--sel); }
+.step.sel rect.hit { fill: rgba(255, 77, 157, 0.2); stroke: var(--sel); stroke-width: 1.5; }
+
 /* Routed edges (route map, docs/milestones.md M7): hops no tracer saw,
    as boxes of their own kind; a completed edge dashed in its own colour,
    a fused one solid. */
-svg .routed { cursor: pointer; }
-svg .routed.dim { opacity: 0.2; }
-svg .routed .hopline { stroke: var(--route); stroke-width: 1.5; stroke-dasharray: 6 3; }
-svg .routed.fused .hopline { stroke: var(--muted); stroke-dasharray: none; }
-svg .routed.sel .hopline { stroke: var(--sel); }
-svg .hop rect { fill: var(--node); stroke: var(--route); }
-svg .hop.client rect { stroke: var(--accent); }
-svg .hop.fqdn rect, svg .hop.ingress rect { fill: var(--file); stroke-dasharray: 3 2; }
-svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
+.routed .hopline { stroke: var(--route); stroke-width: 1.5; stroke-dasharray: 6 3; marker-end: url(#arrow-route); }
+.routed.fused .hopline { stroke: var(--accent); stroke-dasharray: none; marker-end: url(#arrow); }
+.hop rect { fill: var(--node); stroke: var(--route); }
+.hop.client rect { stroke: var(--accent); }
+.hop.fqdn rect, .hop.ingress rect { fill: var(--file); stroke-dasharray: 3 2; }
+.routed:hover .hop rect { fill: var(--raise); }
+.routed.sel .hopline { stroke: var(--sel); marker-end: url(#arrow-sel); }
+.routed.sel .hop rect { stroke: var(--sel); stroke-width: 2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .edge.sel path.pulse, .edge:hover path.pulse { display: none; animation: none; }
+}
 </style>
 </head>
 <body>
@@ -231,8 +322,20 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
   }
 
   function kv(pairs) {
-    return table(['', ''], pairs.filter(function (p) { return p[1] !== undefined && p[1] !== ''; })
-      .map(function (p) { return { cells: [p[0], p[1]] }; }));
+    return el('table', 'kv', pairs.filter(function (p) { return p[1] !== undefined && p[1] !== ''; })
+      .map(function (p) { return el('tr', '', [el('td', '', p[0]), el('td', '', p[1])]); }));
+  }
+
+  // stateTag is an edge's state as a coloured tag; a state this file
+  // does not know keeps its text and gets no colour.
+  function stateTag(state) {
+    return el('span', 'tag' + (['fused', 'unresolved', 'mixed'].indexOf(state) >= 0 ? ' ' + state : ''), state);
+  }
+
+  // tile is one of the health screen's numbers: what the run did not
+  // see, so anything but 0 is marked.
+  function tile(label, n) {
+    return el('div', 'tile ' + (n ? 'bad' : 'ok'), [el('b', '', String(n || 0)), label]);
   }
 
   // ---- filter ------------------------------------------------------
@@ -371,8 +474,8 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     const host = el('select');
     host.appendChild(option('', 'all hosts'));
     for (const h of arr(M.run && M.run.hosts)) { host.appendChild(option(h, h)); }
-    const text = input('service, thread, pid, path, method, frame', 34);
-    const from = input('from (HH:MM:SS or RFC 3339)', 24);
+    const text = input('service, thread, pid, path, method, frame', 42);
+    const from = input('from (HH:MM:SS or RFC 3339)', 28);
     const to = input('to', 12);
     const bind = function (n, key) {
       n.addEventListener('input', function () { filter[key] = n.value.trim(); render(); });
@@ -388,12 +491,19 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
 
   // ---- pan and zoom ------------------------------------------------
 
+  // lastView is the pan and zoom of the drawing last shown and its key:
+  // selecting something in it renders it anew, and must not move it.
+  let lastView = { key: '', st: null };
+
   // panZoom makes svg pannable (drag) and zoomable (wheel, buttons);
   // g carries the transform. Clicks after a drag are swallowed, so a
   // pan never selects the node it ended on.
-  function panZoom(root, g, fit) {
-    const st = { x: fit.x, y: fit.y, k: fit.k, drag: null, moved: false };
-    const apply = function () { g.setAttribute('transform', 'translate(' + st.x + ' ' + st.y + ') scale(' + st.k + ')'); };
+  function panZoom(root, g, start, fit, pin) {
+    const st = { x: start.x, y: start.y, k: start.k, drag: null, moved: false };
+    const apply = function () {
+      g.setAttribute('transform', 'translate(' + st.x + ' ' + st.y + ') scale(' + st.k + ')');
+      if (pin) { pin.setAttribute('transform', 'translate(0 ' + Math.max(0, (6 - st.y) / st.k) + ')'); }
+    };
     root.addEventListener('wheel', function (ev) {
       ev.preventDefault();
       zoomAt(st, ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.offsetX, ev.offsetY); apply();
@@ -414,7 +524,8 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     apply();
     return {
       zoom: function (f) { zoomAt(st, f, root.clientWidth / 2, root.clientHeight / 2); apply(); },
-      reset: function () { st.x = fit.x; st.y = fit.y; st.k = fit.k; apply(); }
+      reset: function () { st.x = fit.x; st.y = fit.y; st.k = fit.k; apply(); },
+      st: st
     };
   }
 
@@ -423,23 +534,44 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     st.x = cx - (cx - st.x) * (k / st.k); st.y = cy - (cy - st.y) * (k / st.k); st.k = k;
   }
 
-  // canvas is an SVG viewport of the given content size with zoom
-  // buttons; returns the group to draw into.
-  function canvas(parent, w, h) {
-    const root = svg('svg', {}, 'canvas');
-    const defs = svg('defs', {});
-    const mk = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7,
-      markerHeight: 7, orient: 'auto-start-reverse' });
+  // arrowhead is one marker; its colour is the stylesheet's, by id. The
+  // size is the drawing's, not the line width's: a busy edge is wide.
+  function arrowhead(id) {
+    const mk = svg('marker', { id: id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 11,
+      markerHeight: 11, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' });
     mk.appendChild(svg('path', { d: 'M0,0 L10,5 L0,10 z' }));
-    defs.appendChild(mk); root.appendChild(defs);
+    return mk;
+  }
+
+  // canvas is an SVG viewport of the given content size with zoom
+  // buttons; returns the group to draw into. key names the drawing: the
+  // same one keeps its pan and zoom from render to render. A new one
+  // starts whole ("fit"), but no smaller than opt.min, then from its
+  // top; opt.focus is a y of the content to bring into view, opt.pin a
+  // group at its top that stays in sight when the rest scrolls up.
+  function canvas(parent, w, h, key, opt) {
+    const root = svg('svg', {}, 'canvas');
+    root.appendChild(add(svg('defs', {}), ['arrow', 'arrow-warn', 'arrow-route', 'arrow-sel'].map(arrowhead)));
     const g = svg('g', {}); root.appendChild(g);
     const bar = el('div', 'toolbar');
+    add(bar, [button('+', function () { pz.zoom(1.25); }), button('−', function () { pz.zoom(0.8); }),
+      button('fit', function () { pz.reset(); }), el('span', 'muted', 'drag to pan, wheel to zoom')]);
     parent.appendChild(bar); parent.appendChild(root);
     const vw = root.clientWidth || 900, vh = root.clientHeight || 600;
-    const k = Math.min(1, vw / Math.max(w, 1), vh / Math.max(h, 1));
-    const pz = panZoom(root, g, { x: 10, y: 10, k: Math.max(k, 0.1) });
-    add(bar, [button('+', function () { pz.zoom(1.25); }), button('−', function () { pz.zoom(0.8); }),
-      button('fit', pz.reset), el('span', 'muted', 'drag to pan, wheel to zoom')]);
+    // Centred, with a margin of 24; a small drawing grows to 1.5 at most.
+    const place = function (k) {
+      return { k: k, x: Math.max(24, (vw - w * k) / 2), y: Math.max(24, Math.min(60, (vh - h * k) / 2)) };
+    };
+    const wide = (vw - 48) / Math.max(w, 1), high = (vh - 48) / Math.max(h, 1);
+    const fit = place(Math.max(0.1, Math.min(1.5, wide, high)));
+    const kept = lastView.key === key ? lastView.st : null;
+    const start = kept || place(Math.max(fit.k, Math.min(opt.min || 0, wide)));
+    if (opt.focus !== undefined) {
+      const y = start.y + opt.focus * start.k;
+      if (y < 80 || y > vh - 40) { start.y = vh / 2 - opt.focus * start.k; }
+    }
+    const pz = panZoom(root, g, start, fit, opt.pin);
+    lastView = { key: key, st: pz.st };
     return g;
   }
 
@@ -491,7 +623,7 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     add(view, el('p', 'muted', 'solid: fused · dashed: unresolved · click a service or an edge' +
       (rs.length ? ' · purple dashed: routed, completed from the route map (not traced)' : '')));
     flagNote(view);
-    const g = canvas(view, w, h);
+    const g = canvas(view, w, h, 'mesh', {});
     arr(M.edges).forEach(function (e, i) { g.appendChild(meshEdge(e, i, lay.pos, sel)); });
     lay.names.forEach(function (n) { g.appendChild(meshNode(n, lay.pos[n], sel)); });
     if (rs.length > 0) { routedBand(g, top, sel); }
@@ -621,7 +753,8 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     if (s && !serviceShown(s)) { cls += ' dim'; }
     if (sel && sel.kind === 'svc' && sel.i === i) { cls += ' sel'; }
     const g = svg('g', {}, cls);
-    g.appendChild(svg('rect', { x: p.x, y: p.y, width: 200, height: 36, rx: 4 }));
+    g.appendChild(svg('rect', { x: p.x, y: p.y, width: 200, height: 36, rx: 6 }, 'halo'));
+    g.appendChild(svg('rect', { x: p.x, y: p.y, width: 200, height: 36, rx: 6 }));
     g.appendChild(stext(p.x + 8, p.y + 15, short(name, 28)));
     g.appendChild(stext(p.x + 8, p.y + 29, s ? (s.requests || 0) + ' req · ' + (s.conns || 0) + ' conns' : '', 'start', 'label'));
     g.addEventListener('click', function () { if (i >= 0) { location.hash = route(['mesh', 'svc', i]); } });
@@ -639,7 +772,9 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     if (sel && sel.kind === 'edge' && sel.i === i) { cls += ' sel'; }
     const g = svg('g', {}, cls);
     const width = 1 + Math.min(4, Math.log2((e.conns || 0) + 1));
-    g.appendChild(svg('path', { d: d, 'stroke-width': width.toFixed(1), 'marker-end': 'url(#arrow)' }));
+    g.appendChild(svg('path', { d: d }, 'halo'));
+    g.appendChild(svg('path', { d: d, 'stroke-width': width.toFixed(1), 'marker-end': 'url(#arrow)' }, 'wire'));
+    g.appendChild(svg('path', { d: d }, 'pulse'));
     g.appendChild(svg('path', { d: d }, 'hit'));
     const t = svg('title', {}); t.textContent = clean(e.from + ' → ' + e.to + ' (' + e.state + ')'); g.appendChild(t);
     g.addEventListener('click', function () { location.hash = route(['mesh', 'edge', i]); });
@@ -654,7 +789,7 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
   function serviceDetail(d, i) {
     const s = arr(M.services)[i];
     if (!s) { return add(d, el('p', 'empty', 'no such service')); }
-    add(d, [el('h2', '', s.name), kv([['named', s.named ? 'yes (naming rule)' : 'no'], ['TLS', s.tls || 'unknown'],
+    add(d, [el('h2', '', s.name), kv([['named', s.named ? 'yes (naming rule)' : s.by_project ? 'after its project' : 'no'], ['TLS', s.tls || 'unknown'],
       ['connections', String(s.conns)], ['unresolved', String(s.unresolved)], ['requests', String(s.requests)],
       ['hosts', hostsOfService(s.name).join(', ')]])]);
     add(d, [el('h3', '', 'endpoints'), list(arr(s.endpoints).map(function (e) { return e; }))]);
@@ -672,7 +807,7 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
   function edgeList(pred) {
     const items = [];
     arr(M.edges).forEach(function (e, i) {
-      if (pred(e)) { items.push([link(['mesh', 'edge', i], e.from + ' → ' + e.to), ' ' + e.state]); }
+      if (pred(e)) { items.push([link(['mesh', 'edge', i], e.from + ' → ' + e.to), ' ', stateTag(e.state)]); }
     });
     return list(items);
   }
@@ -681,12 +816,12 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     const e = arr(M.edges)[i];
     if (!e) { return add(d, el('p', 'empty', 'no such edge')); }
     const fi = serviceIndex(e.from), ti = serviceIndex(e.to);
-    add(d, [el('h2', '', e.from + ' → ' + e.to), kv([['state', e.state], ['connections', String(e.conns)],
+    add(d, [el('h2', '', e.from + ' → ' + e.to), kv([['state', stateTag(e.state)], ['connections', String(e.conns)],
       ['unresolved', String(e.unresolved)], ['first', e.first], ['last', e.last]])]);
     add(d, el('p', '', ['follow: ', fi >= 0 ? link(['mesh', 'svc', fi], 'client ' + e.from) : 'client ' + e.from,
       ' → ', ti >= 0 ? link(['mesh', 'svc', ti], 'server ' + e.to) : 'server ' + e.to]));
     if (e.state !== 'fused') {
-      add(d, el('p', 'warn', 'part of this edge is unresolved: the far end was not traced (iormeshctl expand)'));
+      add(d, el('p', 'warn', e.unresolved + ' of ' + e.conns + ' connections are unresolved: ' + (e.why || 'the far end was not traced (iormeshctl expand)')));
     }
     add(d, [el('h3', '', 'hops on this edge'), list(hopLinks(e))]);
   }
@@ -738,7 +873,7 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
 
   function convByID(id) { return arr(M.conversations).find(function (c) { return c.id === id; }); }
 
-  const LANE = 190, ROW = 30, TOP = 64;
+  const LANE = 230, ROW = 30, TOP = 64;
 
   function renderSequence(view, id, stepNo) {
     const c = convByID(id);
@@ -750,16 +885,24 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     }
     add(view, exp);
     const lanes = arr(c.lifelines), steps = arr(c.steps);
-    const g = canvas(view, Math.max(1, lanes.length) * LANE, TOP + steps.length * ROW + 20);
+    // The last lifeline's file notes reach half a lane past it.
+    const heads = svg('g', {}), w = (Math.max(1, lanes.length) + 0.5) * LANE;
+    heads.appendChild(svg('rect', { x: 0, y: -6, width: w, height: 50 }, 'headback'));
+    const g = canvas(view, w, TOP + steps.length * ROW + 20,
+      'conv/' + c.id, { min: 1, pin: heads, focus: steps[stepNo - 1] ? TOP + (stepNo - 1) * ROW + 14 : undefined });
     const bottom = TOP + steps.length * ROW;
-    lanes.forEach(function (l, i) { g.appendChild(laneHead(l, i, bottom)); });
+    lanes.forEach(function (l, i) {
+      const x = i * LANE + LANE / 2;
+      g.appendChild(svg('line', { x1: x, y1: 40, x2: x, y2: bottom }, 'life'));
+      heads.appendChild(laneHead(l, i));
+    });
     steps.forEach(function (s, n) { g.appendChild(seqStep(c, s, n, stepNo === n + 1)); });
+    g.appendChild(heads);
     add(view, more(c.more_steps, 'steps'));
   }
 
-  function laneHead(l, i, bottom) {
+  function laneHead(l, i) {
     const x = i * LANE, g = svg('g', {}, 'lanehead' + (l.carrier ? ' carrier' : ''));
-    g.appendChild(svg('line', { x1: x + LANE / 2, y1: 40, x2: x + LANE / 2, y2: bottom }, 'life'));
     g.appendChild(svg('rect', { x: x + 6, y: 2, width: LANE - 12, height: 38, rx: 3 }));
     g.appendChild(stext(x + LANE / 2, 17, short(l.service, 24), 'middle'));
     g.appendChild(stext(x + LANE / 2, 32, short(l.thread ? l.thread + (l.carrier ? ' (virtual)' : '') : l.host || '', 24), 'middle', 'label'));
@@ -953,10 +1096,11 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
 
   function renderHealth(view) {
     const h = M.health || {}, r = M.run || {};
-    add(view, [el('h2', '', 'Health — what the run could not see'), kv([['lost records', String(h.lost || 0)],
-      ['skipped BPF runs', String(h.skipped_runs || 0)], ['unattributed calls', String(h.unattributed || 0)],
-      ['attach gap', String(h.attach_gap || 0)], ['requests cut', String(h.requests_cut || 0)],
-      ['fused / unresolved conns', (r.fused_conns || 0) + ' / ' + (r.unresolved_conns || 0)]])]);
+    add(view, [el('h2', '', 'Health — what the run could not see'), el('div', 'tiles', [tile('lost records', h.lost),
+      tile('skipped BPF runs', h.skipped_runs), tile('unattributed calls', h.unattributed),
+      tile('attach gap', h.attach_gap), tile('requests cut', h.requests_cut),
+      el('div', 'tile', [el('b', '', (r.fused_conns || 0) + ' / ' + (r.unresolved_conns || 0)),
+        'fused / unresolved conns'])])]);
     add(view, [el('h3', '', 'sessions'), table(['project', 'host', 'fqdn', 'id', 'segments', 'events', 'first', 'last', 'end'],
       arr(h.sessions).map(function (s) {
         return { cells: [s.project, s.host, s.fqdn, s.id, String(s.segments), String(s.events), s.first, s.last,
@@ -999,7 +1143,9 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     show(parts);
   }
 
-  // show renders one route into the view and the detail panel.
+  // show renders one route into the view and the detail panel: the panel
+  // first, since an empty one takes no room and a drawing is fitted to
+  // the room it gets.
   function show(parts) {
     const view = document.getElementById('view'), d = document.getElementById('detail');
     view.replaceChildren(); d.replaceChildren();
@@ -1007,9 +1153,9 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     markTab(top);
     const n = Number(parts[2]);
     switch (top) {
-      case 'mesh': renderMesh(view, parts[1] ? { kind: parts[1], i: n } : null); meshDetail(d, parts[1], n); break;
-      case 'convs': renderConvs(view); add(d, el('p', 'muted', 'pick a conversation')); break;
-      case 'conv': renderSequence(view, parts[1], Number(parts[3])); stepDetail(d, parts[1], Number(parts[3])); break;
+      case 'mesh': meshDetail(d, parts[1], n); renderMesh(view, parts[1] ? { kind: parts[1], i: n } : null); break;
+      case 'convs': add(d, el('p', 'muted', 'pick a conversation')); renderConvs(view); break;
+      case 'conv': stepDetail(d, parts[1], Number(parts[3])); renderSequence(view, parts[1], Number(parts[3])); break;
       case 'threads': renderThreads(view); break;
       case 'thread': renderThread(view, Number(parts[1])); break;
       case 'procs': renderProcs(view); break;
@@ -1034,14 +1180,28 @@ svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
     for (const a of document.querySelectorAll('#tabs a')) { a.className = a.dataset.tab === on ? 'on' : ''; }
   }
 
+  // mark is the logo (assets/logo.svg) in small: the traced process, its
+  // peers, and the one that is joining.
+  function mark() {
+    const m = svg('svg', { viewBox: '0 0 40 40', 'aria-hidden': 'true' }, 'mark');
+    const peers = [[7, 9, 3], [33, 8, 2.5], [9, 33, 2.5], [33, 31, 3]];
+    peers.forEach(function (p) { m.appendChild(svg('line', { x1: 20, y1: 20, x2: p[0], y2: p[1] })); });
+    peers.forEach(function (p, i) { m.appendChild(svg('circle', { cx: p[0], cy: p[1], r: p[2] }, i === 3 ? 'hot' : '')); });
+    m.appendChild(svg('circle', { cx: 20, cy: 20, r: 9 }, 'ring'));
+    m.appendChild(svg('circle', { cx: 20, cy: 20, r: 5.5 }));
+    return m;
+  }
+
   function buildHeader() {
-    const r = M.run || {};
+    const r = M.run || {}, title = document.getElementById('title');
+    title.parentNode.insertBefore(mark(), title);
     document.getElementById('title').textContent = clean('iormesh · ' + arr(r.projects).join('+'));
-    document.getElementById('run').textContent = clean(arr(r.hosts).length + ' hosts · ' + (r.sessions || 0) +
-      ' sessions · ' + (r.events || 0) + ' events · ' + (r.first || '') + ' – ' + (r.last || '') +
+    const count = function (n, what) { return el('span', '', [el('b', '', String(n || 0)), ' ' + what]); };
+    add(document.getElementById('run'), [count(arr(r.hosts).length, 'hosts'), count(r.sessions, 'sessions'),
+      count(r.events, 'events'), el('span', '', (r.first || '') + ' – ' + (r.last || '')),
       // A windowed build's window (task hk4); a full build has none.
-      (r.window ? ' · window ' + r.window : '') +
-      (M.broken ? ' · MODEL UNREADABLE: ' + M.broken : ''));
+      r.window ? el('span', '', 'window ' + r.window) : null,
+      M.broken ? el('span', 'warn', 'MODEL UNREADABLE: ' + M.broken) : null]);
     const nav = document.getElementById('tabs');
     for (const t of tabs) { const a = link([t[0]], t[1]); a.dataset.tab = t[0]; nav.appendChild(a); }
     const g = el('a', '', 'graph.svg'); g.href = 'graph.svg'; nav.appendChild(g);

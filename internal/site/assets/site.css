@@ -1,96 +1,187 @@
 /* The explorer's one stylesheet (internal/site). Inlined into
    index.html and allowed by its sha256 in the page's CSP: no inline
-   style attribute anywhere, so the policy needs no 'unsafe-inline'. */
+   style attribute anywhere, so the policy needs no 'unsafe-inline',
+   and no font or image either (font-src and img-src are 'none').
+   One look, dark neon, in the logo's colours (assets/logo.svg). A
+   colour means one thing: cyan is traced and clickable, violet comes
+   from the route map, amber is unresolved or a warning, and hot pink
+   is the selection. */
 :root {
-  --bg: #fbfbfa; --fg: #1d1f21; --muted: #6a6f75; --line: #d6d8db;
-  --panel: #ffffff; --accent: #2f6db5; --warn: #b5562f; --sel: #f2c14e;
-  --node: #eef3fa; --file: #f3efe4; --route: #8a3fa8;
-}
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #17191c; --fg: #e3e5e8; --muted: #9aa0a6; --line: #3a3e44;
-    --panel: #1f2226; --accent: #7fb0ef; --warn: #ef9f7f; --sel: #c99a2e;
-    --node: #243041; --file: #3a3426; --route: #c48ae0;
-  }
+  color-scheme: dark;
+  --bg: #070a18; --panel: #0d1228; --raise: #141b3a; --line: #263056;
+  --fg: #e4e9ff; --muted: #94a0c8;
+  --accent: #22d3ee; --accent-hi: #7ff0ff; --sel: #ff4d9d; --warn: #ffb454;
+  --route: #b388ff; --ok: #3df5b0;
+  --node: #0f1a38; --file: #171536;
+  --glow: 0 0 14px rgba(34, 211, 238, 0.35);
 }
 * { box-sizing: border-box; }
 body {
-  margin: 0; background: var(--bg); color: var(--fg);
-  font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+  color: var(--fg); background: var(--bg);
+  background-image: radial-gradient(900px 420px at 0 0, rgba(34, 211, 238, 0.12), transparent),
+    radial-gradient(900px 480px at 100% 0, rgba(179, 136, 255, 0.14), transparent);
+  background-repeat: no-repeat;
+  font: 13px/1.5 ui-monospace, "JetBrains Mono", SFMono-Regular, Menlo, Consolas, monospace;
 }
-header { padding: 8px 16px; border-bottom: 1px solid var(--line); }
-header h1 { font-size: 15px; margin: 0 0 2px; }
-header p { margin: 0; color: var(--muted); }
-nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 6px 16px; }
-nav a { padding: 3px 9px; border: 1px solid var(--line); border-radius: 4px; }
-nav a.on { background: var(--accent); color: var(--bg); border-color: var(--accent); }
+::selection { background: var(--sel); color: var(--bg); }
+:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+
+/* Header: the mark, the projects, the run's numbers. */
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 20px 8px; }
+header .mark { width: 38px; height: 38px; flex: none; }
+.mark line { stroke: var(--accent-hi); stroke-opacity: 0.55; stroke-width: 1.5; }
+.mark circle { fill: var(--accent); }
+.mark circle.ring { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.mark circle.hot { fill: var(--sel); }
+header h1 { font-size: 20px; line-height: 1.2; margin: 0; overflow-wrap: anywhere;
+  color: var(--accent-hi); text-shadow: 0 0 18px rgba(34, 211, 238, 0.55); }
+header p { margin: 0 0 0 auto; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; }
+header p b { color: var(--fg); font-size: 15px; }
+
+nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+nav a { padding: 8px 14px; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+nav a:hover { color: var(--fg); text-decoration: none; border-color: var(--line); }
+nav a.on { color: var(--accent-hi); border-color: var(--accent);
+  background: linear-gradient(to top, rgba(34, 211, 238, 0.16), transparent);
+  text-shadow: 0 0 12px rgba(34, 211, 238, 0.6); }
 a { color: var(--accent); text-decoration: none; cursor: pointer; }
-a:hover { text-decoration: underline; }
-#filters { display: flex; flex-wrap: wrap; gap: 8px; padding: 4px 16px 8px;
-  border-bottom: 1px solid var(--line); }
+a:hover { color: var(--accent-hi); text-decoration: underline; }
+
+#filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; }
 #filters label { color: var(--muted); }
-select { max-width: 16em; }
 input, select, button {
-  font: inherit; color: var(--fg); background: var(--panel);
-  border: 1px solid var(--line); border-radius: 3px; padding: 2px 5px;
+  font: inherit; color: var(--fg); background: var(--panel); max-width: 100%;
+  border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px;
 }
-main { display: flex; gap: 0; min-height: 70vh; }
-#view { flex: 1 1 auto; min-width: 0; padding: 8px 16px; overflow: auto; }
-#detail { overflow-wrap: anywhere; flex: 0 0 380px; max-width: 45vw; padding: 8px 12px; overflow: auto;
-  border-left: 1px solid var(--line); background: var(--panel); }
+select { max-width: 16em; }
+input::placeholder { color: var(--muted); opacity: 1; }
+input:hover, select:hover, button:hover { border-color: var(--accent); }
+input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--glow); }
+button { cursor: pointer; color: var(--accent); min-width: 32px; }
+button:hover { color: var(--accent-hi); box-shadow: var(--glow); }
+
+main { flex: 1 1 auto; display: flex; gap: 14px; padding: 4px 20px 20px; min-height: 0; }
+#view { flex: 1 1 auto; min-width: 0; overflow: auto; }
+#detail { flex: 0 0 390px; max-width: 45vw; padding: 10px 16px; overflow: auto; overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+#detail:empty { display: none; }
+/* A wide window is one fixed screen: the canvas fills it, and the view
+   and the detail scroll on their own. */
+@media (min-width: 801px) and (min-height: 500px) {
+  body { height: 100vh; }
+  #view { display: flex; flex-direction: column; }
+  #view > * { flex-shrink: 0; }
+  #view > .canvas { flex: 1 1 0; min-height: 260px; }
+}
 @media (max-width: 800px) {
+  header p { margin-left: 0; }
+  header, nav, #filters, main { padding-left: 12px; padding-right: 12px; }
   main { flex-direction: column; }
-  #detail { max-width: none; border-left: 0; border-top: 1px solid var(--line); }
+  #detail { flex: none; max-width: none; }
 }
-h2 { font-size: 14px; margin: 8px 0 6px; }
-h3 { font-size: 13px; margin: 10px 0 4px; color: var(--muted); }
-table { border-collapse: collapse; margin: 4px 0 8px; }
-th, td { overflow-wrap: anywhere; text-align: left; padding: 2px 10px 2px 0; vertical-align: top; }
-th { color: var(--muted); font-weight: normal; border-bottom: 1px solid var(--line); }
-tr.sel td { background: var(--sel); }
+
+h2 { font-size: 16px; line-height: 1.35; margin: 6px 0; overflow-wrap: anywhere; }
+h3 { font-size: 13px; margin: 18px 0 4px; color: var(--accent-hi); }
+#view > p { margin: 0 0 8px; }
+table { border-collapse: collapse; margin: 4px 0 10px; }
+#view table { width: 100%; }
+#view table.kv { width: auto; align-self: flex-start; }
+th, td { overflow-wrap: anywhere; text-align: left; padding: 5px 16px 5px 8px; vertical-align: top;
+  border-bottom: 1px solid var(--line); }
+th { color: var(--muted); font-weight: normal; overflow-wrap: normal; border-bottom-color: var(--accent); }
+#view td:first-child { min-width: 7em; }
+tr:hover td { background: var(--raise); }
+.kv td { padding-left: 0; }
+.kv tr:hover td { background: none; }
+.kv td:first-child { color: var(--muted); overflow-wrap: normal; }
 ol, ul { margin: 2px 0 8px; padding-left: 22px; }
+li { margin: 3px 0; }
+li::marker { color: var(--muted); }
 .muted { color: var(--muted); }
 .warn { color: var(--warn); }
 .more { color: var(--warn); font-style: italic; }
 .empty { color: var(--muted); font-style: italic; }
-pre.cmd { background: var(--bg); border: 1px solid var(--line); padding: 4px 6px;
-  white-space: pre-wrap; word-break: break-all; margin: 4px 0; }
-.toolbar { display: flex; gap: 6px; align-items: center; margin: 0 0 6px; }
-.canvas { width: 100%; height: 72vh; border: 1px solid var(--line);
-  background: var(--panel); touch-action: none; cursor: grab; display: block; }
-.canvas.drag { cursor: grabbing; }
-svg text { fill: var(--fg); font: 11px ui-monospace, Menlo, Consolas, monospace; }
-svg .node rect { fill: var(--node); stroke: var(--accent); }
-svg .node.client rect { stroke-dasharray: 3 2; }
-svg .node.dim, svg .edge.dim { opacity: 0.2; }
-svg .node.sel rect { stroke: var(--sel); stroke-width: 3; }
-svg .node, svg .edge, svg .step, svg .lanehead { cursor: pointer; }
-svg .edge path { fill: none; stroke: var(--muted); }
-svg .edge.unresolved path { stroke: var(--warn); stroke-dasharray: 6 4; }
-svg .edge.mixed path { stroke: var(--warn); }
-svg .edge.sel path { stroke: var(--sel); }
-svg g.edge path.hit { stroke: transparent; stroke-width: 12; fill: none; stroke-dasharray: none; }
-svg g.step rect.hit { fill: transparent; stroke: transparent; }
-svg g.step.sel rect.hit { stroke: var(--sel); stroke-width: 3; }
-svg marker path { fill: var(--muted); }
-svg .life { stroke: var(--line); stroke-dasharray: 4 3; }
-svg .lanehead rect { fill: var(--node); stroke: var(--accent); }
-svg .lanehead.carrier rect { stroke-dasharray: 4 2; }
-svg .arrow { stroke: var(--fg); }
-svg .arrow.time-ordered { stroke-dasharray: 6 4; }
-svg .arrow.unordered { stroke-dasharray: 2 3; stroke: var(--warn); }
-svg .note rect { fill: var(--file); stroke: var(--line); }
-svg .label { fill: var(--muted); }
+.tag { display: inline-block; padding: 0 8px; border: 1px solid; border-radius: 99px; font-size: 11px; color: var(--muted); }
+.tag.fused { color: var(--ok); }
+.tag.unresolved, .tag.mixed { color: var(--warn); }
+.tiles { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 0 10px; }
+.tile { flex: 1 1 150px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--muted); }
+.tile b { display: block; font-size: 24px; line-height: 1.3; color: var(--fg); }
+.tile.ok b { color: var(--ok); text-shadow: 0 0 16px rgba(61, 245, 176, 0.45); }
+.tile.bad { border-color: var(--warn); }
+.tile.bad b { color: var(--warn); text-shadow: 0 0 16px rgba(255, 180, 84, 0.45); }
+pre.cmd { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+  color: var(--ok); white-space: pre-wrap; word-break: break-all; margin: 4px 0 8px; }
 #selftest { white-space: pre-wrap; }
+
+/* The drawings. Glow comes from wide translucent strokes, and filters
+   and motion only touch the hovered or selected element, so a large
+   mesh pans as fast as a plain one. */
+.toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+.canvas { width: 100%; height: 72vh; border: 1px solid var(--line); border-radius: 10px; display: block;
+  background-color: var(--panel); touch-action: none; cursor: grab;
+  background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px; }
+.canvas.drag { cursor: grabbing; }
+.canvas text { fill: var(--fg); font: 11px ui-monospace, "JetBrains Mono", Menlo, Consolas, monospace; }
+.canvas text.label { fill: var(--muted); }
+.node, .edge, .step, .lanehead, .routed { cursor: pointer; }
+.node rect, .lanehead rect { fill: var(--node); stroke: var(--accent); }
+.node rect.halo { fill: none; stroke-width: 7; stroke-opacity: 0.13; }
+.node.client rect, .lanehead.carrier rect { stroke-dasharray: 3 2; }
+.node.client rect.halo { stroke-dasharray: none; }
+.node:hover rect, .lanehead:hover rect { stroke: var(--accent-hi); fill: var(--raise); }
+.node:hover rect.halo { fill: none; stroke-opacity: 0.3; }
+.node.sel rect { stroke: var(--sel); stroke-width: 2; }
+.node.sel rect.halo { stroke-width: 10; stroke-opacity: 0.3; }
+.node.dim, .edge.dim, .routed.dim { opacity: 0.2; }
+
+.edge path { fill: none; stroke: var(--accent); }
+.edge path.halo { stroke-width: 9; stroke-opacity: 0.12; }
+.edge.unresolved path, .edge.mixed path { stroke: var(--warn); }
+.edge.unresolved path.wire { stroke-dasharray: 6 4; }
+.edge.other path { stroke: var(--muted); }
+.edge:hover path { stroke: var(--accent-hi); }
+.edge.sel path { stroke: var(--sel); }
+.edge.sel path.halo, .edge:hover path.halo { stroke-opacity: 0.3; }
+/* The pulse runs from client to server. */
+.edge path.pulse { display: none; stroke: #fff; stroke-width: 2.5; stroke-linecap: round; stroke-dasharray: 3 45; }
+.edge.sel path.pulse, .edge:hover path.pulse { display: inline; animation: pulse 1s linear infinite; }
+@keyframes pulse { from { stroke-dashoffset: 48; } to { stroke-dashoffset: 0; } }
+.edge path.hit { stroke: transparent; stroke-width: 14; }
+
+/* One arrowhead per colour: a marker does not take its line's. */
+marker path { fill: var(--accent); }
+#arrow-warn path { fill: var(--warn); }
+#arrow-route path { fill: var(--route); }
+#arrow-sel path { fill: var(--sel); }
+.edge.unresolved .wire, .edge.mixed .wire, .arrow.unordered { marker-end: url(#arrow-warn); }
+.edge.sel .wire, .step.sel .arrow, .routed.sel .hopline { marker-end: url(#arrow-sel); }
+
+.headback { fill: var(--panel); }
+.life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.arrow { stroke: var(--accent); stroke-width: 1.5; }
+.arrow.time-ordered { stroke-dasharray: 6 4; }
+.arrow.unordered { stroke-dasharray: 2 3; stroke: var(--warn); }
+.note rect { fill: var(--file); stroke: #4a3f86; }
+.step rect.hit { fill: transparent; stroke: transparent; }
+.step:hover rect.hit { fill: rgba(34, 211, 238, 0.12); }
+.step.sel .arrow { stroke: var(--sel); }
+.step.sel rect.hit { fill: rgba(255, 77, 157, 0.2); stroke: var(--sel); stroke-width: 1.5; }
+
 /* Routed edges (route map, docs/milestones.md M7): hops no tracer saw,
    as boxes of their own kind; a completed edge dashed in its own colour,
    a fused one solid. */
-svg .routed { cursor: pointer; }
-svg .routed.dim { opacity: 0.2; }
-svg .routed .hopline { stroke: var(--route); stroke-width: 1.5; stroke-dasharray: 6 3; }
-svg .routed.fused .hopline { stroke: var(--muted); stroke-dasharray: none; }
-svg .routed.sel .hopline { stroke: var(--sel); }
-svg .hop rect { fill: var(--node); stroke: var(--route); }
-svg .hop.client rect { stroke: var(--accent); }
-svg .hop.fqdn rect, svg .hop.ingress rect { fill: var(--file); stroke-dasharray: 3 2; }
-svg .routed.sel .hop rect { stroke: var(--sel); stroke-width: 3; }
+.routed .hopline { stroke: var(--route); stroke-width: 1.5; stroke-dasharray: 6 3; marker-end: url(#arrow-route); }
+.routed.fused .hopline { stroke: var(--accent); stroke-dasharray: none; marker-end: url(#arrow); }
+.hop rect { fill: var(--node); stroke: var(--route); }
+.hop.client rect { stroke: var(--accent); }
+.hop.fqdn rect, .hop.ingress rect { fill: var(--file); stroke-dasharray: 3 2; }
+.routed:hover .hop rect { fill: var(--raise); }
+.routed.sel .hopline { stroke: var(--sel); marker-end: url(#arrow-sel); }
+.routed.sel .hop rect { stroke: var(--sel); stroke-width: 2; }
+
+@media (prefers-reduced-motion: reduce) {
+  .edge.sel path.pulse, .edge:hover path.pulse { display: none; animation: none; }
+}

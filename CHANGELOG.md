@@ -26,6 +26,11 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Changed
 
+- The local site has a new look, dark neon in the logo's colours; it
+  no longer follows a light system theme. The drawing fills the
+  window, a selection keeps its pan and zoom, a long conversation
+  opens at a readable size with the lifelines' names in sight, and
+  the health numbers are tiles that turn amber when not 0.
 - In `iormeshctl tui`, `h` goes back and no longer shows the health
   screen; `7` does (decision #84).
 - `iormeshctl build` and `refresh` take about half the time: up to
