@@ -182,6 +182,41 @@ func TestCollectStatusAtOnce(t *testing.T) {
 	}
 }
 
+// TestEnsureAtOnceOutdatesEveryRecord: hosts whose sessions ensure restarts
+// at once, each with flags edited since the deploy, all have their entry in
+// the one deploy record cleared; none brings another's back.
+func TestEnsureAtOnceOutdatesEveryRecord(t *testing.T) {
+	f := newDeployFixture(t)
+	for i := range 12 {
+		f.mustRun(t, "add", "-project", "shop", "-pattern", "*orders*", fmt.Sprintf("web%d", i))
+	}
+	f.mustRun(t, "deploy", "-dist", f.dist, "-all")
+	r, err := federate.LoadRegistry(f.registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range r.Servers {
+		r.Servers[i].Projects[0].Flags = []string{"-duration", "2h"}
+		f.answers[r.Servers[i].Host+" "+strings.Join(sudoTr, " ")+" status -json"] = reply{
+			out: statusJSON(ended(r.Servers[i].Projects[0].Name, "duration", "false", 0))}
+	}
+	if err := r.Save(f.registry); err != nil {
+		t.Fatal(err)
+	}
+	f.atOnce()
+	f.mustRun(t, "ensure")
+	rec, err := loadDeployed(f.record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range r.Servers {
+		last, ok := rec[s.Host][s.Projects[0].Name]
+		if !ok || len(last.Start) > 0 {
+			t.Errorf("%s: record %+v (there: %v), want a cleared entry", s.Host, last, ok)
+		}
+	}
+}
+
 // TestBootstrapHosts: several hosts in one command; the one that fails is
 // named and the others are bootstrapped.
 func TestBootstrapHosts(t *testing.T) {

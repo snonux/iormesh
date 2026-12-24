@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/k8s"
@@ -59,14 +60,16 @@ const (
 
 // ensurer is one ensure run: the registry it resolved the targets in
 // (and its path, "" for the default, where assigned host ids are
-// recorded), the collector that syncs them, and the -host-id each host
-// restarts with (machineids.go; set by all, absent for none).
+// recorded), the collector that syncs them, the -host-id each host
+// restarts with (machineids.go; set by all, absent for none), and the
+// lock on deploy's record, which hosts ensured at once all edit (start).
 type ensurer struct {
-	e       env
-	r       federate.Registry
-	regPath string
-	c       collector
-	hostIDs map[string]string
+	e        env
+	r        federate.Registry
+	regPath  string
+	c        collector
+	hostIDs  map[string]string
+	recordMu *sync.Mutex
 }
 
 // ensureCommand parses ensure's flags, resolves the targets as collect
@@ -103,7 +106,7 @@ func ensureCommand(args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	return ensurer{e: e, r: r, regPath: *regPath, c: c}.all(e.root(), targets)
+	return ensurer{e: e, r: r, regPath: *regPath, c: c, recordMu: new(sync.Mutex)}.all(e.root(), targets)
 }
 
 // all ensures every target, several hosts at once (eachTarget) — a host (host) or a pod entry
@@ -285,12 +288,21 @@ func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, tg col
 // reverted would leave the session alone.
 func (en ensurer) start(ctx context.Context, t federate.Transport, srv federate.Server, p federate.Project) error {
 	argv := startArgs(p, en.hostIDs[srv.Host])
-	if err := editDeployed(en.e, func(r deployedRecord) bool {
-		return r.outdate(srv.Host, srv.TracerHome(), p.Name, argv)
-	}); err != nil {
+	if err := en.outdate(srv, p.Name, argv); err != nil {
 		return err
 	}
 	return deployer{e: en.e}.start(ctx, t, srv, argv, false)
+}
+
+// outdate clears project's entry in deploy's record unless it names argv.
+// The edit loads, changes and saves the whole file, so hosts restarting
+// sessions at once take turns: one's save would undo another's.
+func (en ensurer) outdate(srv federate.Server, project string, argv []string) error {
+	en.recordMu.Lock()
+	defer en.recordMu.Unlock()
+	return editDeployed(en.e, func(r deployedRecord) bool {
+		return r.outdate(srv.Host, srv.TracerHome(), project, argv)
+	})
 }
 
 // say prints one project's outcome.
