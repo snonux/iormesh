@@ -65,7 +65,9 @@ it as it is; deleting it is a fix for a renamed clone
   (as `ps -eo args` shows it) or the executable path, at every
   exec and against the processes already running when the
   session starts. It usually needs `*` at both ends. It never
-  matches the 15-character process name.
+  matches the 15-character process name, and the commands that
+  start iormesh itself (`sudo … iormesh start -pattern …`) are
+  left out.
 - **`-listen-port N`** traces whoever owns that listening socket
   when the session starts, so the server must be up before
   `deploy`. When the server restarts, the session follows the

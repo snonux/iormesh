@@ -178,7 +178,10 @@ ssh H sudo -n /opt/iormesh/bin/iormesh status -project shop
   the old binary running. `-restart` restarts anyway. A failed
   stop (or one whose run did not end cleanly) starts nothing; a start
   failing after the stop is reported as "session stopped, not
-  restarted". `iormeshctl rm` drops the host or project from
+  restarted". The record's entry is cleared before every start
+  and set after a successful one: a start that fails or times out
+  may leave the unit running with the new flags, so the next
+  deploy restarts it. `iormeshctl rm` drops the host or project from
   the record too.
 - Tests (`internal/ctl/deploy_test.go`): a fake `Transport`
   records every call's argv; exact sequences for two hosts of
@@ -257,8 +260,11 @@ ssh H sudo -n /opt/iormesh/bin/iormesh start -project P ...
 - A status that cannot be read fails the host before anything
   is started; a failed start or collect fails it after the
   rest ran; every host runs under `env.onHost`, and the command
-  exits 1 naming the failed hosts. The deploy record is not
-  touched (ensure does not know the installed build).
+  exits 1 naming the failed hosts. `ensure` does not know the
+  installed build, so it records no start; it only clears the
+  deploy record's entry when the flags it starts differ from it
+  (the registry entry was edited since the last deploy), so the
+  next deploy restarts the session.
 - A pod entry (task pk4, `internal/ctl/ensure_pods.go`) is
   decided per pod by its newest tracer container as the API
   server reports it (`podDecide`): a debug tracer that

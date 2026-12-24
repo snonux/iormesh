@@ -592,7 +592,9 @@ func (d deployer) project(ctx context.Context, t federate.Transport, srv federat
 
 // start starts the session argv describes, stopping the live one first.
 // A start that fails after a successful stop says so: the project then
-// has no session at all, which the operator must know.
+// has no session at all, which the operator must know. The record's entry
+// is cleared before the start (deployedRecord.unknown); the caller sets it
+// once the start succeeded.
 func (d deployer) start(ctx context.Context, t federate.Transport, srv federate.Server, argv []string, live bool) error {
 	project := argv[2]
 	if live {
@@ -600,6 +602,7 @@ func (d deployer) start(ctx context.Context, t federate.Transport, srv federate.
 			return fmt.Errorf("stop for restart failed, nothing started: %w", err)
 		}
 	}
+	d.record.unknown(srv.Host, project)
 	if err := d.sudo(ctx, t, srv, argv...); err != nil {
 		if live {
 			return fmt.Errorf("the old session is stopped, the new one's start failed: %w", err)

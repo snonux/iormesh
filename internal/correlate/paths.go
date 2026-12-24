@@ -1,6 +1,10 @@
 package correlate
 
-import "strings"
+import (
+	"strings"
+
+	"git.buetow.org/iormesh/internal/pathindex"
+)
 
 // atFDCWD is AT_FDCWD: an *at call's "relative to the working directory".
 const atFDCWD = -100
@@ -67,14 +71,51 @@ func (p *procState) resolve(dirfd int32, path string, known bool) string {
 // kept: a relative one cannot resolve later calls or follow renames.
 func (p *procState) setPath(fd int32, path string) {
 	if strings.HasPrefix(path, "/") {
-		p.paths[fd] = fdPath{path: path}
+		p.putPath(fd, fdPath{path: path})
 	}
 }
 
-// below reports whether path is name or lies inside directory name.
-func below(path, name string) bool {
-	return path == name ||
-		(len(path) > len(name) && strings.HasPrefix(path, name) && path[len(name)] == '/')
+// putPath makes fp the path of fd, in the table and its index. An entry
+// is overwritten, never deleted and added again: unlinked and renamed call
+// it for the fd their walk of the table is at.
+func (p *procState) putPath(fd int32, fp fdPath) {
+	if old, ok := p.paths[fd]; ok && !old.gone {
+		p.names.Remove(old.path)
+	}
+	p.paths[fd] = fp
+	if !fp.gone {
+		p.names.Add(fp.path)
+	}
+}
+
+// dropPath forgets fd's path, if it has one.
+func (p *procState) dropPath(fd int32) {
+	if old, ok := p.paths[fd]; ok && !old.gone {
+		p.names.Remove(old.path)
+	}
+	delete(p.paths, fd)
+}
+
+// holds reports whether a rename or unlink of name may concern one of p's
+// open fds, so that its table must be walked. A small table always is. A
+// larger one gets an index of its names at the first question, which
+// putPath and dropPath then keep: without it each rename cost the tracer
+// time by every file every traced process held open (0.9 ms at 20 000,
+// against decision #25's 2 µs an event). A table made anew (resetFds,
+// inherit) starts without one.
+func (p *procState) holds(name string) bool {
+	if p.names == nil {
+		if len(p.paths) < pathindex.MinPaths {
+			return true
+		}
+		p.names = pathindex.New()
+		for _, fp := range p.paths {
+			if !fp.gone {
+				p.names.Add(fp.path)
+			}
+		}
+	}
+	return p.names.Holds(name)
 }
 
 // trimSlash drops a trailing slash ("dir/" names dir) except of "/".
@@ -93,12 +134,12 @@ func (c *Correlator) unlinked(name string) {
 		return
 	}
 	for _, p := range c.procs {
-		if p.dead {
+		if p.dead || !p.holds(name) {
 			continue // see renamed
 		}
 		for fd, fp := range p.paths {
 			if !fp.gone && fp.path == name {
-				p.paths[fd] = fdPath{path: fp.path, gone: true}
+				p.putPath(fd, fdPath{path: fp.path, gone: true})
 			}
 		}
 	}
@@ -122,15 +163,15 @@ func (c *Correlator) renamed(old, new string) {
 	}
 	c.unlinked(new)
 	for pid, p := range c.procs {
-		if p.dead {
+		if p.dead || !p.holds(old) {
 			continue
 		}
 		for fd, fp := range p.paths {
-			if fp.gone || !below(fp.path, old) {
+			if fp.gone || !pathindex.Below(fp.path, old) {
 				continue
 			}
 			moved := new + fp.path[len(old):]
-			p.paths[fd] = fdPath{path: moved}
+			p.putPath(fd, fdPath{path: moved})
 			c.graph.opened(pid, p.inc, moved)
 		}
 	}

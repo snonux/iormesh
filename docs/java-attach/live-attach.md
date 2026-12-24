@@ -57,7 +57,7 @@ JVM is still starting at its exec, so the tracer tries it every
 250 ms from its exec until the load succeeds, for at most 30 s:
 a process that still maps no `libjvm.so` 5 s after its exec is
 no JVM and dropped without a word, a JVM without its SIGQUIT
-handler yet (see "Safety") is tried again. One that refuses
+handler yet or still starting (see "Safety") is tried again. One that refuses
 (`-XX:+DisableAttachMechanism`, dynamic loading disabled, no
 stage possible), is still not ready after 30 s or exits first is
 named once on stderr, `no Java attribution for pid N: …`, and
@@ -236,6 +236,13 @@ runs answers it with a thread dump on its stdout, so the tracer:
   — still starting; try again once it runs
   (`the JVM has no SIGQUIT handler`). A JVM run with `-Xrs`
   starts its listener at startup and needs no signal: it attaches;
+- waits for a JVM that has the handler but is still starting: a
+  signal sent then can be lost, and the JVM gets only one. It has
+  started once its `VM Periodic Task Thread` and `Notification
+  Thread` run, or once it is 20 s old. If that takes longer than
+  the attach's 10 s, the line says `the JVM is still starting`. A
+  JVM whose listener runs but which still refuses the load for that
+  reason is asked again, without another signal;
 - refuses a JVM with `-XX:+DisableAttachMechanism` on its command
   line or in `JAVA_TOOL_OPTIONS`/`JDK_JAVA_OPTIONS`. The flag in
   an `@argfile` is not seen: such a JVM prints a thread dump and

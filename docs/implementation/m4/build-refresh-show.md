@@ -46,7 +46,11 @@ iormeshctl show [summary|services|edges|health] [-project P]... [-json]
   so a file the child decoded needs the same memory in the
   build's own process, where it is read again. On macOS
   `RLIMIT_AS` may not hold; the child still keeps a crash out of
-  the build.
+  the build. Up to four children run beside each other, fewer on
+  a controller with fewer CPUs, so hostile files together can
+  take four times the cap; the sessions are then loaded the same
+  way. What the build makes of the segments does not depend on
+  the order they finish in.
 - **Reading a segment.** `segment.ReadEvents` decodes the events
   file 512 rows at a time into one reused batch; the decoder's
   buffers for a row group come on top. Each row is checked like

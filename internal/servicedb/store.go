@@ -112,7 +112,7 @@ func (d *DB) Import(ctx context.Context, s Snapshot) error {
 			return err
 		}
 	}
-	return d.inTx(ctx, func(tx *sql.Tx) error {
+	return d.inTx(ctx, func(tx *txn) error {
 		for i := range s.Conns {
 			if err := importOne(ctx, tx, s.Conns[i]); err != nil {
 				return fmt.Errorf("servicedb: import %s/%s: %w", s.Conns[i].Host, s.Conns[i].ConnID, err)
@@ -124,7 +124,7 @@ func (d *DB) Import(ctx context.Context, s Snapshot) error {
 
 // importOne writes one observation, its sources and its requests, which
 // replace the rows their sources had on the connection.
-func importOne(ctx context.Context, tx *sql.Tx, o Observation) error {
+func importOne(ctx context.Context, tx *txn, o Observation) error {
 	if o.State != schema.StateFused && o.Role == RoleServer {
 		host, conn, err := fusedElsewhere(ctx, tx, o)
 		if err != nil {
@@ -165,7 +165,7 @@ func importOne(ctx context.Context, tx *sql.Tx, o Observation) error {
 // writeSources records o's sources on its row: its own spans and every
 // request's source, so a request row never outlives the record of the
 // source it came from when that source is forgotten.
-func writeSources(ctx context.Context, tx *sql.Tx, o Observation) error {
+func writeSources(ctx context.Context, tx *txn, o Observation) error {
 	put := func(name string, first, last uint64) error {
 		_, err := tx.ExecContext(ctx, upsertSource, o.Host, o.ConnID, name, int64(first), int64(last))
 		return err
@@ -186,7 +186,7 @@ func writeSources(ctx context.Context, tx *sql.Tx, o Observation) error {
 // fusedElsewhere finds the row an earlier import fused the connection
 // whose server half o is into: that row already holds it. It returns
 // that row's key, or "" when there is none.
-func fusedElsewhere(ctx context.Context, tx *sql.Tx, o Observation) (host, conn string, err error) {
+func fusedElsewhere(ctx context.Context, tx *txn, o Observation) (host, conn string, err error) {
 	err = tx.QueryRowContext(ctx, `SELECT host, conn_id FROM conn WHERE state = 'fused'
 		AND server_host = ? AND server_conn = ? AND NOT (host = ? AND conn_id = ?)
 		ORDER BY host, conn_id LIMIT 1`,
@@ -200,7 +200,7 @@ func fusedElsewhere(ctx context.Context, tx *sql.Tx, o Observation) (host, conn 
 // serverRow looks for the row a fused o's server end had on its own and
 // folds its window and TLS hint into o, so the takeover loses neither.
 // It reports whether there is such a row to supersede.
-func serverRow(ctx context.Context, tx *sql.Tx, o *Observation) (bool, error) {
+func serverRow(ctx context.Context, tx *txn, o *Observation) (bool, error) {
 	h, c := o.Server.Host, o.Server.ConnID
 	if o.State != schema.StateFused || (h == o.Host && c == o.ConnID) { // same-host: one row
 		return false, nil
@@ -225,7 +225,7 @@ func serverRow(ctx context.Context, tx *sql.Tx, o *Observation) (bool, error) {
 // supersede moves the server row's requests and sources onto o's row,
 // then removes the server row (their old keys go with it, ON DELETE
 // CASCADE).
-func supersede(ctx context.Context, tx *sql.Tx, o Observation) error {
+func supersede(ctx context.Context, tx *txn, o Observation) error {
 	h, c := o.Server.Host, o.Server.ConnID
 	for _, q := range []string{moveRequests, moveSources} {
 		if _, err := tx.ExecContext(ctx, q, o.Host, o.ConnID, h, c); err != nil {

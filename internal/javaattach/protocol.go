@@ -33,6 +33,17 @@ const dynamicLoadingOff = "Dynamic agent loading is not enabled"
 var ErrDynamicLoadingDisabled = errors.New("dynamic agent loading is disabled in the target JVM" +
 	" (start it with -XX:+EnableDynamicAgentLoading, or use -javaagent)")
 
+// noBootLayer and notLive start HotSpot's replies to a load that comes
+// before the JVM's module system is up, and before its live phase.
+const (
+	noBootLayer = "java.lang.NullPointerException"
+	notLive     = "Dynamic agent loading is only permitted in the live phase"
+)
+
+// errTooEarly: the JVM's attach listener runs, but the JVM is still
+// starting and refused the load; Load asks again.
+var errTooEarly = errors.New("attach: the JVM refused the load, as one still starting does")
+
 // ErrNoReply: the JVM closed the attach connection without a word. A JVM
 // that exits during the load does exactly this; so may one that dropped
 // the command, which the caller tells apart by whether the process is
@@ -83,6 +94,9 @@ func parseLoadReply(reply string) error {
 	if strings.HasPrefix(rest, dynamicLoadingOff) {
 		return fmt.Errorf("%w: %s", ErrDynamicLoadingDisabled, truncate(rest))
 	}
+	if tooEarly(rest) {
+		return fmt.Errorf("%w: %s", errTooEarly, truncate(rest))
+	}
 	if code != 0 {
 		return fmt.Errorf("attach: the JVM refused the load (status %d): %s", code, truncate(rest))
 	}
@@ -97,6 +111,11 @@ func parseLoadReply(reply string) error {
 		return fmt.Errorf("attach: agent failed to start (return code %d)", n)
 	}
 	return nil
+}
+
+// tooEarly reports whether msg is how a JVM still starting refuses a load.
+func tooEarly(msg string) bool {
+	return strings.HasPrefix(msg, noBootLayer) || strings.HasPrefix(msg, notLive)
 }
 
 // truncate keeps an error message to its first line of reasonable

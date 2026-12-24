@@ -460,6 +460,8 @@ internal/schema/      # the output contract in Go: Event, Graph,
 internal/bpf/         # libbpfgo loader, attach, ring buffer (cgo)
 internal/correlate/   # event joins, pid/fd/path graphs,
                       #   agent-event join
+internal/pathindex/   # index of open files' paths, for renames
+                      #   (cgo-free: correlate, federate)
 internal/target/      # target spec: PID, pattern, listening port
 internal/segment/     # minute-rotated parquet segments, ready/
                       #   contract, disk watchdog

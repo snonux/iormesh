@@ -45,8 +45,9 @@ func (c *Correlator) enterFcntl(r *types.FcntlEvent) {
 // close-on-exec state is the one the call gives it (clear for dup, dup2
 // and F_DUPFD; dup3's O_CLOEXEC; set for F_DUPFD_CLOEXEC). dup2 onto
 // itself returns the same fd and creates nothing; a copy onto an open
-// number closes that instance first, which create's new generation is.
-func dupDetail(p *procState, oldfd int32, ret int64, cloexec bool) {
+// number closes that instance first, which create's new generation is,
+// and ends the UDP flows it started, as a close does (dropFlows).
+func (c *Correlator) dupDetail(p *procState, oldfd int32, ret int64, cloexec bool) {
 	if ret < 0 || int32(ret) == oldfd {
 		return
 	}
@@ -54,8 +55,9 @@ func dupDetail(p *procState, oldfd int32, ret int64, cloexec bool) {
 	fp, hasPath := p.paths[oldfd]
 	sock := p.sockOf[oldfd]
 	p.create(newfd, false)
+	c.dropFlows(p, newfd)
 	if hasPath {
-		p.paths[newfd] = fp
+		p.putPath(newfd, fp)
 	}
 	if sock != nil {
 		p.sockOf[newfd] = sock
@@ -71,7 +73,7 @@ func dupDetail(p *procState, oldfd int32, ret int64, cloexec bool) {
 // pipes it hands its spawn helper stay unknown (only the helper queries
 // them, after the exec already dropped them from the table).
 // The other commands (F_GETFL, F_SETFL, locks, …) leave the table alone.
-func fcntlDetail(ev *schema.Event, p *procState, en enter, ret int64) {
+func (c *Correlator) fcntlDetail(ev *schema.Event, p *procState, en enter, ret int64) {
 	cmd := uint32(en.flags)
 	ev.Args.Cmd = &cmd
 	if ret < 0 {
@@ -79,9 +81,9 @@ func fcntlDetail(ev *schema.Event, p *procState, en enter, ret int64) {
 	}
 	switch cmd {
 	case unix.F_DUPFD:
-		dupDetail(p, en.fd, ret, false)
+		c.dupDetail(p, en.fd, ret, false)
 	case unix.F_DUPFD_CLOEXEC:
-		dupDetail(p, en.fd, ret, true)
+		c.dupDetail(p, en.fd, ret, true)
 	case unix.F_SETFD:
 		// The argument goes into the event too (task ze4): which fds an
 		// exec closes decides which ones a later rename moves, in the
@@ -138,7 +140,7 @@ func (p *procState) inherit(parent *procState) {
 	p.fds = maps.Clone(parent.fds)
 	p.lastGen = maps.Clone(parent.lastGen)
 	p.sockOf = maps.Clone(parent.sockOf)
-	p.paths = maps.Clone(parent.paths)
+	p.paths, p.names = maps.Clone(parent.paths), nil
 	p.cloexec = maps.Clone(parent.cloexec)
 	p.born = maps.Clone(parent.born)
 	p.past = maps.Clone(parent.past)

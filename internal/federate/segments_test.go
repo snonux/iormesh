@@ -3,11 +3,14 @@ package federate
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -372,5 +375,52 @@ func copyFile(t *testing.T, from, to string) {
 	}
 	if err := os.WriteFile(to, data, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestLoadSegmentsParallel: segments checked beside each other, finishing
+// in any order, load as one after the other — sources, bad ones and graph
+// — and never more than Parallel checks run at once.
+func TestLoadSegmentsParallel(t *testing.T) {
+	store := meshStore(t)
+	load := func(parallel int) (string, int64) {
+		var running, most atomic.Int64
+		check := func(ctx context.Context, path string) (segment.Summary, error) {
+			n := running.Add(1)
+			defer running.Add(-1)
+			for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() {
+			}
+			time.Sleep(time.Duration(rand.IntN(3)) * time.Millisecond)
+			if n, err := segment.ParseName(filepath.Base(path)); err == nil && n.Seq == 1 {
+				return segment.Summary{}, errors.New("bad " + filepath.Base(path))
+			}
+			return segment.CheckEvents(ctx, path, nil)
+		}
+		segs, err := LoadSegments(context.Background(), store, nil, LoadOptions{Check: check, Parallel: parallel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		for _, s := range segs.Sources {
+			g, err := s.Graph(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			fmt.Fprintln(&b, s.Name(), graphText(t, g))
+		}
+		for _, s := range segs.Bad {
+			fmt.Fprintln(&b, "bad", s.Name, s.Err)
+		}
+		return b.String(), most.Load()
+	}
+	want, _ := load(0)
+	if !strings.Contains(want, "bad ") {
+		t.Fatal("no bad segment in the store")
+	}
+	for range 5 {
+		got, most := load(4)
+		if got != want || most > 4 {
+			t.Fatalf("%d checks at once gave\n%s\nwant\n%s", most, got, want)
+		}
 	}
 }

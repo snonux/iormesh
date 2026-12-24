@@ -116,6 +116,7 @@ func Observe(ctx context.Context, sources []federate.Source, r federate.Result,
 			return Snapshot{}, err
 		}
 	}
+	t.index()
 	b := newBuilder(t, r)
 	var out []Observation
 	for _, c := range r.Conns {

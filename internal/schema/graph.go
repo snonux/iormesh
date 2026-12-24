@@ -3,8 +3,8 @@ package schema
 import (
 	"cmp"
 	"encoding/json"
-	"fmt"
 	"slices"
+	"strconv"
 )
 
 // Node types. The set only grows (service, pod, … arrive with later
@@ -95,7 +95,13 @@ func HostNodeID(hostID string) string { return prefixHost + hostID }
 // ProcessNodeID names one process incarnation: the incarnation keeps a
 // reused PID from merging with its predecessor.
 func ProcessNodeID(hostID string, pid uint32, pidInc uint64) string {
-	return fmt.Sprintf("%s%s/%d@%d", prefixProcess, hostID, pid, pidInc)
+	// By hand, not with fmt: a build names the process of every event, in
+	// each of its passes.
+	b := make([]byte, 0, 80)
+	b = append(append(b, prefixProcess...), hostID...)
+	b = strconv.AppendUint(append(b, '/'), uint64(pid), 10)
+	b = strconv.AppendUint(append(b, '@'), pidInc, 10)
+	return string(b)
 }
 
 // FileNodeID names a file by host and path: "file:<host_id>:<path>". The
