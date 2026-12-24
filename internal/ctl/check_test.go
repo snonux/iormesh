@@ -183,7 +183,7 @@ func TestBuildHostileClockSegment(t *testing.T) {
 		!strings.Contains(f.stdout.String(), "latency_ns") {
 		t.Errorf("stdout:\n%s", f.stdout)
 	}
-	if !strings.Contains(f.output(t, modelFileName), `"name": "orders.example:8080"`) {
+	if !strings.Contains(f.output(t, modelFileName), `"name": "billing"`) {
 		t.Error("the rest of the mesh was not written")
 	}
 	if n := f.requestCount(t); n != 3 {
@@ -195,7 +195,7 @@ func TestBuildHostileClockSegment(t *testing.T) {
 // stderr, a request path) is printed quoted, never raw.
 func TestErrorsAreTerminalSafe(t *testing.T) {
 	var stderr strings.Builder
-	exitCodeOf(errors.New("ssh: \x1b]0;pwned\a"), &stderr)
+	exitCodeOf(errors.New("ssh: \x1b]0;pwned\a"), nil, &stderr)
 	if strings.ContainsAny(stderr.String(), "\x1b\a") || !strings.Contains(stderr.String(), `\x1b`) {
 		t.Errorf("stderr %q", stderr.String())
 	}

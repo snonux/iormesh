@@ -1,7 +1,6 @@
 package viewmodel
 
 import (
-	"cmp"
 	"slices"
 	"time"
 
@@ -52,12 +51,12 @@ type RouteFlag struct {
 // routes joins the build's client-side observations with the route map.
 // Only connections whose client was traced take part: only the client
 // knows what it dialed and asked for. Labels follow the edges' rule
-// (servicedb Interactions): the service a client app serves, else its
-// app, else its process name. traced are the build's traced host ids,
+// (servicedb Interactions): the client program's name, else its app, else
+// its process name. traced are the build's traced host ids,
 // which let a route edge name its Service's sole endpoint (routemap
 // Join).
 func routes(t *routemap.Table, obs []servicedb.Observation, conns []federate.Conn,
-	eps []servicedb.Endpoint, traced map[string]bool) ([]Route, []RouteFlag) {
+	names servicedb.Names, traced map[string]bool) ([]Route, []RouteFlag) {
 	outR, outF := []Route{}, []RouteFlag{}
 	if t.Empty() {
 		return outR, outF
@@ -66,13 +65,12 @@ func routes(t *routemap.Table, obs []servicedb.Observation, conns []federate.Con
 	for _, c := range conns {
 		servers[c.ID] = c.Server
 	}
-	served := servicedb.AppServices(eps)
 	var flows []routemap.Flow
 	for _, o := range obs {
 		if o.Role != servicedb.RoleClient {
 			continue
 		}
-		f := routemap.Flow{From: cmp.Or(served[o.Client.App], o.Client.App, o.Client.Comm),
+		f := routemap.Flow{From: names.Of(o.Client.Project, o.Client.App, o.Client.Comm),
 			Endpoint: o.Endpoint, Hostname: o.Hostname, HTTPHosts: clientHosts(o.Requests),
 			Fused: o.State == schema.StateFused, First: o.First, Last: o.Last}
 		if s, ok := servers[o.MergedID]; ok && f.Fused {

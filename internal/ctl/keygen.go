@@ -24,8 +24,8 @@ func keygenCommand(args []string, e env) error {
 	fs := newFlagSet("keygen", e.stderr)
 	keyPath := fs.String("key", "", "the new minisign secret key file (created 0600; must not exist)")
 	pubPath := fs.String("pub", "", "the new public key file (default the pinned key, ~/.iormesh/minisign.pub)")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if *keyPath == "" || fs.NArg() != 0 {
 		return fmt.Errorf("%w: keygen takes -key FILE and no arguments", errUsage)

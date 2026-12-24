@@ -72,8 +72,8 @@ func pruneCommand(args []string, e env) error {
 		"more than DUR ago (e.g. 720h)")
 	fs.BoolVar(&f.apply, "apply", false, "forget them in the service database, then delete them "+
 		"(default: only list what would be deleted)")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("%w: prune takes no arguments", errUsage)

@@ -98,8 +98,8 @@ func parseExpandFlags(args []string, e env) (expandFlags, error) {
 	fs.StringVar(&f.dist, "dist", defaultDist, "with -apply: directory holding the signed tracer builds")
 	fs.StringVar(&f.key, "key", "", "with -apply: pinned minisign public key (default ~/.iormesh/"+
 		keyFileName+")")
-	if err := fs.Parse(args); err != nil {
-		return f, fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return f, err
 	}
 	switch {
 	case fs.NArg() != 0:

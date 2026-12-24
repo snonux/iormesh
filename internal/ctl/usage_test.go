@@ -1,7 +1,6 @@
 package ctl
 
 import (
-	"bytes"
 	"regexp"
 	"strings"
 	"testing"
@@ -50,13 +49,70 @@ func TestSubcommandHelpExitsZero(t *testing.T) {
 	}
 }
 
-// TestSubcommandBadFlagStillUsage is the negative side: an unknown
-// flag stays a usage error, exit 2 with the full usage.
-func TestSubcommandBadFlagStillUsage(t *testing.T) {
-	e, _, stderr, _ := testEnv(t)
-	if code := run([]string{"show", "-nope"}, e); code != exitUsage ||
-		!strings.Contains(stderr.String(), "usage:\n") {
-		t.Errorf("show -nope: exit %d, stderr %q", code, stderr)
+// TestUsageErrorsAreShort: a usage error is exit 2, its message first,
+// then the synopsis of the subcommand it was about — the verb's alone
+// when it has one — and never the whole usage text, which would scroll
+// the message away (decision #83).
+func TestUsageErrorsAreShort(t *testing.T) {
+	for _, tc := range []struct{ args, first, then string }{
+		{"show -nope", "iormeshctl: usage: flag provided but not defined: -nope", "  iormeshctl show [VIEW]"},
+		{"deploy", "iormeshctl: usage: deploy needs one or more HOSTs or pod entries, or -all", "  iormeshctl deploy ["},
+		{"services name x", "iormeshctl: usage:", "  iormeshctl services name ["},
+		{"depoly app1", `iormeshctl: usage: unknown subcommand "depoly"`, "iormeshctl -h lists the subcommands"},
+	} {
+		e, _, stderr, _ := testEnv(t)
+		code := run(strings.Fields(tc.args), e)
+		lines := strings.Split(strings.TrimSpace(stderr.String()), "\n")
+		if code != exitUsage || !strings.HasPrefix(lines[0], tc.first) || len(lines) < 2 ||
+			!strings.HasPrefix(lines[1], tc.then) || len(lines) > 9 {
+			t.Errorf("%s: exit %d, stderr:\n%s", tc.args, code, stderr)
+		}
+	}
+}
+
+// TestHelpTopics: help alone is the overview, help SUBCMD that
+// subcommand's flags on stdout, help all the full text; a topic there is
+// none of is a usage error.
+func TestHelpTopics(t *testing.T) {
+	for _, tc := range []struct {
+		args, want string
+		code       int
+	}{
+		{"-h", "Set up a host\n", exitOK},
+		{"help", "Look at the mesh\n", exitOK},
+		{"help deploy", "Usage of deploy:\n  iormeshctl deploy [", exitOK},
+		{"help services name", "Usage of services name:\n  iormeshctl services name [", exitOK},
+		{"help all", "usage:\n  iormeshctl add ", exitOK},
+		{"help nope", `unknown subcommand "nope"`, exitUsage},
+	} {
+		e, stdout, _, _ := testEnv(t)
+		if code := run(strings.Fields(tc.args), e); code != tc.code || !strings.Contains(stdout.String(), tc.want) {
+			t.Errorf("%s: exit %d, stdout:\n%s", tc.args, code, stdout)
+		}
+	}
+}
+
+// TestOverviewNamesEverySubcommand holds the overview to the command
+// table, both ways.
+func TestOverviewNamesEverySubcommand(t *testing.T) {
+	named := map[string]bool{"version": true}
+	for _, line := range strings.Split(usageOverview, "\n") {
+		rest, ok := strings.CutPrefix(line, "  ")
+		if !ok || strings.HasPrefix(rest, "iormeshctl") {
+			continue
+		}
+		names, _, _ := strings.Cut(rest, "  ")
+		for _, n := range strings.Split(names, ", ") {
+			named[n] = true
+			if commands[n] == nil && n != "version" {
+				t.Errorf("the overview names %q, which is no subcommand", n)
+			}
+		}
+	}
+	for name := range commands {
+		if !named[name] && name != checkCommand {
+			t.Errorf("the overview does not name %s", name)
+		}
 	}
 }
 
@@ -78,39 +134,12 @@ func flagsOf(t *testing.T, inv []string) []string {
 	return names
 }
 
-// usageEntry is the usage text's entry (its first line and the
-// continuation lines under it) for `iormeshctl name verb`; verb may be
-// empty. A services verb matches as "verb" or "[verb]" (list is the
-// default verb).
-func usageEntry(text, name, verb string) string {
-	var b strings.Builder
-	in := false
-	for _, line := range strings.Split(text, "\n") {
-		if rest, ok := strings.CutPrefix(line, "  iormeshctl "); ok {
-			fields := strings.Fields(rest)
-			in = len(fields) > 0 && fields[0] == name
-			if in && verb != "" && name != "show" {
-				in = len(fields) > 1 && (fields[1] == verb || fields[1] == "["+verb+"]")
-			}
-		} else if !strings.HasPrefix(line, "    ") {
-			in = false
-		}
-		if in {
-			b.WriteString(line + "\n")
-		}
-	}
-	return b.String()
-}
-
 // TestUsageNamesEverySubcommandAndFlag keeps the usage text from
 // drifting (task vh4): every registered subcommand, services verb and
 // show view has an entry, and the entry names every flag the
 // subcommand's flag set registers. [K8S] stands for -context and
 // -namespace, as the usage text explains.
 func TestUsageNamesEverySubcommandAndFlag(t *testing.T) {
-	var buf bytes.Buffer
-	usage(&buf)
-	text := buf.String()
 	for name := range commands {
 		if name == checkCommand {
 			continue // build's child, not for operators
@@ -128,7 +157,7 @@ func TestUsageNamesEverySubcommandAndFlag(t *testing.T) {
 			verbs = showViews
 		}
 		for _, verb := range verbs {
-			checkUsageEntry(t, usageEntry(text, name, verb), name, verb)
+			checkUsageEntry(t, strings.Join(synopsis(name, verb), "\n"), name, verb)
 		}
 	}
 }

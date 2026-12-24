@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/k8s"
@@ -59,14 +60,16 @@ const (
 
 // ensurer is one ensure run: the registry it resolved the targets in
 // (and its path, "" for the default, where assigned host ids are
-// recorded), the collector that syncs them, and the -host-id each host
-// restarts with (machineids.go; set by all, absent for none).
+// recorded), the collector that syncs them, the -host-id each host
+// restarts with (machineids.go; set by all, absent for none), and the
+// lock on deploy's record, which hosts ensured at once all edit (start).
 type ensurer struct {
-	e       env
-	r       federate.Registry
-	regPath string
-	c       collector
-	hostIDs map[string]string
+	e        env
+	r        federate.Registry
+	regPath  string
+	c        collector
+	hostIDs  map[string]string
+	recordMu *sync.Mutex
 }
 
 // ensureCommand parses ensure's flags, resolves the targets as collect
@@ -79,8 +82,8 @@ func ensureCommand(args []string, e env) error {
 	fs.Var(&projects, "project", "ensure only this project (repeatable; default: every project)")
 	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	store := fs.String("store", "", "local trace store (default ~/.iormesh/store)")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	r, err := loadRegistry(*regPath, e)
 	if err != nil {
@@ -103,12 +106,12 @@ func ensureCommand(args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	return ensurer{e: e, r: r, regPath: *regPath, c: c}.all(e.root(), targets)
+	return ensurer{e: e, r: r, regPath: *regPath, c: c, recordMu: new(sync.Mutex)}.all(e.root(), targets)
 }
 
-// all ensures every target in turn — a host (host) or a pod entry
+// all ensures every target, several hosts at once (eachTarget) — a host (host) or a pod entry
 // (podEntry, ensure_pods.go) — each under its own deadline
-// (env.onHost), so a target that stalls is reported and the next still
+// (env.onHost), so a target that stalls is reported and the others still
 // ensured; the command then fails naming the failed targets. Ensure
 // collects from every host it handles, so the controller's rsync is
 // checked first (fetchReady), before a tracer is started or restarted;
@@ -130,22 +133,23 @@ func (en ensurer) all(ctx context.Context, targets []collectTarget) error {
 		return err
 	}
 	en.hostIDs = ids.ids
-	var failed []string
-	for _, tg := range targets {
-		err := en.e.onHost(ctx, func(ctx context.Context) error {
+	failed := eachTarget(en.e, targets, func(e env, tg collectTarget) bool {
+		he := en
+		he.e, he.c.e = e, e
+		err := e.onHost(ctx, func(ctx context.Context) error {
 			switch {
 			case tg.pod != nil:
-				return en.podEntry(ctx, tg)
+				return he.podEntry(ctx, tg)
 			case slices.Contains(ids.refused, tg.host):
-				return en.collectOnly(ctx, tg)
+				return he.collectOnly(ctx, tg)
 			}
-			return en.host(ctx, tg)
+			return he.host(ctx, tg)
 		})
 		if err != nil {
-			_, _ = fmt.Fprintf(en.e.stderr, "iormeshctl: %s: %s\n", safe(tg.host), errLines(err))
-			failed = append(failed, tg.host)
+			_, _ = fmt.Fprintf(e.stderr, "iormeshctl: %s: %s\n", safe(tg.host), errLines(err))
 		}
-	}
+		return err == nil
+	})
 	return ensureOutcome(failed, ids, len(targets))
 }
 
@@ -284,12 +288,21 @@ func (en ensurer) afterCollect(ctx context.Context, t federate.Transport, tg col
 // reverted would leave the session alone.
 func (en ensurer) start(ctx context.Context, t federate.Transport, srv federate.Server, p federate.Project) error {
 	argv := startArgs(p, en.hostIDs[srv.Host])
-	if err := editDeployed(en.e, func(r deployedRecord) bool {
-		return r.outdate(srv.Host, srv.TracerHome(), p.Name, argv)
-	}); err != nil {
+	if err := en.outdate(srv, p.Name, argv); err != nil {
 		return err
 	}
 	return deployer{e: en.e}.start(ctx, t, srv, argv, false)
+}
+
+// outdate clears project's entry in deploy's record unless it names argv.
+// The edit loads, changes and saves the whole file, so hosts restarting
+// sessions at once take turns: one's save would undo another's.
+func (en ensurer) outdate(srv federate.Server, project string, argv []string) error {
+	en.recordMu.Lock()
+	defer en.recordMu.Unlock()
+	return editDeployed(en.e, func(r deployedRecord) bool {
+		return r.outdate(srv.Host, srv.TracerHome(), project, argv)
+	})
 }
 
 // say prints one project's outcome.
@@ -316,7 +329,7 @@ func ensureDecide(r *remoteStatus) (ensureAction, string) {
 		return ensureLeave, "no session here: deploy starts it, ensure only restarts"
 	case r.Error != "":
 		return ensureFail, r.Error
-	case liveState(strings.SplitN(r.UnitState, "/", 2)[0]):
+	case liveState(unitActive(*r)):
 		return ensureLeave, "running, nothing to do"
 	}
 	operator := r.Session != nil && r.Session.OperatorStop != nil && *r.Session.OperatorStop

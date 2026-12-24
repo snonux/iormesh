@@ -257,7 +257,7 @@ func TestUsage(t *testing.T) {
 	if code := run(nil, e); code != exitUsage || !strings.Contains(stderr.String(), "iormeshctl add") {
 		t.Errorf("no args: exit %d, stderr %q", code, stderr)
 	}
-	if code := run([]string{"help"}, e); code != exitOK || !strings.Contains(stdout.String(), "iormeshctl rm") {
+	if code := run([]string{"help"}, e); code != exitOK || !strings.Contains(stdout.String(), "  rm  ") {
 		t.Errorf("help: exit %d, stdout %q", code, stdout)
 	}
 }

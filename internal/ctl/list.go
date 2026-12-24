@@ -21,8 +21,8 @@ import (
 func listCommand(args []string, e env) error {
 	fs := newFlagSet("list", e.stderr)
 	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("%w: list takes no arguments", errUsage)

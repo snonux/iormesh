@@ -3,6 +3,7 @@ package viewmodel
 import (
 	"cmp"
 	"slices"
+	"strings"
 
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/schema"
@@ -195,6 +196,13 @@ func (r *Recorder) trim() {
 func (r *Recorder) refCompare(a, b request) int {
 	return cmp.Or(cmp.Compare(r.origins[a.org].Session, r.origins[b.org].Session),
 		cmp.Compare(a.seq, b.seq))
+}
+
+// project is the project q was recorded in: a session is named
+// "<project>/<host>/…" (federate.Segment.Session).
+func (r *Recorder) project(q request) string {
+	p, _, _ := strings.Cut(r.origins[q.org].Session, "/")
+	return p
 }
 
 // origin interns o.

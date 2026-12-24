@@ -25,7 +25,7 @@ var ownedFlags = map[string]bool{
 }
 
 // addCommand registers a project on a host: iormeshctl add -project NAME
-// (-pattern GLOB | -listen-port N) [-home DIR] HOST [TRACER-FLAG...]. Only the
+// (-pattern GLOB | -listen-port N) [-java] [-home DIR] HOST [TRACER-FLAG...]. Only the
 // registry file changes; nothing contacts the host until deploy. Tracer
 // flags every later deploy would refuse (checkDeployFlags: a refused flag,
 // or -trace-dir/-spool/-agent off its pinned path) are refused here too:
@@ -38,9 +38,10 @@ func addCommand(args []string, e env) error {
 	port := fs.Uint("listen-port", 0, "trace whoever listens on this TCP port")
 	home := fs.String("home", "", "the directory that holds everything of the tracer on HOST "+
 		"(default /opt/iormesh, or the registered host's; docs/security.md names the limits of another)")
+	java := fs.Bool("java", false, "trace the Java code behind every step: adds the -spool and -agent of this project")
 	path := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() < 1 {
 		return fmt.Errorf("%w: add needs a HOST", errUsage)
@@ -55,6 +56,9 @@ func addCommand(args []string, e env) error {
 	p := federate.Project{Name: *name, Flags: flags,
 		Target: federate.Target{Pattern: *pattern, ListenPort: uint16(*port)}}
 	return editRegistry(*path, e, func(r *federate.Registry) error {
+		if *java {
+			p.Flags = append(javaFlags(r, host, *home, p.Name), p.Flags...)
+		}
 		if err := r.Add(host, *home, p); err != nil {
 			return err
 		}
@@ -68,6 +72,19 @@ func addCommand(args []string, e env) error {
 		}
 		return nil
 	}, fmt.Sprintf("added %s project %s", host, *name))
+}
+
+// javaFlags are the tracer flags that turn on the Java agent for project
+// name on host: the one spool and jar a deployed session may use
+// (checkDeployFlags), in home, or without one in the home the host is
+// registered with. They are stored spelled out, so an entry reads the
+// same however it was added.
+func javaFlags(r *federate.Registry, host, home, name string) []string {
+	h := federate.Server{Home: home}.TracerHome()
+	if srv, err := r.Lookup(host); err == nil && home == "" {
+		h = srv.TracerHome()
+	}
+	return []string{"-spool", h.Spool(name), "-agent", h.Agent()}
 }
 
 // editRegistry loads the registry, applies edit and saves it, then reports

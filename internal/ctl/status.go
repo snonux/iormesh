@@ -84,8 +84,8 @@ func statusCommand(args []string, e env) error {
 	fs.Var(&projects, "project", "report only this project (repeatable; default: every project)")
 	regPath := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	kf := addK8sFlags(fs, false)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	r, err := loadRegistry(*regPath, e)
 	if err != nil {
@@ -99,10 +99,11 @@ func statusCommand(args []string, e env) error {
 		_, err := fmt.Fprintln(e.stdout, "no hosts or pods registered")
 		return err
 	}
+	asked := make([][]statusRow, len(targets))
+	e.eachHost(len(targets), func(i int, e env) { asked[i] = targetStatus(e, targets[i], len(projects) == 0) })
 	var rows []statusRow
 	failed := 0
-	for _, tg := range targets {
-		tr := targetStatus(e, tg, len(projects) == 0)
+	for _, tr := range asked {
 		if slices.ContainsFunc(tr, func(r statusRow) bool { return r.failed }) {
 			failed++
 		}
@@ -193,6 +194,29 @@ func hostReports(ctx context.Context, t federate.Transport, home hostlayout.Home
 	return reports, nil
 }
 
+// stateStarting is how the table shows a session whose unit runs and
+// whose tracer has written no state yet: it is loading its probes, which
+// takes seconds, or minutes on a busy host.
+const stateStarting = "starting"
+
+// unitActive is the ActiveState of r's unit ("active" of
+// "active/running").
+func unitActive(r remoteStatus) string {
+	active, _, _ := strings.Cut(r.UnitState, "/")
+	return active
+}
+
+// starting reports a session whose unit runs while its tracer has not
+// written its state: there is none, or the last session's end is still
+// what the state says.
+func starting(r remoteStatus) bool {
+	switch unitActive(r) {
+	case "active", "activating":
+		return r.State == "" || r.State == k8s.AttachEnded || r.State == k8s.AttachDead
+	}
+	return false
+}
+
 // reportRow is the row of one tracer report; a report carrying an error
 // (a corrupt state.json, systemctl failing) is a failed row.
 func reportRow(target string, r remoteStatus, note string) statusRow {
@@ -200,6 +224,9 @@ func reportRow(target string, r remoteStatus, note string) statusRow {
 	switch {
 	case r.Error != "":
 		row.note, row.failed = r.Error, true
+	case starting(r):
+		row.st.State = stateStarting
+		row.note = strings.TrimPrefix(note+"; attaching its probes", "; ")
 	case r.State == "" && r.UnitState != "":
 		row.note = "unit " + r.UnitState + ", no state yet"
 	case r.State == k8s.AttachDead && note == "":

@@ -109,14 +109,15 @@ func (e env) readFacts(ctx context.Context, r federate.Registry, targets []strin
 	if len(r.Servers) < 2 && !recorded {
 		return nil, nil, nil
 	}
+	read, errs := make([]hostFacts, len(r.Servers)), make([]error, len(r.Servers))
+	e.eachHost(len(r.Servers), func(i int, e env) { read[i], errs[i] = e.hostFacts(ctx, r.Servers[i].Host) })
+	if ctx.Err() != nil {
+		return nil, nil, ctx.Err()
+	}
 	facts := map[string]hostFacts{}
 	var order []string
-	for _, srv := range r.Servers {
-		f, err := e.hostFacts(ctx, srv.Host)
-		if ctx.Err() != nil {
-			return nil, nil, ctx.Err()
-		}
-		if err != nil {
+	for i, srv := range r.Servers {
+		if err := errs[i]; err != nil {
 			// A target reports its own failure in a moment; saying it
 			// twice would only bury that.
 			if !slices.Contains(targets, srv.Host) {
@@ -125,7 +126,7 @@ func (e env) readFacts(ctx context.Context, r federate.Registry, targets []strin
 			}
 			continue
 		}
-		facts[srv.Host] = f
+		facts[srv.Host] = read[i]
 		order = append(order, srv.Host)
 	}
 	return facts, order, nil
@@ -134,7 +135,7 @@ func (e env) readFacts(ctx context.Context, r federate.Registry, targets []strin
 // hostFacts reads host's machine-id and hostname, each trimmed as the
 // tracer trims them: one unprivileged read, no sudo and nothing changed
 // on the host. It runs under machineIDTimeout, not only the host's
-// hour-long deadline (onHost): the reads come one after another before
+// hour-long deadline (onHost): every read ends before
 // any target is handled, and they go to hosts the command does not name
 // too, so a host that hangs on a live connection must not hold up the
 // healthy ones' deploy or a timer's ensure. Such a host is then left out

@@ -94,8 +94,8 @@ func withDB(path string, e env, mode int, fn func(context.Context, *servicedb.DB
 
 // parse parses a verb's flags and requires exactly n positional args.
 func parse(fs *flag.FlagSet, args []string, n int, what string) error {
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != n {
 		return fmt.Errorf("%w: %s needs %s", errUsage, fs.Name(), what)
@@ -119,13 +119,24 @@ func servicesList(args []string, e env) error {
 	})
 }
 
-// writeEndpoints prints the endpoint table; an unnamed endpoint shows
-// "-" as its service, the cue to name it.
+// serviceCell is an endpoint's service in the table: the rules' name; the
+// project's, marked as such; or "-", the cue to name it.
+func serviceCell(ep servicedb.Endpoint) string {
+	switch {
+	case ep.Service != "":
+		return ep.Service
+	case ep.Default != "":
+		return ep.Default + " (project)"
+	}
+	return "-"
+}
+
+// writeEndpoints prints the endpoint table.
 func writeEndpoints(w io.Writer, eps []servicedb.Endpoint, paths bool) error {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "SERVICE\tENDPOINT\tCONNS\tUNRESOLVED\tTLS\tCLIENTS")
 	for _, ep := range eps {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%s\n", safe(cmp.Or(ep.Service, "-")), safe(endpointText(ep)),
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%s\n", safe(serviceCell(ep)), safe(endpointText(ep)),
 			ep.Conns, ep.Unresolved, safe(cmp.Or(ep.TLS, "?")), safe(strings.Join(ep.Clients, ",")))
 		if !paths {
 			continue

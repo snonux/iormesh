@@ -79,8 +79,8 @@ func rmCommand(args []string, e env) error {
 	store := fs.String("store", "", "local trace store (default ~/.iormesh/store)")
 	force := fs.Bool("force", false, "uninstall even if traces could not be synced off (they are lost)")
 	kf := addK8sFlags(fs, false)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != 1 {
 		return fmt.Errorf("%w: rm takes exactly one HOST or pod entry", errUsage)

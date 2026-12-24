@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -88,6 +89,15 @@ func loadDeployed(path string) (deployedRecord, error) {
 func (r deployedRecord) same(host string, home hostlayout.Home, project string, argv []string, version string) bool {
 	last, ok := r[host][project]
 	return ok && !last.Dropped && last.Version == version && last.home() == home && slices.Equal(last.Start, argv)
+}
+
+// ofHost is a record holding only host's entry, a copy of r's, for the
+// host's own deploy to change while others run (deployer.all).
+func (r deployedRecord) ofHost(host string) deployedRecord {
+	if r[host] == nil {
+		return deployedRecord{}
+	}
+	return deployedRecord{host: maps.Clone(r[host])}
 }
 
 // home is the tracer's home the session was started from.

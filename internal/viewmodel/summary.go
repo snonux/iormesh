@@ -46,7 +46,7 @@ func WriteSummary(w io.Writer, m Model) error {
 	writeSessions(&b, h.Sessions)
 	for _, e := range m.Edges {
 		if e.State != StateFused {
-			fmt.Fprintf(&b, "unresolved %s -> %s (%d of %d connections)\n", e.From, e.To, e.Unresolved, e.Conns)
+			fmt.Fprintf(&b, "unresolved %s -> %s (%d of %d connections; %s)\n", e.From, e.To, e.Unresolved, e.Conns, e.Why)
 		}
 	}
 	if r.PendingConns > 0 {
@@ -71,19 +71,29 @@ func pendingNote(n int) string {
 // writeSessions prints one line per session the operator must look at:
 // one that recorded no end, and one whose end reason is not a normal
 // one (normalEnd) — the disk watchdog's disk_limit, a tracer error, or
-// a reason this build does not know. docs/milestones.md M4 wants the exit
+// a reason this build does not know. The open ones, which are all of them
+// while the sessions run, share one line. docs/milestones.md M4 wants the exit
 // reason in the summary, not only in `show health`: a run the watchdog cut
 // short must not read like a complete one. A normal end stays out, so
 // the summary still lists only what needs the operator's eye.
 func writeSessions(b *strings.Builder, ss []Session) {
+	var open []Session
 	for _, s := range ss {
 		switch {
 		case s.End == "":
-			fmt.Fprintf(b, "session    %s/%s %s: no end recorded (running, or cut short)\n",
-				s.Project, s.Host, s.ID)
+			open = append(open, s)
 		case !normalEnd(s.End):
 			fmt.Fprintf(b, "session    %s/%s %s: ended %s%s\n", s.Project, s.Host, s.ID, s.End, endNote(s.End))
 		}
+	}
+	switch len(open) {
+	case 0:
+	case 1:
+		fmt.Fprintf(b, "session    %s/%s %s: no end recorded (running, or cut short)\n",
+			open[0].Project, open[0].Host, open[0].ID)
+	default:
+		fmt.Fprintf(b, "session    %d without a recorded end (running, or cut short): %s\n", len(open),
+			strings.Join(sessionNames(open), " "))
 	}
 }
 
@@ -167,7 +177,7 @@ func WriteServices(w io.Writer, m Model) error {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "SERVICE\tNAMED\tCONNS\tUNRESOLVED\tTLS\tREQUESTS\tENDPOINTS")
 	for _, s := range m.Services {
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%d\t%s\n", s.Name, yesNo(s.Named), s.Conns,
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%d\t%d\t%s\t%d\t%s\n", s.Name, namedBy(s), s.Conns,
 			s.Unresolved, dash(s.TLS), s.Requests, dash(strings.Join(s.Endpoints, " ")))
 	}
 	return tw.Flush()
@@ -178,13 +188,13 @@ func WriteServices(w io.Writer, m Model) error {
 func WriteEdges(w io.Writer, m Model, unresolvedOnly bool) error {
 	m = safeModel(m)
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "FROM\tTO\tSTATE\tCONNS\tUNRESOLVED\tFIRST\tLAST")
+	_, _ = fmt.Fprintln(tw, "FROM\tTO\tSTATE\tCONNS\tUNRESOLVED\tFIRST\tLAST\tWHY UNRESOLVED")
 	for _, e := range m.Edges {
 		if unresolvedOnly && e.State == StateFused {
 			continue
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%s\t%s\n", e.From, e.To, e.State, e.Conns,
-			e.Unresolved, stamp(e.First), stamp(e.Last))
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%d\t%d\t%s\t%s\t%s\n", e.From, e.To, e.State, e.Conns,
+			e.Unresolved, stamp(e.First), stamp(e.Last), dash(e.Why))
 	}
 	return tw.Flush()
 }
@@ -352,9 +362,14 @@ func stamp(t time.Time) string {
 	return t.Format(timeLayout)
 }
 
-func yesNo(b bool) string {
-	if b {
+// namedBy says who named s: "yes" for a naming rule, "project" for the
+// project that traces it (decision #80), "no" for nobody.
+func namedBy(s Service) string {
+	switch {
+	case s.Named:
 		return "yes"
+	case s.ByProject:
+		return "project"
 	}
 	return "no"
 }

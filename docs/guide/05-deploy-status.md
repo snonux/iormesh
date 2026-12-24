@@ -34,9 +34,12 @@ deploying; the session starts over with the new tracer.
 > hosts.
 
 ```sh
-iormeshctl deploy app1 app2
+iormeshctl deploy app1 app2      # or every registered host: deploy -all
 ```
 
+It works on up to eight hosts at once, so that their sessions start
+together, and prints them in order (decision #82); `-at-once N` sets
+another number, for virtual machines that share one busy machine.
 Per host, deploy checks that `rsync` and `systemd-run` are there,
 verifies the build against the pinned key, stages it in
 `/opt/iormesh/staging`, runs
@@ -71,8 +74,12 @@ uses the agent, a `verified dist/iormesh-agent.jar` line and
 `installed iormesh-agent.jar 0.1.0 as
 /opt/iormesh/lib/iormesh-agent.jar` follow.
 
-A host that fails is reported (`iormeshctl: app1: <error>`) and
-the next host is still deployed; the command then exits 1
+When every host deployed, the last line counts them and names the
+next step, `deployed 8 sessions on 5 hosts; after some traffic:
+iormeshctl refresh`. On a busy host the probes can take minutes: deploy
+then says `slow to attach its probes, waiting up to 5m0s more` and
+goes on once the session runs. A host that fails is reported (`iormeshctl:
+app1: <error>`) and the others are still deployed; the command then exits 1
 (`deploy failed on 1 of 2 hosts: app1`).
 
 Before the first host, deploy reads `/etc/machine-id` and the
@@ -147,7 +154,7 @@ tracing, the failed ones are not, and a connection between them
 is seen from one end only (a `mixed` edge in
 [chapter 6](06-collect-build.md#name-your-services)). Once the
 failed hosts are fixed, start every session of the run again in
-one command (host by host, so a gap of seconds remains; step 2 of
+one command (at once, but a gap of seconds remains; step 2 of
 chapter 6 drops its connections), before the traffic you want to
 trace:
 
@@ -185,7 +192,7 @@ iom2    billing  running  -           2026-11-26T16:33:24Z  0.1.0    1
 
 | Column | Meaning |
 |---|---|
-| `STATE` | `running`, `ended`, `dead` (the tracer died without its end), `none` (never started here), or `error` (the host could not be asked; the reason is in `NOTE`) |
+| `STATE` | `starting` (the unit runs and is still loading its probes), `running`, `ended`, `dead` (the tracer died without its end), `none` (never started here), or `error` (the host could not be asked; the reason is in `NOTE`) |
 | `END-REASON` | why an ended session ended: `duration`, `targets_exited`, `stop`, `disk_limit`, `error` |
 | `ENDS-BY` | when the session's `-duration` runs out |
 | `UNCOLLECTED` | segments waiting in the host's `ready/` |

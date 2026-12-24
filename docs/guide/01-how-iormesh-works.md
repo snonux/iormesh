@@ -109,9 +109,9 @@ trace is built for reading by a human or an LLM),
 | follow unresolved edges (`expand`) | [10](10-expand.md) |
 | stop and uninstall (`rm`) | [9](09-tracing-for-days.md#clean-up) |
 
-`iormeshctl -h` prints the whole command list with a paragraph on
-the defaults, and `iormeshctl <subcommand> -h` each subcommand's
-flags.
+`iormeshctl -h` prints this list with a line on each subcommand,
+`iormeshctl help SUBCMD` its flags, and `iormeshctl help all` every
+synopsis with a paragraph on the defaults.
 
 ---
 

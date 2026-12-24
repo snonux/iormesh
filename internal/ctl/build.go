@@ -186,8 +186,8 @@ func addReadBuildFlags(fs *flag.FlagSet, f *buildFlags) {
 // (addReadBuildFlags, plus any the command added) and refuses a
 // -namespace that is no namespace before anything is read.
 func parseReadBuildFlags(fs *flag.FlagSet, f *buildFlags, args []string) error {
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	return checkNamespace(f.namespace)
 }
@@ -202,8 +202,8 @@ func buildCommand(args []string, e env) error {
 		"<projects>@<namespace> (default: every session)")
 	var w windowFlags
 	addWindowFlags(fs, &w)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("%w: build takes no arguments", errUsage)
@@ -581,6 +581,9 @@ func importMesh(ctx context.Context, dbPath string, sources []federate.Source, i
 		return err
 	}
 	if in.Endpoints, err = d.Endpoints(ctx, filter); err != nil {
+		return err
+	}
+	if in.Names, err = d.Names(ctx, in.Endpoints); err != nil {
 		return err
 	}
 	in.Interactions, err = d.Interactions(ctx, filter)

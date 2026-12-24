@@ -256,7 +256,7 @@ func TestApplierOneMachineTwoAddresses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &applier{d: d, known: map[string]string{}}
+	a := &applier{known: map[string]string{}}
 	shop := []federate.Project{{Name: "shop", Target: federate.Target{ListenPort: 5432}}}
 	servers := []federate.Server{{Host: "203.0.113.9", Hop: 1, Projects: shop},
 		{Host: "203.0.113.10", Hop: 1, Projects: shop}}

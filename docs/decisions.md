@@ -32,6 +32,8 @@ then open only the part you need.
   - [Test workload and overhead
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72, #74.
+  - [Using the controller](decisions/decided/controller-use.md) — #80,
+    #81, #82, #83.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
     #60, #61, #62, #69, #70.
@@ -72,7 +74,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #80.
+next free number is #84.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -224,3 +226,11 @@ next free number is #80.
   decided, amended by #79
 - **#79** [One directory, `IORMESH_HOME`, holds
   everything](decisions/decided/storage-transport.md) — decided
+- **#80** [A server without a naming rule is named after the project
+  that traces it](decisions/decided/controller-use.md) — decided
+- **#81** [An edge says why connections of it are
+  unresolved](decisions/decided/controller-use.md) — decided
+- **#82** [A command works on eight hosts at
+  once](decisions/decided/controller-use.md) — decided
+- **#83** [Help comes in three
+  sizes](decisions/decided/controller-use.md) — decided

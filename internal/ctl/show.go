@@ -29,8 +29,8 @@ func refreshCommand(args []string, e env) error {
 	addBuildFlags(fs, &f)
 	addRoutesFlag(fs, &f)
 	kf := addK8sFlags(fs, false)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	// -registry (addRoutesFlag) serves both halves: the collect's targets
 	// and the build's route map and snapshot check.

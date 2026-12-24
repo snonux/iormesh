@@ -108,7 +108,7 @@ In order; before explaining a step, read its guide section.
 | 4 | Sign it | [ch. 3, sign](../../guide/03-release.md#sign-it-with-your-key) | `./iormeshctl-linux-amd64 sign -key KEY .` |
 | 5 | Install and verify | [ch. 3, install](../../guide/03-release.md#install-iormeshctl-and-verify) | `install -m 0755 …`, `iormeshctl verify …` |
 | 6 | Register hosts (first the `-pattern` check below) | [ch. 4, register](../../guide/04-register-bootstrap.md#register-the-hosts) | `iormeshctl add …`, `iormeshctl list` |
-| 7 | Bootstrap (first install) | [ch. 4, bootstrap](../../guide/04-register-bootstrap.md#bootstrap-the-one-time-install) | `iormeshctl bootstrap -dist DIR HOST` (prints), or `iormeshctl bootstrap -apply -dist DIR HOST` |
+| 7 | Bootstrap (first install) | [ch. 4, bootstrap](../../guide/04-register-bootstrap.md#bootstrap-the-one-time-install) | `iormeshctl bootstrap -dist DIR HOST` (prints), or `iormeshctl bootstrap -apply -dist DIR HOST...` |
 | 8 | Deploy, check | [ch. 5](../../guide/05-deploy-status.md) | `iormeshctl deploy -dist DIR HOST`, `iormeshctl status` |
 | 9 | Collect, build | [ch. 6](../../guide/06-collect-build.md) | `iormeshctl collect`, `iormeshctl build`, `iormeshctl refresh`, `iormeshctl services name …` |
 | 10 | Read the mesh | [ch. 7](../../guide/07-read-the-mesh.md), [ch. 8](../../guide/08-java-query.md#from-a-step-to-its-raw-events-query) | `iormeshctl show`, `iormeshctl show health`, `iormeshctl show edges`, `iormeshctl show conversations`, `iormeshctl show sequence ID`, `iormeshctl query -ref REF`, `iormeshctl open` (only when asked) |
@@ -126,9 +126,11 @@ Notes:
   file events: say so when you read it. A host `expand -apply`
   enrolls inherits the flag from the project that revealed it
   ([ch. 4](../../guide/04-register-bootstrap.md#choosing-the-target)).
+- For Java stacks put `-java` before HOST in the `add` command.
 - `bootstrap`, `deploy` read `./dist` unless `-dist` names the
   signed release directory.
-- Name services. Every edge between traced services must read
+- Services are named after their projects: register one project per
+  service. Every edge between traced services must read
   `fused`; a `mixed` edge is never acceptable: follow
   [ch. 6](../../guide/06-collect-build.md#name-your-services)'s
   steps, proposing its `prune -apply`, or stop and ask.
