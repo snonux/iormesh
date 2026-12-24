@@ -189,6 +189,46 @@ func TestResolvePattern(t *testing.T) {
 	}
 }
 
+// TestResolvePatternSkipsLaunchers: the commands that start a session's
+// unit wait for it to attach. They are not its ancestors, but their
+// command lines name the pattern.
+func TestResolvePatternSkipsLaunchers(t *testing.T) {
+	const self = "/opt/iormesh/bin/iormesh"
+	f := newFakeProc(t)
+	f.proc(1, 1, 0, 'S', 1, "/usr/lib/systemd/systemd", "/sbin/init")
+	f.proc(40, 40, 1, 'S', 2, "/usr/bin/bash", "bash", "-c", "'sudo' '-n' '"+self+"' 'start' '-pattern' '*billing.jar*'")
+	f.proc(41, 41, 40, 'S', 3, "/usr/bin/sudo", "sudo", "-n", self, "start", "-pattern", "*billing.jar*")
+	f.proc(42, 42, 41, 'S', 4, self, self, "start", "-pattern", "*billing.jar*")
+	f.proc(43, 43, 42, 'S', 5, "/usr/bin/systemd-run", "systemd-run", "--", self, "run", "-pattern", "*billing.jar*")
+	f.proc(50, 50, 1, 'S', 6, self, self, "run", "-pattern", "*billing.jar*")
+	f.proc(60, 60, 1, 'S', 7, "/usr/bin/java", "java", "-jar", "billing.jar")
+	got, err := Spec{Pattern: "*billing.jar*"}.Resolve(f.fs(), 50)
+	if err != nil || !slices.Equal(got, []uint32{60}) {
+		t.Fatalf("Resolve = %v, %v; want [60]", got, err)
+	}
+}
+
+// TestLaunchesTracer: the tracer's path counts as a whole only.
+func TestLaunchesTracer(t *testing.T) {
+	const self = "/opt/iormesh/bin/iormesh"
+	for arg, want := range map[string]bool{
+		self:                    true,
+		"exec " + self + " run": true,
+		self + "ctl":            false,
+		"/mnt" + self:           false,
+		self + ".old;" + self:   true,
+		"iormesh":               false,
+		"":                      false,
+	} {
+		if got := LaunchesTracer([]string{"x", arg}, self); got != want {
+			t.Errorf("LaunchesTracer(%q) = %v", arg, got)
+		}
+	}
+	if LaunchesTracer([]string{"x", ""}, "") {
+		t.Error("an unknown tracer path is no evidence")
+	}
+}
+
 func TestResolvePIDs(t *testing.T) {
 	f := newFakeProc(t)
 	f.proc(20, 20, 1, 'S', 1, "")

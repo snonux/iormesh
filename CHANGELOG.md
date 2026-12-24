@@ -8,16 +8,6 @@ decisions; this file only summarises.
 
 ## [Unreleased]
 
-### Fixed
-
-- The tracer's cost of a rename or unlink no longer grows with the
-  files the traced processes hold open: with 20,000 open files one
-  rename and unlink took 0.9 ms of the tracer's CPU, now under
-  1 µs.
-- `iormeshctl build` and `refresh` no longer slow down quadratically
-  with a client's DNS lookups, or by every drop event of a session
-  for each of its connections.
-
 ### Changed
 
 - `iormeshctl build` and `refresh` take about half the time: up to
@@ -25,6 +15,35 @@ decisions; this file only summarises.
   check child keeps its own 1 GiB cap), segments are decoded
   beside the work on them, and the service database's statements
   are prepared once.
+
+### Fixed
+
+- `iormeshctl deploy` and `ensure` no longer keep an old record of
+  what a host runs when they stop its session and cannot tell
+  whether the new one started. A later `deploy` with the old
+  command line could take the session for unchanged and leave the
+  wrong one running.
+- A `-pattern` session no longer traces the `sudo … iormesh start`
+  command that started it, whose command line names the pattern.
+  It showed up as a process of the application.
+- The Java agent loads into a JVM that has only just started. The
+  tracer asked too early and gave up on the first refusal, which
+  left a JVM started during a `-pattern -agent` session without
+  Java attribution now and then, most often with JDK 25. It now
+  waits for the JVM's start to end.
+- A UDP flow ends when `dup2` or `dup3` puts another file on its
+  descriptor, as it does on a `close`.
+- In `iormeshctl tui`, `esc` brings back the conversation, the
+  scope, the filter and the row that `⏎` was pressed on. After a
+  walk through a thread it showed that thread's newest
+  conversation instead, and an unscoped list.
+- The tracer's cost of a rename or unlink no longer grows with the
+  files the traced processes hold open: with 20,000 open files one
+  rename and unlink took 0.9 ms of the tracer's CPU, now under
+  1 µs.
+- `iormeshctl build` and `refresh` no longer slow down quadratically
+  with a client's DNS lookups, or by every drop event of a session
+  for each of its connections.
 
 ## [0.6.0] - 2026-12-17
 

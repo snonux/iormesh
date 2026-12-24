@@ -68,6 +68,17 @@ type scope struct {
 	service, from, to string
 }
 
+// place is what esc returns to: the screen ⏎ was pressed on, as it was.
+// The walk may pass one screen twice (a sequence, its step's thread, that
+// thread's newest conversation's sequence), so the screen alone would
+// bring back the later visit's conversation, row and filter.
+type place struct {
+	screen screen
+	pane   pane
+	scope  scope
+	conv   int
+}
+
 // Model is the explorer's state.
 type Model struct {
 	vm            viewmodel.Model
@@ -76,7 +87,7 @@ type Model struct {
 	panes         [numScreens]pane
 	// back is the stack ⏎ pushes and esc pops: the walk mesh →
 	// conversation → step → thread can be retraced.
-	back  []screen
+	back  []place
 	scope scope
 	// conv is the conversation the sequence screen shows (an index into
 	// vm.Conversations).

@@ -102,10 +102,11 @@ Part of [Security & scope](../security.md).
   socket's peer held to the target's pid and euid
   (`checkPeer`). A JVM that refuses — `-XX:+DisableAttachMechanism`,
   a failed stage or handshake — is named once and never tried
-  again (`lateAttacher.try`). Retries happen only for the two
-  errors raised before any signal is sent, no `libjvm.so` yet
-  (`ErrNotJVM`, for 5 s from the exec) and no SIGQUIT handler yet
-  (`ErrNoQuitHandler`, for 30 s): one attempt sends at most one
+  again (`lateAttacher.try`). Retries happen only for the errors
+  raised before any signal is sent: no `libjvm.so` yet
+  (`ErrNotJVM`, for 5 s from the exec), no SIGQUIT handler yet
+  (`ErrNoQuitHandler`, for 30 s) and a JVM still starting
+  (`ErrStarting`, for 30 s): one attempt sends at most one
   SIGQUIT, and a job that sent one ends with that attempt,
   whatever its outcome. The start-time attach holds each JVM it
   loads until that JVM's own load ends (`lateAttacher.hold`,

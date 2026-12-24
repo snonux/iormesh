@@ -227,6 +227,31 @@ func TestWalk(t *testing.T) {
 	}
 }
 
+// TestBackRestoresThePlace: a walk that shows the sequence screen twice —
+// a conversation's step, its thread, that thread's newest conversation,
+// another one — is retraced exactly: esc brings back the first
+// conversation at its step, then the scoped list it was opened from.
+func TestBackRestoresThePlace(t *testing.T) {
+	m := newSized(160, 48)
+	press(m, "down", "enter", "down", "enter") // gateway's conversations: 0002, whose thread's newest is 0001
+	if c, _ := m.conversation(); c.ID != "0002" {
+		t.Fatalf("opened conversation %s", c.ID)
+	}
+	want := plain(m)
+	press(m, "enter", "enter")
+	if c, _ := m.conversation(); m.cur != scrSequence || c.ID != "0001" {
+		t.Fatalf("⏎ on the story: screen %d conversation %s", m.cur, c.ID)
+	}
+	press(m, "esc", "esc")
+	if got := plain(m); got != want {
+		t.Errorf("esc brought back another sequence:\n%s\nwant\n%s", got, want)
+	}
+	press(m, "esc")
+	if m.cur != scrConversations || m.scope.service != "gateway" || m.selected(scrConversations) != 1 {
+		t.Errorf("esc to the list: screen %d scope %+v row %d", m.cur, m.scope, m.selected(scrConversations))
+	}
+}
+
 // TestEdgeScopeAndFilter: ⏎ on an edge lists the conversations with a
 // request along it; / filters a list's rows and esc clears the filter.
 func TestEdgeScopeAndFilter(t *testing.T) {

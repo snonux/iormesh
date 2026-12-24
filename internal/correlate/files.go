@@ -85,7 +85,7 @@ func (c *Correlator) nameDetail(ev *schema.Event, p *procState, en enter, ret in
 // fcntl (fdtable.go).
 // read and write never get the path: they are the hot kinds, and their fd
 // instance already joins to the open that named it (decision #25).
-func fdFileDetail(ev *schema.Event, p *procState, en enter, ret int64) {
+func (c *Correlator) fdFileDetail(ev *schema.Event, p *procState, en enter, ret int64) {
 	switch en.name {
 	case schema.KindPread64, schema.KindPwrite64, schema.KindReadv, schema.KindWritev,
 		schema.KindPreadv, schema.KindPwritev, schema.KindPreadv2, schema.KindPwritev2:
@@ -101,13 +101,13 @@ func fdFileDetail(ev *schema.Event, p *procState, en enter, ret int64) {
 		}
 	case schema.KindDup, schema.KindDup2:
 		// Neither has a flags argument: the copy's close-on-exec is clear.
-		dupDetail(p, en.fd, ret, false)
+		c.dupDetail(p, en.fd, ret, false)
 	case schema.KindDup3:
 		flags := uint32(en.flags)
 		ev.Args.Flags = &flags
-		dupDetail(p, en.fd, ret, flags&unix.O_CLOEXEC != 0)
+		c.dupDetail(p, en.fd, ret, flags&unix.O_CLOEXEC != 0)
 	case schema.KindFcntl:
-		fcntlDetail(ev, p, en, ret)
+		c.fcntlDetail(ev, p, en, ret)
 	}
 }
 
