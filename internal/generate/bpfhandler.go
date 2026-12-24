@@ -251,6 +251,7 @@ func renderHandlerPrologue(b *strings.Builder, h handlerSpec) {
 	b.WriteString("\n")
 	renderFdFilterHook(b, h)
 	renderSockOwnerHook(b, name)
+	renderSampleHook(b, h)
 	renderSyscallHook(b, h)
 	b.WriteString("\n")
 	renderPendingFilenameUse(b, h)

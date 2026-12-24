@@ -145,8 +145,10 @@ type Correlator struct {
 	// unattributed counts folded read/write records no fd instance
 	// explains (aggregate.go).
 	unattributed uint64
-	lost         uint64 // cumulative losses already reported by drop events
-	skipped      uint64 // cumulative skipped program runs already reported
+	// unsampled counts the calls in sampled sums (aggregate.go).
+	unsampled uint64
+	lost      uint64 // cumulative losses already reported by drop events
+	skipped   uint64 // cumulative skipped program runs already reported
 	// skippedBy is skipped per program name (task hs4): the part of each
 	// program's cumulative count already reported.
 	skippedBy map[string]uint64

@@ -66,6 +66,17 @@ type remoteSession struct {
 	EndDetail    string    `json:"end_detail"`
 	Version      string    `json:"version"`
 	OperatorStop *bool     `json:"operator_stop"`
+	// Sampling is nil from a tracer that does not sample (decision #86).
+	Sampling *remoteSampling `json:"sampling"`
+}
+
+// remoteSampling is state.json's sampling: whether the event budget holds
+// the shares of plain traffic recorded call by call down, and to what
+// percentages.
+type remoteSampling struct {
+	NetShare  float64 `json:"net_share"`
+	FileShare float64 `json:"file_share"`
+	Limited   bool    `json:"limited"`
 }
 
 // statusRow is one line of the table. failed marks a row whose target or
@@ -365,10 +376,10 @@ func printStatusTable(w io.Writer, rows []statusRow) error {
 	return tw.Flush()
 }
 
-// noteCell is the row's diskNote, note and stopNote, "; " apart: the
-// ERROR comes first.
+// noteCell is the row's diskNote, note, stopNote and sampleNote, "; "
+// apart: the ERROR comes first.
 func (r statusRow) noteCell() string {
-	notes := slices.DeleteFunc([]string{r.diskNote(), r.note, r.stopNote()},
+	notes := slices.DeleteFunc([]string{r.diskNote(), r.note, r.stopNote(), r.sampleNote()},
 		func(n string) bool { return n == "" })
 	return strings.Join(notes, "; ")
 }
@@ -389,6 +400,18 @@ func (r statusRow) diskNote() string {
 		return "ERROR: tracing stopped: disk limit reached"
 	}
 	return ""
+}
+
+// sampleNote says that a running session is too busy to record every read
+// and write (decision #86); the rest it records as sums. A session within
+// its budget gets no note.
+func (r statusRow) sampleNote() string {
+	s := r.st.Session
+	if r.failed || r.st.State != k8s.AttachRunning || s == nil || s.Sampling == nil || !s.Sampling.Limited {
+		return ""
+	}
+	return fmt.Sprintf("busy: sampling %.3g%% of connections, %.3g%% of file calls", s.Sampling.NetShare,
+		s.Sampling.FileShare)
 }
 
 // stopNote says, for an ended or dead session, what ensure reads beyond

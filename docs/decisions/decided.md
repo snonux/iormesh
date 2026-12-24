@@ -31,6 +31,9 @@ Each part is its own file; open only the one you need.
   #81 an edge says why connections of it are unresolved, #82 a
   command works on eight hosts at once, #83 help comes in three
   sizes, #84 the terminal UI's keys are vi's.
+- [Sampling](decided/sampling.md) — #86 a busy session records
+  plain reads and writes as exact sums past an event budget, and a
+  merge stays bounded.
 - [Runtime control, explorer and the Java
   agent](decided/runtime-java.md) — #19 runtime control, #11
   explorer form factor, #2 Java agent attach strategy, #6 Java

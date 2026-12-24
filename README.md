@@ -52,6 +52,8 @@ summary, so read the index and open only the part you need.
   site, terminal UI, plain text.
   <br><img src="docs/examples/site-mesh.png" alt="The mesh view of
   the local site" width="480" />
+- [sampling](docs/sampling.md) — busy hosts: what is recorded one by
+  one, what as sums, and the runbook to choose.
 - [kubernetes](docs/kubernetes.md) — runbook for tracing pods.
 - [troubleshooting](docs/troubleshooting.md) — failures by message.
 - [java-attach](docs/java-attach.md) — getting the agent into a JVM.

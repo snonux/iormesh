@@ -24,6 +24,11 @@ import (
 // replaced if that covered the whole span. A record no single instance
 // explains is an unattributed drop (an explicit loss of its calls, never a
 // guess onto the wrong file or connection), counted by Unattributed too.
+//
+// The sampling (internal/c/sample.c, decision #86) sends its sums as the
+// same record with its own mark. They become events with args.unsampled,
+// also for a single call, and of no thread: many threads' calls are in one
+// sum. The rule for the instance is the same.
 
 // pastInstance is the fd instance a number held before its current one
 // (or before it was closed): its generation, socket and lifetime on the
@@ -51,6 +56,11 @@ func (c *Correlator) aggregate(r *types.RwAggregateEvent) {
 		count := uint64(r.Count)
 		ev.Args.Count = &count
 	}
+	if r.Reserved == types.SampleSummary {
+		unsampled := true
+		ev.Args.Unsampled = &unsampled
+		c.unsampled += uint64(r.Count)
+	}
 	c.enqueue(ev, sock)
 }
 
@@ -65,6 +75,18 @@ func (c *Correlator) unattributedDrop(p *procState, r *types.RwAggregateEvent) {
 	ev.PID, ev.PIDInc, ev.TID, ev.Comm = r.Pid, p.inc, r.Tid, p.comm
 	ev.Args.Lost, ev.Args.DropReason = &lost, &reason
 	c.enqueue(ev, nil)
+}
+
+// Events is how many events the correlator has made so far: what the
+// sampling's governor measures (decision #86).
+func (c *Correlator) Events() uint64 {
+	return c.seq
+}
+
+// Unsampled counts the calls in sampled sums (decision #86) that became
+// events: how many calls of the trace are known only by their totals.
+func (c *Correlator) Unsampled() uint64 {
+	return c.unsampled
 }
 
 // Unattributed counts folded read/write records whose calls no single fd

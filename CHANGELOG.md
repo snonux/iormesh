@@ -12,6 +12,14 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Added
 
+- Sampling for busy servers. Above 2000 events per second (`iormesh
+  run -sample-budget`) a session records plain reads and writes as
+  exact sums and only a share of them one by one, so the mesh and all
+  totals stay exact. `-sample`, `-sample-always` and `-sample-never`
+  set shares, errors, slow calls and ports. `status`, `show` and
+  `build` say when it is at work. With a
+  [runbook](docs/skills/iormesh/references/sampling.md) for the agent
+  (decision #86).
 - `deploy -all`, `deploy -at-once N`, `bootstrap -apply` for several
   hosts, and `add -java` for the flags of a Java project (decisions
   #82 and #83).
@@ -31,6 +39,15 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   means 95, and more is refused. `run -out`, pods, `collect` and `build`
   keep to it too. `iormeshctl status` shows an `ERROR` with the numbers
   and exits 1 when the limit stopped a session or a drive is that full.
+- `iormeshctl build` is about 15 times faster (3.6 million events:
+  89 s before, 6 s now), needs a bounded amount of memory per
+  connection, and says how long a store of a GiB or more takes
+  (decision #86).
+- The local site has a new look, dark neon in the logo's colours; it
+  no longer follows a light system theme. The drawing fills the
+  window, a selection keeps its pan and zoom, a long conversation
+  opens at a readable size with the lifelines' names in sight, and
+  the health numbers are tiles that turn amber when not 0.
 - In `iormeshctl tui`, `h` goes back and no longer shows the health
   screen; `7` does (decision #84).
 - `iormeshctl build` and `refresh` take about half the time: up to

@@ -295,13 +295,18 @@ M5 "Local site"): every `build` writes the run's site folder
 (above) after the model and the exports, and prints its page as
 the `site` line; `iormeshctl open` opens the newest. The screens
 render the model only — the same `model.json` `show` reads,
-embedded whole:
+embedded whole. The look is dark neon in the logo's colours,
+whatever the system's theme, and a colour means one thing: cyan
+is traced, violet comes from the route map, amber is unresolved
+or a warning, pink is the selection:
 
 - **Mesh**: services as boxes ranked left to right by the longest
   client → server path, edges as curves (width by connections;
   unresolved dashed, mixed in the warning colour; a client-only
   service's box dashed). Drag pans, the wheel and `+`/`−` zoom,
-  `fit` resets. Clicking a service lists its endpoints, TLS, top
+  `fit` shows the whole drawing; a selection keeps pan and zoom.
+  An edge under the pointer, or selected, runs a pulse from
+  client to server (not under `prefers-reduced-motion`). Clicking a service lists its endpoints, TLS, top
   paths, edges, processes and conversations; clicking an edge
   shows its state, counts and the request steps that crossed it,
   and links its client and server — following a connection to its
@@ -311,7 +316,8 @@ embedded whole:
   lifeline (service, thread; a carrier's virtual-thread lifeline
   dashed), arrows solid/dashed/dotted for causal/time-ordered/
   unordered (`?` on the last), file work as notes, pan and zoom
-  as on the mesh. A step opens its detail: kind, service, host,
+  as on the mesh. A long one starts at a readable size, not
+  whole, and its lifelines' names stay at the top. A step opens its detail: kind, service, host,
   thread, peer, bytes, latency, ordering, hop, the Java stack top
   first, links to both threads' stories, and `iormeshctl query
   -ref …` with a copy button (the clipboard when the browser

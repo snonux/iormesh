@@ -123,6 +123,12 @@ it as it is; deleting it is a fix for a renamed clone
   by connecting, which processes it traces
   ([what it costs](../trace-scope.md#what-following-costs),
   [what a local user can cause](../security/following.md)).
+- **Busy targets**: nothing to add. Above 2000 events per second a
+  session records plain reads and writes as exact sums and only a
+  share of them one by one (decision #86). To change that, add for
+  example `-sample-never=port=9090` (a metrics port) or
+  `-sample=net=25%,file=1%` after HOST
+  ([sampling.md](../sampling.md)).
 - **Network I/O only**: add `-no-trace-families=file` after HOST
   (decision #72). The session then traces the project's sockets
   and drops its file I/O in the kernel: connections, byte sums,

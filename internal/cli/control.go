@@ -268,6 +268,9 @@ func (r statusReport) text() string {
 		fmt.Fprintf(&b, "  session %s on %s, pid %d, tracing %s\n", st.Session, st.FQDN, st.PID, st.Targets)
 		fmt.Fprintf(&b, "  started %s, ends by %s\n", st.StartedAt.Format(time.RFC3339),
 			st.EndsBy.Format(time.RFC3339))
+		if st.Sampling != nil && r.State == stateRunning {
+			fmt.Fprintf(&b, "  sampling: %s\n", st.Sampling)
+		}
 		// The run's own build (task ph4), which after an upgrade may
 		// differ from the installed binary answering this status.
 		if st.Version != "" {

@@ -39,6 +39,7 @@ func WriteSummary(w io.Writer, m Model) error {
 	fmt.Fprintf(&b, "health     %d lost, %d skipped runs, %d unattributed, %d attach gap; %s\n",
 		h.Lost, h.SkippedRuns, h.Unattributed, h.AttachGap, clockHeadline(h.Clocks))
 	writeSkipped(&b, h)
+	writeSummed(&b, h)
 	for _, c := range h.Clocks {
 		fmt.Fprintf(&b, "clock      %s ~ %s: %s\n", c.HostA, c.HostB, clockLine(c))
 	}
@@ -208,6 +209,7 @@ func WriteHealth(w io.Writer, m Model) error {
 	fmt.Fprintf(&b, "loss       %d lost, %d skipped runs, %d unattributed, %d attach gap\n",
 		h.Lost, h.SkippedRuns, h.Unattributed, h.AttachGap)
 	writeSkipped(&b, h)
+	writeSummed(&b, h)
 	for _, s := range h.Sessions {
 		fmt.Fprintf(&b, "session    %s/%s %s %s: %d segments, %d events%s, end: %s%s\n", s.Project, s.Host,
 			s.FQDN, s.ID, s.Segments, s.Events, span(s.First, s.Last), dash(s.End), familiesNote(s))
@@ -234,6 +236,16 @@ func familiesNote(s Session) string {
 		note += " (file I/O not traced)"
 	}
 	return note
+}
+
+// writeSummed says how many reads and writes the traces hold only as totals
+// (decision #86), so that nobody takes few steps in a view for few calls;
+// nothing when every call was recorded.
+func writeSummed(b *strings.Builder, h Health) {
+	if h.Summed > 0 {
+		fmt.Fprintf(b, "sampling   %d reads and writes recorded as totals only: bytes are complete, "+
+			"single calls are a sample\n", h.Summed)
+	}
 }
 
 // writeSkipped names each program the kernel skipped and what can be

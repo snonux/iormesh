@@ -71,6 +71,10 @@ type sessionState struct {
 	// writes false from its start, so a reader tells "not the operator"
 	// (false) from a tracer that predates the field (absent: nil).
 	OperatorStop *bool `json:"operator_stop,omitempty"`
+	// Sampling is how much of the plain traffic the run records call by
+	// call (decision #86), as of its last sweep, at most sampleSweep old:
+	// absent before the first and with -sample off.
+	Sampling *SamplingState `json:"sampling,omitempty"`
 }
 
 // markRunning writes state.json once the probes are attached (beside
@@ -89,6 +93,24 @@ func (o *segOutput) markRunning(cfg runConfig, targets string, now time.Time) er
 		PID: pid, PIDStartNS: processStart(uint32(pid)), InvocationID: os.Getenv("INVOCATION_ID"),
 		State: stateRunning, Targets: targets, StartedAt: now.UTC(), EndsBy: now.Add(cfg.duration).UTC(),
 		Version: version.Stamped(), Argv: slices.Clone(os.Args), OperatorStop: new(false)})
+}
+
+// markSampling writes the sampling's state into state.json, if the run's is
+// there and says something else. The session waits for it before markEnded
+// (sampler.stop), so the two never write at once.
+func (o *segOutput) markSampling(s SamplingState) error {
+	if o == nil {
+		return nil
+	}
+	st, err := readState(o.dir)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && (st.Session != o.session || st.State != stateRunning)) {
+		return nil
+	}
+	if err != nil || (st.Sampling != nil && *st.Sampling == s) {
+		return err
+	}
+	st.Sampling = &s
+	return writeState(o.dir, st)
 }
 
 // markOperatorStop sets OperatorStop in dir's state.json, if there is

@@ -53,6 +53,8 @@ type session struct {
 	// out is -out's directory, "" without: its drive is held to the disk
 	// ceiling on the same ticker (tickDisks).
 	out string
+	// sample runs the sampling (sampling.go, decision #86); nil without.
+	sample *sampler
 	// follow is a -listen-port session's wait for a restarted owner
 	// (decision #23, task mh4); nil for a PID or pattern session.
 	follow *portFollow

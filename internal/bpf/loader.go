@@ -44,6 +44,13 @@ type Config struct {
 	// step 11): a debugging switch (iormesh run -aggregate=false), which
 	// gives up decision #25's loss budget on a busy loop.
 	NoAggregation bool
+	// Sampling lets the kernel hold plain data calls back and send their
+	// sums (sample.c, decision #86), from the first call on as it says;
+	// SetSampling changes it later. nil: every call is sent, and the
+	// hooks are pruned at load. SamplePorts are the user's wishes for TCP
+	// ports, Sampling.HasPorts whether there are any.
+	Sampling    *SampleControl
+	SamplePorts map[uint16]SamplePort
 	// NativeStacks makes every emitted syscall enter send its thread's
 	// user stack id first, as a *types.StackEvent (stack.c, M2 step 9),
 	// or, for a stack stack_map refused (a bucket collision), the frames
@@ -147,6 +154,8 @@ type Tracer struct {
 	started     map[uint32]bool
 	// from is CLOCK_MONOTONIC once every probe was attached (TracingFrom).
 	from uint64
+	// sampling says whether the object was loaded with Config.Sampling.
+	sampling bool
 	// loseForks is Config.TestLoseForks, set before the reader starts.
 	loseForks bool
 }
@@ -168,7 +177,8 @@ func Open(cfg Config) (_ *Tracer, err error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", step, err)
 	}
-	t := &Tracer{module: module, done: make(chan struct{}), loseForks: cfg.TestLoseForks}
+	t := &Tracer{module: module, done: make(chan struct{}), loseForks: cfg.TestLoseForks,
+		sampling: cfg.Sampling != nil}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, t.Close())
@@ -218,7 +228,7 @@ func (t *Tracer) load(cfg Config) error {
 	// Before the first entry: a creator that started before the epoch was
 	// forked before any entry existed (decision #51). The full owner map's
 	// filler too, a test's (Config.TestFullOwnerMap).
-	if err := errors.Join(t.takeEpoch(), t.readStartsKnown(),
+	if err := errors.Join(t.takeEpoch(), t.readStartsKnown(), t.startSampling(cfg),
 		t.fillOwnerMap(cfg.TestFullOwnerMap)); err != nil {
 		return err
 	}
@@ -245,7 +255,7 @@ func (t *Tracer) setGlobals(cfg Config) error {
 	}
 	if err := errors.Join(setFlag(t.module, "IORMESH_EXEC_WATCH", cfg.ExecWatch),
 		setFlag(t.module, "IORMESH_RW_AGGREGATE", !cfg.NoAggregation),
-		setFdFilter(t.module, cfg.FdFilter)); err != nil {
+		setFdFilter(t.module, cfg.FdFilter), setSampling(t.module, cfg.Sampling != nil)); err != nil {
 		return err
 	}
 	if err := t.setFollowed(cfg.Followed); err != nil {

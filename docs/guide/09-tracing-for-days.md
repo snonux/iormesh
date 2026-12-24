@@ -122,8 +122,9 @@ retries. It only keeps the segments coming: run `build` (or
 
 ## Build a window
 
-After days of tracing, a build of everything is slow and mixes
-old with new. Build only a window instead; the full build stays,
+After days of tracing, a build of everything takes minutes (about
+one per 50 million events, [what a merge
+costs](../sampling.md#what-a-merge-costs)) and mixes old with new. Build only a window instead; the full build stays,
 and `-windowed` reads the window's build:
 
 ```sh

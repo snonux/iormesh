@@ -147,7 +147,8 @@ func usage(w io.Writer) {
               [-disk-limit 95] [-disk-min-free 256MiB] [-disk-max-bytes 0] [-ready-owner UID:GID]
               [-duration 4h] [-ready FILE] [-trace-families ipc,signal,poll,zerocopy|all]
               [-no-trace-families file]
-              [-cpuprofile FILE] [-aggregate=false] [-native-stacks] [-spool DIR [-agent JAR]]
+              [-cpuprofile FILE] [-aggregate=false] [-sample SHARE] [-sample-budget N]
+              [-sample-always LIST] [-sample-never port=N,...] [-native-stacks] [-spool DIR [-agent JAR]]
               [-follow-local[=false] [-follow-local-hops N] [-follow-local-max N]]
   iormesh normalize [-bracket SCENARIO] [-tmp PREFIX] [-check expect.json] [-out DIR] TRACEDIR
   iormesh attach -pid PID -agent JAR -spool DIR [-timeout 10s]

@@ -807,3 +807,35 @@ func TestSkippedRunsProgram(t *testing.T) {
 	end.Args.Program = ptr("handle_inet_sock_set_state")
 	checkRejected(t, end)
 }
+
+// TestUnsampled: args.unsampled (decision #86) is valid as true on a data
+// call without thread, count or not, and round-trips; anything that would let
+// it pass for a call of its own is refused.
+func TestUnsampled(t *testing.T) {
+	sum := func() Event {
+		e := validEvent()
+		e.Event, e.TID, e.Args = KindSendto, 0, Args{Unsampled: ptr(true), Count: ptr(uint64(9))}
+		return e
+	}
+	e := sum()
+	if err := e.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	e.Args.Count = nil
+	if err := e.Validate(); err != nil {
+		t.Errorf("a sum of one call: %v", err)
+	}
+	for name, change := range map[string]func(*Event){
+		"false":            func(e *Event) { e.Args.Unsampled = ptr(false) },
+		"on an open":       func(e *Event) { e.Event = KindClose },
+		"with a thread":    func(e *Event) { e.TID = 7 },
+		"with a tcp_seq":   func(e *Event) { e.Args.TCPSeq, e.Args.Count = ptr(uint32(1)), nil },
+		"a count unmarked": func(e *Event) { e.Args.Unsampled = nil },
+	} {
+		e := sum()
+		change(&e)
+		if err := e.Validate(); err == nil {
+			t.Errorf("%s: valid", name)
+		}
+	}
+}

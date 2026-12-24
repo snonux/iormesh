@@ -13,7 +13,9 @@
 // added (task kq4); follow_map's value carries a link to the creator
 // (struct iormesh_followed, task oq4); clock_map holds the drain switch,
 // and drain_sync_map is its barrier (task nq4); IORMESH_EMIT_FILTERED, the
-// descriptor filter's verdict in emit_event (fdfilter.c, task gv4).
+// descriptor filter's verdict in emit_event (fdfilter.c, task gv4);
+// IORMESH_EMIT_HELD, the sampling's (sample.c, decision #86), and the
+// sampling's maps.
 
 //+build ignore
 
@@ -261,8 +263,12 @@ struct {
 // 0, sampling suppressed them and the exit counts the call in the kernel
 // aggregate; IORMESH_EMIT_FILTERED, the descriptor filter of a run without
 // the file family dropped the call (fdfilter.c, decision #72), and the exit
-// neither sends nor counts it.
+// neither sends nor counts it; IORMESH_EMIT_HELD, the sampling held the
+// call back (sample.c, decision #86): start_ns is its enter, pending_filename
+// its descriptor, and iormesh_sample_settles takes the entry at the exit,
+// before any other exit hook looks here.
 #define IORMESH_EMIT_FILTERED 2
+#define IORMESH_EMIT_HELD 3
 struct syscall_enter_state {
     __u64 start_ns;
     __u64 pending_filename;
@@ -545,3 +551,104 @@ struct {
     __type(key, __u32);
     __type(value, struct iormesh_java_mark);
 } java_mark_map SEC(".maps");
+
+// The sampling's maps (sample.c, decision #86).
+//
+// struct iormesh_sample_ctl says how much of the traffic is sent call by
+// call. Userspace writes the one slot of sample_ctl_map
+// (internal/bpf/sampling.go, the same layout), the kernel only reads it. A
+// threshold is compared with 32 bits of a hash or a random number:
+// IORMESH_SAMPLE_ALL sends every call, 0 none.
+#define IORMESH_SAMPLE_ALL 0xffffffffU
+struct iormesh_sample_ctl {
+    __u32 net_threshold;  // stream sockets
+    __u32 file_threshold; // every other descriptor
+    __u32 flags;          // IORMESH_SAMPLE_F_*
+    __u32 reserved;
+    __u64 slow_ns;     // a held call that took this long is sent; 0: never
+    __u64 wall_off_ns; // CLOCK_REALTIME minus the boot clock
+    __u64 brake_bytes; // unread ring bytes above which every call is held
+};
+
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct iormesh_sample_ctl);
+} sample_ctl_map SEC(".maps");
+
+// sample_port_map: port (host order) -> IORMESH_SAMPLE_PORT_*, what
+// userspace asked for a connection with that port at either end.
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 256);
+    __type(key, __u16);
+    __type(value, __u32);
+} sample_port_map SEC(".maps");
+
+// sample_armed_map: 1 once any call was held. Until then no exit looks for
+// a held call and no close for sums, so a session that never samples pays
+// one array lookup per data call and nothing else.
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, __u32);
+} sample_armed_map SEC(".maps");
+
+// struct iormesh_sample_slot sums the held calls of one syscall on one
+// descriptor. Several CPUs add to it at once, so every field moves by an
+// atomic. IORMESH_SAMPLE_SLOTS syscalls per descriptor: a connection sees
+// two or three; a call of a fifth kind is sent, not summed.
+#define IORMESH_SAMPLE_SLOTS 4
+struct iormesh_sample_slot {
+    __u64 count;
+    __u64 bytes;
+    __u64 latency_ns;
+    __u64 first_ns; // the first call's enter, 0 with no calls
+    __u64 last_ns;  // the last call's exit
+    __u64 trace_id; // the syscall's enter trace id, 0: free (64 bits wide
+                    // since the kernel's compare-and-exchange here is)
+};
+
+struct iormesh_sample_key {
+    __u32 pid;
+    __s32 fd;
+};
+
+struct iormesh_sample_sums {
+    struct iormesh_sample_slot slot[IORMESH_SAMPLE_SLOTS];
+};
+
+// sample_sum_map holds the sums until they are sent. An entry lives as long
+// as its process (sample.c says why it is not deleted sooner), so the map
+// bounds the descriptors in use by all traced processes together. A call
+// that finds no room is sent like an unsampled one.
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 65536);
+    __type(key, struct iormesh_sample_key);
+    __type(value, struct iormesh_sample_sums);
+} sample_sum_map SEC(".maps");
+
+// sample_pid_map: pid -> the highest descriptor it has sums for, which is
+// how far its exit and exec have to look. LRU: a lost entry only leaves the
+// sums to userspace's sweep.
+struct {
+    __uint(type, BPF_MAP_TYPE_LRU_HASH);
+    __uint(max_entries, 16384);
+    __type(key, __u32);
+    __type(value, __u32);
+} sample_pid_map SEC(".maps");
+
+// sample_stat_map counts what the sampling did, per CPU, read by userspace.
+#define IORMESH_SAMPLE_STAT_SUMMED 0 // held calls that went into a sum
+#define IORMESH_SAMPLE_STAT_BRAKED 1 // calls held because the ring was filling
+#define IORMESH_SAMPLE_STAT_ERRORS 2 // held calls sent since they failed
+#define IORMESH_SAMPLE_STAT_SLOW 3   // held calls sent since they were slow
+struct {
+    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+    __uint(max_entries, 4);
+    __type(key, __u32);
+    __type(value, __u64);
+} sample_stat_map SEC(".maps");

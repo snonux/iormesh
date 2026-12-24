@@ -15,6 +15,7 @@ import (
 	"git.buetow.org/iormesh/internal/hostid"
 	"git.buetow.org/iormesh/internal/k8s"
 	"git.buetow.org/iormesh/internal/project"
+	"git.buetow.org/iormesh/internal/sampling"
 	"git.buetow.org/iormesh/internal/segment"
 	"git.buetow.org/iormesh/internal/target"
 	"git.buetow.org/iormesh/internal/tracepoints"
@@ -68,6 +69,9 @@ type runConfig struct {
 	// (-aggregate=false, internal/c/rwagg.c): every call then reaches the
 	// trace as its own event, at decision #25's per-event cost.
 	noAggregation bool
+	// sample is the sampling of plain reads and writes (-sample and its
+	// kin, sampling.go; decision #86).
+	sample sampling.Policy
 	// nativeStacks captures each syscall's native user stack
 	// (-native-stacks, M2 step 9): stack_id on events, the table in
 	// stacks.ndjson. Off by default (decision #25).
@@ -182,6 +186,7 @@ type runFlags struct {
 	followLocal             *optionalBool
 	followHops, followMax   *int
 	seg                     segmentFlags
+	sample                  sampleFlags
 }
 
 // optionalBool is a boolean flag that knows whether it was given: a
@@ -389,7 +394,8 @@ func addRunFlags(fs *flag.FlagSet) runFlags {
 		hostID: fs.String("host-id", "",
 			"stamp this host_id instead of /etc/machine-id: a cloned host's, as iormeshctl deploy assigns it "+
 				"(decision #77); only the id this host's machine-id and hostname derive is accepted"),
-		seg: addSegmentFlags(fs),
+		seg:    addSegmentFlags(fs),
+		sample: addSampleFlags(fs),
 	}
 }
 
@@ -416,6 +422,9 @@ func (f runFlags) config() (runConfig, error) {
 	}
 	if cfg.families, err = tracepoints.SelectFamilies(*f.families, *f.noFamilies); err != nil {
 		return runConfig{}, fmt.Errorf("%w: -trace-families, -no-trace-families: %v", errUsage, err)
+	}
+	if cfg.sample, err = f.sample.policy(); err != nil {
+		return runConfig{}, err
 	}
 	return parseRunLists(cfg, *f.pids, *f.agent)
 }

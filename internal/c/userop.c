@@ -76,6 +76,11 @@
 // target_map: there is no delete here, as none can be made conditional on
 // the word (maps.h, target_map, has the budget that follows; task tu4).
 #define IORMESH_OP_DISMISS 9
+// IORMESH_OP_SAMPLE_SWEEP sends the sums sample_sum_map holds for pid's
+// descriptor (args[2]), and removes the entry if the process is no longer
+// traced (sample.c): the sums of a connection that went quiet leave this
+// way. It returns 1.
+#define IORMESH_OP_SAMPLE_SWEEP 10
 
 // IORMESH_OP_ADOPT's answers, by the word it found:
 //   WRITTEN  none, NONE or PENDING: the word is UNANN(bound) now
@@ -301,6 +306,8 @@ int iormesh_user_op(struct bpf_raw_tracepoint_args *ctx) {
         return iormesh_withdraw(pid, class, bound);
     case IORMESH_OP_ADOPT:
         return iormesh_adopt(pid, class, bound);
+    case IORMESH_OP_SAMPLE_SWEEP:
+        return iormesh_sample_sweep(pid, (__s32)class);
     }
     return 0;
 }

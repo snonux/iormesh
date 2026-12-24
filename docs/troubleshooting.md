@@ -313,6 +313,11 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
 | `iormeshctl show` | `health     N lost, N skipped runs, N unattributed, N attach gap; …` |
 | `iormeshctl show health` | `loss       …`, then per session its segments, events and end |
 
+- **sampled** is not lost: `busy: sampling …` in `status` and
+  `calls summed by sampling` in the journal are the event budget at
+  work, and the totals stay exact ([sampling.md](sampling.md)).
+  `iormeshctl build` slow? Its time grows with the events: build
+  a window (`-last 1h`) or lower `-sample-budget`.
 - **lost**: records dropped because the ring was full. Trace
   fewer processes (a narrower `-pattern`), keep `-aggregate` on
   (the default), and leave out `-native-stacks` and
