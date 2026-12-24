@@ -140,7 +140,11 @@ func (p programs) endpoint(k addrKey) string {
 // Names are the names of the programs in eps' connections and of every
 // other traced program: the one service the rules name all endpoints it
 // accepted on (fused or not: its own trace saw it accept either way),
-// else the default name.
+// else the default name. Nothing tells the processes of a session without
+// an app apart, so there a rule names the endpoint only, not the
+// processes, unless the program looks like one service (programs.one): in a
+// -pid session of a gateway and the inventory it calls, the rule for the
+// inventory's port is not the gateway's name.
 func (d *DB) Names(ctx context.Context, eps []Endpoint) (Names, error) {
 	p, err := d.programs(ctx)
 	if err != nil {
@@ -162,7 +166,9 @@ func (p programs) names(eps []Endpoint) Names {
 		}
 	}
 	for g, n := range RuleNames(eps) {
-		out[g] = n
+		if g.App != "" || p.one(g) {
+			out[g] = n
+		}
 	}
 	return out
 }

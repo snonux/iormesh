@@ -27,7 +27,11 @@ machines, registered, deployed, traced and read as an operator would.
   - *No default where it would lie.* An endpoint that several programs
     served keeps its address, and so does a loopback or link-local
     endpoint of a program that is local on several hosts: those are
-    as many services, not one.
+    as many services, not one. Nothing tells the processes of a
+    `-pid` or `-listen-port` session apart, so a rule for a port of
+    theirs names the processes too only when the session looks like
+    one service: a gateway traced beside the inventory it calls is
+    not called `inventory`.
   - *Names are computed when a build is read*, not stored. The service
     database keeps addresses, so a rule made later renames the past
     too, and an old database needs no migration.
