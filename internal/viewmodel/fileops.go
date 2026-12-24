@@ -133,12 +133,9 @@ func (op *fileOp) fold(ev *schema.Event) {
 // start ahead of that call (emitter.body), so a run folded across the
 // start would move its later calls before the request they followed.
 func (r *Recorder) callBetween(srv int, from, to uint64) bool {
-	for _, k := range r.links.children[srv] {
-		if st := r.reqs[k].start; st >= from && st < to {
-			return true
-		}
-	}
-	return false
+	kids := r.links.children[srv] // in start order
+	i := sort.Search(len(kids), func(i int) bool { return r.reqs[kids[i]].start >= from })
+	return i < len(kids) && r.reqs[kids[i]].start < to
 }
 
 // trackFD keeps the path each open fd instance was opened from, until

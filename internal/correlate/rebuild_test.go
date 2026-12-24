@@ -2,12 +2,14 @@ package correlate
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"testing"
 
 	"golang.org/x/sys/unix"
 
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/pathindex"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/types"
 )
@@ -96,7 +98,35 @@ func fdRebuildCases() []rebuildCase {
 			p.write(6, 1)
 		}},
 		{"two unix accepts of reused sockets", reusedUnixAccepts},
+		{"renames and unlinks among many open files", manyOpenFiles},
 	}
+}
+
+// manyOpenFiles holds more files open than the tables walk for a rename
+// (pathindex.MinPaths), and changes them in every way after the first
+// rename made the index: both tables must still move the right ones.
+func manyOpenFiles(p, c feeder) {
+	const n = 3 * pathindex.MinPaths
+	name := func(i int) string { return fmt.Sprintf("/d/part-%d/log", i) }
+	for i := range n {
+		p.open(name(i), 0, int64(100+i))
+	}
+	p.rename("/d/other.tmp", "/d/other") // nobody's: makes the index
+	p.rename(name(1), "/d/part-1/log.1")
+	p.rename("/d/part-1/log.1", "/d/part-1/log.2") // the new name moves too
+	p.close(102)
+	p.rename(name(2), "/d/closed") // closed: stays
+	p.fdCall(types.SYS_ENTER_DUP2, types.SYS_EXIT_DUP2, 103, 104)
+	p.rename(name(4), "/d/replaced")  // dup2 closed it: stays
+	p.rename("/d/part-3", "/d/dir-3") // moves 103 and its dup
+	p.pathCall(types.SYS_ENTER_UNLINK, types.SYS_EXIT_UNLINK, atFDCWD, name(5), 0, 0)
+	p.rename(name(5), "/d/reborn") // another file of that name: stays
+	p.rename(name(6), name(7))     // 107's file is gone, 106 has its name
+	p.rename(name(7), "/d/seven")
+	p.fork(20)
+	c.rename(name(8), "/d/eight") // moves the parent's and the child's
+	c.execBoth("sh")
+	p.rename("/d", "/e")
 }
 
 // lifecycleRebuildCases: attaches, and a pid reused by a fork or an

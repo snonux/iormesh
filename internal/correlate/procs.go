@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"git.buetow.org/iormesh/internal/boottime"
+	"git.buetow.org/iormesh/internal/pathindex"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/target"
 )
@@ -43,6 +44,9 @@ type procState struct {
 	// a dup of one) named, rewritten by renames (paths.go). It names the
 	// dirfd of a relative *at call and the file of an fd metadata event.
 	paths map[int32]fdPath
+	// names indexes the paths of a large table for renames and unlinks
+	// (paths.go holds); nil while nothing asked.
+	names *pathindex.Index
 	// cloexec is the close-on-exec state of the fd instances the trace
 	// knows it of (fdtable.go): true set, false clear, absent unknown.
 	cloexec map[int32]bool
@@ -175,6 +179,7 @@ func (c *Correlator) newProc(pid uint32, id Identity) *procState {
 func (p *procState) resetFds() {
 	p.fds, p.lastGen = map[int32]uint32{}, map[int32]uint32{}
 	p.sockOf, p.paths = map[int32]*sockState{}, map[int32]fdPath{}
+	p.names = nil
 	p.cloexec, p.flowsOf = map[int32]bool{}, map[int32][][2]netip.AddrPort{}
 	p.born, p.past = map[int32]uint64{}, map[int32]pastInstance{}
 }
@@ -195,7 +200,7 @@ func (p *procState) create(fd int32, socket bool) uint32 {
 	if !socket {
 		delete(p.sockOf, fd)
 	}
-	delete(p.paths, fd)
+	p.dropPath(fd)
 	delete(p.cloexec, fd)
 	return gen
 }
@@ -259,7 +264,7 @@ func (p *procState) close(fd int32) {
 	delete(p.born, fd)
 	delete(p.fds, fd)
 	delete(p.sockOf, fd)
-	delete(p.paths, fd)
+	p.dropPath(fd)
 	delete(p.cloexec, fd)
 }
 

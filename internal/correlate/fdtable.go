@@ -57,7 +57,7 @@ func (c *Correlator) dupDetail(p *procState, oldfd int32, ret int64, cloexec boo
 	p.create(newfd, false)
 	c.dropFlows(p, newfd)
 	if hasPath {
-		p.paths[newfd] = fp
+		p.putPath(newfd, fp)
 	}
 	if sock != nil {
 		p.sockOf[newfd] = sock
@@ -140,7 +140,7 @@ func (p *procState) inherit(parent *procState) {
 	p.fds = maps.Clone(parent.fds)
 	p.lastGen = maps.Clone(parent.lastGen)
 	p.sockOf = maps.Clone(parent.sockOf)
-	p.paths = maps.Clone(parent.paths)
+	p.paths, p.names = maps.Clone(parent.paths), nil
 	p.cloexec = maps.Clone(parent.cloexec)
 	p.born = maps.Clone(parent.born)
 	p.past = maps.Clone(parent.past)
