@@ -99,7 +99,7 @@ type LocalConn struct{ Host, ConnID string }
 // collector turns event streams into halves.
 type collector struct {
 	acc map[LocalConn]*halfAcc
-	// drops holds every drop event, by the session (host and project)
+	// drops holds the drop events (addDrop), by the session (host and project)
 	// whose trace reported it: records that session lost, so the byte
 	// sums that guard the clock bounds' offset matching against 4 GiB
 	// laps (clockproof.go) may undercount — for the connections a drop
@@ -155,7 +155,7 @@ func Halves(events []schema.Event) []Half {
 func (c *collector) add(ev *schema.Event) {
 	if ev.Event == schema.KindDrop {
 		k := hostProject{ev.HostID, ev.Project}
-		c.drops[k] = append(c.drops[k], newDropRec(ev))
+		c.drops[k] = addDrop(c.drops[k], newDropRec(ev))
 	}
 	if ev.Event == schema.KindEnd && ev.Args.EndReason != nil {
 		k := hostProject{ev.HostID, ev.Project}

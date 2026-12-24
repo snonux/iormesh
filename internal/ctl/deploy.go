@@ -1,15 +1,18 @@
 package ctl
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"aead.dev/minisign"
 
@@ -79,9 +82,10 @@ type deployer struct {
 }
 
 // deployCommand parses deploy's flags, checks every host and pod entry
-// against the registry before contacting any, and deploys host by host,
-// then pod by pod (pods_deploy.go). A failed host or pod is reported and
-// the next one still deployed; the command then fails. The signed build
+// against the registry before contacting any, and deploys to the hosts,
+// several at once (env.eachHost), then pod by pod (pods_deploy.go). A
+// failed host or pod is reported and the others still deployed; the
+// command then fails. The signed build
 // and the pinned key are needed only for hosts: a pod's tracer is the
 // image's, pinned by digest. Before the first host is deployed to, the
 // registered hosts are identified by machine-id and hostname
@@ -95,15 +99,20 @@ func deployCommand(args []string, e env) error {
 	path := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	dist := fs.String("dist", defaultDist, "directory holding iormesh-linux-<arch> and its "+release.SigSuffix)
 	keyPath := fs.String("key", "", "pinned minisign public key (default ~/.iormesh/"+keyFileName+")")
+	all := fs.Bool("all", false, "deploy to every registered host and pod entry (with -project: that has it)")
+	atOnce := fs.Int("at-once", hostsAtOnce, "how many hosts to deploy to at a time")
 	restart := fs.Bool("restart", false, "restart a running session even if its flags and build are unchanged")
 	attach := fs.Duration("attach-timeout", k8s.DefaultAttachTimeout,
 		"how long to wait for each pod's debug tracer to attach its probes")
 	kf := addK8sFlags(fs, true)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
-	if fs.NArg() == 0 {
-		return fmt.Errorf("%w: deploy needs one or more HOSTs or pod entries", errUsage)
+	if *all == (fs.NArg() > 0) {
+		return fmt.Errorf("%w: deploy needs one or more HOSTs or pod entries, or -all", errUsage)
+	}
+	if *atOnce < 1 {
+		return fmt.Errorf("%w: -at-once %d: want at least 1", errUsage, *atOnce)
 	}
 	if *attach <= 0 {
 		return fmt.Errorf("%w: -attach-timeout %s: want a positive duration", errUsage, *attach)
@@ -112,7 +121,13 @@ func deployCommand(args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	hosts, refs := splitTargets(fs.Args())
+	targets := fs.Args()
+	if *all {
+		if targets, err = deployEverywhere(r, *name, kf); err != nil {
+			return err
+		}
+	}
+	hosts, refs := splitTargets(targets)
 	servers, err := deployTargets(r, hosts, *name)
 	if err != nil {
 		return err
@@ -120,6 +135,9 @@ func deployCommand(args []string, e env) error {
 	pods, err := podDeployTargets(&r, refs, *name, kf)
 	if err != nil {
 		return err
+	}
+	if e.hosts > 0 {
+		e.hosts = *atOnce
 	}
 	ctx := e.root()
 	var hostErr error
@@ -131,9 +149,40 @@ func deployCommand(args []string, e env) error {
 		if err := e.identifyServers(ctx, r, *path, servers); err != nil {
 			return err
 		}
-		hostErr = d.all(ctx, servers, recPath, d.host)
+		hostErr = d.all(ctx, servers, recPath, func(ctx context.Context, d deployer, srv federate.Server) error {
+			return d.host(ctx, srv)
+		})
+		if hostErr == nil {
+			printHostsDeployed(e, servers)
+		}
 	}
 	return errors.Join(hostErr, deployPods(ctx, e, pods, *attach))
+}
+
+// deployEverywhere is deploy -all's targets: every registered host and
+// pod entry, or the ones carrying project when set. As for a collect of
+// every target, K8S flags would apply to entries of any cluster and are
+// refused (principle #3).
+func deployEverywhere(r federate.Registry, project string, kf *k8sFlags) ([]string, error) {
+	var projects []string
+	if project != "" {
+		projects = []string{project}
+	}
+	if err := kf.refuse("deploy -all"); err != nil {
+		return nil, err
+	}
+	targets, err := collectTargets(r, nil, projects, kf)
+	if err != nil {
+		return nil, err
+	}
+	if len(targets) == 0 {
+		return nil, errors.New("no hosts or pods registered (iormeshctl add)")
+	}
+	names := make([]string, len(targets))
+	for i, tg := range targets {
+		names[i] = tg.host
+	}
+	return names, nil
 }
 
 // identifyServers is deploy's use of the host identities (machineids.go,
@@ -188,16 +237,30 @@ func newDeployer(e env, dist, keyPath string, restart bool) (deployer, string, e
 }
 
 // all runs each server through one (deploy's host, or expand -apply's
-// checked variant) in turn and saves the record of what started, failed
-// hosts or not. Each server runs under its own deadline (env.onHost)
-// derived from ctx, so a stalled one is reported and the next deployed.
+// checked variant), several at once (env.eachHost), and saves the record
+// of what started, failed hosts or not. Each server runs under its own
+// deadline (env.onHost) derived from ctx, so a stalled one is reported
+// and the others deployed. The deployer one gets is that server's: its
+// output, and the record's entry of that host only, so the hosts share
+// nothing they write; the entries are put back once all are done.
 func (d deployer) all(ctx context.Context, servers []federate.Server, recPath string,
-	one func(context.Context, federate.Server) error) error {
+	one func(context.Context, deployer, federate.Server) error) error {
+	records, errs := make([]deployedRecord, len(servers)), make([]error, len(servers))
+	for i, srv := range servers {
+		records[i] = d.record.ofHost(srv.Host)
+	}
+	d.e.eachHost(len(servers), func(i int, e env) {
+		hd, srv := d, servers[i]
+		hd.e, hd.record = e, records[i]
+		errs[i] = e.onHost(ctx, func(ctx context.Context) error { return one(ctx, hd, srv) })
+		if errs[i] != nil {
+			_, _ = fmt.Fprintf(e.stderr, "iormeshctl: %s: %s\n", safe(srv.Host), errLines(errs[i]))
+		}
+	})
 	var failed []string
-	for _, srv := range servers {
-		err := d.e.onHost(ctx, func(ctx context.Context) error { return one(ctx, srv) })
-		if err != nil {
-			_, _ = fmt.Fprintf(d.e.stderr, "iormeshctl: %s: %s\n", safe(srv.Host), errLines(err))
+	for i, srv := range servers {
+		maps.Copy(d.record, records[i])
+		if errs[i] != nil {
 			failed = append(failed, srv.Host)
 		}
 	}
@@ -209,6 +272,25 @@ func (d deployer) all(ctx context.Context, servers []federate.Server, recPath st
 			strings.Join(failed, " "))
 	}
 	return nil
+}
+
+// printHostsDeployed closes a deploy that failed nowhere: what now traces, and
+// the step that shows it, which each host's lines above say nothing of.
+func printHostsDeployed(e env, servers []federate.Server) {
+	sessions := 0
+	for _, s := range servers {
+		sessions += len(s.Projects)
+	}
+	_, _ = fmt.Fprintf(e.stdout, "deployed %s on %s; after some traffic: iormeshctl refresh\n",
+		safe(counted(sessions, "session")), safe(counted(len(servers), "host")))
+}
+
+// counted is n with its noun, in the plural unless n is 1.
+func counted(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return strconv.Itoa(n) + " " + noun
 }
 
 // deployTargets resolves hosts in the registry, narrowed to project when
@@ -497,7 +579,7 @@ func (d deployer) project(ctx context.Context, t federate.Transport, srv federat
 		_, _ = fmt.Fprintf(d.e.stdout, "%s: project %s already running this build with these flags, "+
 			"left alone (-restart restarts it)\n", termsafe.String(host), termsafe.String(p.Name))
 	} else {
-		if err := d.start(ctx, t, srv, argv, live); err != nil {
+		if err := d.awaitAttach(ctx, t, srv, p.Name, d.start(ctx, t, srv, argv, live)); err != nil {
 			return err
 		}
 		d.record.set(host, srv.TracerHome(), p.Name, argv, version)
@@ -510,7 +592,9 @@ func (d deployer) project(ctx context.Context, t federate.Transport, srv federat
 
 // start starts the session argv describes, stopping the live one first.
 // A start that fails after a successful stop says so: the project then
-// has no session at all, which the operator must know.
+// has no session at all, which the operator must know. The record's entry
+// is cleared before the start (deployedRecord.unknown); the caller sets it
+// once the start succeeded.
 func (d deployer) start(ctx context.Context, t federate.Transport, srv federate.Server, argv []string, live bool) error {
 	project := argv[2]
 	if live {
@@ -518,13 +602,63 @@ func (d deployer) start(ctx context.Context, t federate.Transport, srv federate.
 			return fmt.Errorf("stop for restart failed, nothing started: %w", err)
 		}
 	}
+	d.record.unknown(srv.Host, project)
 	if err := d.sudo(ctx, t, srv, argv...); err != nil {
 		if live {
-			return fmt.Errorf("session stopped, not restarted: start: %w", err)
+			return fmt.Errorf("the old session is stopped, the new one's start failed: %w", err)
 		}
 		return fmt.Errorf("start: %w", err)
 	}
 	return nil
+}
+
+// The tracer's start gives up waiting for its probes after two minutes
+// and leaves the session loading them: a busy or small host needs longer.
+// deploy then looks every defaultSlowPoll, for at most slowAttach more.
+const (
+	slowAttach      = 5 * time.Minute
+	defaultSlowPoll = 5 * time.Second
+)
+
+// keepsRunning is what the tracer's start says of a unit it leaves
+// attaching (internal/cli waitAttached), the installed tracer being the
+// one this deploy just upgraded.
+const keepsRunning = "it keeps running"
+
+// awaitAttach turns the failed start err of a session that is merely slow
+// into a success once it runs: as long as the unit is live and has not
+// written its state (starting) it is attaching, whatever start's exit said, and calling that
+// a failed deploy would have the operator restart what is about to work.
+// Any other failure, or one that outlasts slowAttach, is returned as it
+// is; so is one whose status cannot be read.
+func (d deployer) awaitAttach(ctx context.Context, t federate.Transport, srv federate.Server, project string,
+	err error) error {
+	if err == nil || !strings.Contains(err.Error(), keepsRunning) {
+		return err
+	}
+	every := cmp.Or(d.e.slowPoll, defaultSlowPoll)
+	for waited := time.Duration(0); waited < slowAttach; waited += every {
+		reports, rerr := hostReports(ctx, t, srv.TracerHome())
+		r := reportOf(reports, project)
+		switch {
+		case rerr != nil || r == nil || r.Error != "" || !liveState(unitActive(*r)):
+			return err
+		case r.State == k8s.AttachRunning:
+			return nil
+		case !starting(*r):
+			return err
+		}
+		if waited == 0 {
+			_, _ = fmt.Fprintf(d.e.stdout, "%s: project %s: slow to attach its probes, waiting up to %s more\n",
+				safe(srv.Host), safe(project), safe(slowAttach.String()))
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(every):
+		}
+	}
+	return err
 }
 
 // sudo runs the subcommand of srv's installed tracer through sudo and

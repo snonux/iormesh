@@ -50,10 +50,10 @@ func (r *Recorder) conversations(n namer) ([]Conversation, []ThreadStory) {
 		e.c = Conversation{ID: fmt.Sprintf("%04d", i+1), Start: wallTime(q.start),
 			Label: requestLabel(q), Steps: []Step{}, Services: []string{}, Lifelines: []Lifeline{}}
 		if q.client {
-			e.c.Entry = n.process(q.th)
+			e.c.Entry = n.process(r.project(q), q.th)
 			e.client(root, "")
 		} else {
-			e.c.Entry = n.server(q)
+			e.c.Entry = n.server(r.project(q), q)
 			e.serverRoot(root)
 		}
 		out = append(out, e.c)
@@ -67,13 +67,13 @@ func (r *Recorder) conversations(n namer) ([]Conversation, []ThreadStory) {
 func (e *emitter) client(i int, lifeline string) {
 	q, l := e.r.reqs[i], e.r.links
 	if lifeline == "" {
-		lifeline = e.n.process(q.th)
+		lifeline = e.n.process(e.r.project(q), q.th)
 	}
 	p, hop := l.partner[i], l.hop[i]
 	to, at := e.n.peer(q), stampAt(q.th.host, q.start)
 	me, them := e.thread(lifeline, i, l.parent[i], q.start), end{lane: Lifeline{Service: to}, span: -1}
 	if p >= 0 {
-		to, at = e.n.server(e.r.reqs[p]), stampAt(e.r.reqs[p].th.host, e.r.reqs[p].start)
+		to, at = e.n.server(e.r.project(e.r.reqs[p]), e.r.reqs[p]), stampAt(e.r.reqs[p].th.host, e.r.reqs[p].start)
 		them = e.thread(to, p, e.r.own(p), e.r.reqs[p].start)
 	}
 	req := e.side(q, lifeline)
@@ -105,7 +105,7 @@ func (e *emitter) client(i int, lifeline string) {
 // unknown either way), the server's work, and its response.
 func (e *emitter) serverRoot(i int) {
 	q := e.r.reqs[i]
-	caller, lifeline := e.n.caller(q), e.n.server(q)
+	caller, lifeline := e.n.caller(q), e.n.server(e.r.project(q), q)
 	hop := HopUnpaired
 	if caller == servicedb.Untraced {
 		hop = HopUntraced

@@ -326,7 +326,7 @@ func TestDeployRestartFailures(t *testing.T) {
 		calls        [][]string
 	}{
 		{stop, "stop for restart failed, nothing started", [][]string{show, stopCall}},
-		{start, "session stopped, not restarted: start: exit status 1: boom", [][]string{show, stopCall,
+		{start, "the old session is stopped, the new one's start failed: exit status 1: boom", [][]string{show, stopCall,
 			sudoCall("app2", "start", "-project", "shop", "-pattern=*orders*")}},
 	} {
 		f := newDeployFixture(t)
@@ -338,6 +338,50 @@ func TestDeployRestartFailures(t *testing.T) {
 		}
 		checkLog(t, f.log, preflightLog("app2", "amd64"), c.calls)
 	}
+}
+
+// editShop replaces app2's shop entry with one of the given flags, by hand
+// as an operator's editor does: rm would drop the record too.
+func (f *deployFixture) editShop(t *testing.T, flags ...string) {
+	t.Helper()
+	r, err := federate.LoadRegistry(f.registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range r.Servers {
+		if r.Servers[i].Host == "app2" {
+			r.Servers[i].Projects[0].Flags = flags
+		}
+	}
+	if err := r.Save(f.registry); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestDeployAfterUncertainStart: a start that fails may leave the unit
+// running with the new flags ("has not attached after …; it keeps
+// running"). Deploying the old entry again must restart that session: the
+// record may not still say the old flags are what runs.
+func TestDeployAfterUncertainStart(t *testing.T) {
+	f := newDeployFixture(t)
+	f.mustRun(t, "deploy", "-dist", f.dist, "app2")
+	f.answers["app2 systemctl"] = reply{out: "active\n"}
+
+	f.editShop(t, "-duration", "2h")
+	start := "app2 sudo -n /opt/iormesh/bin/iormesh start"
+	f.answers[start] = reply{err: errors.New("exit status 1: has not attached; it keeps running")}
+	if code := f.run("deploy", "-dist", f.dist, "app2"); code != exitError {
+		t.Fatalf("exit %d: %s", code, f.stderr)
+	}
+	delete(f.answers, start)
+
+	f.editShop(t)
+	f.log = nil
+	f.mustRun(t, "deploy", "-dist", f.dist, "app2")
+	checkLog(t, f.log, preflightLog("app2", "amd64"), [][]string{showCall("app2", "shop"),
+		sudoCall("app2", "stop", "-project", "shop"),
+		sudoCall("app2", "start", "-project", "shop", "-pattern=*orders*"),
+		sudoCall("app2", "status", "-project", "shop")})
 }
 
 // startDiagnosis is a remote start's error as runLocal returns it: the

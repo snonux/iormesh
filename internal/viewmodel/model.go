@@ -208,6 +208,9 @@ type Service struct {
 	Name string `json:"name"`
 	// Named is true when a naming rule gave the name.
 	Named bool `json:"named"`
+	// ByProject is true when no rule names it and it goes by the project
+	// that traces its server (decision #80).
+	ByProject bool `json:"by_project,omitempty"`
 	// Endpoints are the endpoints behind the name (hostname or IP, and
 	// port), sorted; none for a client-only service.
 	Endpoints  []string `json:"endpoints"`
@@ -238,4 +241,7 @@ type Edge struct {
 	Unresolved int64     `json:"unresolved"`
 	First      time.Time `json:"first"`
 	Last       time.Time `json:"last"`
+	// Why says why connections of the edge are unresolved (whys.of); ""
+	// when none is.
+	Why string `json:"why,omitempty"`
 }

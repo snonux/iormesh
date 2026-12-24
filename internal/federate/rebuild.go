@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"git.buetow.org/iormesh/internal/pathindex"
 	"git.buetow.org/iormesh/internal/schema"
 )
 
@@ -79,6 +80,8 @@ type fdState struct {
 type procFDs struct {
 	inc uint64
 	fds map[int32]fdState
+	// names indexes a large table's paths (holds); nil while nothing asked.
+	names *pathindex.Index
 }
 
 // connEnds is what a host saw of one conn_id: whether it was created as
@@ -309,7 +312,7 @@ func (g *graphRebuilder) forked(proc string, ev *schema.Event) {
 	// The correlator copies whatever it holds under the parent's pid, or
 	// the parent's own replaced table (parentTable).
 	if pt := g.parentTable(*a.ParentPID, *a.ParentInc); pt != nil {
-		child.fds = maps.Clone(pt.fds)
+		child.fds, child.names = maps.Clone(pt.fds), nil
 	}
 }
 

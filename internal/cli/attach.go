@@ -359,7 +359,7 @@ func loadAgents(ctx context.Context, l agentLoader, pids []uint32, agent, spool 
 		}
 		note, err := loadOne(ctx, l, st, pid, spool)
 		if loaded != nil {
-			retry := (errors.Is(err, javaattach.ErrNotJVM) || errors.Is(err, javaattach.ErrNoQuitHandler)) &&
+			retry := (errors.Is(err, javaattach.ErrNotJVM) || javaattach.NotYet(err)) &&
 				ctx.Err() == nil
 			loaded(pid, retry, st.all[shared:])
 			shared = len(st.all)

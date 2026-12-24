@@ -1,0 +1,95 @@
+# Using the controller
+
+Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
+
+What a person at `iormeshctl` types and reads. All four come from one
+exercise on 2026-12-23: a shop of eight services (nginx, two JVMs, two
+Python services, PostgreSQL, Redis, a load generator) on five Rocky 9.9
+machines, registered, deployed, traced and read as an operator would.
+
+- **#80 A server without a naming rule is named after the project that
+  traces it.** Named by its address, one traced process was two
+  services in the mesh: the server side `10.77.0.12:8081`, and the
+  client side `app:orders/*orders.jar*`. Eight services showed as 13,
+  no path through the mesh could be followed, and the guide asked for
+  one `services name` per port before the first look. But the operator
+  had named each of them already, with `add -project`.
+  - *The default.* The project's name when the project has one
+    pattern; `project/pattern` when it has several, since they are
+    several programs. A `-listen-port` session gives its project's
+    name if that is all the project traces. A program with several
+    ports, or one that calls itself, keeps `name:port` on its
+    endpoints, so that no edge hides which port was called.
+  - *Client and server alike.* One program has one name whichever end
+    it is at. That is the point: `orders -> billing -> db` is a path.
+  - *A rule still wins*, and `show services` says which it was: `NAMED`
+    reads `yes` (a rule), `project` or `no`.
+  - *No default where it would lie.* An endpoint that several programs
+    served keeps its address, and so does a loopback or link-local
+    endpoint of a program that is local on several hosts: those are
+    as many services, not one.
+  - *Names are computed when a build is read*, not stored. The service
+    database keeps addresses, so a rule made later renames the past
+    too, and an old database needs no migration.
+
+  Rejected: the process name (four of the eight were `java` or
+  `python3`); the host's name (two services on one host); asking for
+  the name in a new flag of `add` (it has `-project`).
+
+- **#81 An edge says why connections of it are unresolved.** After a
+  staggered deploy eight of eleven edges were `mixed`, and the guide's
+  answer was to compare `FIRST` with the deploy's output by hand. The
+  build knows when each session began and what it traces, so the view
+  model carries the reason (`why`), and every surface prints it:
+  - `no session traces the server` (or the client): what
+    [`expand`](../../guide/10-expand.md) is for;
+  - `all before P/HOST was traced (since T)`: connections older than
+    the far end's session, explained, and gone after a `prune`;
+  - `newest T, while the server was traced`: none of the above, so a
+    fault to look into.
+
+  For the same reason the summary puts all sessions without a recorded
+  end in one line, since while tracing goes on that is every session,
+  and `expand` folds three or more ports of one address that are
+  skipped for one reason into `ADDR:* (N ports)`: the clients'
+  ephemeral ports filled 1,554 lines around the handful that mattered.
+  Its JSON is unfolded.
+
+- **#82 A command works on eight hosts at once.** `deploy`, `ensure`,
+  `collect`, `refresh`, `status` and `bootstrap -apply` took one host
+  after the other. That made the first session of a deploy trace nine
+  minutes before the last, and every connection opened in between is
+  seen from one end only (#81's second reason).
+  - *Eight*, because sshd's `MaxStartups` starts dropping connections
+    at ten, and all of them may pass one jump host. `deploy -at-once N`
+    sets another number: attaching costs a host tens of CPU seconds,
+    and virtual machines that share one busy machine start slower
+    together. `-at-once 1` is the old behaviour. On the five test
+    machines, emulated on four cores under load, that took five of
+    eight sessions past the two minutes the tracer's start waits, and
+    deploy called five working hosts failed. It now watches a session
+    that is still attaching for five minutes more, and `status` calls
+    it `starting`, not `unknown` or the last session's `ended`.
+  - *The output is what one host after the other would print.* The
+    first host not done prints live, the ones after it wait for their
+    turn.
+  - *Still one at a time:* the projects of one host, pod entries (two
+    may reach one pod), and `rm`, which removes things while an
+    operator reads along.
+  - *Many hosts are named with less typing:* `bootstrap` takes several
+    HOSTs and `deploy -all` every registered one. `deploy` alone stays
+    a usage error: other commands without a HOST read, this one starts
+    root sessions, so "everywhere" is said, not assumed (principle #3).
+
+- **#83 Help comes in three sizes.** Every mistake printed its message
+  and then the whole usage text, 130 lines, so the message had scrolled
+  away; `-h` was the same wall.
+  - A usage error prints the message and that subcommand's synopsis.
+  - `iormeshctl`, `-h` and `help` print the subcommands by task, one
+    line each, and a first run.
+  - `SUBCMD -h` and `help SUBCMD` print its synopsis and flags; `help
+    all` everything, the text the tests hold to the flag sets.
+
+  With it `add -java` adds the `-spool` and `-agent` of a Java project.
+  A deployed session may use only one path for each, so typing them
+  could only go wrong. The entry stores them spelled out.

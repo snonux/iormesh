@@ -52,7 +52,7 @@ merged     3 services, 2 edges (1 fused, 0 mixed, 1 unresolved); tcp …
 health     0 lost, 0 skipped runs, 0 unattributed, 0 attach gap; clock …
 clock      hostA.example.org ~ hostB.example.org: 1 windows, width …
 session    shop/app1 a1b2c3d4: no end recorded (running, or cut short)
-unresolved java -> 203.0.113.9:5432 (1 of 1 connections)
+unresolved java -> 203.0.113.9:5432 (1 of 1 connections; no session …)
 ```
 
 A `session` line names each session the operator must look at:
@@ -61,7 +61,11 @@ normal one (`duration`, `stop`, `targets_exited`), so a run the
 disk watchdog cut short reads `session    m4disk/iom2 …: ended
 disk_limit (the disk watchdog stopped the tracer)` — milestones.md M4
 puts the exit reason in the summary (task lf4). `show health`
-lists every session's end.
+lists every session's end. Several sessions with no recorded end,
+as every one is while tracing goes on, share one line. An
+`unresolved` line ends in the edge's `why` (decision #81): no
+session traces the other end, or all such connections are older than
+its session, or neither, with the newest one's time.
 
 When the merge marked connections pending (decision #43: made in
 the build's last minute, their far end maybe in a segment not

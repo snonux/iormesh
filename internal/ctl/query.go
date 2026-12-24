@@ -78,8 +78,8 @@ func queryCommand(args []string, e env) error {
 	fs := newFlagSet("query", e.stderr)
 	var f queryFlags
 	addQueryFlags(fs, &f)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("%w: query takes no arguments", errUsage)

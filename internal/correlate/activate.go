@@ -100,7 +100,7 @@ func (c *Correlator) forkEvent(r *types.TaskNewtaskEvent, child, parent *procSta
 func (p *procState) fdCopy() *procState {
 	cp := *p
 	cp.fds, cp.lastGen = maps.Clone(p.fds), maps.Clone(p.lastGen)
-	cp.sockOf, cp.paths = maps.Clone(p.sockOf), maps.Clone(p.paths)
+	cp.sockOf, cp.paths, cp.names = maps.Clone(p.sockOf), maps.Clone(p.paths), nil
 	cp.cloexec, cp.born, cp.past = maps.Clone(p.cloexec), maps.Clone(p.born), maps.Clone(p.past)
 	return &cp
 }
@@ -320,7 +320,7 @@ func (p *procState) inheritUnder(parent *procState) {
 	own := p.lastGen
 	p.fds = underParent(own, p.fds, parent.fds)
 	p.sockOf = underParent(own, p.sockOf, parent.sockOf)
-	p.paths = underParent(own, p.paths, parent.paths)
+	p.paths, p.names = underParent(own, p.paths, parent.paths), nil
 	p.cloexec = underParent(own, p.cloexec, parent.cloexec)
 	p.born = underParent(own, p.born, parent.born)
 	p.past = underParent(own, p.past, parent.past)

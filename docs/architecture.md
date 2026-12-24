@@ -366,7 +366,8 @@ ended cannot be stopped, so narrow ensure with `-project` or
 HOST instead. A `deploy` starts a stopped session again; but a
 deploy restart whose start fails after its stop leaves the
 project marked stopped, so ensure will not recover it — deploy
-reports "session stopped, not restarted", and the next deploy
+reports "the old session is stopped, the new one's start
+failed", and the next deploy
 starts it.
 
 A pod entry (task pk4) has no unit, and a stopped tracer
@@ -459,6 +460,8 @@ internal/schema/      # the output contract in Go: Event, Graph,
 internal/bpf/         # libbpfgo loader, attach, ring buffer (cgo)
 internal/correlate/   # event joins, pid/fd/path graphs,
                       #   agent-event join
+internal/pathindex/   # index of open files' paths, for renames
+                      #   (cgo-free: correlate, federate)
 internal/target/      # target spec: PID, pattern, listening port
 internal/segment/     # minute-rotated parquet segments, ready/
                       #   contract, disk watchdog

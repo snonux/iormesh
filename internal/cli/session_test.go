@@ -71,7 +71,8 @@ func TestSessionSeedsOpenSockets(t *testing.T) {
 // TestPatternSessionJudgesExecs: a matching exec is adopted and linked to
 // the app with its gap as an attach_gap drop; a non-matching exec — the
 // launcher, or a helper whose comm-like name would fit — is dismissed; a
-// match that exited before its verdict is no incarnation. Two
+// match that exited before its verdict is no incarnation, and neither is
+// the command starting another session, whose argv names the pattern. Two
 // incarnations under two PIDs share the one app node.
 func TestPatternSessionJudgesExecs(t *testing.T) {
 	fakeProcs(t)
@@ -90,14 +91,16 @@ func TestPatternSessionJudgesExecs(t *testing.T) {
 		execRecord(73, 50, "/jdk/bin/java", "/jdk/bin/java", "-cp", "w.jar", "iormesh.test.NoSuchRestartApp", "/d"),
 		// Matches, but exited before the verdict: no incarnation.
 		execRecord(74, 60, "/jdk/bin/java", "/jdk/bin/java", "-cp", "w.jar", "iormesh.test.NoSuchRestartApp", "/d"),
+		// Matches, but only starts another session with the same pattern.
+		execRecord(75, 70, "/usr/bin/sudo", "sudo", "-n", s.selfExe, "start", "-pattern", app),
 	}
 	for _, r := range recs {
 		if err := s.handle(r); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if !slices.Equal(tr.adopted, []uint32{71, 73}) || !slices.Equal(tr.ignored, []uint32{70, 71, 72}) {
-		t.Fatalf("adopted %v ignored %v; want [71 73] and [70 71 72]", tr.adopted, tr.ignored)
+	if !slices.Equal(tr.adopted, []uint32{71, 73}) || !slices.Equal(tr.ignored, []uint32{70, 71, 72, 75}) {
+		t.Fatalf("adopted %v ignored %v; want [71 73] and [70 71 72 75]", tr.adopted, tr.ignored)
 	}
 	if s.over() {
 		t.Fatal("a pattern session is over: it must wait for the app to re-appear")

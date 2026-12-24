@@ -49,12 +49,12 @@ func TestServicesNaming(t *testing.T) {
 		args []string
 		want []string // substrings of stdout
 	}{
-		{[]string{"services"}, []string{"-  ", "inventory.svc (10.0.0.2:8443)", "tls", "app:shop/orders"}},
+		{[]string{"services"}, []string{"inv (project)  ", "inventory.svc (10.0.0.2:8443)", "tls", "shop"}},
 		{[]string{"services", "name", "-port", "8443", "Inventory*", "inventory"},
 			[]string{"rule 1: inventory* port 8443 -> inventory"}},
 		{[]string{"services", "rules"}, []string{"1   inventory*", "8443", "inventory"}},
 		{[]string{"services", "list", "-paths"}, []string{"inventory  inventory.svc", `GET "/items\x1b[2J"`}},
-		{[]string{"services", "edges", "-from", "app:shop/orders"}, []string{"app:shop/orders  ->  inventory"}},
+		{[]string{"services", "edges", "-from", "shop"}, []string{"shop  ->  inventory"}},
 		{[]string{"services", "unname", "1"}, []string{"removed rule 1"}},
 	}
 	for _, s := range steps {

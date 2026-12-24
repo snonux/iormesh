@@ -417,7 +417,7 @@ func (a *lateAttacher) try(j *lateJob) (done, starting bool) {
 		return true, false // the session ends; nothing to report
 	case errors.Is(err, javaattach.ErrNotJVM):
 		return a.since(j) >= a.notJVM, false
-	case !errors.Is(err, javaattach.ErrNoQuitHandler):
+	case !javaattach.NotYet(err):
 		a.report("%s", loadRefusal(j.pid, err))
 		return true, false
 	case a.since(j) >= a.deadline:

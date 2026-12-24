@@ -86,8 +86,11 @@ func (m *Model) healthText() string {
 // newest conversations touching it.
 func (m *Model) serviceDetail(b *strings.Builder, s viewmodel.Service) {
 	named := "unnamed (no naming rule)"
-	if s.Named {
+	switch {
+	case s.Named:
 		named = "named by a rule"
+	case s.ByProject:
+		named = "named after its project"
 	}
 	fmt.Fprintf(b, "service    %s  %s\n", s.Name, named)
 	fmt.Fprintf(b, "endpoints  %s\n", dash(strings.Join(s.Endpoints, ", ")))
@@ -116,6 +119,9 @@ func (m *Model) serviceDetail(b *strings.Builder, s viewmodel.Service) {
 func (m *Model) edgeDetail(b *strings.Builder, e viewmodel.Edge) {
 	fmt.Fprintf(b, "edge       %s -> %s\n", e.From, e.To)
 	fmt.Fprintf(b, "state      %s: %d conns, %d unresolved\n", e.State, e.Conns, e.Unresolved)
+	if e.Why != "" {
+		fmt.Fprintf(b, "why        %s\n", e.Why)
+	}
 	if !e.First.IsZero() {
 		fmt.Fprintf(b, "seen       %s - %s UTC\n", e.First.Format(timeLayout), e.Last.Format(timeLayout))
 	}

@@ -32,8 +32,8 @@ func signCommand(args []string, e env) error {
 	fs := newFlagSet("sign", e.stderr)
 	keyPath := fs.String("key", "", "your minisign secret key file (iormeshctl keygen or minisign -G; mode 0600, password-encrypted)")
 	ver := fs.String("version", version.Version, "release version every artifact must be stamped with")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if *keyPath == "" || fs.NArg() != 1 {
 		return fmt.Errorf("%w: sign takes -key FILE and one DIR", errUsage)

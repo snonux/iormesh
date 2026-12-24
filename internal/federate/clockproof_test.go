@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"git.buetow.org/iormesh/internal/schema"
@@ -494,4 +495,27 @@ func readNDJSON(t *testing.T, names ...string) []schema.Event {
 		_ = f.Close()
 	}
 	return out
+}
+
+// TestAddDropKeepsTheLatest: of each reason one drop is left, its latest,
+// and it taints exactly the ends that any of the drops taints.
+func TestAddDropKeepsTheLatest(t *testing.T) {
+	all := []dropRec{{5, ""}, {9, schema.DropSkippedRuns}, {7, ""}, {3, schema.DropSkippedRuns}, {6, ""}}
+	var kept []dropRec
+	for _, d := range all {
+		kept = addDrop(kept, d)
+	}
+	if want := []dropRec{{7, ""}, {9, schema.DropSkippedRuns}}; !slices.Equal(kept, want) {
+		t.Fatalf("kept %v, want %v", kept, want)
+	}
+	for opened := range uint64(12) {
+		for _, client := range []bool{false, true} {
+			e := end{acc: &halfAcc{}, client: client}
+			e.acc.timing.opened.ns, e.acc.timing.opened.ok = opened, true
+			taints := func(d dropRec) bool { return dropTaints(d, e) }
+			if got, want := slices.ContainsFunc(kept, taints), slices.ContainsFunc(all, taints); got != want {
+				t.Errorf("opened %d, client %v: tainted %v, want %v", opened, client, got, want)
+			}
+		}
+	}
 }

@@ -170,7 +170,8 @@ func checkOwned(info fs.FileInfo, path string, mask fs.FileMode) error {
 func (d *DB) migrate(ctx context.Context) error {
 	for {
 		done := false
-		err := d.inTx(ctx, func(tx *sql.Tx) error {
+		err := d.inTx(ctx, func(t *txn) error {
+			tx := t.Tx // each statement runs once, and a migration is a script: nothing to prepare
 			var v int
 			if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 				return fmt.Errorf("read schema version: %w", err)
@@ -197,14 +198,55 @@ func (d *DB) migrate(ctx context.Context) error {
 
 // inTx runs fn in a transaction, committing when fn succeeds and rolling
 // back otherwise.
-func (d *DB) inTx(ctx context.Context, fn func(*sql.Tx) error) error {
+func (d *DB) inTx(ctx context.Context, fn func(*txn) error) error {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	if err := fn(tx); err != nil {
+	if err := fn(&txn{Tx: tx, stmts: map[string]*sql.Stmt{}}); err != nil {
 		_ = tx.Rollback() // fn's error is the one to report
 		return err
 	}
 	return tx.Commit()
+}
+
+// txn is a transaction that prepares each statement once and keeps it for
+// the next call: an import runs the same few statements for every
+// connection of the mesh, and parsing them each time cost more than
+// running them. The statements end with the transaction.
+type txn struct {
+	*sql.Tx
+	stmts map[string]*sql.Stmt
+}
+
+// stmt is query's prepared statement.
+func (t *txn) stmt(ctx context.Context, query string) (*sql.Stmt, error) {
+	if s := t.stmts[query]; s != nil {
+		return s, nil
+	}
+	s, err := t.PrepareContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	t.stmts[query] = s
+	return s, nil
+}
+
+// ExecContext is sql.Tx's, through the prepared statement.
+func (t *txn) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	s, err := t.stmt(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return s.ExecContext(ctx, args...)
+}
+
+// QueryRowContext is sql.Tx's, through the prepared statement. One that
+// does not prepare fails again unprepared, in the row's Scan.
+func (t *txn) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	s, err := t.stmt(ctx, query)
+	if err != nil {
+		return t.Tx.QueryRowContext(ctx, query, args...)
+	}
+	return s.QueryRowContext(ctx, args...)
 }

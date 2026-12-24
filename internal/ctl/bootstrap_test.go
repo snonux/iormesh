@@ -223,7 +223,7 @@ func TestBootstrapRefusals(t *testing.T) {
 		{name: "arch differs", args: []string{"-apply", "-arch", "arm64", "app1"}, want: "-arch arm64"},
 		{name: "-user is gone", args: []string{"-user", "ops", "app1"}, want: "-user", code: exitUsage},
 		{name: "bad -arch", args: []string{"-arch", "mips", "app1"}, want: "-arch", code: exitUsage},
-		{name: "two hosts", args: []string{"app1", "app2"}, want: "exactly one HOST", code: exitUsage},
+		{name: "no host", args: []string{"-apply"}, want: "one or more HOSTs", code: exitUsage},
 		{name: "unsigned build", args: []string{"-apply", "app1"},
 			prep: func(f *deployFixture) { rm(t, filepath.Join(f.dist, "iormesh-linux-amd64.minisig")) },
 			want: "nothing pushed"},

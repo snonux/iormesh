@@ -132,8 +132,8 @@ func routesCommand(args []string, e env) error {
 	fs.StringVar(&f.db, "db", "", "service database the snapshot sits beside (default ~/.iormesh/services.db)")
 	fs.StringVar(&f.ingressService, "ingress-service", "",
 		"the ingress controller's own Service, NAMESPACE/NAME, put on discovered routes")
-	if err := fs.Parse(args[1:]); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args[1:]); err != nil {
+		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("%w: routes discover takes no arguments", errUsage)

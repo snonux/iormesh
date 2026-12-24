@@ -161,8 +161,8 @@ func tracerUsage(t *testing.T) string {
 func realCommands(t *testing.T) map[string]commandSet {
 	t.Helper()
 	var ctlOut, sink bytes.Buffer
-	if code := ctl.Main([]string{"help"}, &ctlOut, &sink); code != 0 {
-		t.Fatalf("iormeshctl help: exit %d: %s", code, sink.String())
+	if code := ctl.Main([]string{"help", "all"}, &ctlOut, &sink); code != 0 {
+		t.Fatalf("iormeshctl help all: exit %d: %s", code, sink.String())
 	}
 	sets := map[string]commandSet{
 		"iormeshctl": parseUsage("iormeshctl", ctlOut.String()),

@@ -45,7 +45,7 @@ type Forgotten struct {
 // them are forgotten or none.
 func (d *DB) Forget(ctx context.Context, sources []string) (Forgotten, error) {
 	var out Forgotten
-	err := d.inTx(ctx, func(tx *sql.Tx) error {
+	err := d.inTx(ctx, func(tx *txn) error {
 		out = Forgotten{}
 		touched := map[connKey]bool{}
 		for _, s := range slices.Compact(slices.Sorted(slices.Values(sources))) {
@@ -80,7 +80,7 @@ type connKey struct{ host, conn string }
 // forgetSource deletes source's request and source rows, adding the
 // connections it named to touched. It reports whether the database held
 // any row of the source.
-func forgetSource(ctx context.Context, tx *sql.Tx, source string, touched map[connKey]bool) (bool, error) {
+func forgetSource(ctx context.Context, tx *txn, source string, touched map[connKey]bool) (bool, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT host, conn_id FROM conn_source WHERE source = ?`, source)
 	if err != nil {
 		return false, err
@@ -115,7 +115,7 @@ func forgetSource(ctx context.Context, tx *sql.Tx, source string, touched map[co
 
 // settleConn drops k's row when no source names it any more, else sets
 // its window to its remaining sources' span. It reports a drop.
-func settleConn(ctx context.Context, tx *sql.Tx, k connKey) (bool, error) {
+func settleConn(ctx context.Context, tx *txn, k connKey) (bool, error) {
 	var n int
 	var first, last sql.NullInt64
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*), MIN(first_seen), MAX(last_seen)

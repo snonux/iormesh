@@ -25,6 +25,11 @@ Each part is its own file; open only the one you need.
   #66 the held queue is bounded, #72 a run can leave the file
   family out, #74 a host that expand enrolls inherits its revealing
   project's family flags.
+- [Using the controller](decided/controller-use.md) — #80 a server
+  without a naming rule is named after the project that traces it,
+  #81 an edge says why connections of it are unresolved, #82 a
+  command works on eight hosts at once, #83 help comes in three
+  sizes.
 - [Runtime control, explorer and the Java
   agent](decided/runtime-java.md) — #19 runtime control, #11
   explorer form factor, #2 Java agent attach strategy, #6 Java

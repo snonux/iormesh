@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 
 	"git.buetow.org/iormesh/internal/ctlhome"
@@ -104,9 +105,9 @@ func (p *projectList) Set(v string) error {
 func defaultStorePath() (string, error) { return ctlhome.File(ctlhome.Store) }
 
 // collectCommand parses collect's flags, resolves every host and project
-// in the registry before contacting any, and collects host by host. A
-// failed host is reported and the others still collected; the command
-// then fails naming it.
+// in the registry before contacting any, and collects from several hosts
+// at once (collector.all). A failed host is reported and the others still
+// collected; the command then fails naming it.
 func collectCommand(args []string, e env) error {
 	fs := newFlagSet("collect", e.stderr)
 	var projects projectList
@@ -116,8 +117,8 @@ func collectCommand(args []string, e env) error {
 	db := fs.String("db", "", "service database whose host pins a pod's store directory is pinned in "+
 		"(default ~/.iormesh/services.db; give build's -db)")
 	kf := addK8sFlags(fs, false)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	r, err := loadRegistry(*regPath, e)
 	if err != nil {
@@ -155,28 +156,53 @@ func newCollector(e env, store string) (collector, error) {
 	return collector{e: e, store: store}, nil
 }
 
-// all collects every target in turn, each under its own deadline
-// (env.onHost) derived from ctx, so a host that stalls is reported and
-// the ones after it are still collected. The controller's rsync is
+// all collects every target, several at once (env.eachHost), each under
+// its own deadline (env.onHost) derived from ctx, so a host that stalls
+// is reported and the others are still collected. Pod entries still go
+// one after the other: two may reach one pod, and each pins its pods in
+// the one host pins file (collector.pin). The controller's rsync is
 // checked first (fetchReady): one too old for the fetch fails here, once,
 // not on every host.
 func (c collector) all(ctx context.Context, targets []collectTarget) error {
 	if err := c.e.fetchReady(ctx, targets); err != nil {
 		return err
 	}
-	var failed []string
-	for _, tg := range targets {
-		err := c.e.onHost(ctx, func(ctx context.Context) error { return c.host(ctx, tg) })
+	failed := eachTarget(c.e, targets, func(e env, tg collectTarget) bool {
+		hc := c
+		hc.e = e
+		err := e.onHost(ctx, func(ctx context.Context) error { return hc.host(ctx, tg) })
 		if err != nil {
-			_, _ = fmt.Fprintf(c.e.stderr, "iormeshctl: %s: %s\n", safe(tg.host), errText(err))
-			failed = append(failed, tg.host)
+			_, _ = fmt.Fprintf(e.stderr, "iormeshctl: %s: %s\n", safe(tg.host), errText(err))
 		}
-	}
+		return err == nil
+	})
 	if len(failed) > 0 {
 		return fmt.Errorf("collect failed on %d of %d hosts: %s", len(failed), len(targets),
 			strings.Join(failed, " "))
 	}
 	return nil
+}
+
+// eachTarget runs work on every target, hosts several at once and pod
+// entries one at a time (collector.all says why), and returns the ones it
+// failed on, in order.
+func eachTarget(e env, targets []collectTarget, work func(env, collectTarget) bool) []string {
+	var pods sync.Mutex
+	ok := make([]bool, len(targets))
+	e.eachHost(len(targets), func(i int, e env) {
+		if targets[i].pod != nil {
+			pods.Lock()
+			defer pods.Unlock()
+		}
+		ok[i] = work(e, targets[i])
+	})
+	var failed []string
+	for i, tg := range targets {
+		if !ok[i] {
+			failed = append(failed, tg.host)
+		}
+	}
+	return failed
 }
 
 // collectTargets resolves hosts and pod entry references (every

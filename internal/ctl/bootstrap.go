@@ -9,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"aead.dev/minisign"
@@ -18,8 +19,8 @@ import (
 	"git.buetow.org/iormesh/internal/release"
 )
 
-// `iormeshctl bootstrap [-apply] HOST` (docs/decisions.md #1, task
-// qh4): the first install of the tracer on a registered host — the one step
+// `iormeshctl bootstrap [-apply] HOST...` (docs/decisions.md #1, task
+// qh4): the first install of the tracer on registered hosts — the one step
 // deploy cannot take, since deploy only upgrades an installed tracer.
 //
 // Without -apply it contacts nothing and prints the exact steps for the
@@ -64,15 +65,20 @@ const (
 
 // bootstrapFlags are bootstrap's parsed command line.
 type bootstrapFlags struct {
-	regPath, dist, keyPath, arch, host string
-	apply                              bool
+	regPath, dist, keyPath, arch string
+	apply                        bool
+	// hosts are the ones named; host is the one being worked on.
+	hosts []string
+	host  string
 	// home is the tracer's on the host, from the registry.
 	home hostlayout.Home
 }
 
 // bootstrapCommand parses bootstrap's flags, refuses an unregistered
 // host before anything else (the registry is the deploy boundary), then
-// prints the steps or, with -apply, runs them under the host's deadline.
+// prints each host's steps or, with -apply, runs them on several hosts at
+// once, each under its own deadline. A host that fails is reported and
+// the others still bootstrapped.
 func bootstrapCommand(args []string, e env) error {
 	f, err := parseBootstrapFlags(args, e)
 	if err != nil {
@@ -82,24 +88,53 @@ func bootstrapCommand(args []string, e env) error {
 	if err != nil {
 		return err
 	}
-	srv, err := r.Lookup(f.host)
-	if err != nil {
-		return fmt.Errorf("%w (iormeshctl add it first)", err)
+	of := make([]bootstrapFlags, len(f.hosts))
+	for i, host := range f.hosts {
+		srv, err := r.Lookup(host)
+		if err != nil {
+			return fmt.Errorf("%w (iormeshctl add it first)", err)
+		}
+		of[i] = f
+		of[i].host, of[i].home = host, srv.TracerHome()
 	}
-	f.home = srv.TracerHome()
 	key, err := pinnedKey(f.keyPath, e)
 	if err != nil {
 		return err
 	}
 	if !f.apply {
-		return printBootstrap(e, f, key)
-	}
-	return e.onHost(e.root(), func(ctx context.Context) error {
-		if err := applyBootstrap(ctx, e, f, key); err != nil {
-			return fmt.Errorf("%s: %w", f.host, err)
+		for _, hf := range of {
+			if err := printBootstrap(e, hf, key); err != nil {
+				return err
+			}
 		}
 		return nil
+	}
+	errs := make([]error, len(of))
+	e.eachHost(len(of), func(i int, e env) {
+		errs[i] = e.onHost(e.root(), func(ctx context.Context) error { return applyBootstrap(ctx, e, of[i], key) })
+		if errs[i] != nil && len(of) > 1 {
+			_, _ = fmt.Fprintf(e.stderr, "iormeshctl: %s: %s\n", safe(of[i].host), errLines(errs[i]))
+		}
 	})
+	return bootstrapOutcome(f.hosts, errs)
+}
+
+// bootstrapOutcome is the command's error: a single host's own, else the
+// hosts that failed, whose errors were printed as they came.
+func bootstrapOutcome(hosts []string, errs []error) error {
+	if len(hosts) == 1 && errs[0] != nil {
+		return fmt.Errorf("%s: %w", hosts[0], errs[0])
+	}
+	var failed []string
+	for i, h := range hosts {
+		if errs[i] != nil {
+			failed = append(failed, h)
+		}
+	}
+	if len(failed) == 0 {
+		return nil
+	}
+	return fmt.Errorf("bootstrap failed on %d of %d hosts: %s", len(failed), len(hosts), strings.Join(failed, " "))
 }
 
 func parseBootstrapFlags(args []string, e env) (bootstrapFlags, error) {
@@ -110,16 +145,20 @@ func parseBootstrapFlags(args []string, e env) (bootstrapFlags, error) {
 	fs.StringVar(&f.keyPath, "key", "", "pinned minisign public key (default ~/.iormesh/"+keyFileName+")")
 	fs.StringVar(&f.arch, "arch", "", "the host's arch, amd64 or arm64 (default: amd64; -apply reads it from the host)")
 	fs.BoolVar(&f.apply, "apply", false, "run the steps over SSH with sudo -n instead of printing them")
-	if err := fs.Parse(args); err != nil {
-		return f, fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return f, err
 	}
 	switch {
-	case fs.NArg() != 1:
-		return f, fmt.Errorf("%w: bootstrap takes exactly one HOST", errUsage)
+	case fs.NArg() == 0:
+		return f, fmt.Errorf("%w: bootstrap needs one or more HOSTs", errUsage)
 	case f.arch != "" && f.arch != "amd64" && f.arch != "arm64":
 		return f, fmt.Errorf("%w: -arch %q: want amd64 or arm64", errUsage, f.arch)
 	}
-	f.host = fs.Arg(0)
+	for _, h := range fs.Args() {
+		if !slices.Contains(f.hosts, h) {
+			f.hosts = append(f.hosts, h)
+		}
+	}
 	return f, nil
 }
 

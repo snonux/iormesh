@@ -80,3 +80,39 @@ skipped
 		t.Error("an escape sequence reached the output")
 	}
 }
+
+// TestWriteTextFoldsPorts: a client shows a new ephemeral port on every
+// connection, so skips that differ in the port only are one entry with
+// their sums; two of them, another reason or another address stay apart.
+func TestWriteTextFoldsPorts(t *testing.T) {
+	skip := func(addr string, port uint16, reason, app string) Skip {
+		return Skip{Peer: Peer{Addr: netip.MustParseAddr(addr), Port: port, Conns: 2,
+			Via: []Via{{Host: "web1", App: app, Conns: 2}}}, Reason: reason, Evidence: "why"}
+	}
+	p := Proposal{Skipped: []Skip{skip("10.0.0.1", 1001, ReasonInbound, "nginx"),
+		skip("10.0.0.1", 22, ReasonEnrolled, "nginx"), skip("10.0.0.1", 1002, ReasonInbound, "nginx"),
+		skip("10.0.0.1", 1003, ReasonInbound, "java"), skip("10.0.0.2", 1001, ReasonInbound, "nginx"),
+		skip("10.0.0.2", 1002, ReasonInbound, "nginx")}}
+	var b strings.Builder
+	if err := WriteText(&b, p); err != nil {
+		t.Fatal(err)
+	}
+	const want = `
+skipped
+  10.0.0.1:* (3 ports)  inbound          6 conns  why
+      via web1 nginx (4 conns)
+      via web1 java (2 conns)
+  10.0.0.1:22           enrolled         2 conns  why
+      via web1 nginx (2 conns)
+  10.0.0.2:1001         inbound          2 conns  why
+      via web1 nginx (2 conns)
+  10.0.0.2:1002         inbound          2 conns  why
+      via web1 nginx (2 conns)
+`
+	if _, got, _ := strings.Cut(b.String(), "\n"); got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if len(p.Skipped[0].Via) != 1 || p.Skipped[0].Conns != 2 {
+		t.Errorf("folding changed the proposal: %+v", p.Skipped[0])
+	}
+}

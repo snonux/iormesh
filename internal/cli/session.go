@@ -462,9 +462,10 @@ func (s *session) execOfLive(r *types.ExecArgvEvent, start uint64) bool {
 
 // judgeExec matches an untraced process's exec against the pattern
 // (decision #23: argv and exe, never the comm) and adopts or dismisses
-// it. An adopted exec is also recorded (redacted, by the correlator):
-// it is how the app came to be traced, and its argv is the app's; and
-// with -agent its JVM gets the agent once it is ready (task lh4).
+// it; a tracer and the command that starts one are never adopted. An
+// adopted exec is also recorded (redacted, by the correlator): it is how
+// the app came to be traced, and its argv is the app's; and with -agent
+// its JVM gets the agent once it is ready (task lh4).
 //
 // Once the drain has begun, nothing is judged: a process taken on then
 // would be traced while the session ends (decision #53). Its pending word
@@ -475,7 +476,7 @@ func (s *session) judgeExec(ev *types.ExecArgvEvent) error {
 	}
 	argv, cut := execArgv(ev)
 	exe := types.StringValue(ev.Exe[:])
-	if !s.match.Match(exe, argv) || s.isTracer(ev.Pid, exe) {
+	if !s.match.Match(exe, argv) || s.isTracer(ev.Pid, exe) || target.LaunchesTracer(argv, s.selfExe) {
 		return s.tr.IgnoreExec(ev.Pid, ev.Time)
 	}
 	gap, adopted, err := s.tr.AdoptExec(ev.Pid, ev.Time)

@@ -55,7 +55,7 @@ health     0 lost, 0 skipped runs, 0 unattributed, 0 attach gap; clock bounds <=
 clock      hostA.example.org ~ hostB.example.org: 1 windows, width 740µs-740µs
 sequence   6 conversations, 12 steps (9 time-ordered, 0 unordered)
 session    shop/app1 a1b2c3d4: no end recorded (running, or cut short)
-unresolved java -> 203.0.113.9:5432 (1 of 1 connections)
+unresolved java -> 203.0.113.9:5432 (1 of 1 connections; no session traces the server)
 
 graph      $BUILDS/billing+shop/graph.json
 model      $BUILDS/billing+shop/model.json
@@ -81,9 +81,12 @@ How to read it:
   buffer was full; `clock bounds` are how far apart two hosts'
   clocks can be, proved by traffic between them.
 - **`session`** — a session to look at: one with no recorded end
-  (still running is fine) or an unusual end such as `disk_limit`.
-- **`unresolved`** — a peer no tracer saw. Trace it
-  ([chapter 10](10-expand.md)) or leave it.
+  (still running is fine; several share one line) or an unusual
+  end such as `disk_limit`.
+- **`unresolved`** — connections seen from one end only, and why
+  (decision #81): no session traces the other end (trace it,
+  [chapter 10](10-expand.md), or leave it), or they are older than
+  its session.
 - **`sequence`** — conversations are built from http events,
   which the Java agent records ([chapter 8](08-java-query.md)).
   Without `-agent` it reads `0 conversations` even with fused
@@ -143,15 +146,35 @@ host selection. It is the command you repeat while sessions run.
 
 ## Name your services
 
-A server is named after its address until you name it. Name it
-once, by a glob over the endpoint's host name or IP address and a
-port, and every later build uses the name:
+A service is named after the project that traces it (decision #80):
+with one project per service, as in [chapter
+4](04-register-bootstrap.md#choosing-the-target), there is nothing to
+do. A project with several patterns gives `project/pattern`. What no
+session traces has its address for a name until you name it, by a
+glob over the endpoint's host name or IP address and a port; a rule
+also wins over a project's name. Every later build uses it:
 
 ```sh
 iormeshctl services name -port 8443 'app2*' billing
 iormeshctl services rules             # the naming rules, with their ids
 iormeshctl services unname RULE-ID    # drop one
 iormeshctl services                   # services, endpoints and counts
+```
+
+The mesh of a shop on five Rocky 9.9 machines, one project per
+service and no rule (2026-12-23; the columns `FIRST` and `LAST` cut):
+
+```text
+$ iormeshctl show edges
+FROM        TO         STATE       CONNS  UNRESOLVED  WHY UNRESOLVED
+edge        inventory  mixed       15     3           all before inventory/app2 was traced (since 10:21:22)
+edge        orders     mixed       32     2           all before orders/app1 was traced (since 10:18:37)
+inventory   cache      fused       1      0           -
+load        edge       mixed       2264   3           newest 10:42:04, while the server was traced
+mailer      cache      fused       1      0           -
+orders      billing    mixed       4      2           all before billing/app2 was traced (since 10:20:14)
+orders      cache      mixed       1250   61          all before cache/db1 was traced (since 10:23:50)
+…
 ```
 
 The host name is the one the client asked for (its DNS lookup,
@@ -200,8 +223,8 @@ than that most likely missed one end. What to do:
    ([chapter 5](05-deploy-status.md#deploy)); after a partial
    deploy failure, with `-restart`, naming the failed and the
    started hosts together.
-2. An edge whose `FIRST` is before the far end's session
-   started (`deploy` printed `started …`): its one-sided
+2. An edge whose `WHY UNRESOLVED` says `all before P/HOST was
+   traced`: its one-sided
    connections were made while only one end was traced, and
    they stay in the service database, which keeps every
    build's connections. Let the sessions run a few
@@ -212,8 +235,8 @@ than that most likely missed one end. What to do:
    database forget the connections seen only in them
    ([chapter 9](09-tracing-for-days.md#trim-the-store-prune));
    `-apply` is a human step. `refresh` once more.
-3. An edge whose `UNRESOLVED` still grows has an end no session
-   traces: the far end runs outside the pattern, or on a host
+3. An edge that says `no session traces the server` (or the
+   client), or whose `UNRESOLVED` still grows: the far end runs outside the pattern, or on a host
    not registered. Check the pattern against `ps -eo args` on
    that host ([chapter 4](04-register-bootstrap.md#choosing-the-target)).
 

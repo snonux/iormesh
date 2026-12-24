@@ -324,7 +324,8 @@
     const bar = el('div', 'toolbar');
     parent.appendChild(bar); parent.appendChild(root);
     const vw = root.clientWidth || 900, vh = root.clientHeight || 600;
-    const k = Math.min(1, vw / Math.max(w, 1), vh / Math.max(h, 1));
+    // 40: the offset on both sides, and a scrollbar the page may still get.
+    const k = Math.min(1, (vw - 40) / Math.max(w, 1), (vh - 40) / Math.max(h, 1));
     const pz = panZoom(root, g, { x: 10, y: 10, k: Math.max(k, 0.1) });
     add(bar, [button('+', function () { pz.zoom(1.25); }), button('−', function () { pz.zoom(0.8); }),
       button('fit', pz.reset), el('span', 'muted', 'drag to pan, wheel to zoom')]);
@@ -542,7 +543,7 @@
   function serviceDetail(d, i) {
     const s = arr(M.services)[i];
     if (!s) { return add(d, el('p', 'empty', 'no such service')); }
-    add(d, [el('h2', '', s.name), kv([['named', s.named ? 'yes (naming rule)' : 'no'], ['TLS', s.tls || 'unknown'],
+    add(d, [el('h2', '', s.name), kv([['named', s.named ? 'yes (naming rule)' : s.by_project ? 'after its project' : 'no'], ['TLS', s.tls || 'unknown'],
       ['connections', String(s.conns)], ['unresolved', String(s.unresolved)], ['requests', String(s.requests)],
       ['hosts', hostsOfService(s.name).join(', ')]])]);
     add(d, [el('h3', '', 'endpoints'), list(arr(s.endpoints).map(function (e) { return e; }))]);
@@ -574,7 +575,7 @@
     add(d, el('p', '', ['follow: ', fi >= 0 ? link(['mesh', 'svc', fi], 'client ' + e.from) : 'client ' + e.from,
       ' → ', ti >= 0 ? link(['mesh', 'svc', ti], 'server ' + e.to) : 'server ' + e.to]));
     if (e.state !== 'fused') {
-      add(d, el('p', 'warn', 'part of this edge is unresolved: the far end was not traced (iormeshctl expand)'));
+      add(d, el('p', 'warn', e.unresolved + ' of ' + e.conns + ' connections are unresolved: ' + (e.why || 'the far end was not traced (iormeshctl expand)')));
     }
     add(d, [el('h3', '', 'hops on this edge'), list(hopLinks(e))]);
   }

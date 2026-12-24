@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"git.buetow.org/iormesh/internal/federate"
@@ -184,8 +186,8 @@ func addReadBuildFlags(fs *flag.FlagSet, f *buildFlags) {
 // (addReadBuildFlags, plus any the command added) and refuses a
 // -namespace that is no namespace before anything is read.
 func parseReadBuildFlags(fs *flag.FlagSet, f *buildFlags, args []string) error {
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	return checkNamespace(f.namespace)
 }
@@ -200,8 +202,8 @@ func buildCommand(args []string, e env) error {
 		"<projects>@<namespace> (default: every session)")
 	var w windowFlags
 	addWindowFlags(fs, &w)
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseFlags(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("%w: build takes no arguments", errUsage)
@@ -501,13 +503,17 @@ func checkedSegmentsIn(ctx context.Context, paths buildPaths, projects []string,
 	check := childChecker(exe, checkAddressSpace)
 	if paths.checked != nil { // a test counts the segments decoded
 		inner := check
+		var mu sync.Mutex // the checks run beside each other
 		check = func(ctx context.Context, path string) (segment.Summary, error) {
+			mu.Lock()
 			paths.checked(path)
+			mu.Unlock()
 			return inner(ctx, path)
 		}
 	}
 	segs, err := federate.LoadSegments(ctx, paths.store, projects, federate.LoadOptions{
-		Check: check, Known: pins.known, Window: window})
+		Check: check, Known: pins.known, Window: window,
+		Parallel: min(runtime.GOMAXPROCS(0), maxParallelChecks)})
 	return segs, pins, err
 }
 
@@ -575,6 +581,9 @@ func importMesh(ctx context.Context, dbPath string, sources []federate.Source, i
 		return err
 	}
 	if in.Endpoints, err = d.Endpoints(ctx, filter); err != nil {
+		return err
+	}
+	if in.Names, err = d.Names(ctx, in.Endpoints); err != nil {
 		return err
 	}
 	in.Interactions, err = d.Interactions(ctx, filter)
