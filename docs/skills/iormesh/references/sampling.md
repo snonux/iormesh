@@ -85,7 +85,7 @@ The flags go after HOST. Repeat all flags the project already has:
 
 ```sh
 iormeshctl list
-iormeshctl add -project shop -pattern 'java -jar */shop.jar*' app1 -duration 8h -sample-never=port=9090
+iormeshctl add -project shop -pattern '*/shop.jar*' app1 -duration 8h -sample-never=port=9090
 iormeshctl deploy app1
 ```
 

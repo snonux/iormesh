@@ -172,7 +172,8 @@ func TestForkOrderObject(t *testing.T) {
 	// insert nothing, which forkOrder, stepping over them, would not see.
 	// One delete is theirs: the current process's own follow_map entry,
 	// once it has activated a target word (decision #52), which changes no
-	// class, as target_map wins.
+	// class, as target_map wins. The sampling's flush (sample.c, decision
+	// #86) deletes a dead process's sums, which are no class either.
 	if err := subprogramWrites(f); err != nil {
 		t.Error(err)
 	}
@@ -196,7 +197,7 @@ func TestForkOrderObject(t *testing.T) {
 
 // subprogramWrites returns an error for each insert in the object's
 // subprograms (.text), and for each delete there on another map than
-// follow_map. The map is the one loaded into r1 last before the call, as
+// follow_map and sample_sum_map. The map is the one loaded into r1 last before the call, as
 // the instructions come: the subprograms are short and straight enough.
 func subprogramWrites(f *elf.File) error {
 	text, err := f.Section(".text").Data()
@@ -216,7 +217,7 @@ func subprogramWrites(f *elf.File) error {
 		case in[0] == bpfLdImm64 && in[1]&0x0f == 1:
 			r1 = refs[pc]
 		case in[0] == bpfCall && in[1]>>4 == 0:
-			if helper == helperUpdate || helper == helperDelete && r1 != "follow_map" {
+			if helper == helperUpdate || helper == helperDelete && r1 != "follow_map" && r1 != "sample_sum_map" {
 				errs = append(errs, fmt.Errorf("subprogram instruction %d calls helper %d on %q, which forkOrder does "+
 					"not see", pc, helper, r1))
 			}

@@ -608,7 +608,7 @@ func largeStoreNote(e env, f buildFlags) func(int, int64) {
 			hint = ""
 		}
 		_, _ = fmt.Fprintf(e.stderr, "iormeshctl: reading %d segments of %.1f GiB, one to two minutes per GiB%s\n",
-			segments, float64(bytes)/(1<<30), hint)
+			segments, float64(bytes)/(1<<30), safe(hint))
 	}
 }
 
