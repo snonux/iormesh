@@ -11,18 +11,23 @@ import (
 // maxTracked caps the entries the collector keeps while reading —
 // processes, files, open fds, connections, threads, methods, requests
 // together — the same bound as query's filter state: a hostile trace
-// cannot grow the build's memory through the rollup. An open fd counts
-// only while it is open: its close returns the entry (fdEvent), so the
-// cap bounds the state held at once, never the number of opens a long
-// trace makes. Past it, events that would need a new entry are counted
-// in Report.Untracked.
+// cannot grow the build's memory through the rollup. An open fd number, a
+// copy's too, counts once and only while it is open: its close returns
+// the entry (fdEvent), so the cap bounds the state held at once, never
+// the number of opens a long trace makes. Past it, events that would need
+// a new entry are counted in Report.Untracked.
 const maxTracked = 1 << 20
 
-// Open flags as Linux defines them: the trace is Linux's whatever
-// machine builds the rollup (iormeshctl also runs on macOS).
+// Open flags and fcntl commands as Linux defines them: the trace is
+// Linux's whatever machine builds the rollup (iormeshctl also runs on
+// macOS).
 const (
 	oAccMode = 0o3
 	oRDOnly  = 0o0
+	oCloexec = 0o2000000
+
+	fDupFD        = 0
+	fDupFDCloexec = 1030
 )
 
 // Source names the session an event came from: its store directories,
@@ -64,8 +69,9 @@ type procAcc struct {
 	hostID  string
 	files   []*fileAcc
 	fileIdx map[string]int
-	fds     map[fdKey]int
-	conns   []*connAcc
+	// fds is the open fd numbers that name a file (collect_fd.go).
+	fds   map[int32]*fdAcc
+	conns []*connAcc
 	// ends lists, per host-local conn id, the indexes of the process's
 	// ends of it: one process may hold both (a JVM calling its own server
 	// over loopback, a pipe within one process), and each end is an entry
@@ -189,7 +195,7 @@ func (c *Collector) proc(src Source, ev *schema.Event) *procAcc {
 	if !c.take() {
 		return nil
 	}
-	p := &procAcc{hostID: ev.HostID, fileIdx: map[string]int{}, fds: map[fdKey]int{},
+	p := &procAcc{hostID: ev.HostID, fileIdx: map[string]int{}, fds: map[int32]*fdAcc{},
 		ends: map[string][]int{}, thrIdx: map[uint32]int{}, methods: map[string]*MethodStat{}}
 	p.p = Process{ID: schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc), Project: src.Project,
 		Host: src.Host, FQDN: src.FQDN, PID: ev.PID, Incarnation: ev.PIDInc}

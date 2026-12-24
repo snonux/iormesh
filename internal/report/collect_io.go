@@ -137,15 +137,20 @@ func (c *Collector) request(p *procAcc, a *connAcc, ev *schema.Event) {
 }
 
 // file folds ev into the file it concerns: an open names the file and
-// its fd instance; the fd's reads, writes and close follow it; a path
-// op that changes the file system is recorded as an op. Other events
-// are no file's.
+// its fd instance, a copy of that fd another instance of the same file
+// (collect_fd.go); the reads, writes and close of each follow it; a path
+// op that changes the file system is recorded as an op of its path, never
+// of the directory whose fd it is relative to. Other events are no file's.
 func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 	switch {
 	case isOpen(ev.Event):
 		return c.open(p, ev, method)
-	case ev.FD >= 0:
-		if i, ok := p.fds[fdKey{ev.FD, ev.FDGen}]; ok {
+	case copiesFD(ev):
+		return c.dup(p, ev, method)
+	case ev.Event == schema.KindExec:
+		c.exec(p)
+	case ev.FD >= 0 && !onDirfd(ev):
+		if i, ok := p.fdFile(ev); ok {
 			c.fdEvent(p, i, ev, method)
 			return true
 		}
@@ -173,10 +178,7 @@ func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 
 // open records an open of a path: a failed one as an op, a successful
 // one as an open for reading or writing and as the fd instance its
-// later reads and writes are counted under. The fd instance holds one
-// tracked entry while it is open (fdEvent gives it back on close); an
-// instance already open (its close was lost) is pointed at the new path
-// without a second one.
+// later reads and writes are counted under (hold).
 func (c *Collector) open(p *procAcc, ev *schema.Event, method string) bool {
 	if ev.Args.Path == nil {
 		return true
@@ -202,12 +204,7 @@ func (c *Collector) open(p *procAcc, ev *schema.Event, method string) bool {
 	if ev.FD < 0 {
 		return true
 	}
-	k := fdKey{ev.FD, ev.FDGen}
-	if _, open := p.fds[k]; !open && !c.take() {
-		return false
-	}
-	p.fds[k] = p.fileIdx[*ev.Args.Path]
-	return true
+	return c.hold(p, ev.FD, &fdAcc{file: p.fileIdx[*ev.Args.Path], gen: ev.FDGen, known: true})
 }
 
 // fdEvent folds an event on a tracked file fd into file i. A close
@@ -219,8 +216,7 @@ func (c *Collector) fdEvent(p *procAcc, i int, ev *schema.Event, method string) 
 	f.method(method)
 	switch {
 	case ev.Event == schema.KindClose:
-		delete(p.fds, fdKey{ev.FD, ev.FDGen})
-		c.tracked--
+		c.forget(p, ev.FD)
 	case changesFS(ev.Event):
 		f.op(ev.Event, ev)
 	case ev.Ret < 0:
@@ -325,6 +321,20 @@ func changesFS(kind string) bool {
 		schema.KindSetxattr, schema.KindLsetxattr, schema.KindFsetxattr,
 		schema.KindRemovexattr, schema.KindLremovexattr, schema.KindFremovexattr:
 		return true
+	}
+	return false
+}
+
+// onDirfd reports whether ev changes a path given relative to a dirfd:
+// its fd is the directory's, often a copy (rm -r, SecureDirectoryStream),
+// and the change the path's. A change without a path is the fd's own
+// file's: utimensat's NULL form (futimens) has none when the file was
+// opened by a relative path.
+func onDirfd(ev *schema.Event) bool {
+	switch ev.Event {
+	case schema.KindMkdirat, schema.KindMknodat, schema.KindUnlinkat, schema.KindFutimesat, schema.KindUtimensat,
+		schema.KindFchmodat, schema.KindFchmodat2, schema.KindFchownat:
+		return ev.Args.Path != nil
 	}
 	return false
 }

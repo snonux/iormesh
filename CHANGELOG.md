@@ -59,6 +59,12 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   waits for the JVM's start to end.
 - A UDP flow ends when `dup2` or `dup3` puts another file on its
   descriptor, as it does on a `close`.
+- The rollup (`iormeshctl show report`, `report.json`) counts what a
+  process reads and writes through a copy of a file's descriptor
+  (`dup`, `dup2`, `dup3`, `fcntl`), as a shell makes one for
+  `command > file`. Those bytes were missing from the file's totals.
+  A change relative to an open directory, such as an `unlinkat`, is
+  listed for the path it changed, no longer for the directory.
 - In `iormeshctl tui`, `esc` brings back the conversation, the
   scope, the filter and the row that `⏎` was pressed on. After a
   walk through a thread it showed that thread's newest
