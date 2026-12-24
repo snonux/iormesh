@@ -8,7 +8,7 @@ decisions; this file only summarises.
 
 Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
-## [Unreleased]
+## [0.6.1] - 2026-12-25
 
 ### Added
 
@@ -51,6 +51,8 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Fixed
 
+- The container build recognizes the controller’s short help output.
+  The release check previously rejected working controller binaries.
 - `iormeshctl deploy` and `ensure` no longer keep an old record of
   what a host runs when they stop its session and cannot tell
   whether the new one started. A later `deploy` with the old
