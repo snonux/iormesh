@@ -136,7 +136,7 @@ func assertShowWalk(t *testing.T, b *viewsBuild, c viewmodel.Conversation) {
 	wantMatches(t, "show services", b.show(t, "services"), `(?m)^orders\s+yes\s+1\s+0\s+tls\s`,
 		`(?m)^inventory\s+yes\s+2\s+0\s+plain\s`, `(?m)^billing\s+yes\s+1\s+0\s+tls\s`)
 	wantMatches(t, "show edges", b.show(t, "edges"), `(?m)^java\s+orders\s+fused\s+1\s+0\s`,
-		`(?m)^java\s+billing\s+fused\s+1\s+0\s`)
+		`(?m)^orders\s+billing\s+fused\s+1\s+0\s`)
 	wantMatches(t, "show conversations", b.show(t, "conversations"),
 		`(?m)^`+c.ID+`\s.*\sjava\s+POST /orders\s+3\s+\d+\s+java orders inventory billing$`)
 	rename := c.Steps[stepIndex(t, c, "rename", "order-42.json.tmp")]

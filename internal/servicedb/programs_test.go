@@ -136,3 +136,31 @@ func TestDefaultNamesOfLocalServices(t *testing.T) {
 		}
 	}
 }
+
+// TestRuleNamesOfAppless: a rule names the processes of a session without
+// an app only while they look like one service. A gateway traced beside the
+// inventory it calls does not take the name of the inventory's port; a
+// lone server keeps the rule's name as a client too.
+func TestRuleNamesOfAppless(t *testing.T) {
+	edge, orders := Program{"edge", ""}, Program{"orders", ""}
+	d := linksDB(t, []link{{edge, edge, "10.0.0.1:80", ""}, {edge, orders, "10.0.0.2:443", ""},
+		{orders, edge, "10.0.0.1:80", ""}})
+	for _, r := range []Rule{{HostGlob: "10.0.0.1", Port: 80, Service: "inventory"},
+		{HostGlob: "10.0.0.2", Port: 443, Service: "orders"}} {
+		if _, err := d.AddRule(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in, err := d.Interactions(context.Background(), Filter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, i := range in {
+		got = append(got, i.From+" -> "+i.To)
+	}
+	want := []string{"java -> inventory", "java -> orders", "orders -> inventory"}
+	if slices.Sort(got); !slices.Equal(got, want) {
+		t.Errorf("edges %q, want %q", got, want)
+	}
+}
