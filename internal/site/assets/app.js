@@ -119,8 +119,20 @@
   }
 
   function kv(pairs) {
-    return table(['', ''], pairs.filter(function (p) { return p[1] !== undefined && p[1] !== ''; })
-      .map(function (p) { return { cells: [p[0], p[1]] }; }));
+    return el('table', 'kv', pairs.filter(function (p) { return p[1] !== undefined && p[1] !== ''; })
+      .map(function (p) { return el('tr', '', [el('td', '', p[0]), el('td', '', p[1])]); }));
+  }
+
+  // stateTag is an edge's state as a coloured tag; a state this file
+  // does not know keeps its text and gets no colour.
+  function stateTag(state) {
+    return el('span', 'tag' + (['fused', 'unresolved', 'mixed'].indexOf(state) >= 0 ? ' ' + state : ''), state);
+  }
+
+  // tile is one of the health screen's numbers: what the run did not
+  // see, so anything but 0 is marked.
+  function tile(label, n) {
+    return el('div', 'tile ' + (n ? 'bad' : 'ok'), [el('b', '', String(n || 0)), label]);
   }
 
   // ---- filter ------------------------------------------------------
@@ -259,8 +271,8 @@
     const host = el('select');
     host.appendChild(option('', 'all hosts'));
     for (const h of arr(M.run && M.run.hosts)) { host.appendChild(option(h, h)); }
-    const text = input('service, thread, pid, path, method, frame', 34);
-    const from = input('from (HH:MM:SS or RFC 3339)', 24);
+    const text = input('service, thread, pid, path, method, frame', 42);
+    const from = input('from (HH:MM:SS or RFC 3339)', 28);
     const to = input('to', 12);
     const bind = function (n, key) {
       n.addEventListener('input', function () { filter[key] = n.value.trim(); render(); });
@@ -276,12 +288,19 @@
 
   // ---- pan and zoom ------------------------------------------------
 
+  // lastView is the pan and zoom of the drawing last shown and its key:
+  // selecting something in it renders it anew, and must not move it.
+  let lastView = { key: '', st: null };
+
   // panZoom makes svg pannable (drag) and zoomable (wheel, buttons);
   // g carries the transform. Clicks after a drag are swallowed, so a
   // pan never selects the node it ended on.
-  function panZoom(root, g, fit) {
-    const st = { x: fit.x, y: fit.y, k: fit.k, drag: null, moved: false };
-    const apply = function () { g.setAttribute('transform', 'translate(' + st.x + ' ' + st.y + ') scale(' + st.k + ')'); };
+  function panZoom(root, g, start, fit, pin) {
+    const st = { x: start.x, y: start.y, k: start.k, drag: null, moved: false };
+    const apply = function () {
+      g.setAttribute('transform', 'translate(' + st.x + ' ' + st.y + ') scale(' + st.k + ')');
+      if (pin) { pin.setAttribute('transform', 'translate(0 ' + Math.max(0, (6 - st.y) / st.k) + ')'); }
+    };
     root.addEventListener('wheel', function (ev) {
       ev.preventDefault();
       zoomAt(st, ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.offsetX, ev.offsetY); apply();
@@ -302,7 +321,8 @@
     apply();
     return {
       zoom: function (f) { zoomAt(st, f, root.clientWidth / 2, root.clientHeight / 2); apply(); },
-      reset: function () { st.x = fit.x; st.y = fit.y; st.k = fit.k; apply(); }
+      reset: function () { st.x = fit.x; st.y = fit.y; st.k = fit.k; apply(); },
+      st: st
     };
   }
 
@@ -311,24 +331,44 @@
     st.x = cx - (cx - st.x) * (k / st.k); st.y = cy - (cy - st.y) * (k / st.k); st.k = k;
   }
 
-  // canvas is an SVG viewport of the given content size with zoom
-  // buttons; returns the group to draw into.
-  function canvas(parent, w, h) {
-    const root = svg('svg', {}, 'canvas');
-    const defs = svg('defs', {});
-    const mk = svg('marker', { id: 'arrow', viewBox: '0 0 10 10', refX: 10, refY: 5, markerWidth: 7,
-      markerHeight: 7, orient: 'auto-start-reverse' });
+  // arrowhead is one marker; its colour is the stylesheet's, by id. The
+  // size is the drawing's, not the line width's: a busy edge is wide.
+  function arrowhead(id) {
+    const mk = svg('marker', { id: id, viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 11,
+      markerHeight: 11, markerUnits: 'userSpaceOnUse', orient: 'auto-start-reverse' });
     mk.appendChild(svg('path', { d: 'M0,0 L10,5 L0,10 z' }));
-    defs.appendChild(mk); root.appendChild(defs);
+    return mk;
+  }
+
+  // canvas is an SVG viewport of the given content size with zoom
+  // buttons; returns the group to draw into. key names the drawing: the
+  // same one keeps its pan and zoom from render to render. A new one
+  // starts whole ("fit"), but no smaller than opt.min, then from its
+  // top; opt.focus is a y of the content to bring into view, opt.pin a
+  // group at its top that stays in sight when the rest scrolls up.
+  function canvas(parent, w, h, key, opt) {
+    const root = svg('svg', {}, 'canvas');
+    root.appendChild(add(svg('defs', {}), ['arrow', 'arrow-warn', 'arrow-route', 'arrow-sel'].map(arrowhead)));
     const g = svg('g', {}); root.appendChild(g);
     const bar = el('div', 'toolbar');
+    add(bar, [button('+', function () { pz.zoom(1.25); }), button('−', function () { pz.zoom(0.8); }),
+      button('fit', function () { pz.reset(); }), el('span', 'muted', 'drag to pan, wheel to zoom')]);
     parent.appendChild(bar); parent.appendChild(root);
     const vw = root.clientWidth || 900, vh = root.clientHeight || 600;
-    // 40: the offset on both sides, and a scrollbar the page may still get.
-    const k = Math.min(1, (vw - 40) / Math.max(w, 1), (vh - 40) / Math.max(h, 1));
-    const pz = panZoom(root, g, { x: 10, y: 10, k: Math.max(k, 0.1) });
-    add(bar, [button('+', function () { pz.zoom(1.25); }), button('−', function () { pz.zoom(0.8); }),
-      button('fit', pz.reset), el('span', 'muted', 'drag to pan, wheel to zoom')]);
+    // Centred, with a margin of 24; a small drawing grows to 1.5 at most.
+    const place = function (k) {
+      return { k: k, x: Math.max(24, (vw - w * k) / 2), y: Math.max(24, Math.min(60, (vh - h * k) / 2)) };
+    };
+    const wide = (vw - 48) / Math.max(w, 1), high = (vh - 48) / Math.max(h, 1);
+    const fit = place(Math.max(0.1, Math.min(1.5, wide, high)));
+    const kept = lastView.key === key ? lastView.st : null;
+    const start = kept || place(Math.max(fit.k, Math.min(opt.min || 0, wide)));
+    if (opt.focus !== undefined) {
+      const y = start.y + opt.focus * start.k;
+      if (y < 80 || y > vh - 40) { start.y = vh / 2 - opt.focus * start.k; }
+    }
+    const pz = panZoom(root, g, start, fit, opt.pin);
+    lastView = { key: key, st: pz.st };
     return g;
   }
 
@@ -380,7 +420,7 @@
     add(view, el('p', 'muted', 'solid: fused · dashed: unresolved · click a service or an edge' +
       (rs.length ? ' · purple dashed: routed, completed from the route map (not traced)' : '')));
     flagNote(view);
-    const g = canvas(view, w, h);
+    const g = canvas(view, w, h, 'mesh', {});
     arr(M.edges).forEach(function (e, i) { g.appendChild(meshEdge(e, i, lay.pos, sel)); });
     lay.names.forEach(function (n) { g.appendChild(meshNode(n, lay.pos[n], sel)); });
     if (rs.length > 0) { routedBand(g, top, sel); }
@@ -510,7 +550,8 @@
     if (s && !serviceShown(s)) { cls += ' dim'; }
     if (sel && sel.kind === 'svc' && sel.i === i) { cls += ' sel'; }
     const g = svg('g', {}, cls);
-    g.appendChild(svg('rect', { x: p.x, y: p.y, width: 200, height: 36, rx: 4 }));
+    g.appendChild(svg('rect', { x: p.x, y: p.y, width: 200, height: 36, rx: 6 }, 'halo'));
+    g.appendChild(svg('rect', { x: p.x, y: p.y, width: 200, height: 36, rx: 6 }));
     g.appendChild(stext(p.x + 8, p.y + 15, short(name, 28)));
     g.appendChild(stext(p.x + 8, p.y + 29, s ? (s.requests || 0) + ' req · ' + (s.conns || 0) + ' conns' : '', 'start', 'label'));
     g.addEventListener('click', function () { if (i >= 0) { location.hash = route(['mesh', 'svc', i]); } });
@@ -528,7 +569,9 @@
     if (sel && sel.kind === 'edge' && sel.i === i) { cls += ' sel'; }
     const g = svg('g', {}, cls);
     const width = 1 + Math.min(4, Math.log2((e.conns || 0) + 1));
-    g.appendChild(svg('path', { d: d, 'stroke-width': width.toFixed(1), 'marker-end': 'url(#arrow)' }));
+    g.appendChild(svg('path', { d: d }, 'halo'));
+    g.appendChild(svg('path', { d: d, 'stroke-width': width.toFixed(1), 'marker-end': 'url(#arrow)' }, 'wire'));
+    g.appendChild(svg('path', { d: d }, 'pulse'));
     g.appendChild(svg('path', { d: d }, 'hit'));
     const t = svg('title', {}); t.textContent = clean(e.from + ' → ' + e.to + ' (' + e.state + ')'); g.appendChild(t);
     g.addEventListener('click', function () { location.hash = route(['mesh', 'edge', i]); });
@@ -561,7 +604,7 @@
   function edgeList(pred) {
     const items = [];
     arr(M.edges).forEach(function (e, i) {
-      if (pred(e)) { items.push([link(['mesh', 'edge', i], e.from + ' → ' + e.to), ' ' + e.state]); }
+      if (pred(e)) { items.push([link(['mesh', 'edge', i], e.from + ' → ' + e.to), ' ', stateTag(e.state)]); }
     });
     return list(items);
   }
@@ -570,7 +613,7 @@
     const e = arr(M.edges)[i];
     if (!e) { return add(d, el('p', 'empty', 'no such edge')); }
     const fi = serviceIndex(e.from), ti = serviceIndex(e.to);
-    add(d, [el('h2', '', e.from + ' → ' + e.to), kv([['state', e.state], ['connections', String(e.conns)],
+    add(d, [el('h2', '', e.from + ' → ' + e.to), kv([['state', stateTag(e.state)], ['connections', String(e.conns)],
       ['unresolved', String(e.unresolved)], ['first', e.first], ['last', e.last]])]);
     add(d, el('p', '', ['follow: ', fi >= 0 ? link(['mesh', 'svc', fi], 'client ' + e.from) : 'client ' + e.from,
       ' → ', ti >= 0 ? link(['mesh', 'svc', ti], 'server ' + e.to) : 'server ' + e.to]));
@@ -627,7 +670,7 @@
 
   function convByID(id) { return arr(M.conversations).find(function (c) { return c.id === id; }); }
 
-  const LANE = 190, ROW = 30, TOP = 64;
+  const LANE = 230, ROW = 30, TOP = 64;
 
   function renderSequence(view, id, stepNo) {
     const c = convByID(id);
@@ -639,16 +682,24 @@
     }
     add(view, exp);
     const lanes = arr(c.lifelines), steps = arr(c.steps);
-    const g = canvas(view, Math.max(1, lanes.length) * LANE, TOP + steps.length * ROW + 20);
+    // The last lifeline's file notes reach half a lane past it.
+    const heads = svg('g', {}), w = (Math.max(1, lanes.length) + 0.5) * LANE;
+    heads.appendChild(svg('rect', { x: 0, y: -6, width: w, height: 50 }, 'headback'));
+    const g = canvas(view, w, TOP + steps.length * ROW + 20,
+      'conv/' + c.id, { min: 1, pin: heads, focus: steps[stepNo - 1] ? TOP + (stepNo - 1) * ROW + 14 : undefined });
     const bottom = TOP + steps.length * ROW;
-    lanes.forEach(function (l, i) { g.appendChild(laneHead(l, i, bottom)); });
+    lanes.forEach(function (l, i) {
+      const x = i * LANE + LANE / 2;
+      g.appendChild(svg('line', { x1: x, y1: 40, x2: x, y2: bottom }, 'life'));
+      heads.appendChild(laneHead(l, i));
+    });
     steps.forEach(function (s, n) { g.appendChild(seqStep(c, s, n, stepNo === n + 1)); });
+    g.appendChild(heads);
     add(view, more(c.more_steps, 'steps'));
   }
 
-  function laneHead(l, i, bottom) {
+  function laneHead(l, i) {
     const x = i * LANE, g = svg('g', {}, 'lanehead' + (l.carrier ? ' carrier' : ''));
-    g.appendChild(svg('line', { x1: x + LANE / 2, y1: 40, x2: x + LANE / 2, y2: bottom }, 'life'));
     g.appendChild(svg('rect', { x: x + 6, y: 2, width: LANE - 12, height: 38, rx: 3 }));
     g.appendChild(stext(x + LANE / 2, 17, short(l.service, 24), 'middle'));
     g.appendChild(stext(x + LANE / 2, 32, short(l.thread ? l.thread + (l.carrier ? ' (virtual)' : '') : l.host || '', 24), 'middle', 'label'));
@@ -842,10 +893,11 @@
 
   function renderHealth(view) {
     const h = M.health || {}, r = M.run || {};
-    add(view, [el('h2', '', 'Health — what the run could not see'), kv([['lost records', String(h.lost || 0)],
-      ['skipped BPF runs', String(h.skipped_runs || 0)], ['unattributed calls', String(h.unattributed || 0)],
-      ['attach gap', String(h.attach_gap || 0)], ['requests cut', String(h.requests_cut || 0)],
-      ['fused / unresolved conns', (r.fused_conns || 0) + ' / ' + (r.unresolved_conns || 0)]])]);
+    add(view, [el('h2', '', 'Health — what the run could not see'), el('div', 'tiles', [tile('lost records', h.lost),
+      tile('skipped BPF runs', h.skipped_runs), tile('unattributed calls', h.unattributed),
+      tile('attach gap', h.attach_gap), tile('requests cut', h.requests_cut),
+      el('div', 'tile', [el('b', '', (r.fused_conns || 0) + ' / ' + (r.unresolved_conns || 0)),
+        'fused / unresolved conns'])])]);
     add(view, [el('h3', '', 'sessions'), table(['project', 'host', 'fqdn', 'id', 'segments', 'events', 'first', 'last', 'end'],
       arr(h.sessions).map(function (s) {
         return { cells: [s.project, s.host, s.fqdn, s.id, String(s.segments), String(s.events), s.first, s.last,
@@ -888,7 +940,9 @@
     show(parts);
   }
 
-  // show renders one route into the view and the detail panel.
+  // show renders one route into the view and the detail panel: the panel
+  // first, since an empty one takes no room and a drawing is fitted to
+  // the room it gets.
   function show(parts) {
     const view = document.getElementById('view'), d = document.getElementById('detail');
     view.replaceChildren(); d.replaceChildren();
@@ -896,9 +950,9 @@
     markTab(top);
     const n = Number(parts[2]);
     switch (top) {
-      case 'mesh': renderMesh(view, parts[1] ? { kind: parts[1], i: n } : null); meshDetail(d, parts[1], n); break;
-      case 'convs': renderConvs(view); add(d, el('p', 'muted', 'pick a conversation')); break;
-      case 'conv': renderSequence(view, parts[1], Number(parts[3])); stepDetail(d, parts[1], Number(parts[3])); break;
+      case 'mesh': meshDetail(d, parts[1], n); renderMesh(view, parts[1] ? { kind: parts[1], i: n } : null); break;
+      case 'convs': add(d, el('p', 'muted', 'pick a conversation')); renderConvs(view); break;
+      case 'conv': stepDetail(d, parts[1], Number(parts[3])); renderSequence(view, parts[1], Number(parts[3])); break;
       case 'threads': renderThreads(view); break;
       case 'thread': renderThread(view, Number(parts[1])); break;
       case 'procs': renderProcs(view); break;
@@ -923,14 +977,28 @@
     for (const a of document.querySelectorAll('#tabs a')) { a.className = a.dataset.tab === on ? 'on' : ''; }
   }
 
+  // mark is the logo (assets/logo.svg) in small: the traced process, its
+  // peers, and the one that is joining.
+  function mark() {
+    const m = svg('svg', { viewBox: '0 0 40 40', 'aria-hidden': 'true' }, 'mark');
+    const peers = [[7, 9, 3], [33, 8, 2.5], [9, 33, 2.5], [33, 31, 3]];
+    peers.forEach(function (p) { m.appendChild(svg('line', { x1: 20, y1: 20, x2: p[0], y2: p[1] })); });
+    peers.forEach(function (p, i) { m.appendChild(svg('circle', { cx: p[0], cy: p[1], r: p[2] }, i === 3 ? 'hot' : '')); });
+    m.appendChild(svg('circle', { cx: 20, cy: 20, r: 9 }, 'ring'));
+    m.appendChild(svg('circle', { cx: 20, cy: 20, r: 5.5 }));
+    return m;
+  }
+
   function buildHeader() {
-    const r = M.run || {};
+    const r = M.run || {}, title = document.getElementById('title');
+    title.parentNode.insertBefore(mark(), title);
     document.getElementById('title').textContent = clean('iormesh · ' + arr(r.projects).join('+'));
-    document.getElementById('run').textContent = clean(arr(r.hosts).length + ' hosts · ' + (r.sessions || 0) +
-      ' sessions · ' + (r.events || 0) + ' events · ' + (r.first || '') + ' – ' + (r.last || '') +
+    const count = function (n, what) { return el('span', '', [el('b', '', String(n || 0)), ' ' + what]); };
+    add(document.getElementById('run'), [count(arr(r.hosts).length, 'hosts'), count(r.sessions, 'sessions'),
+      count(r.events, 'events'), el('span', '', (r.first || '') + ' – ' + (r.last || '')),
       // A windowed build's window (task hk4); a full build has none.
-      (r.window ? ' · window ' + r.window : '') +
-      (M.broken ? ' · MODEL UNREADABLE: ' + M.broken : ''));
+      r.window ? el('span', '', 'window ' + r.window) : null,
+      M.broken ? el('span', 'warn', 'MODEL UNREADABLE: ' + M.broken) : null]);
     const nav = document.getElementById('tabs');
     for (const t of tabs) { const a = link([t[0]], t[1]); a.dataset.tab = t[0]; nav.appendChild(a); }
     const g = el('a', '', 'graph.svg'); g.href = 'graph.svg'; nav.appendChild(g);
