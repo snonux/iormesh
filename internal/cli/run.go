@@ -118,6 +118,9 @@ type tracer interface {
 	PendingAggregates() ([]*types.RwAggregateEvent, error)
 	FinalSockets() ([]*types.TcpStateEvent, error)
 	SeedSockets() error
+	SetSampling(c bpf.SampleControl) error
+	SampleStats() (bpf.SampleStats, error)
+	SweepSamples(age time.Duration, now uint64) error
 	StackTrace(id uint32) ([]uint64, error)
 	AttachJavaMarks(pid uint32, natives []bpf.JavaNative) ([]string, error)
 	DetachJavaMarks(pid uint32) error
@@ -149,13 +152,17 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	control, ports, err := sampleControl(cfg.sample)
+	if err != nil {
+		return err
+	}
 	cl, closeClaims := sessionClaims(cfg)
 	defer closeClaims()
 	tr, err := openTracer(bpf.Config{Pids: pids, ExecWatch: cfg.spec.Mode() == target.ModePattern,
 		Probes: bpf.ProbesFor(cfg.families), FdFilter: bpf.FdFilterFor(cfg.families),
 		NoAggregation: cfg.noAggregation,
 		NativeStacks:  cfg.nativeStacks, JavaMarks: cfg.spool != "", Followed: followedRoom(cfg),
-		TestLoseForks: cfg.loseForks})
+		TestLoseForks: cfg.loseForks, Sampling: control, SamplePorts: ports})
 	if err != nil {
 		return err
 	}
@@ -169,10 +176,14 @@ func runTrace(ctx context.Context, cfg runConfig, stderr io.Writer) error {
 	}
 	s := newSession(tr, c, cfg)
 	s.java, s.seg, s.log = out.java, out.seg, stderr
+	s.sample = newSampler(tr, cfg.sample, control, c.Events)
+	if s.sample != nil {
+		s.sample.seg, s.sample.log = out.seg, stderr
+	}
 	if s.local != nil {
 		s.local.claims = cl
 	}
-	out.activation = s.activationText
+	out.activation = func() string { return s.activationText() + s.sample.text() }
 	s.awaitService(act)
 	s.startFollowing()
 	return s.run(ctx, cfg, out, pids, stderr)
@@ -229,6 +240,7 @@ func (s *session) end(cfg runConfig, out outputs, reason string, err error, stde
 	s.flushSeeding()
 	s.stopFollowing()
 	s.stopLate()
+	s.sample.stop()
 	return errors.Join(err, finish(cfg, s.tr, s.c, out, reason, stderr))
 }
 
@@ -283,7 +295,8 @@ type outputs struct {
 	// fields of its events (task sh4).
 	pod *k8s.PodRef
 	// activation is the session's part of the summary about decision
-	// #51 (session.activationText), nil before the session exists.
+	// #51 (session.activationText) and the sampling (sampler.text), nil
+	// before the session exists.
 	activation func() string
 }
 
@@ -750,7 +763,8 @@ func drainStopped(s *session) error {
 // after its fuse window even on an idle stream), the late attaches'
 // lines and stages (task lh4), the Java join's rings — so an idle
 // stream's held events still leave, and a late-attached JVM's new ring
-// is read — and the segment writer's clock — rotation and the disk
+// is read —, the sampling's rate and sweep (sampler.tick), and the segment
+// writer's clock — rotation and the disk
 // watchdog, whose trip ends the run as disk_limit (endReason). The correlator ticks only while no batch is
 // waiting: with a backlog the records, not the clock, are behind.
 func (s *session) poll() error {
@@ -760,6 +774,9 @@ func (s *session) poll() error {
 	}
 	s.nameRefused(losses)
 	s.sweep()
+	if err := s.sample.tick(time.Now()); err != nil {
+		return err
+	}
 	if len(s.tr.Records()) == 0 {
 		if err := s.c.Tick(); err != nil {
 			return err

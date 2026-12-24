@@ -50,6 +50,8 @@ type session struct {
 	// seg is the -trace-dir run's segment writer, ticked on the loop's
 	// ticker (nil without -trace-dir).
 	seg *segOutput
+	// sample runs the sampling (sampling.go, decision #86); nil without.
+	sample *sampler
 	// follow is a -listen-port session's wait for a restarted owner
 	// (decision #23, task mh4); nil for a PID or pattern session.
 	follow *portFollow

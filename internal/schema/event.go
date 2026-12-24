@@ -334,6 +334,15 @@ type Args struct {
 	// runs needs a reader of this version; a trace without skips has none
 	// and reads as before (docs/schema.md). Appended in task hs4.
 	Program *string `json:"program,omitempty" parquet:"program,optional"`
+	// Unsampled marks a data call's record that stands for calls the
+	// sampling did not send one by one (decision #86): Bytes, Ret and
+	// LatencyNS are their sums, Count how many they were (absent for one),
+	// BootNS the first one's start. The sums are exact, but the record
+	// names no thread (TID 0), no Java stack and no tcp_seq, and errors
+	// among the calls do not show. Always true when set. An older strict
+	// reader rejects the unknown key, as for Program; a run that sampled
+	// nothing has none. Appended in decision #86.
+	Unsampled *bool `json:"unsampled,omitempty" parquet:"unsampled,optional"`
 }
 
 // Session is the host description of the session header. Its fields are

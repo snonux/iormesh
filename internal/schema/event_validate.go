@@ -351,6 +351,9 @@ func (e *Event) validateIPCArgs() error {
 	if a.SenderPID != nil && e.Event != KindSignal {
 		return invalidf("args.sender_pid on a %s event (signal only)", e.Event)
 	}
+	if err := e.validateUnsampled(); err != nil {
+		return err
+	}
 	return e.validateCount()
 }
 
@@ -362,13 +365,44 @@ func (e *Event) validateCount() error {
 	if c == nil {
 		return nil
 	}
-	if e.Event != KindRead && e.Event != KindWrite {
-		return invalidf("args.count on a %s event (read and write only)", e.Event)
+	if e.Event != KindRead && e.Event != KindWrite && e.Args.Unsampled == nil {
+		return invalidf("args.count on a %s event (read, write and unsampled data calls only)", e.Event)
 	}
 	if *c < 2 {
 		return invalidf("args.count %d, want ≥ 2 or none", *c)
 	}
 	return nil
+}
+
+// validateUnsampled keeps args.unsampled (decision #86) to what it means:
+// the sums of data calls the sampling held back. They belong to no thread
+// and to no instant of the stream.
+func (e *Event) validateUnsampled() error {
+	u := e.Args.Unsampled
+	switch {
+	case u == nil:
+		return nil
+	case !*u:
+		return invalidf("args.unsampled false, want true or none")
+	case !sampledKind(e.Event):
+		return invalidf("args.unsampled on a %s event (data calls only)", e.Event)
+	case e.TID != 0:
+		return invalidf("args.unsampled with tid %d, want 0", e.TID)
+	case e.Args.TCPSeq != nil:
+		return invalidf("args.tcp_seq on an unsampled %s", e.Event)
+	}
+	return nil
+}
+
+// sampledKind reports whether the sampling may sum calls of kind
+// (internal/generate, sampledCalls).
+func sampledKind(kind string) bool {
+	switch kind {
+	case KindRead, KindWrite, KindReadv, KindWritev, KindPread64, KindPwrite64, KindPreadv, KindPwritev,
+		KindPreadv2, KindPwritev2, KindSendto, KindRecvfrom, KindSendmsg, KindRecvmsg:
+		return true
+	}
+	return false
 }
 
 // validateTCPSeq keeps the four tcp_sock fields (M4, decision #26) to

@@ -32,7 +32,8 @@
 // switch's root test (decision #53, task nq4); the exit drops its entries
 // again after it cleared the hint bit (task qu4); the thread exit forgets
 // the descriptor filter's verdict (iormesh_fd_filter_forget, fdfilter.c,
-// task gv4).
+// task gv4); exec and the process's exit send its sampled sums
+// (iormesh_sample_flush_pid, sample.c, decision #86).
 
 //+build ignore
 
@@ -427,6 +428,8 @@ int handle_sched_process_exec(struct trace_event_raw_sched_process_exec *ctx) {
     // closes its close-on-exec fds; its entry goes with the old program
     // (and maybe the old tid, de_thread). An untraced thread has none.
     iormesh_rw_forget(old_tid);
+    // And the process's sampled sums (sample.c), for the same reason.
+    iormesh_sample_flush_pid(pid, 0);
     ior_on_exec_tid_change(old_tid, tid, in_scope);
     if (!in_scope)
         iormesh_watch_exec(ctx, fname_off, pid, tid);
@@ -802,11 +805,15 @@ int handle_sched_process_exit(void *ctx) {
     // The thread's folded reads and writes, ahead of its exit record; the
     // entry dies with the thread. One lookup for an untraced thread.
     iormesh_rw_forget((__u32)ids);
+    // The process's sampled sums (sample.c), with its last thread.
+    if (in_scope && group_dead)
+        iormesh_sample_flush_pid(pid, 1);
     // The thread's Java mark (javamark.c): a recycled tid must not inherit
     // the natives this thread was inside.
     iormesh_java_mark_forget((__u32)ids);
     // The verdict of a filtered call the thread died in (fdfilter.c): a
-    // recycled tid must not inherit it. Pruned unless the run filters.
+    // recycled tid must not inherit it. Pruned unless the run filters or
+    // samples.
     iormesh_fd_filter_forget((__u32)ids);
     if (in_scope)
         ior_emit_process_exit(pid, tid, group_dead);

@@ -7,7 +7,7 @@
 // tcpseq.c added (task xe4); pidns.c added (M7, task 4f4); targethint.c
 // added (task 9f4); restart.c not included (task pf4); mmsg.c added (task
 // oh4); procstart.c added (task iq4); userop.c and activate.c added (task
-// kq4); fdfilter.c added (task gv4).
+// kq4); fdfilter.c added (task gv4); sample.c added (decision #86).
 
 #include "vmlinux.h"
 #include <bpf/bpf_core_read.h>
@@ -90,6 +90,12 @@
 // Address arguments and socket addresses of bind, connect, sendto, recvfrom
 // and AF_UNIX accepts (M2 step 7), sent by hooks of the generated handlers.
 #include "sockaddr.c"
+
+// Sampling of plain data calls on busy hosts (decision #86): the generated
+// handlers hold a call at its enter and sum it at its exit. After sock.c,
+// sockaddr.c and rwagg.c, whose walk, constants and owed enter it uses, and
+// before exec.c and userop.c, which send a process's sums.
+#include "sample.c"
 
 // Signals sent by or to traced processes, from signal_generate (M2 step 7).
 #include "signal.c"

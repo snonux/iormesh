@@ -155,7 +155,8 @@ func (c *Collector) add(src Source, ev *schema.Event) bool {
 		p.p.JavaEvents++
 		method = normalize.CausingMethod(*ev, c.methods[src.Session])
 	}
-	ok := c.thread(p, ev)
+	// Sampled sums hold many threads' calls and name none (decision #86).
+	ok := ev.Args.Unsampled != nil || c.thread(p, ev)
 	ok = c.method(p, method, ev.StreamBytes()) && ok
 	switch ev.Event {
 	case schema.KindExec:

@@ -32,9 +32,11 @@
 //   - lost-fork, lost-fork-brief: fork a child, print "forked pid=N" and
 //     exit; the child waits in ppoll until killed, or exits at once
 //     (lostfork.go, decision #57).
+//   - sample-load -dir D: a fixed number of small socket and file calls
+//     for the sampling's test (sampleload.go, decision #85).
 //
 // The gated roles (pid-target, pid-keeper, sock-races, port-owner,
-// lost-fork, lost-fork-brief) follow the Java
+// lost-fork, lost-fork-brief, sample-load) follow the Java
 // workload's harness protocol (workload Main.java): the PID is the first
 // stdout line, and nothing runs until $IORMESH_WORKLOAD_STARTUP_FILE
 // exists, so the tracer is attached before the first bracketed syscall.
@@ -118,17 +120,19 @@ func roles(dir string, pid, port int) map[string]func() error {
 		// lostfork.go, decision #57's end-to-end test.
 		"lost-fork":       func() error { return gated(func() error { return lostFork(false) }) },
 		"lost-fork-brief": func() error { return gated(func() error { return lostFork(true) }) },
+		"sample-load":     func() error { return gated(func() error { return sampleLoad(dir) }) },
 	}
 }
 
 func needsDir(role string) bool {
-	return role == "pid-target" || role == "pid-reuse" || role == "pid-squat" || role == "port-owner"
+	return role == "pid-target" || role == "pid-reuse" || role == "pid-squat" || role == "port-owner" ||
+		role == "sample-load"
 }
 
 func usage() {
 	fmt.Fprintln(os.Stderr, "usage: edgepeer pid-target -dir D | pid-keeper | "+
 		"pid-reuse -pid N -dir D | pid-squat -dir D | sock-races | port-owner -port P -dir D | mesh-node | "+
-		"lost-fork | lost-fork-brief")
+		"lost-fork | lost-fork-brief | sample-load -dir D")
 	os.Exit(2)
 }
 

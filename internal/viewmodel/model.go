@@ -134,6 +134,9 @@ type Health struct {
 	// AttachGap counts records a pattern-matched process produced before
 	// the tracer attached to it.
 	AttachGap uint64 `json:"attach_gap"`
+	// Summed counts the reads and writes known only by their totals, as
+	// the tracers were too busy to record each (decision #86). No loss.
+	Summed uint64 `json:"summed,omitempty"`
 	// RequestsCut counts the http events past MaxRequests, the oldest by
 	// completion, that no conversation was built from.
 	RequestsCut uint64 `json:"requests_cut"`
@@ -161,10 +164,12 @@ type Session struct {
 	HostID string `json:"host_id"`
 	ID     string `json:"id"`
 	// Segments and Events count what was merged of it.
-	Segments int       `json:"segments"`
-	Events   uint64    `json:"events"`
-	First    time.Time `json:"first"`
-	Last     time.Time `json:"last"`
+	Segments int    `json:"segments"`
+	Events   uint64 `json:"events"`
+	// Summed is Health.Summed for this session.
+	Summed uint64    `json:"summed,omitempty"`
+	First  time.Time `json:"first"`
+	Last   time.Time `json:"last"`
 	// End is the end event's reason; "" when no end was collected (the
 	// run is still going, or was cut short).
 	End string `json:"end"`
