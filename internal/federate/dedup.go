@@ -46,6 +46,7 @@ type procSpan struct {
 // dedupAcc gathers the spans while Merge reads the sources.
 type dedupAcc struct {
 	spans map[string]map[string]*procSpan // process node id → session → span
+	ids   processIDs
 }
 
 // add folds one record of session into its process's span.
@@ -53,7 +54,7 @@ func (d *dedupAcc) add(session string, ev *schema.Event) {
 	if ev.PID == 0 || agentRecord(ev) {
 		return
 	}
-	p := schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc)
+	p := d.ids.of(ev.HostID, ev.PID, ev.PIDInc)
 	if d.spans == nil {
 		d.spans = map[string]map[string]*procSpan{}
 	}
@@ -97,7 +98,7 @@ type rankedSpan struct {
 // Keep says whether session's record ev counts in the build: no session
 // ranked above it traced ev's process at ev's time.
 func (d *Dedup) Keep(session string, ev *schema.Event) bool {
-	if d == nil || ev.PID == 0 || agentRecord(ev) {
+	if d == nil || len(d.spans) == 0 || ev.PID == 0 || agentRecord(ev) {
 		return true
 	}
 	spans := d.spans[schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc)]

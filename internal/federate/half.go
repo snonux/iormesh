@@ -179,7 +179,7 @@ func (c *collector) add(ev *schema.Event) {
 	}
 	a.first = min(a.first, ev.WallNS)
 	if ev.PID != 0 {
-		a.procs[schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc)] = true
+		a.procs[c.dd.ids.of(ev.HostID, ev.PID, ev.PIDInc)] = true
 	}
 	a.timing.add(ev)
 	if udpDatagram(ev.Event) {

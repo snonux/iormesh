@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"regexp"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -114,16 +115,19 @@ func (n FileName) Base() string { return base(n.FQDN, n.Session, n.Start, n.Seq)
 // caller's check that the file is the segment its name and place say).
 func ReadEvents(ctx context.Context, path string, want func(Meta) error,
 	fn func(*schema.Event) error) (Meta, error) {
-	return readFile(ctx, path, ContentEvents, want, func(ev *schema.Event) error {
-		nilEmptyLists(ev)
-		if err := boundTimes(ev); err != nil {
-			return &rowError{fmt.Errorf("event seq %d: %w", ev.Seq, err)}
-		}
-		if err := ev.Validate(); err != nil {
-			return &rowError{fmt.Errorf("event seq %d: %w", ev.Seq, err)}
-		}
-		return fn(ev)
-	})
+	return readFile(ctx, path, ContentEvents, want, newEventReaders(runtime.GOMAXPROCS(0)), fn)
+}
+
+// vetEvent is ReadEvents' check of one decoded row.
+func vetEvent(ev *schema.Event) error {
+	err := boundTimes(ev)
+	if err == nil {
+		err = ev.Validate()
+	}
+	if err != nil {
+		return fmt.Errorf("event seq %d: %w", ev.Seq, err)
+	}
+	return nil
 }
 
 // boundTimes rejects an event whose clocks no tracer writes: boot_ns or
@@ -142,41 +146,12 @@ func boundTimes(ev *schema.Event) error {
 	return nil
 }
 
-// nilEmptyLists turns the empty lists parquet-go decodes a null LIST
-// column into back into absent ones. docs/schema.md: an absent list and
-// an empty one are the same record — but Validate checks presence
-// (args.argv only on exec and attach), so the reader hands out the
-// NDJSON reader's form, nil.
-func nilEmptyLists(ev *schema.Event) {
-	if len(ev.Args.Argv) == 0 {
-		ev.Args.Argv = nil
-	}
-	if ev.Java != nil && len(ev.Java.Stack) == 0 {
-		ev.Java.Stack = nil
-	}
-	if ev.HTTP != nil {
-		if len(ev.HTTP.ReqHeaders) == 0 {
-			ev.HTTP.ReqHeaders = nil
-		}
-		if len(ev.HTTP.RespHeaders) == 0 {
-			ev.HTTP.RespHeaders = nil
-		}
-	}
-	if ev.DNS != nil && len(ev.DNS.Addrs) == 0 {
-		ev.DNS.Addrs = nil
-	}
-	// A default session names no families (schema.Session.Families).
-	if ev.Session != nil && len(ev.Session.Families) == 0 {
-		ev.Session.Families = nil
-	}
-}
-
 // ReadTable streams a table file (methods, threads, classes, stacks)
 // into fn, which borrows each row for the call; table names the content
 // the footer must declare. Rows are not validated here: each table type
 // has its own Validate, which the caller applies when it keeps a row.
 func ReadTable[T any](ctx context.Context, path, table string, fn func(*T) error) (Meta, error) {
-	return readFile(ctx, path, table, nil, fn)
+	return readFile(ctx, path, table, nil, newTableReader[T], fn)
 }
 
 // Summary is what CheckEvents (or CheckMethods) learned of a file.
@@ -196,7 +171,7 @@ type Summary struct {
 // CheckMethods passed in a memory-capped child (task pb4).
 func ReadMethods(ctx context.Context, path string, want func(Meta) error,
 	fn func(*schema.Method) error) (Meta, error) {
-	return readFile(ctx, path, TableMethods, want, func(m *schema.Method) error {
+	return readFile(ctx, path, TableMethods, want, newTableReader[schema.Method], func(m *schema.Method) error {
 		if err := m.Validate(); err != nil {
 			return &rowError{fmt.Errorf("method row: %w", err)}
 		}
@@ -222,10 +197,12 @@ func CheckMethods(ctx context.Context, path string, want func(Meta) error) (Summ
 // summarizes it: the footer, the one host id its events carry (a file
 // with events of two hosts, or with none, is an error — it cannot be
 // placed) and the event count. It is the check the controller runs on
-// every collected segment before reading it for real.
+// every collected segment before reading it for real, several files at
+// once in a process of little memory each, so it decodes on one
+// goroutine.
 func CheckEvents(ctx context.Context, path string, want func(Meta) error) (Summary, error) {
 	var s Summary
-	m, err := ReadEvents(ctx, path, want, func(ev *schema.Event) error {
+	m, err := readFile(ctx, path, ContentEvents, want, newEventReaders(1), func(ev *schema.Event) error {
 		switch {
 		case s.Events == 0:
 			s.HostID = ev.HostID
@@ -271,7 +248,7 @@ func (e *rowError) Unwrap() error { return e.err }
 // want (nil: anything), and streams its rows into fn in batches of
 // readBatch. The footer is parsed once, here.
 func readFile[T any](ctx context.Context, path, content string, want func(Meta) error,
-	fn func(*T) error) (Meta, error) {
+	open func(*parquetgo.File) ([]rowReader[T], error), fn func(*T) error) (Meta, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return Meta{}, fmt.Errorf("segment: %w", err)
@@ -291,7 +268,11 @@ func readFile[T any](ctx context.Context, path, content string, want func(Meta) 
 	if err != nil {
 		return Meta{}, fmt.Errorf("segment: %s: %w", path, err)
 	}
-	err = streamRows(ctx, pf, fn)
+	readers, err := open(pf)
+	if err != nil {
+		return m, fmt.Errorf("segment: %s: %w", path, err)
+	}
+	err = streamRows(ctx, readers, fn)
 	var re *rowError
 	if errors.As(err, &re) {
 		return m, fmt.Errorf("segment: %s: %w", path, re.err)
@@ -368,87 +349,6 @@ func checkBounds(f io.ReaderAt, size int64) error {
 			int64(MaxFooterSize))
 	}
 	return nil
-}
-
-// batch is one read's rows, and the error that ended the reading (io.EOF
-// at the end of the file): the rows before it are good.
-type batch[T any] struct {
-	rows []T // readBatch long, lent out again once fn saw the first n
-	n    int
-	err  error
-}
-
-// streamRows decodes pf's rows in batches and hands them to fn, in order.
-// A goroutine of its own decodes the next batch while fn works on this
-// one: decoding is most of a pass over a segment, and a build makes
-// several. Two batches go round, so the rows held stay as few as one
-// batch more than without it. fn runs on the caller's goroutine, and the
-// decoder has ended when streamRows returns, so the caller may close the
-// file.
-func streamRows[T any](ctx context.Context, pf *parquetgo.File, fn func(*T) error) (err error) {
-	defer func() { // fn checks what a server wrote: see decodeRows
-		if p := recover(); p != nil {
-			err = &rowError{fmt.Errorf("unreadable: %v", p)}
-		}
-	}()
-	free, full := make(chan []T, 2), make(chan batch[T], 2)
-	free <- make([]T, readBatch)
-	free <- make([]T, readBatch)
-	go func() {
-		defer close(full)
-		decodeRows(pf, free, full)
-	}()
-	defer func() {
-		close(free) // ends a decoder that would decode on
-		for range full {
-		}
-	}()
-	for b := range full {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		for i := range b.n {
-			if err := fn(&b.rows[i]); err != nil {
-				return err
-			}
-		}
-		switch {
-		case errors.Is(b.err, io.EOF):
-			return nil
-		case b.err != nil:
-			return &rowError{b.err}
-		}
-		free <- b.rows
-	}
-	return nil // not reached: the decoder's last batch has an error
-}
-
-// decodeRows fills the batches of free with pf's rows and sends each to
-// full, until the file ends, a read fails or free is closed; full has room
-// for every batch there is, so it never blocks there. parquet-go's reader
-// panics on some damaged pages instead of returning an error; a segment
-// on the controller came over the network from a server, so damage is an
-// input error, never a reason to crash the build — the panic becomes the
-// last batch's error, which names the file.
-func decodeRows[T any](pf *parquetgo.File, free <-chan []T, full chan<- batch[T]) {
-	defer func() {
-		if p := recover(); p != nil {
-			full <- batch[T]{err: fmt.Errorf("unreadable: %v", p)}
-		}
-	}()
-	r := parquetgo.NewGenericReader[T](pf)
-	defer func() { _ = r.Close() }() // releases buffers; reading is done
-	for rows := range free {
-		// Zeroed per batch: the decoder writes only the columns a row
-		// has, and a nil pointer from the previous row must not survive
-		// as a set field.
-		clear(rows)
-		n, err := r.Read(rows)
-		full <- batch[T]{rows: rows, n: n, err: err}
-		if err != nil {
-			return
-		}
-	}
 }
 
 // metaOf reads the footer metadata Writer.meta wrote and checks the
