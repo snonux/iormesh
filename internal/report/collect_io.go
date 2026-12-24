@@ -141,7 +141,9 @@ func (c *Collector) request(p *procAcc, a *connAcc, ev *schema.Event) {
 // (collect_fd.go); the reads, writes and close of each follow it; a path
 // op that changes the file system is recorded as an op of the path it
 // changed (changedPath), never of the directory whose fd it is relative
-// to. Other events are no file's.
+// to, and a rename as one of both its paths. Other events are no file's.
+// False when the cap leaves no room for a file or fd of ev, also when only
+// a rename's new path finds none: Add counts such an event as untracked.
 func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 	switch {
 	case isOpen(ev.Event):
@@ -164,17 +166,19 @@ func (c *Collector) file(p *procAcc, ev *schema.Event, method string) bool {
 	if f == nil {
 		return false
 	}
+	f.method(method)
 	newPath := ev.Args.NewPath
 	if newPath != nil && isRename(ev.Event) {
 		f.op("rename -> "+*newPath, ev)
-		if g := c.fileFor(p, *newPath); g != nil {
-			g.op("renamed from "+*path, ev)
-			g.method(method)
+		g := c.fileFor(p, *newPath)
+		if g == nil {
+			return false // the old path keeps its half of the rename
 		}
+		g.op("renamed from "+*path, ev)
+		g.method(method)
 	} else {
 		f.op(ev.Event, ev)
 	}
-	f.method(method)
 	return true
 }
 

@@ -1,6 +1,8 @@
 package report
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"git.buetow.org/iormesh/internal/schema"
@@ -89,6 +91,33 @@ func TestUntrackedCountsEventsOnce(t *testing.T) {
 	for limit := 1; limit < 12; limit++ {
 		if r := Build(collect(tr, limit), meshInput()); r.Untracked == 0 || r.Untracked > uint64(len(tr.events)) {
 			t.Errorf("limit %d: %d untracked of %d events", limit, r.Untracked, len(tr.events))
+		}
+	}
+}
+
+// TestRenamePastTheCapIsUntracked (task qj5): a rename is an op of both
+// its paths. When the cap leaves no room for the new one, or for either,
+// it is one untracked event, so the rollup says it is partial; the old
+// path keeps its op and causing method. When both fit, nothing is
+// untracked.
+func TestRenamePastTheCapIsUntracked(t *testing.T) {
+	tr := &trace{host: "h1"}
+	tr.add(60, 60, schema.KindRename, schema.NoFD, 0, "", schema.Args{Path: ptr("/srv/a"), NewPath: ptr("/srv/b")},
+		&schema.Java{Thread: "main", Stack: []uint64{1}})
+	from := "/srv/a: rename -> /srv/b by shop.DataStore#save"
+	to := "/srv/b: renamed from /srv/a by shop.DataStore#save"
+	for _, tc := range []struct {
+		limit     int // the process, its thread and the method take three
+		files     []string
+		untracked uint64
+	}{{3, nil, 1}, {4, []string{from}, 1}, {5, []string{from, to}, 0}} {
+		r := Build(collect(tr, tc.limit), Input{})
+		var files []string
+		for _, f := range r.Processes[0].Files {
+			files = append(files, f.Path+": "+strings.Join(f.Ops, ", ")+" by "+strings.Join(f.Methods, ", "))
+		}
+		if !slices.Equal(files, tc.files) || r.Untracked != tc.untracked {
+			t.Errorf("limit %d: files %q, %d untracked; want %q, %d", tc.limit, files, r.Untracked, tc.files, tc.untracked)
 		}
 	}
 }
