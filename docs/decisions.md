@@ -74,7 +74,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #84.
+next free number is #85.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -234,3 +234,5 @@ next free number is #84.
   once](decisions/decided/controller-use.md) — decided
 - **#83** [Help comes in three
   sizes](decisions/decided/controller-use.md) — decided
+- **#84** [The terminal UI's keys are
+  vi's](decisions/decided/controller-use.md) — decided

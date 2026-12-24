@@ -2,7 +2,7 @@
 
 Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
 
-What a person at `iormeshctl` types and reads. All four come from one
+What a person at `iormeshctl` types and reads. #80 to #83 come from one
 exercise on 2026-12-23: a shop of eight services (nginx, two JVMs, two
 Python services, PostgreSQL, Redis, a load generator) on five Rocky 9.9
 machines, registered, deployed, traced and read as an operator would.
@@ -97,3 +97,19 @@ machines, registered, deployed, traced and read as an operator would.
   With it `add -java` adds the `-spool` and `-agent` of a Java project.
   A deployed session may use only one path for each, so typing them
   could only go wrong. The entry stores them spelled out.
+
+- **#84 The terminal UI's keys are vi's.** Only `j`, `k`, `g` and `G`
+  were, and the footer named the arrows alone. Now the footer names the
+  vi keys, and the arrows, `⏎` and `esc` work beside them. The keys are
+  listed in [the terminal UI](../../visualization/renderers.md#keys).
+  - *`l` opens and `h` goes back.* The screens are a walk from the mesh
+    down to a step, so left and right are up and down that walk, as in
+    vi-like file managers. `h` therefore no longer shows the health
+    screen; `7` does.
+  - *No counts.* `1`–`7` pick a screen, which is used far more often
+    than `5j`. A row is reached by its number with `:N` instead: on the
+    sequence screen that is the step's number.
+  - *`g` jumps at once*, as before, so vi's `gg` works too, and nothing
+    waits for a second key but `ctrl+w`.
+  - *`/` still filters.* The rows left are the matches, so `n` and `N`
+    walk those, around the ends as vi does.

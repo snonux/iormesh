@@ -2,40 +2,57 @@ package tui
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 
+	"git.buetow.org/iormesh/internal/termsafe"
 	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
-// Keys (docs/visualization.md "The terminal UI"): ↑↓/jk move, pgup/pgdn
-// page, g/G or home/end jump, ⏎ opens, esc goes back, tab moves the
-// focus between the list and the detail (which then scrolls), / filters
-// the rows, 1–7 pick a screen (s the sequence, h health), ? help, q
-// quits.
+// Keys (docs/visualization.md "The terminal UI", decision #84): vi's,
+// with the arrows, ⏎ and esc beside them. j/k move, l opens and h goes
+// back, g/G jump, H/M/L pick a visible row, ctrl+d/u and ctrl+f/b page,
+// / filters the rows and n/N walk them, : takes a row number or q. tab
+// and ctrl+w move the focus between the list and the detail (which then
+// scrolls), 1–7 pick a screen (s the sequence), ? help, q quits.
 
 // bigJump is "to the end": clamp cuts it to the last row or line.
 const bigJump = 1 << 30
 
-// handleKey applies one key press.
+// handleKey applies one key press: to the filter or command line being
+// typed, to the open help, to a ctrl+w waiting for its second key, else
+// to the screen.
 func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	key := k.String()
+	if key == "ctrl+[" { // esc, where the terminal tells the two apart
+		key = "esc"
+	}
 	m.note = "" // a note answers the key before; the next key clears it
-	if key == "ctrl+c" {
+	switch {
+	case key == "ctrl+c":
 		return tea.Quit
-	}
-	if m.filtering {
+	case m.filtering:
 		m.filterKey(key, k.Text)
-		return nil
-	}
-	if m.help { // any key closes the help; q still quits
+	case m.commanding:
+		return m.commandKey(key, k.Text)
+	case m.help: // any key closes the help; q still quits
 		m.help = false
 		if key == "q" {
 			return tea.Quit
 		}
-		return nil
+	case m.window:
+		m.windowKey(key)
+	default:
+		return m.screenKey(key)
 	}
+	return nil
+}
+
+// screenKey applies a key to the current screen.
+func (m *Model) screenKey(key string) tea.Cmd {
 	switch key {
 	case "q":
 		return tea.Quit
@@ -43,16 +60,22 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		m.help = true
 	case "tab":
 		m.detailFocus = !m.detailFocus
-	case "enter":
+	case "ctrl+w":
+		m.window = true
+	case "enter", "l", "right":
 		m.open()
-	case "esc", "backspace":
+	case "esc", "backspace", "h", "left":
 		m.goBack()
 	case "/":
 		m.filtering = m.cur != scrHealth
+	case ":":
+		m.commanding, m.command = true, ""
+	case "n":
+		m.nextMatch(1)
+	case "N":
+		m.nextMatch(-1)
 	case "s":
 		m.sequenceKey()
-	case "h":
-		m.switchTo(scrHealth)
 	case "1", "2", "3", "4", "5", "6", "7":
 		m.switchTo(screen(key[0] - '1'))
 	default:
@@ -61,8 +84,7 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// filterKey edits the current screen's filter: typed text appends, ⌫
-// deletes a rune, ⏎ keeps the filter, esc drops it.
+// filterKey edits the current screen's filter: ⏎ keeps it, esc drops it.
 func (m *Model) filterKey(key, text string) {
 	p := &m.panes[m.cur]
 	switch key {
@@ -70,41 +92,170 @@ func (m *Model) filterKey(key, text string) {
 		m.filtering = false
 	case "esc":
 		m.filtering, p.filter = false, ""
-	case "backspace":
-		_, n := utf8.DecodeLastRuneInString(p.filter)
-		p.filter = p.filter[:len(p.filter)-n]
 	default:
-		p.filter += text // empty for a special key
+		p.filter = editLine(p.filter, key, text)
 	}
 	p.cursor, p.offset, p.scroll = 0, 0, 0
 }
 
-// move moves the cursor, or scrolls the detail when it has the focus
-// (health is all detail).
-func (m *Model) move(key string) {
-	p := &m.panes[m.cur]
-	target := &p.cursor
-	if m.detailFocus || m.cur == scrHealth {
-		target = &p.scroll
+// commandKey edits the : line: ⏎ runs it, esc drops it, as does ⌫ on an
+// empty one.
+func (m *Model) commandKey(key, text string) tea.Cmd {
+	switch {
+	case key == "enter":
+		m.commanding = false
+		return m.runCommand(strings.TrimSpace(m.command))
+	case key == "esc", key == "backspace" && m.command == "":
+		m.commanding = false
+	default:
+		m.command = editLine(m.command, key, text)
 	}
-	page := max(1, m.bodyHeight()/2)
-	before := p.cursor
+	return nil
+}
+
+// runCommand runs what was typed after the colon: a row number (a line
+// of the detail when it has the focus), $ for the last, or a way to
+// quit. Anything else is named in the footer.
+func (m *Model) runCommand(c string) tea.Cmd {
+	switch c {
+	case "":
+	case "q", "q!", "qa", "qa!", "quit":
+		return tea.Quit
+	case "h", "help":
+		m.help = true
+	case "$":
+		m.moveTo(bigJump)
+	default:
+		n, err := strconv.Atoi(c)
+		if err != nil {
+			m.note = "not a command: :" + termsafe.String(c) + " (a row number, $, q or help)"
+			return nil
+		}
+		m.moveTo(n - 1)
+	}
+	return nil
+}
+
+// editLine applies one key to a line being typed: text appends, ⌫
+// deletes a rune, ctrl+w a word and ctrl+u the line.
+func editLine(line, key, text string) string {
+	switch key {
+	case "backspace", "ctrl+h":
+		_, n := utf8.DecodeLastRuneInString(line)
+		return line[:len(line)-n]
+	case "ctrl+w":
+		line = strings.TrimRight(line, " ")
+		return line[:strings.LastIndex(line, " ")+1]
+	case "ctrl+u":
+		return ""
+	}
+	return line + text // empty for a special key
+}
+
+// windowKey is the key after ctrl+w: the list is left of the detail, or
+// above it, so h and k focus the list, l and j the detail, and w the
+// other one. Any other key only ends the wait.
+func (m *Model) windowKey(key string) {
+	m.window = false
+	switch key {
+	case "h", "k", "left", "up":
+		m.detailFocus = false
+	case "l", "j", "right", "down":
+		m.detailFocus = true
+	case "w", "ctrl+w":
+		m.detailFocus = !m.detailFocus
+	}
+}
+
+// onDetail reports whether the movement keys scroll the detail: it has
+// the focus, or the screen is all detail (health).
+func (m *Model) onDetail() bool { return m.detailFocus || m.cur == scrHealth }
+
+// position is where the focused pane stands: the list's cursor or the
+// detail's scroll.
+func (m *Model) position() int {
+	if m.onDetail() {
+		return m.panes[m.cur].scroll
+	}
+	return m.panes[m.cur].cursor
+}
+
+// moveTo puts the focused pane at i, cut to its rows or lines by clamp.
+func (m *Model) moveTo(i int) {
+	if m.onDetail() {
+		m.panes[m.cur].scroll = i
+		return
+	}
+	m.selectRow(i)
+}
+
+// selectRow moves the list's cursor; a new row's detail starts at its
+// top.
+func (m *Model) selectRow(i int) {
+	p := &m.panes[m.cur]
+	if i != p.cursor {
+		p.cursor, p.scroll = i, 0
+	}
+}
+
+// move moves the cursor, or scrolls the detail when it has the focus.
+func (m *Model) move(key string) {
+	at, page, seen := m.position(), max(1, m.bodyHeight()/2), m.visible()
 	switch key {
 	case "up", "k":
-		*target--
+		m.moveTo(at - 1)
 	case "down", "j":
-		*target++
+		m.moveTo(at + 1)
 	case "pgup":
-		*target -= page
+		m.moveTo(at - page)
 	case "pgdown", "space":
-		*target += page
-	case "home", "g":
-		*target = 0
+		m.moveTo(at + page)
+	case "ctrl+u":
+		m.moveTo(at - max(1, seen/2))
+	case "ctrl+d":
+		m.moveTo(at + max(1, seen/2))
+	case "ctrl+b": // vi keeps two lines of the page before in sight
+		m.moveTo(at - max(1, seen-2))
+	case "ctrl+f":
+		m.moveTo(at + max(1, seen-2))
+	case "home", "g": // the second g of vi's gg changes nothing
+		m.moveTo(0)
 	case "end", "G":
-		*target = bigJump
+		m.moveTo(bigJump)
+	case "H", "M", "L":
+		m.moveInView(key)
 	}
-	if p.cursor != before {
-		p.scroll = 0 // a new row's detail starts at its top
+}
+
+// moveInView moves the cursor to the first, middle or last row in view.
+// The detail has no cursor to move.
+func (m *Model) moveInView(key string) {
+	if m.onDetail() {
+		return
+	}
+	first := m.panes[m.cur].offset
+	last := max(first, min(first+m.visible(), len(m.listing(m.cur).rows))-1)
+	switch key {
+	case "H":
+		m.selectRow(first)
+	case "M":
+		m.selectRow((first + last) / 2)
+	case "L":
+		m.selectRow(last)
+	}
+}
+
+// nextMatch moves the list's cursor by d among the rows the filter kept,
+// around the ends as vi's search does, also while the detail has the
+// focus.
+func (m *Model) nextMatch(d int) {
+	p := m.panes[m.cur]
+	if p.filter == "" {
+		m.note = "no filter to walk: / sets one"
+		return
+	}
+	if n := len(m.listing(m.cur).rows); n > 0 {
+		m.selectRow((p.cursor + d + n) % n)
 	}
 }
 

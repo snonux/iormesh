@@ -27,7 +27,7 @@ iormesh · shop · 2025-11-20 12:00:00 – 12:01:00 UTC · 3 services · 2 edges
                                                                 │                                                                                               
                                                                 │                                                                                               
                                                                 │                                                                                               
-↑↓ move · ⏎ open · esc back · tab detail · / filter · 1-7 screens · ? help · q quit                                                                             
+jk move · l open · h back · tab pane · / filter · 1-7 screens · ? help · q quit                                                                                 
 ----
 iormesh · shop · 2025-11-20 12:00:00 – 12:01:00 UTC · 3 services · 2 edges · 2 routed · 2 conversations                                                         
  1 services  2 edges  3 conversations  4 sequence  5 threads  6 processes  7 health                                                                             
@@ -58,4 +58,4 @@ iormesh · shop · 2025-11-20 12:00:00 – 12:01:00 UTC · 3 services · 2 edges
                                                                 │                                                                                               
                                                                 │                                                                                               
                                                                 │                                                                                               
-↑↓ move · ⏎ open · esc back · tab detail · / filter · 1-7 screens · ? help · q quit                                                                             
+jk move · l open · h back · tab pane · / filter · 1-7 screens · ? help · q quit                                                                                 
