@@ -257,7 +257,9 @@ func (c *Correlator) handleFile(rec any) bool {
 	case *types.OpenEvent:
 		c.enterOpen(r)
 	case *types.OpenNameFixupEvent:
-		c.fixupName(r)
+		c.fixupName(r.Tid, r.TraceId, r.Slot, r.Filename[:])
+	case *types.LongNameFixupEvent:
+		c.fixupName(r.Tid, r.TraceId, r.Slot, r.Filename[:])
 	case *types.FdEvent:
 		c.enterFd(r)
 	case *types.PathEvent:

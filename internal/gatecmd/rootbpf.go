@@ -124,6 +124,7 @@ func RootBPFTests() []string {
 		"TestEl9RecordLayout",
 		"TestDispatchSeesSeveralKinds",
 		"TestRenameReflected",
+		"TestLongPathsAreWhole",
 		"TestMsgCallsTCP",
 		"TestMsgCallsUDP",
 		"TestMsgCallsPeers",

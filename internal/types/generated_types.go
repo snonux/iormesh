@@ -162,6 +162,7 @@ const TCP_SEQ_EVENT = 77
 const MMSG_EVENT = 78
 const ACTIVATION_EVENT = 79
 const REFUSAL_EVENT = 80
+const LONG_NAME_FIXUP_EVENT = 81
 const UNCLASSIFIED = 0
 const READ_CLASSIFIED = 1
 const WRITE_CLASSIFIED = 2
@@ -169,6 +170,7 @@ const TRANSFER_CLASSIFIED = 3
 const PATH_READ_OK = 0
 const PATH_READ_NULL = 1
 const PATH_READ_FAILED = 2
+const PATH_READ_CUT = 3
 const PATH_TARGET_REQUIRED = 0
 const PATH_TARGET_SKIPPED = 1
 const PATH_TARGET_UNKNOWN = 2
@@ -190,6 +192,7 @@ const POLL_TIMEOUT_INFINITE_NS = -1
 const POLL_TIMEOUT_UNKNOWN_NS = -2
 const OPEN_NAME_FIXUP_SLOT_FIRST = 0
 const OPEN_NAME_FIXUP_SLOT_SECOND = 1
+const MAX_PATH_LENGTH = 4096
 const IOR_MAX_HANDLE_SZ = 128
 const FILE_HANDLE_NONE = 0
 const FILE_HANDLE_OK = 1
@@ -1103,6 +1106,68 @@ func (o *OpenNameFixupEvent) Bytes() ([]byte, error) {
 
 func (o *OpenNameFixupEvent) Recycle() {
 	poolOfOpenNameFixupEvents.Put(o)
+}
+
+type LongNameFixupEvent struct {
+	EventType EventType
+	TraceId   TraceId
+	Tid       uint32
+	Slot      uint32
+	Filename  [MAX_PATH_LENGTH]byte
+}
+
+func (l LongNameFixupEvent) String() string {
+	return fmt.Sprintf("EventType:%v TraceId:%v Tid:%v Slot:%v Filename:%v", l.EventType, l.TraceId, l.Tid, l.Slot, StringValue(l.Filename[:]))
+}
+
+func (l LongNameFixupEvent) Equals(other any) bool {
+	otherConcrete, ok := other.(*LongNameFixupEvent)
+	if !ok {
+		return false
+	}
+	return l.EventType == otherConcrete.EventType && l.TraceId == otherConcrete.TraceId && l.Tid == otherConcrete.Tid && l.Slot == otherConcrete.Slot && l.Filename == otherConcrete.Filename
+}
+
+func (l *LongNameFixupEvent) GetEventType() EventType {
+	return l.EventType
+}
+
+func (l *LongNameFixupEvent) GetTraceId() TraceId {
+	return l.TraceId
+}
+
+func (l *LongNameFixupEvent) GetTid() uint32 {
+	return l.Tid
+}
+
+var poolOfLongNameFixupEvents = sync.Pool{
+	New: func() any { return &LongNameFixupEvent{} },
+}
+
+func NewLongNameFixupEvent(raw []byte) *LongNameFixupEvent {
+	if len(raw) < 4112 {
+		return nil
+	}
+	l := poolOfLongNameFixupEvents.Get().(*LongNameFixupEvent)
+	l.EventType = EventType(binary.LittleEndian.Uint32(raw[0:]))
+	l.TraceId = TraceId(binary.LittleEndian.Uint32(raw[4:]))
+	l.Tid = binary.LittleEndian.Uint32(raw[8:])
+	l.Slot = binary.LittleEndian.Uint32(raw[12:])
+	copy(l.Filename[:], raw[16:4112])
+	return l
+}
+
+func (l *LongNameFixupEvent) Bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	err := binary.Write(buf, binary.LittleEndian, l)
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (l *LongNameFixupEvent) Recycle() {
+	poolOfLongNameFixupEvents.Put(l)
 }
 
 type ExecEvent struct {

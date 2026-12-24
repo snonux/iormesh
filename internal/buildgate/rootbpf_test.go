@@ -42,6 +42,7 @@ var rootBPFTestFiles = []string{"internal/sock_root_test.go", "internal/sockseq_
 	"internal/pidnsconnect_root_test.go", "internal/badfd_root_test.go",
 	"internal/sockclose_root_test.go", "internal/sockfinal_root_test.go",
 	"internal/btf_root_test.go", "internal/rename_root_test.go",
+	"internal/longpath_root_test.go",
 	"internal/msgcalls_root_test.go", "internal/peek_root_test.go",
 	"internal/preopen_root_test.go", "internal/drainmark_root_test.go",
 	"internal/startstamp_root_test.go", "internal/forkclass_root_test.go",

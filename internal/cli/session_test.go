@@ -499,3 +499,17 @@ func TestCutArgvCompletion(t *testing.T) {
 		})
 	}
 }
+
+// TestExecInfoLongExe: an executable's path that fills the exec record's
+// field may be cut, so the exec goes without one; the longest that surely
+// fits is kept.
+func TestExecInfoLongExe(t *testing.T) {
+	fits := "/" + strings.Repeat("x", types.MAX_FILENAME_LENGTH-3)
+	for exe, want := range map[string]string{fits: fits, fits + "y": ""} {
+		ev := &types.ExecArgvEvent{EventType: types.EXEC_ARGV_EVENT, Pid: 7, Tid: 7}
+		copy(ev.Exe[:len(ev.Exe)-1], exe)
+		if got := execInfo(ev, nil, false).Exe; got != want {
+			t.Errorf("exe of %d bytes: %q, want %q", len(exe), got, want)
+		}
+	}
+}

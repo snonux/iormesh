@@ -123,6 +123,9 @@ func addControlDecoders(d map[types.EventType]decoder) {
 	// (task pf4). The entry stays so the table matches ior's.
 	d[types.SYSCALL_RESTART_EVENT] = typed(types.NewSyscallRestartEventFast)
 	d[types.OPEN_NAME_FIXUP_EVENT] = typed(types.NewOpenNameFixupEventFast)
+	// A path the enter record could hold only the head of; rare, so the
+	// reflective decoder does.
+	d[types.LONG_NAME_FIXUP_EVENT] = typed(types.NewLongNameFixupEvent)
 	d[types.FILE_HANDLE_EVENT] = typed(types.NewFileHandleEventFast)
 	d[types.RING_FDS_EVENT] = typed(types.NewRingFdsEventFast)
 	d[types.EXEC_ARGV_EVENT] = typed(types.NewExecArgvEvent)

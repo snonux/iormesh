@@ -146,8 +146,8 @@ func TestStringValueStopsAtTheFirstNUL(t *testing.T) {
 // generated_types.go.
 func stringBearingEvents() []fmt.Stringer {
 	return []fmt.Stringer{
-		&OpenEvent{}, &OpenNameFixupEvent{}, &ExecEvent{}, &NameEvent{}, &PathEvent{},
-		&FdPathEvent{}, &EventfdEvent{}, &EventfdNameEvent{}, &TwoFdEvent{},
+		&OpenEvent{}, &OpenNameFixupEvent{}, &LongNameFixupEvent{}, &ExecEvent{},
+		&NameEvent{}, &PathEvent{}, &FdPathEvent{}, &EventfdEvent{}, &EventfdNameEvent{}, &TwoFdEvent{},
 		&TwoFdNamesEvent{}, &ProcessExecEvent{}, &TaskNewtaskEvent{}, &TaskRenameEvent{},
 		&FdEvent{}, &FdNameEvent{}, &ExecArgvEvent{}, &SockAddrEvent{},
 	}

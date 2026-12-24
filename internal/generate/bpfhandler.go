@@ -8,7 +8,9 @@
 // raw_syscalls record they are tail-called with (handlerCtxStruct, task lb4);
 // renderSyscallHook's comment no longer cites restart.c (task pf4); the plain
 // exit hook is rendered by renderPlainExitHook (fdfilter.go), which puts the
-// descriptor filter's verdict ahead of the clock read (task xv4).
+// descriptor filter's verdict ahead of the clock read (task xv4); a path that
+// the exit can recover is captured between filter.c's iormesh_path_begin and
+// _end (writePathCapture).
 
 package generate
 
@@ -1017,9 +1019,16 @@ func writeRecoverableFilenameCapture(b *strings.Builder, argIdx int) {
 
 // writePathCapture emits the shared three-state capture. The stash goes after
 // the terminator and inside the failure branch only, so the extra map lookup
-// stays off the hot path. cast is the spelling of the pointer cast, which the
-// committed artifact and its tests pin per kind.
+// stays off the hot path. A recoverable path has a fourth state: one that fills
+// its field may be cut, which iormesh_path_begin and _end (filter.c) find out
+// around the capture, so that the exit sends it whole. cast is the spelling
+// of the pointer cast, which the committed artifact and its tests pin per
+// kind.
 func writePathCapture(b *strings.Builder, eventField, statusField string, argIdx int, cast, stashFn string) {
+	if stashFn != "" {
+		fmt.Fprintf(b, "    __u64 %s_ptr = iormesh_path_begin(ev->%s, ctx->args[%d]);\n",
+			eventField, eventField, argIdx)
+	}
 	fmt.Fprintf(b, "    if (ctx->args[%d] == 0) {\n", argIdx)
 	writeStringTerminator(b, "        ", eventField)
 	fmt.Fprintf(b, "        ev->%s = PATH_READ_NULL;\n", statusField)
@@ -1033,6 +1042,19 @@ func writePathCapture(b *strings.Builder, eventField, statusField string, argIdx
 	}
 	b.WriteString("        }\n")
 	b.WriteString("    }\n")
+	if stashFn != "" {
+		fmt.Fprintf(b, "    %s(tid, ev->%s, &ev->%s, %s_ptr);\n",
+			cutPathHook(stashFn), eventField, statusField, eventField)
+	}
+}
+
+// cutPathHook is the filter.c helper that stashes a path too long for its
+// field, for the slot stashFn stashes a faulted one in.
+func cutPathHook(stashFn string) string {
+	if stashFn == "ior_stash_pending_filename2" {
+		return "iormesh_path_end2"
+	}
+	return "iormesh_path_end"
 }
 
 // writeStringTerminator empties a ring-buffer string field by writing only its

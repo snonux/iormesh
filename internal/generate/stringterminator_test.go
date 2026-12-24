@@ -44,7 +44,7 @@ var structsWithComm = map[string]bool{"open_event": true, "exec_event": true}
 // handWrittenStringStructs are the structs with a string field that only
 // hand-written BPF code fills; TestHandWrittenBPFStringCapturesNeedNoMemset
 // covers them, and fdname_harness_test.go the name of fd_name_event.
-var handWrittenStringStructs = map[string]bool{"open_name_fixup_event": true, "process_exec_event": true, "task_newtask_event": true, "task_rename_event": true, "fd_name_event": true, "exec_argv_event": true, "sock_addr_event": true}
+var handWrittenStringStructs = map[string]bool{"open_name_fixup_event": true, "long_name_fixup_event": true, "process_exec_event": true, "task_newtask_event": true, "task_rename_event": true, "fd_name_event": true, "exec_argv_event": true, "sock_addr_event": true}
 
 var handlerStructRE = regexp.MustCompile(`(?m)^/// \S+ is a struct (\w+)`)
 
@@ -257,7 +257,7 @@ func TestStringFieldListsMatchTypesH(t *testing.T) {
 }
 
 // TestHandWrittenBPFStringCapturesNeedNoMemset pins the same rule for the
-// hand-written string captures: the open-name fixup record is submitted only
+// hand-written string captures: the name fixup records are submitted only
 // after a successful (hence terminated) read, sched_process_exec's comm is
 // written in full by bpf_get_current_comm, and so is task_newtask's (the creator's
 // context holds the name the child inherits). task_newtask deliberately does not
@@ -275,17 +275,23 @@ func TestHandWrittenBPFStringCapturesNeedNoMemset(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read filter.c: %v", err)
 	}
-	fixup := regexp.MustCompile(`(?s)static __always_inline void ior_emit_name_fixup\(.*?\n\}\n`).FindString(filterC)
-	if fixup == "" {
-		t.Fatal("ior_emit_name_fixup not found in filter.c")
-	}
-	if strings.Contains(fixup, "__builtin_memset") {
-		t.Error("ior_emit_name_fixup memsets its filename")
-	}
-	failedReadDiscards := "    if (bpf_probe_read_user_str(ev->filename, sizeof(ev->filename), (void *)filename_ptr) < 0) {\n" +
-		"        bpf_ringbuf_discard(ev, 0);\n        return;\n    }\n"
-	if !strings.Contains(fixup, failedReadDiscards) {
-		t.Error("ior_emit_name_fixup must discard a record whose read failed; only a successful read is terminated")
+	discards := "        bpf_ringbuf_discard(ev, 0);\n        return;\n    }\n"
+	for name, failedReadDiscards := range map[string]string{
+		"ior_emit_name_fixup": "    len = bpf_probe_read_user_str(ev->filename, sizeof(ev->filename), (void *)filename_ptr);\n" +
+			"    if (len < 0) {\n" + discards,
+		"ior_emit_long_name_fixup": "    if (bpf_probe_read_user_str(ev->filename, sizeof(ev->filename), (void *)filename_ptr) < 0) {\n" +
+			discards,
+	} {
+		fixup := regexp.MustCompile(`(?s)static __always_inline void ` + name + `\(.*?\n\}\n`).FindString(filterC)
+		if fixup == "" {
+			t.Fatalf("%s not found in filter.c", name)
+		}
+		if strings.Contains(fixup, "__builtin_memset") {
+			t.Errorf("%s memsets its filename", name)
+		}
+		if !strings.Contains(fixup, failedReadDiscards) {
+			t.Errorf("%s must discard a record whose read failed; only a successful read is terminated", name)
+		}
 	}
 	if !strings.Contains(filterC, "// String fields in ring-buffer records.") {
 		t.Error("filter.c lost the documented decision about stale bytes after the terminator")
