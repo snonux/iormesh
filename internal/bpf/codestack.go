@@ -12,7 +12,7 @@ import (
 	"git.buetow.org/iormesh/internal/langs"
 )
 
-// The code behind a syscall enter (internal/c/codestack.c, decision #90):
+// The code behind a syscall enter (internal/c/codestack.c, decision #91):
 // one program behind the enter dispatcher, which tail-calls the walker of
 // the executable's kind.
 const (

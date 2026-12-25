@@ -14,7 +14,7 @@ import (
 	"git.buetow.org/iormesh/internal/segment"
 )
 
-// The sessions' stacks tables (iormesh run -native-stacks, decision #90):
+// The sessions' stacks tables (iormesh run -native-stacks, decision #91):
 // the Go, Rust, C, C++, Python, Ruby or Bash code behind an event, by its
 // stack_id. Build names what did the I/O from them, query -method and
 // -frames select and print it. They are read as the methods tables are

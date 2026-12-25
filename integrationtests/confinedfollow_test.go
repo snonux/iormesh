@@ -119,8 +119,8 @@ func confinedRun(t *testing.T, bin, dir, path string) string {
 	}
 	project := "itest-" + hex.EncodeToString(b[:])
 	pinnedTraceDir(t, project)
-	// The percentage disk limit is off, as in TestSystemdUnit: the pinned
-	// dir's partition may be over 90% on a developer's host.
+	// The percentage disk limit is at its ceiling, as in TestSystemdUnit: the pinned
+	// dir's partition may be nearly full on a developer's host.
 	cmd := exec.Command(bin, "run", "-pid", strconv.Itoa(sleeper.Process.Pid), "-project", project,
 		"-duration", "3s", "-disk-limit", "0")
 	cmd.Env = append(withoutSudo(os.Environ()), confinedUnitEnv+"=1", confinedFollowEnv+"="+path,

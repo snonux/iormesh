@@ -35,7 +35,7 @@ type Stack struct {
 	Frames []StackFrame `json:"frames" parquet:"frames,list"`
 	// Lang is the program's language ("go", "rust", "c", "c++", "python",
 	// "ruby", "bash", "java"), absent when unknown. Lang and Code were
-	// appended with decision #90.
+	// appended with decision #91.
 	Lang string `json:"lang,omitempty" parquet:"lang,optional,dict"`
 	// Code is the same stack as its source shows it, innermost first: for
 	// compiled programs from Frames, for Python, Ruby and Bash the

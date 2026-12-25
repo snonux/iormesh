@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"git.buetow.org/iormesh/internal/shellcomp"
 )
 
 // ErrOptIn is the refusal without an agent: the trial sends the task,
@@ -48,9 +50,25 @@ type Options struct {
 
 // ParseFlags parses cmd/iormeshtrial's flags.
 func ParseFlags(args []string, stderr io.Writer) (Options, error) {
-	fs := flag.NewFlagSet("iormeshtrial", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	var o Options
+	fs := newFlagSet(&o)
+	fs.SetOutput(stderr)
+	if err := fs.Parse(args); err != nil {
+		return Options{}, err
+	}
+	if fs.NArg() != 0 {
+		return Options{}, errors.New("iormeshtrial takes no arguments")
+	}
+	o.Model = o.defaultModel()
+	if o.Effort == "" && o.Agent == AgentClaude {
+		o.Effort = DefaultClaudeEffort
+	}
+	return o, o.validate()
+}
+
+// newFlagSet registers the flags into o.
+func newFlagSet(o *Options) *flag.FlagSet {
+	fs := flag.NewFlagSet("iormeshtrial", flag.ContinueOnError)
 	fs.StringVar(&o.Agent, "agent", "", "agent CLI: claude or pi (required)")
 	fs.StringVar(&o.Mode, "mode", Automatic, "skill mode: automatic or guided")
 	fs.StringVar(&o.Model, "model", "", "model (default: claude-sonnet-5-5 or glm-5.3-flash by agent)")
@@ -69,17 +87,17 @@ func ParseFlags(args []string, stderr io.Writer) (Options, error) {
 	fs.StringVar(&o.Date, "date", time.Now().UTC().Format(time.DateOnly), "results date")
 	fs.IntVar(&o.MaxTurns, "max-turns", DefaultMaxTurns, "agent turn budget")
 	fs.DurationVar(&o.Timeout, "timeout", DefaultTimeout, "wall-time budget")
-	if err := fs.Parse(args); err != nil {
-		return Options{}, err
-	}
-	if fs.NArg() != 0 {
-		return Options{}, errors.New("iormeshtrial takes no arguments")
-	}
-	o.Model = o.defaultModel()
-	if o.Effort == "" && o.Agent == AgentClaude {
-		o.Effort = DefaultClaudeEffort
-	}
-	return o, o.validate()
+	return fs
+}
+
+// Completion describes the command line for the shells (decision #88).
+func Completion() shellcomp.Command {
+	return shellcomp.Command{Name: "iormeshtrial",
+		Flags: func() *flag.FlagSet { return newFlagSet(&Options{}) },
+		Values: map[string]shellcomp.Values{"agent": shellcomp.OneOf(AgentClaude, AgentPi),
+			"mode": shellcomp.OneOf(Automatic, Guided), "effort": shellcomp.OneOf(ClaudeEfforts...),
+			"ssh": shellcomp.Files, "ssh-config": shellcomp.Files, "workload": shellcomp.Files,
+			"dir": shellcomp.Dirs, "repo": shellcomp.Dirs, "release-dir": shellcomp.Dirs}}
 }
 
 // defaultModel is -model, or the agent's model of decision #37.

@@ -166,7 +166,7 @@ func (f Filter) MatchesMethod(m *schema.Method) bool {
 }
 
 // MatchesCode reports whether Method names a function in a stack's code
-// (decision #90): "function" or "function(file:line)" as -frames prints it.
+// (decision #91): "function" or "function(file:line)" as -frames prints it.
 // A Go function answers without its package's directories too, since path.
 // Match's '*' stops at '/': "store.*.Save" of example.org/shop/store.
 func (f Filter) MatchesCode(s *schema.Stack) bool {

@@ -225,7 +225,7 @@ func (w *fakeWorld) ctl(args []string) (string, error) {
 	case "show":
 		// The summary line viewmodel.WriteSummary prints for a session
 		// the watchdog ended.
-		return "session    m4disk/" + w.cfg.Host2 + " 1: ended disk_limit (the disk watchdog stopped the tracer)", nil
+		return "session    m4disk/" + w.cfg.Host2 + " 1: ended disk_limit (ERROR: the disk watchdog stopped the tracer)", nil
 	case "rm":
 		w.removed[args[1]] = true
 	case "query":

@@ -52,7 +52,7 @@ type Config struct {
 	Sampling    *SampleControl
 	SamplePorts map[uint16]SamplePort
 	// NativeStacks makes every emitted syscall enter be followed by the
-	// code behind it (codestack.c, decision #90): a frame-pointer walk
+	// code behind it (codestack.c, decision #91): a frame-pointer walk
 	// (*types.StackEvent, or *types.StackInlineEvent for a stack stack_map
 	// refused; StackTrace reads the stack behind an id), a stack copy, or
 	// an interpreter's frames, as SetLang says for the executable. Off,

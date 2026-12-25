@@ -10,7 +10,7 @@ import (
 	"git.buetow.org/iormesh/internal/types"
 )
 
-// Unwinding a stack copy (types.StackCopyEvent, decision #90). It is done on
+// Unwinding a stack copy (types.StackCopyEvent, decision #91). It is done on
 // the correlator's goroutine: only the finished stack says whether the trace
 // has it already, and the event is waiting for its id.
 

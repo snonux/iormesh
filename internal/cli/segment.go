@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -29,8 +28,10 @@ type segmentFlags struct {
 // run's state.json (state.go) describes.
 type segOutput struct {
 	w                  *segment.Writer
-	stderr             io.Writer
 	dir, session, fqdn string
+	// limit is the disk limit that ended the run, "" for none: the reason
+	// state.json carries to iormeshctl status (decision #85).
+	limit string
 }
 
 // segmentSink feeds the correlator's events to the segment writer. Its
@@ -48,7 +49,7 @@ func addSegmentFlags(fs *flag.FlagSet) segmentFlags {
 		traceDir: fs.String("trace-dir", "",
 			"write parquet segments to DIR/<project>/ (default "+home.TraceDir()+" when -out is not given)"),
 		limit: fs.Float64("disk-limit", segment.DefaultMaxUsedPercent,
-			"stop tracing when the trace dir's partition is this percent used (0: off)"),
+			"stop tracing when the trace dir's partition is this percent used (at most 95; 0: 95)"),
 		minFree: fs.String("disk-min-free", strconv.Itoa(segment.DefaultMinFreeBytes>>20)+"MiB",
 			"stop tracing when the trace dir's partition has less free (KiB, MiB, GiB suffixes; 0: off)"),
 		maxBytes: fs.String("disk-max-bytes", "0",
@@ -69,8 +70,9 @@ func (f segmentFlags) apply(cfg runConfig) (runConfig, error) {
 	}
 	// Written as the accepted range negated, so NaN (which compares false
 	// both ways and would silently turn the limit off) is rejected too.
-	if !(*f.limit >= 0 && *f.limit <= 100) {
-		return cfg, fmt.Errorf("%w: -disk-limit %g: want 0-100", errUsage, *f.limit)
+	if !(*f.limit >= 0 && *f.limit <= segment.MaxUsedPercentCeiling) {
+		return cfg, fmt.Errorf("%w: -disk-limit %g: want 0-%d (no trace is written to a drive that is %d%% used, "+
+			"decision #85)", errUsage, *f.limit, segment.MaxUsedPercentCeiling, segment.MaxUsedPercentCeiling)
 	}
 	cfg.diskLimit = *f.limit
 	var err error
@@ -135,6 +137,9 @@ func (cfg runConfig) watchdog() *segment.Watchdog {
 // The trace dir is created here, since statfs needs a path that exists;
 // segment.MakeDirs never chmods a directory that already exists.
 func checkTraceDisk(cfg runConfig) error {
+	if err := checkOutDisk(cfg.out); err != nil {
+		return err
+	}
 	wd := cfg.watchdog()
 	if wd == nil {
 		return nil
@@ -147,7 +152,7 @@ func checkTraceDisk(cfg runConfig) error {
 
 // openSegments opens the segment writer for cfg's project, named by the
 // host's FQDN and a fresh session id; nil without -trace-dir.
-func openSegments(cfg runConfig, fqdn string, stderr io.Writer) (*segOutput, error) {
+func openSegments(cfg runConfig, fqdn string) (*segOutput, error) {
 	if cfg.traceDir == "" {
 		return nil, nil
 	}
@@ -162,7 +167,7 @@ func openSegments(cfg runConfig, fqdn string, stderr io.Writer) (*segOutput, err
 	if err != nil {
 		return nil, err
 	}
-	return &segOutput{w: w, stderr: stderr, dir: dir, session: id, fqdn: fqdn}, nil
+	return &segOutput{w: w, dir: dir, session: id, fqdn: fqdn}, nil
 }
 
 // newSessionID is <session> in segment names: 8 random hex digits, so two
@@ -189,15 +194,47 @@ func (o *segOutput) sink(next schema.Sink) schema.Sink {
 }
 
 // tick drives rotation and the disk watchdog from the run loop's ticker.
-// A disk-limit trip is reported here with its numbers; the loop turns it
-// into end reason disk_limit (endReason).
 func (o *segOutput) tick() error {
 	if o == nil {
 		return nil
 	}
-	err := o.w.Tick(time.Now())
+	return o.w.Tick(time.Now())
+}
+
+// checkOutDisk holds -out's drive to the ceiling (decision #85): the
+// NDJSON files know no rotation, so nothing else bounds them. A directory
+// the run has yet to create is on its nearest existing parent's drive.
+// Nothing without -out.
+func checkOutDisk(out string) error {
+	if out == "" {
+		return nil
+	}
+	dir, err := segment.ExistingDir(out)
+	if err != nil {
+		return err
+	}
+	return segment.Watchdog{Dir: dir, Statfs: outStatfs}.Check()
+}
+
+// outStatfs reads -out's partition for checkOutDisk; nil is the real
+// statfs(2). A variable so tests need not fill a disk.
+var outStatfs func(dir string) (segment.Usage, error)
+
+// tickDisks is the run loop's write-side work: the segment writer's clock
+// with its watchdog, and -out's drive, looked at every tick since NDJSON
+// grows fast and a statfs costs microseconds. A disk limit is reported on
+// stderr with its numbers and kept for state.json (segOutput.limit); the
+// loop turns it into end reason disk_limit (endReason).
+func (s *session) tickDisks() error {
+	err := s.seg.tick()
+	if err == nil {
+		err = checkOutDisk(s.out)
+	}
 	if errors.Is(err, segment.ErrDiskLimit) {
-		_, _ = fmt.Fprintf(o.stderr, "iormesh: %v; stopping\n", err)
+		_, _ = fmt.Fprintf(s.log, "iormesh: ERROR: %v; tracing stops\n", err)
+		if s.seg != nil {
+			s.seg.limit = err.Error()
+		}
 	}
 	return err
 }

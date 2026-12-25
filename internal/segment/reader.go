@@ -195,7 +195,7 @@ func CheckMethods(ctx context.Context, path string, want func(Meta) error) (Summ
 
 // ReadStacks streams a stacks table file (TableStacks) as ReadMethods
 // streams a methods table: each row is validated (schema.Stack.Validate)
-// before fn sees it. A table written before decision #90 has no lang and
+// before fn sees it. A table written before decision #91 has no lang and
 // code columns; its rows come without them.
 func ReadStacks(ctx context.Context, path string, want func(Meta) error,
 	fn func(*schema.Stack) error) (Meta, error) {

@@ -516,7 +516,7 @@ struct iormesh_exe_key {
 
 // code_stack_pending is one CPU's note from an enter handler that sent an
 // enter to the program that sends the code behind it (codestack.c, decision
-// #90). Both run for the same syscall with preemption off, so one slot per
+// #91). Both run for the same syscall with preemption off, so one slot per
 // CPU is enough.
 struct iormesh_code_pending {
     __u64 pid_tgid;

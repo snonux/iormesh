@@ -256,7 +256,7 @@ func TestSummaryNamesEndReason(t *testing.T) {
 	}
 	got := b.String()
 	for _, want := range []string{
-		"session    m4disk/iom2 1: ended disk_limit (the disk watchdog stopped the tracer)\n",
+		"session    m4disk/iom2 1: ended disk_limit (ERROR: the disk watchdog stopped the tracer)\n",
 		"session    m4disk/iom2 2: ended error (the tracer failed; the trace is incomplete)\n",
 	} {
 		if !strings.Contains(got, want) {

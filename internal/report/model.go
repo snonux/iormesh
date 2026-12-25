@@ -78,7 +78,7 @@ type Process struct {
 	JavaEvents uint64 `json:"java_events"`
 	// Language is what the program is written in ("go", "python", ...) and
 	// CodeEvents counts its events with a native or interpreter stack
-	// (iormesh run -native-stacks, decision #90).
+	// (iormesh run -native-stacks, decision #91).
 	Language    string       `json:"language,omitempty"`
 	CodeEvents  uint64       `json:"code_events,omitempty"`
 	Files       []File       `json:"files"`

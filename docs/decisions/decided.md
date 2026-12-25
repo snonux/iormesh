@@ -19,7 +19,8 @@ Each part is its own file; open only the one you need.
   cloned hosts get a host identity from the controller, from the
   machine-id and the hostname, #78 iormesh handles no sudoers file;
   the SSH user has sudo without a password, #79 one directory,
-  `IORMESH_HOME`, holds everything.
+  `IORMESH_HOME`, holds everything, #85 no trace is written to a
+  drive that is 95% used, and iormeshctl says so.
 - [Test workload and overhead budget](decided/workload-overhead.md)
   — #5 test workload scope, #25 tracer overhead and volume budget,
   #66 the held queue is bounded, #72 a run can leave the file
@@ -29,7 +30,9 @@ Each part is its own file; open only the one you need.
   without a naming rule is named after the project that traces it,
   #81 an edge says why connections of it are unresolved, #82 a
   command works on eight hosts at once, #83 help comes in three
-  sizes, #84 the terminal UI's keys are vi's.
+  sizes, #84 the terminal UI's keys are vi's, #87 the local site
+  works by keys, and shows them, #88 the shells complete every
+  command.
 - [Sampling](decided/sampling.md) — #86 a busy session records
   plain reads and writes as exact sums past an event budget, and a
   merge stays bounded.

@@ -275,11 +275,25 @@
     const from = input('from (HH:MM:SS or RFC 3339)', 28);
     const to = input('to', 12);
     const bind = function (n, key) {
-      n.addEventListener('input', function () { filter[key] = n.value.trim(); render(); });
+      n.addEventListener('input', function () { filter[key] = n.value.trim(); rowAt = {}; render(); });
     };
     bind(host, 'host'); bind(text, 'text'); bind(from, 'from'); bind(to, 'to');
-    host.addEventListener('change', function () { filter.host = host.value; render(); });
-    add(box, [el('label', '', 'filter'), host, text, from, to]);
+    // A host picked from the open list gives the keys back to the page;
+    // one stepped to with the arrows keeps the focus to step on.
+    let picked = false;
+    host.addEventListener('pointerdown', function () { picked = true; });
+    host.addEventListener('keydown', function () { picked = false; });
+    host.addEventListener('focus', function () { picked = picked || byKey; });
+    host.addEventListener('change', function () {
+      filter.host = host.value; render();
+      if (picked) { host.blur(); }
+    });
+    const field = function (n, key, name) {
+      n.setAttribute('aria-label', name);
+      return el('span', 'field', [cap(key), bindKey(n, key)]);
+    };
+    add(box, [el('span', 'muted', 'filter'), field(host, 'o', 'host'), field(text, '/', 'text'),
+      field(from, 'f', 'from'), field(to, 't', 'to')]);
   }
 
   function option(v, label) { const o = el('option', '', label); o.value = v; return o; }
@@ -290,7 +304,7 @@
 
   // lastView is the pan and zoom of the drawing last shown and its key:
   // selecting something in it renders it anew, and must not move it.
-  let lastView = { key: '', st: null };
+  let lastView = { key: '', st: null, pz: null };
 
   // panZoom makes svg pannable (drag) and zoomable (wheel, buttons);
   // g carries the transform. Clicks after a drag are swallowed, so a
@@ -321,6 +335,15 @@
     apply();
     return {
       zoom: function (f) { zoomAt(st, f, root.clientWidth / 2, root.clientHeight / 2); apply(); },
+      pan: function (dx, dy) { st.x += dx; st.y += dy; apply(); },
+      // reveal pans content point x, y to the middle, unless it is in
+      // sight: below the pinned heads and off the borders.
+      reveal: function (x, y) {
+        const sx = st.x + x * st.k, sy = st.y + y * st.k, w = root.clientWidth, h = root.clientHeight;
+        if (sx < 24 || sx > w - 24) { st.x = w / 2 - x * st.k; }
+        if (sy < (pin ? 80 : 24) || sy > h - 24) { st.y = h / 2 - y * st.k; }
+        apply();
+      },
       reset: function () { st.x = fit.x; st.y = fit.y; st.k = fit.k; apply(); },
       st: st
     };
@@ -351,8 +374,9 @@
     root.appendChild(add(svg('defs', {}), ['arrow', 'arrow-warn', 'arrow-route', 'arrow-sel'].map(arrowhead)));
     const g = svg('g', {}); root.appendChild(g);
     const bar = el('div', 'toolbar');
-    add(bar, [button('+', function () { pz.zoom(1.25); }), button('−', function () { pz.zoom(0.8); }),
-      button('fit', function () { pz.reset(); }), el('span', 'muted', 'drag to pan, wheel to zoom')]);
+    add(bar, [button('zoom in', function () { pz.zoom(1.25); }, '+'), button('zoom out', function () { pz.zoom(0.8); }, '-'),
+      button('fit', function () { pz.reset(); }, '0'),
+      el('span', 'muted', ['drag or ', cap('shift'), cap('arrows'), ' to pan, wheel to zoom'])]);
     parent.appendChild(bar); parent.appendChild(root);
     const vw = root.clientWidth || 900, vh = root.clientHeight || 600;
     // Centred, with a margin of 24; a small drawing grows to 1.5 at most.
@@ -368,11 +392,16 @@
       if (y < 80 || y > vh - 40) { start.y = vh / 2 - opt.focus * start.k; }
     }
     const pz = panZoom(root, g, start, fit, opt.pin);
-    lastView = { key: key, st: pz.st };
+    lastView = { key: key, st: pz.st, pz: pz };
     return g;
   }
 
-  function button(label, fn) { const b = el('button', '', label); b.type = 'button'; b.addEventListener('click', fn); return b; }
+  // button is labelled with its key, if it has one.
+  function button(label, fn, key) {
+    const b = el('button', '', label);
+    b.type = 'button'; b.addEventListener('click', fn);
+    return key ? hint(b, key) : b;
+  }
 
   // ---- mesh --------------------------------------------------------
 
@@ -678,7 +707,7 @@
     add(view, el('h2', '', 'Conversation ' + c.id + ' — ' + c.label + ' (' + c.hops + ' hops)'));
     const exp = el('p', 'muted', ['solid: causal · dashed: time-ordered · dotted: unordered · ']);
     if (/^[0-9]+$/.test(c.id)) {
-      const a = el('a', '', 'static SVG'); a.href = 'sequence/' + c.id + '.svg'; exp.appendChild(a);
+      const a = el('a', '', 'static SVG'); a.href = 'sequence/' + c.id + '.svg'; exp.appendChild(hint(a, 'v'));
     }
     add(view, exp);
     const lanes = arr(c.lifelines), steps = arr(c.steps);
@@ -762,27 +791,27 @@
     const si = storyIndex(arr(c.lifelines)[s.lane] || {}), pi = peer ? storyIndex(peer) : -1;
     add(d, el('p', '', [si >= 0 ? link(['thread', si], 'this thread’s story') : null,
       pi >= 0 ? ' · ' : null, pi >= 0 ? link(['thread', pi], 'peer thread’s story') : null]));
-    if (s.ref) { refBox(d, s.ref, n ? 'raw event (first of ' + n + ')' : 'raw event'); }
+    if (s.ref) { refBox(d, s.ref, n ? 'raw event (first of ' + n + ')' : 'raw event', 'y'); }
     if (n && s.run_query) {
       add(d, kv([['last ref', s.last_ref]]));
-      cmdBox(d, 'every call of the run', clean(s.run_query));
+      cmdBox(d, 'every call of the run', clean(s.run_query), 'Y');
     }
   }
 
   // refBox shows the query command for the raw event: the static site
   // cannot run a query (docs/visualization.md "Detail on demand").
-  function refBox(d, ref, title) {
-    cmdBox(d, title, 'iormeshctl query -ref ' + shellQuote(clean(ref)));
+  function refBox(d, ref, title, key) {
+    cmdBox(d, title, 'iormeshctl query -ref ' + shellQuote(clean(ref)), key);
   }
 
   // cmdBox shows a ready-made command under title with a copy button. A
   // folded run's query comes quoted from the model (viewmodel
   // runQuery: escaped globs, inert shell words, printable runes only,
   // so clean leaves it unchanged).
-  function cmdBox(d, title, cmd) {
+  function cmdBox(d, title, cmd, key) {
     const pre = el('pre', 'cmd', cmd);
     const msg = el('span', 'muted');
-    add(d, [el('h3', '', title), pre, button('copy', function () { copy(cmd, pre, msg); }), ' ', msg]);
+    add(d, [el('h3', '', title), pre, button('copy', function () { copy(cmd, pre, msg); }, key), ' ', msg]);
   }
 
   // shellQuote makes a ref one inert shell word: the command is meant to
@@ -929,6 +958,378 @@
     }
   }
 
+  // ---- keys --------------------------------------------------------
+
+  // The keys are the terminal UI's (internal/tui/keys.go, decision #84)
+  // where both do the same: j/k move, l opens, h goes back, g/G jump,
+  // n/N walk the filter's matches, / filters. A control with a key of
+  // its own carries it in data-key and shows it on a cap (hint,
+  // bindKey), and pressing the key works that control (pressKey): the
+  // cap and the key cannot come apart. The browser's own keys stay its
+  // own, tab and ctrl+f among them; w stands in for the terminal's
+  // ctrl+w, which would close the tab.
+
+  // byKey: the last input was a key, so a new screen gets a cursor.
+  let byKey = false;
+  // rowAt is the row the cursor was on, per route: h finds it again.
+  let rowAt = {};
+  // pendingHash is a selection the URL does not show yet (goTo).
+  let pendingHash = '', syncTimer = 0;
+  // depth is how many of the browser's history entries before this one
+  // are this page's: h never leaves the page.
+  let depth = 0;
+
+  const PAGE = 10;
+
+  // overview is what ? shows: every key, by what it is for.
+  const overview = [
+    ['Screens', tabs.map(function (t, i) { return [[String(i + 1)], t[1]]; })
+      .concat([[[String(tabs.length + 1)], 'graph.svg, the static overview'], [['?'], 'this overview']])],
+    ['Move', [[['j', 'k'], 'next, previous: service, edge, step or row'], [['g', 'G'], 'first, last'],
+      [['ctrl+d', 'ctrl+u'], PAGE + ' down, up (in the details: scroll)'],
+      [['l', 'enter'], 'open the row; go into the details; follow a link'], [['h', 'esc'], 'back to where you came from'],
+      [['w'], 'switch between the view and its details'], [['↓', '↑', '→', '←'], 'the same as j k l h']]],
+    ['Filter', [[['/'], 'service, thread, pid, path, method, frame'], [['o'], 'host'], [['f', 't'], 'from, to (time)'],
+      [['n', 'N'], 'next, previous match'], [['enter'], 'in a field: keep it'], [['esc'], 'in a field: clear it']]],
+    ['Drawing', [[['+', '-'], 'zoom in, out'], [['0'], 'fit'], [['shift+arrows'], 'pan']]],
+    ['Conversation', [[['v'], 'static SVG'], [['y'], 'copy the step’s query command'],
+      [['Y'], 'copy the command for every call of a run']]],
+  ];
+
+  function cap(key) {
+    const k = el('kbd', '', key === '-' ? '−' : key);
+    k.setAttribute('aria-hidden', 'true');
+    return k;
+  }
+
+  // bindKey makes key work control n: focus a field, click the rest.
+  function bindKey(n, key) {
+    n.dataset.key = key;
+    n.setAttribute('aria-keyshortcuts', /^[A-Z]$/.test(key) ? 'Shift+' + key : key === '+' ? 'Plus' : key);
+    return n;
+  }
+
+  // hint is bindKey with the cap inside the control.
+  function hint(n, key) { return add(bindKey(n, key), cap(key)); }
+
+  function pressKey(key) {
+    for (const n of document.querySelectorAll('[data-key]')) {
+      if (n.dataset.key !== key) { continue; }
+      if (n.tagName === 'INPUT') { n.focus(); n.select(); return true; }
+      if (n.tagName === 'SELECT') {
+        n.focus();
+        // Not every browser opens the list; the arrows work either way.
+        try { n.showPicker(); } catch (e) { /* the focus is enough */ }
+        return true;
+      }
+      n.click();
+      return true;
+    }
+    return false;
+  }
+
+  function buildHelp() {
+    const d = el('dialog');
+    d.setAttribute('aria-label', 'Keyboard shortcuts');
+    add(d, [el('h2', '', 'Keyboard shortcuts'), el('div', 'groups', overview.map(function (g) {
+      return el('section', '', [el('h3', '', g[0]), el('table', '', g[1].map(function (k) {
+        // Read out here, unlike a cap that repeats its control's key.
+        const caps = k[0].map(function (c) { const n = cap(c); n.removeAttribute('aria-hidden'); return n; });
+        return el('tr', '', [el('td', '', caps), el('td', '', k[1])]);
+      }))]);
+    })), add(button('close', function () { d.close(); }), cap('esc'))]);
+    d.addEventListener('click', function (ev) { if (ev.target === d) { d.close(); } });
+    document.body.appendChild(d);
+    return d;
+  }
+
+  function openHelp() { if (!help.open) { help.showModal(); } }
+
+  function buildKeyBar() {
+    const b = el('footer');
+    b.id = 'keys';
+    document.body.appendChild(b);
+    return b;
+  }
+
+  // keyBar shows the keys that matter where the focus is, as the
+  // terminal UI's footer does.
+  function keyBar() {
+    const a = document.activeElement;
+    let ks;
+    if (a && a.tagName === 'INPUT') {
+      ks = [[['enter'], 'keep the filter'], [['esc'], 'clear it']];
+    } else if (a && a.tagName === 'SELECT') {
+      ks = [[['↓', '↑'], 'pick a host'], [['enter'], 'done']];
+    } else if (inDetail()) {
+      ks = [[['j', 'k'], 'next, previous link'], [['l'], 'follow'], [['ctrl+d', 'ctrl+u'], 'scroll'], [['h'], 'leave the details']];
+    } else if (onCanvas()) {
+      ks = [[['j', 'k'], here()[0] === 'conv' ? 'next, previous step' : 'next, previous service or edge'],
+        [['l'], 'into the details'], [['h'], 'back']];
+    } else {
+      ks = [[['j', 'k'], 'next, previous row'], [['l'], 'open'], [['h'], 'back']];
+    }
+    if (filter.text && !(a && a.tagName === 'INPUT')) { ks.push([['n', 'N'], 'next, previous match']); }
+    ks.push([['/'], 'filter'], [['?'], 'all keys']);
+    bar.replaceChildren();
+    add(bar, ks.map(function (k) { return el('span', '', k[0].map(cap).concat(k[1])); }));
+  }
+
+  function here() { return parse(pendingHash || location.hash); }
+
+  function onCanvas() { return !!document.querySelector('#view .canvas'); }
+
+  function inDetail() { return document.getElementById('detail').contains(document.activeElement); }
+
+  // goTo shows a route in place of the current one. The URL follows when
+  // the keys rest: browsers refuse a page that rewrites it at the rate a
+  // held j repeats.
+  function goTo(parts, now) {
+    pendingHash = route(parts);
+    clearTimeout(syncTimer);
+    show(parts.map(String));
+    if (now) { syncURL(); } else { syncTimer = setTimeout(syncURL, 150); }
+    keyBar();
+  }
+
+  function syncURL() {
+    clearTimeout(syncTimer);
+    if (!pendingHash) { return; }
+    const h = pendingHash;
+    pendingHash = '';
+    history.replaceState({ depth: depth }, '', h);
+  }
+
+  // canvasItems are what j and k walk in a drawing, in reading order,
+  // each with its route and whether the filter keeps it: a
+  // conversation's steps, or the mesh's services, edges and routed edges.
+  function canvasItems() {
+    const at = here();
+    if (at[0] === 'conv') {
+      const c = convByID(at[1]);
+      return arr(c && c.steps).map(function (s, n) {
+        return { to: ['conv', c.id, 'step', n + 1], match: hit([stepWords(s)]) };
+      });
+    }
+    const pos = meshLayout().pos, svcs = arr(M.services);
+    const order = svcs.map(function (s, i) { return i; }).sort(function (a, b) {
+      const p = pos[svcs[a].name], q = pos[svcs[b].name];
+      return p.x - q.x || p.y - q.y;
+    });
+    return order.map(function (i) { return { to: ['mesh', 'svc', i], match: serviceShown(svcs[i]) }; }).concat(
+      arr(M.edges).map(function (e, i) { return { to: ['mesh', 'edge', i], match: edgeShown(e) }; }),
+      arr(M.routes).map(function (r, i) { return { to: ['mesh', 'route', i], match: routeShown(r) }; }));
+  }
+
+  // moveCanvas selects the item d further on. Items the mesh dims are
+  // passed over; a conversation keeps every step, and only n and N
+  // (matches) pass over some.
+  function moveCanvas(d, matches) {
+    const all = canvasItems(), at = route(here());
+    let i = all.findIndex(function (it) { return route(it.to) === at; });
+    const some = all.filter(function (it, k) {
+      const keep = it.match || (!matches && it.to[0] === 'conv');
+      return keep || k === i;
+    });
+    i = i < 0 ? -1 : some.indexOf(all[i]);
+    const j = step(i, d, some.length, matches);
+    if (j < 0 || j === i) { return; }
+    goTo(some[j].to);
+    const sel = document.querySelector('#view .sel');
+    if (sel) { const b = sel.getBBox(); lastView.pz.reveal(b.x + b.width / 2, b.y + b.height / 2); }
+  }
+
+  // step is the index d on from i among n, cut to the ends or, for the
+  // matches, around them; from nowhere (-1) it is the first or, going
+  // back around, the last. -1 when there is none.
+  function step(i, d, n, around) {
+    if (n === 0) { return -1; }
+    if (around) { return i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n; }
+    return Math.max(0, Math.min(n - 1, i < 0 && Math.abs(d) < Infinity ? 0 : i + d));
+  }
+
+  // rows are what j and k walk on a screen of tables and lists.
+  function rows() {
+    return Array.from(document.querySelectorAll('#view tr, #view li')).filter(function (r) {
+      return !r.querySelector('th') && !r.closest('.kv');
+    });
+  }
+
+  function rowIndex(rs) {
+    const r = document.activeElement.closest('#view tr, #view li');
+    if (r) { return rs.indexOf(r); }
+    const i = rowAt[location.hash];
+    return i === undefined ? -1 : Math.min(i, rs.length - 1);
+  }
+
+  function focusRow(r, first) {
+    r.tabIndex = -1;
+    r.focus({ preventScroll: true });
+    if (first) { document.getElementById('view').scrollTop = 0; }
+    r.scrollIntoView({ block: 'nearest' });
+  }
+
+  function moveRow(d, around) {
+    const rs = rows(), i = step(rowIndex(rs), d, rs.length, around);
+    if (i >= 0) { focusRow(rs[i], i === 0); }
+  }
+
+  // moveDetail moves among the panel's links and buttons, or scrolls a
+  // panel that has none.
+  function moveDetail(d) {
+    const ls = Array.from(document.querySelectorAll('#detail a, #detail button'));
+    if (!ls.length) { scrollDetail(Math.max(-1, Math.min(1, d)) * 60); return; }
+    ls[step(ls.indexOf(document.activeElement), d, ls.length)].focus();
+  }
+
+  function scrollDetail(by) {
+    const d = document.getElementById('detail');
+    // A narrow window scrolls as a whole.
+    (d.scrollHeight > d.clientHeight + 1 ? d : document.scrollingElement).scrollBy(0, by);
+  }
+
+  function move(d) {
+    if (inDetail()) { moveDetail(d); } else if (onCanvas()) { moveCanvas(d); } else { moveRow(d); }
+  }
+
+  function page(d) {
+    if (inDetail()) { scrollDetail(d * document.getElementById('detail').clientHeight / 2); } else { move(d * PAGE); }
+  }
+
+  function match(d) {
+    if (document.activeElement) { document.activeElement.blur(); }
+    if (onCanvas()) { moveCanvas(d, true); } else { moveRow(d, true); }
+  }
+
+  function enterDetail() {
+    const d = document.getElementById('detail');
+    if (!d.firstChild) { return; }
+    const l = d.querySelector('a, button');
+    d.tabIndex = -1;
+    (l || d).focus();
+  }
+
+  // leaveDetail gives the keys back to the view, to the row they were on.
+  function leaveDetail() { document.activeElement.blur(); placeCursor(); }
+
+  // open is l: follow the link the focus is on, open the row, or go into
+  // the details of what is selected in a drawing.
+  function open() {
+    const a = document.activeElement;
+    if (inDetail()) { if (a.matches('a, button')) { a.click(); } return; }
+    if (!onCanvas()) {
+      const rs = rows(), r = rs[rowIndex(rs)], l = r && r.querySelector('a');
+      if (l) { l.click(); }
+      return;
+    }
+    const at = here();
+    if (at[0] === 'conv' && !at[2]) { moveCanvas(1); return; }
+    enterDetail();
+  }
+
+  // goBack is h: out of the details, else to the entry of the browser's
+  // history before this one, else (a deep link just opened) to the
+  // screen above.
+  function goBack() {
+    if (inDetail()) { leaveDetail(); return; }
+    syncURL();
+    if (depth > 0) { history.back(); return; }
+    const at = here(), up = { conv: 'convs', thread: 'threads', proc: 'procs' }[at[0]] || (at[1] ? 'mesh' : '');
+    if (up) { goTo([up], true); placeCursor(); }
+  }
+
+  // placeCursor puts the cursor on the row it was on, or the first.
+  function placeCursor() {
+    if (onCanvas()) { return; }
+    const rs = rows();
+    if (rs.length) { const i = Math.max(0, rowIndex(rs)); focusRow(rs[i], i === 0); }
+  }
+
+  const PAN = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] };
+  const ALIAS = { ArrowDown: 'j', ArrowUp: 'k', ArrowRight: 'l', ArrowLeft: 'h', Backspace: 'h', Escape: 'h',
+    Enter: 'l', Home: 'g', End: 'G', '=': '+' };
+  const ACTIONS = {
+    j: function () { move(1); }, k: function () { move(-1); },
+    g: function () { move(-Infinity); }, G: function () { move(Infinity); },
+    n: function () { match(1); }, N: function () { match(-1); },
+    l: open, h: goBack,
+    w: function () { if (inDetail()) { leaveDetail(); } else { enterDetail(); } },
+    PageDown: function () { page(1); }, PageUp: function () { page(-1); },
+  };
+
+  // fieldKey is a key typed in a filter field: enter keeps the filter,
+  // esc clears it (a host stays picked), and the rest is the field's.
+  function fieldKey(ev, n) {
+    if (ev.key !== 'Enter' && ev.key !== 'Escape') { return; }
+    ev.preventDefault();
+    if (ev.key === 'Escape' && n.tagName === 'INPUT' && n.value) {
+      n.value = ''; n.dispatchEvent(new Event('input'));
+    }
+    n.blur();
+    placeCursor();
+  }
+
+  function onKey(ev) {
+    if (ev.defaultPrevented || ev.isComposing) { return; }
+    byKey = true;
+    const n = ev.target;
+    if (help.open) { // esc and enter are the dialog's own
+      if (ev.key === '?' || ev.key === 'q') { ev.preventDefault(); help.close(); }
+      return;
+    }
+    if (n.matches('input, select')) { fieldKey(ev, n); return; }
+    if (runKey(ev, n)) { ev.preventDefault(); }
+  }
+
+  // runKey says whether the key was one of the page's.
+  function runKey(ev, n) {
+    if (ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.key === 'd' || ev.key === 'u')) {
+      page(ev.key === 'd' ? 1 : -1);
+      return true;
+    }
+    if (ev.ctrlKey || ev.altKey || ev.metaKey) { return false; }
+    if (ev.shiftKey && PAN[ev.key]) {
+      if (!onCanvas()) { return false; }
+      lastView.pz.pan(PAN[ev.key][0], PAN[ev.key][1]);
+      return true;
+    }
+    // A focused link or button takes its own enter.
+    if (ev.key === 'Enter' && n.matches('a, button')) { return false; }
+    const key = ALIAS[ev.key] || ev.key;
+    if (Object.prototype.hasOwnProperty.call(ACTIONS, key)) { ACTIONS[key](); return true; }
+    // A held key pans and zooms on, but copies or opens once.
+    if (ev.repeat && key !== '+' && key !== '-') { return false; }
+    return pressKey(key);
+  }
+
+  // onHash renders the route the URL moved to: a new history entry gets
+  // its depth, one gone back to has it.
+  function onHash() {
+    const st = history.state;
+    if (st && typeof st.depth === 'number') { depth = st.depth; } else {
+      depth++;
+      history.replaceState({ depth: depth }, '');
+    }
+    render();
+    if (byKey) { placeCursor(); }
+  }
+
+  function startKeys() {
+    const st = history.state;
+    if (st && typeof st.depth === 'number') { depth = st.depth; } else { history.replaceState({ depth: 0 }, ''); }
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', function () { byKey = false; }, true);
+    // A click may move the URL on: from what is on the screen.
+    document.addEventListener('click', syncURL, true);
+    document.addEventListener('focusin', function (ev) {
+      const r = ev.target.closest('#view tr, #view li');
+      if (r) { rowAt[location.hash] = rows().indexOf(r); }
+      keyBar();
+    });
+    document.addEventListener('focusout', function (ev) { if (!ev.relatedTarget) { keyBar(); } });
+    window.addEventListener('hashchange', onHash);
+  }
+
   // ---- routing -----------------------------------------------------
 
   // parse splits "#/a/b" into decoded parts; a malformed escape yields
@@ -942,9 +1343,11 @@
   }
 
   function render() {
+    syncURL();
     const parts = parse(location.hash);
     if (parts[0] === 'selftest') { selftest(); return; }
     show(parts);
+    keyBar();
   }
 
   // show renders one route into the view and the detail panel: the panel
@@ -1007,8 +1410,11 @@
       r.window ? el('span', '', 'window ' + r.window) : null,
       M.broken ? el('span', 'warn', 'MODEL UNREADABLE: ' + M.broken) : null]);
     const nav = document.getElementById('tabs');
-    for (const t of tabs) { const a = link([t[0]], t[1]); a.dataset.tab = t[0]; nav.appendChild(a); }
-    const g = el('a', '', 'graph.svg'); g.href = 'graph.svg'; nav.appendChild(g);
+    tabs.forEach(function (t, i) {
+      const a = link([t[0]], t[1]); a.dataset.tab = t[0]; nav.appendChild(hint(a, String(i + 1)));
+    });
+    const g = el('a', '', 'graph.svg'); g.href = 'graph.svg'; nav.appendChild(hint(g, String(tabs.length + 1)));
+    nav.appendChild(button('keys', openHelp, '?'));
   }
 
   // selftest renders every route of the model in turn and reports the
@@ -1051,11 +1457,35 @@
         });
       });
     }
+    checkKeys(routes, failed);
     const shownByHost = hostFilterList(failed);
     routes.push.apply(routes, guarded);
     const out = el('pre', '', failed.length ? 'selftest: FAILED\n' + failed.join('\n') : 'selftest: ok ' + routes.length + ' routes');
     out.id = 'selftest';
     document.getElementById('view').replaceChildren(out, shownByHost);
+  }
+
+  // checkKeys looks at the keys: no screen may show one key on two
+  // controls, and j must select in the mesh and ? open the overview.
+  function checkKeys(routes, failed) {
+    for (const r of routes) {
+      show(r.map(String));
+      const seen = Object.create(null);
+      for (const n of document.querySelectorAll('[data-key]')) {
+        if (seen[n.dataset.key]) { failed.push(r.join('/') + ': two controls on key ' + n.dataset.key); }
+        seen[n.dataset.key] = true;
+      }
+    }
+    const press = function (key) { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true, cancelable: true })); };
+    goTo(['mesh']);
+    if (canvasItems().length) {
+      press('j');
+      if (!document.querySelector('#view .sel')) { failed.push('key j selected nothing in the mesh'); }
+    }
+    press('?');
+    if (!help.open) { failed.push('key ? did not open the overview'); }
+    help.close();
+    goTo(['selftest'], true);
   }
 
   // hostFilterList selects each host of the dropdown (a store host
@@ -1097,6 +1527,7 @@
 
   buildHeader();
   buildFilters();
-  window.addEventListener('hashchange', render);
+  const help = buildHelp(), bar = buildKeyBar();
+  startKeys();
   render();
 })();

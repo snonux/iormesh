@@ -14,7 +14,7 @@
 // Who gets this walk: Go programs, whose compiler keeps frame pointers, and
 // JVMs, since bpf_get_stackid walks frame pointers. A JVM's stacks stop in
 // or near libc; Java attribution comes from the agent (M3), not from here.
-// Everything else goes through codestack.c's own walkers (decision #90).
+// Everything else goes through codestack.c's own walkers (decision #91).
 //
 // Why a side record instead of a field on every enter record: the
 // generated records stay as they are, and with the switch off

@@ -17,7 +17,7 @@ type StackIDs interface {
 	// stack_inline_event, internal/c/stack.c).
 	InlineID(pid uint32, inc uint64, ips []uint64, tag uint64) (id uint32, ok bool, err error)
 	// CodeID is ID for the other records of internal/c/codestack.c
-	// (decision #90): a stack copy (*types.StackCopyEvent), an
+	// (decision #91): a stack copy (*types.StackCopyEvent), an
 	// interpreter's stack (*types.LangStackEvent, *types.BashStackEvent).
 	// A record that is no stack but tells the table something - a code
 	// object, its line table, a new executable - gives ok false.

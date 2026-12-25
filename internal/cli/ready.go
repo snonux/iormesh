@@ -44,8 +44,8 @@ func readyIn(root string, args []string, stdout, stderr io.Writer) error {
 		"print the session's attach state instead of streaming")
 	status := fs.Bool(strings.TrimPrefix(k8s.ReadyStatusFlag, "-"), false,
 		"print the session's status report as JSON instead of streaming")
-	if err := fs.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseArgs(fs, args); err != nil {
+		return err
 	}
 	if !project.Valid(*name) {
 		return fmt.Errorf("%w: -project %q: %s", errUsage, *name, project.Rule)
@@ -126,7 +126,8 @@ func readyState(stdout io.Writer, dir string) error {
 // take for a session.
 func readyStatus(stdout io.Writer, root, label string) error {
 	dir := filepath.Join(root, label)
-	r := statusReport{Project: label, ReadySegments: countReady(filepath.Join(dir, segment.ReadyDir))}
+	r := statusReport{Project: label, ReadySegments: countReady(filepath.Join(dir, segment.ReadyDir)),
+		DiskError: diskError(root)}
 	st, err := readState(dir)
 	switch {
 	case errors.Is(err, os.ErrNotExist):

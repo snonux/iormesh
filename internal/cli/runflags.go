@@ -91,7 +91,8 @@ type runConfig struct {
 	traceDir string
 	// diskLimit and diskMinFree are the disk watchdog's limits on the
 	// trace dir's partition (-disk-limit percent, -disk-min-free bytes;
-	// decision #17: both), each 0 for off.
+	// decision #17: both). 0 is the 95% ceiling for the percentage
+	// (decision #85) and off for the bytes.
 	diskLimit   float64
 	diskMinFree uint64
 	// diskMaxBytes caps the bytes under the trace dir itself
@@ -285,8 +286,8 @@ func parseRunFlags(args []string, stderr io.Writer) (runConfig, error) {
 	linger := fs.Bool("linger", false,
 		"after the session ends (BPF freed, last segment published), wait for SIGTERM instead of exiting, "+
 			"so a pod's tracer container stays enterable for `iormesh ready`")
-	if err := fs.Parse(args); err != nil {
-		return runConfig{}, fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseArgs(fs, args); err != nil {
+		return runConfig{}, err
 	}
 	if fs.NArg() != 0 {
 		return runConfig{}, fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))

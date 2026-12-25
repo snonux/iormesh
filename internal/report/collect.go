@@ -126,7 +126,7 @@ func NewCollector(methods map[string]map[uint64]schema.Method) *Collector {
 }
 
 // Code is what the rollup takes from a native stack (schema.Stack, decision
-// #90): the program's language and its own innermost frame, "function(file:
+// #91): the program's language and its own innermost frame, "function(file:
 // line)", "" when every frame is the language's.
 type Code struct {
 	Lang, Cause string

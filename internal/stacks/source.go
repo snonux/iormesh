@@ -14,7 +14,7 @@ import (
 	"git.buetow.org/iormesh/internal/schema"
 )
 
-// Source-level names of native code (decision #90): function, file and line
+// Source-level names of native code (decision #91): function, file and line
 // of an address, from the module's DWARF, Go's line table or the symbol
 // table, whichever says most. It runs on the table's worker and trusts
 // nothing: the files are the traced process's.

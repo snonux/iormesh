@@ -53,7 +53,7 @@ type Stats struct {
 	// would have been lost before.
 	Inline uint64
 	// Scripts counts the stacks (of Stacks) an interpreter's own frames
-	// were read for: Python's, Ruby's and Bash's (decision #90).
+	// were read for: Python's, Ruby's and Bash's (decision #91).
 	Scripts uint64
 	// Exited counts the stacks (of Stacks) whose frames are all bare
 	// addresses because their process was gone when the tracer went to
@@ -185,7 +185,7 @@ func (t *Table) InlineID(pid uint32, inc uint64, ips []uint64, tag uint64) (id u
 // CodeID handles the records of internal/c/codestack.c's walkers: a stack
 // copy is unwound, an interpreter's stack named from the code objects
 // described before it, and ok is false for the records that are no stack
-// (decision #90).
+// (decision #91).
 func (t *Table) CodeID(rec any, inc uint64) (id uint32, ok bool, err error) {
 	if err := t.workerErr(); err != nil {
 		return 0, false, err

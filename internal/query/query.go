@@ -46,7 +46,7 @@ type Input struct {
 	Stacks map[string]map[uint32]bool
 	// Code holds, per Source.Session, the code frames of each stack id
 	// ("function(file:line)", innermost first), for -frames: an event with
-	// one of these stacks ends in code_frames (decision #90).
+	// one of these stacks ends in code_frames (decision #91).
 	Code map[string]map[uint32][]string
 }
 

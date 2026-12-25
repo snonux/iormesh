@@ -40,7 +40,8 @@
 // lists which unresolved peers the next expansion round would enroll and
 // why the others stay (expand.go, internal/expand, docs/milestones.md M6);
 // with -apply it enrolls them and runs deploy's steps on them
-// (expandapply.go). It is cgo-free (internal/buildgate checks it), so it
+// (expandapply.go). completion prints a shell's completion script, whose
+// requests complete.go answers. It is cgo-free (internal/buildgate checks it), so it
 // cross-compiles for the darwin and linux laptops it runs on.
 package ctl
 
@@ -57,7 +58,9 @@ import (
 
 	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/segment"
 	"git.buetow.org/iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/shellcomp"
 	"git.buetow.org/iormesh/internal/termsafe"
 	"git.buetow.org/iormesh/internal/tui"
 	"git.buetow.org/iormesh/internal/version"
@@ -115,6 +118,10 @@ type env struct {
 	// hostTimeout bounds everything one command does on one host
 	// (onHost); zero is defaultHostTimeout. Tests shorten it.
 	hostTimeout time.Duration
+	// statfs reads a partition's use for the disk ceiling (disk.go); nil
+	// is the real statfs(2). Tests fake it, so none depends on how full
+	// the machine it runs on is.
+	statfs func(dir string) (segment.Usage, error)
 	// hosts is how many hosts a command works on at once (eachHost):
 	// hostsAtOnce in production; zero is one, as in most tests, whose
 	// fakes log one host's calls after the other's.
@@ -225,8 +232,8 @@ func interruptContext() (context.Context, context.CancelFunc) {
 
 // commands are the subcommands run dispatches to, by name: a table, not
 // a switch, so TestUsageNamesEverySubcommandAndFlag holds the usage text
-// to every subcommand there is (task vh4). version and help only print,
-// so run answers them itself.
+// to every subcommand there is (task vh4). version, help and the
+// completion scripts' requests only print, so run answers them itself.
 var commands = map[string]func([]string, env) error{
 	"add":        addCommand,
 	"rm":         rmCommand,
@@ -250,6 +257,8 @@ var commands = map[string]func([]string, env) error{
 	"verify":     verifyCommand,
 	"sign":       signCommand,
 	"keygen":     keygenCommand,
+
+	shellcomp.CommandName: completionCommand,
 }
 
 func run(args []string, e env) int {
@@ -263,6 +272,9 @@ func run(args []string, e env) int {
 		return exitOK
 	case "help", "-h", "--help":
 		return help(args[1:], e)
+	}
+	if shellcomp.IsRequest(args[0]) { // a completion script's, on every TAB
+		return exitCodeOf(shellcomp.Respond(completions(e), args, e.stdout), nil, e.stderr)
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {

@@ -1,6 +1,6 @@
 // Package langs finds out in which language a traced program is written and,
 // for Python, Ruby and Bash, where the interpreter keeps its call stack
-// (decision #90, iormesh run -native-stacks). It reads ELF files only and is
+// (decision #91, iormesh run -native-stacks). It reads ELF files only and is
 // cgo-free; internal/bpf hands the result to the kernel side
 // (internal/c/codestack.c), which walks the stack.
 package langs

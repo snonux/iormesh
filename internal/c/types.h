@@ -165,7 +165,7 @@
 // long_name_fixup_event, filter.c, ior_emit_long_name_fixup).
 #define LONG_NAME_FIXUP_EVENT 81
 // iormesh: the code behind a syscall enter, sent right after the enter
-// record when native stacks are on (codestack.c, decision #90): registers
+// record when native stacks are on (codestack.c, decision #91): registers
 // and a copy of the stack (struct stack_copy_event), the interpreter frames
 // of a Python or Ruby thread (struct lang_stack_event), a Bash call stack
 // (struct bash_stack_event).
@@ -1343,7 +1343,7 @@ struct rw_aggregate_event {
 // nothing unwound; -EEXIST: the id's bucket holds another stack). time is
 // the enter handler's clock read, the very value its enter record carries,
 // which is how userspace pairs the two: the stack record is sent right
-// after the enter record (or not at all; decision #90), so a stack whose
+// after the enter record (or not at all; decision #91), so a stack whose
 // enter never arrived - a full ring - pairs with nothing. trace_id is 0: the enter
 // record names the syscall. image is the address space's mm->arg_start,
 // which /proc/<pid>/stat shows as field 48: an exec draws a new one, so
@@ -1390,7 +1390,7 @@ struct stack_inline_event {
     __u64 ips[IORMESH_STACK_DEPTH];
 };
 
-// The records of codestack.c (iormesh, decision #90). time, pid, tid and
+// The records of codestack.c (iormesh, decision #91). time, pid, tid and
 // image are stack_event's: the enter's own clock read, which pairs the
 // record with its enter, and mm->arg_start, which names the process image.
 

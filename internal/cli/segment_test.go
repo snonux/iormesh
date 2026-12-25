@@ -39,7 +39,7 @@ func TestDiskLimitEndsTraceCleanly(t *testing.T) {
 		t.Fatal(err)
 	}
 	var stderr bytes.Buffer
-	seg := &segOutput{w: w, stderr: &stderr}
+	seg := &segOutput{w: w, dir: dir, session: "s1", fqdn: "h.example"}
 	c := correlate.New(correlate.Config{Host: correlate.Host{ID: "h", Project: "p"},
 		Sink: seg.sink(nil), ProcInfo: func(uint32) (string, uint64) { return "x", 1 }})
 	if err := c.Session(schema.Session{BootID: "b", FQDN: "h.example", Kernel: "6", Arch: "x86_64"}); err != nil {
@@ -47,7 +47,10 @@ func TestDiskLimitEndsTraceCleanly(t *testing.T) {
 	}
 	tr := newFakeTracer()
 	s, cfg := pidSession(t, tr, c, 10)
-	s.seg = seg
+	s.seg, s.log = seg, &stderr
+	if err := seg.markRunning(cfg, "pid [10]", time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	full.Store(true)
 	reason, err := traceLoop(context.Background(), s, cfg)
 	if err != nil || reason != schema.EndDiskLimit {
@@ -68,7 +71,11 @@ func TestDiskLimitEndsTraceCleanly(t *testing.T) {
 	if got := kinds(events); got != "session,attach,end" || *events[2].Args.EndReason != schema.EndDiskLimit {
 		t.Fatalf("segment holds %s, want session,attach,end with disk_limit", got)
 	}
-	if !strings.Contains(stderr.String(), "disk limit reached") {
+	if st, err := readState(dir); err != nil || st.EndReason != schema.EndDiskLimit ||
+		!strings.Contains(st.EndDetail, "99.0% used (limit 90%)") {
+		t.Fatalf("state %+v, %v; want the limit in end_detail", st, err)
+	}
+	if !strings.Contains(stderr.String(), "ERROR: disk limit reached") {
 		t.Fatalf("stderr %q: want the trip reported", stderr.String())
 	}
 }

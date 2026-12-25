@@ -13,7 +13,7 @@ import (
 )
 
 // Describer answers the kernel side's question what an executable is
-// (types.LangExeEvent, decision #90): internal/bpf's SetLang and ForgetLang.
+// (types.LangExeEvent, decision #91): internal/bpf's SetLang and ForgetLang.
 type Describer interface {
 	SetLang(ino, dev uint64, w langs.Words) error
 	ForgetLang(ino, dev uint64) error

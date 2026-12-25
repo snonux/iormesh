@@ -144,7 +144,7 @@ func addControlDecoders(d map[types.EventType]decoder) {
 	// The same with the frames inline, for a stack the stack map refused
 	// (task kd4).
 	d[types.STACK_INLINE_EVENT] = typed(types.NewStackInlineEvent)
-	// The code behind an enter (codestack.c, decision #90), only sent with
+	// The code behind an enter (codestack.c, decision #91), only sent with
 	// Config.NativeStacks.
 	d[types.STACK_COPY_EVENT] = typed(types.NewStackCopyEvent)
 	d[types.LANG_STACK_EVENT] = typed(types.NewLangStackEvent)

@@ -1,5 +1,5 @@
 // Package ehframe unwinds a native stack with the tables compilers put into
-// every program for exceptions, .eh_frame (decision #90): most C, C++ and
+// every program for exceptions, .eh_frame (decision #91): most C, C++ and
 // Rust code keeps no frame pointers, so its callers can be found in no other
 // way. It works on bytes only: the tables of an ELF file, a thread's
 // registers and a copy of its stack. The files belong to the traced process,

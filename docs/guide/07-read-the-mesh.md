@@ -5,7 +5,7 @@ view model, so they never disagree:
 
 | Surface | Command | For |
 |---------|---------|-----|
-| Local site | `iormeshctl open` | exploring with a mouse: zoom, click, follow a connection |
+| Local site | `iormeshctl open` | exploring with mouse or keys: zoom, click, follow a connection |
 | Terminal UI | `iormeshctl tui` | the same over SSH or without a browser |
 | Plain text | `iormeshctl show [VIEW]` | reading, grepping, piping, pasting into a report |
 
@@ -267,7 +267,9 @@ recorded):
 Click a service for its endpoints, paths, edges and
 conversations; click an edge to follow a connection to its other
 side, across hosts; click a step for its Java stack and the
-`iormeshctl query -ref …` command that prints the raw event. The
+`iormeshctl query -ref …` command that prints the raw event. Or
+leave the mouse alone: `j` and `k` select, `l` opens, `h` goes back,
+each control shows its key, and `?` lists them all. The
 URL hash is the view, so a link to one step can be shared with
 someone who has the same folder. The static export of the same
 conversation, lifelines left to right, file work as notes:

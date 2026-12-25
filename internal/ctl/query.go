@@ -67,7 +67,7 @@ type queryFlags struct {
 	// windowSegments loads only the window's segments (task ik4).
 	windowSegments bool
 	// frames resolves each printed Java stack's ids into java_frames
-	// (decision #42, task an4), a stack_id into code_frames (#90).
+	// (decision #42, task an4), a stack_id into code_frames (#91).
 	frames   bool
 	maxBytes int64
 }

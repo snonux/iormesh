@@ -1,7 +1,7 @@
 //+build ignore
 
 // The code behind a syscall enter, in the traced program's own terms
-// (decision #90, iormesh run -native-stacks). Included by iormesh.bpf.c
+// (decision #91, iormesh run -native-stacks). Included by iormesh.bpf.c
 // after stack.c.
 //
 // One program, handle_code_stack, runs on raw_syscalls:sys_enter right

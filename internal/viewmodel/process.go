@@ -53,7 +53,7 @@ type Process struct {
 	JavaEvents uint64   `json:"java_events"`
 	// Language and CodeEvents are the rollup's: what the program is
 	// written in, and its events with a stack of that language (iormesh
-	// run -native-stacks, decision #90).
+	// run -native-stacks, decision #91).
 	Language    string       `json:"language,omitempty"`
 	CodeEvents  uint64       `json:"code_events,omitempty"`
 	Threads     []ProcThread `json:"threads"`

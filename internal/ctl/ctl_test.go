@@ -24,7 +24,7 @@ func testEnv(t *testing.T) (env, *bytes.Buffer, *bytes.Buffer, string) {
 	deployed := filepath.Join(t.TempDir(), "share", deployedFileName)
 	notThere := exitStatus(t, 1)
 	store := filepath.Join(t.TempDir(), "traces")
-	e := env{stdout: &stdout, stderr: &stderr,
+	e := env{stdout: &stdout, stderr: &stderr, statfs: roomyDisk,
 		registry: func() (string, error) { return path, nil },
 		deployed: func() (string, error) { return deployed, nil },
 		traces:   func() (string, error) { return store, nil },
