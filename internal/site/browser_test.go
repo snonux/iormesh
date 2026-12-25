@@ -43,8 +43,13 @@ func TestBrowserSelftest(t *testing.T) {
 // every screen stays within its number of elements, groups and lists
 // open, and what is not drawn is found (app.js scaletest).
 func TestBrowserScale(t *testing.T) {
-	if dom := browse(t, scaleModel(400), "#/selftest/scale"); !strings.Contains(dom, "scaletest: ok") {
-		i := max(0, strings.Index(dom, "scaletest: FAILED"))
+	// The whole element: the page also holds app.js, and so both words.
+	const report = `<pre id="selftest">scaletest: `
+	if dom := browse(t, scaleModel(400), "#/selftest/scale"); !strings.Contains(dom, report+"ok</pre>") {
+		i := strings.Index(dom, report)
+		if i < 0 {
+			t.Fatal("scaletest did not finish")
+		}
 		t.Errorf("scaletest did not pass: %.2000s", dom[i:])
 	}
 }

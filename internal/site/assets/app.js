@@ -165,15 +165,15 @@
   }
 
   // hostsOfService are the host directories of a service's processes,
-  // looked up once for all.
+  // each once however many run there, looked up once for all.
   const serviceHosts = new Map();
   arr(M.processes).forEach(function (p) {
     for (const n of new Set([p.service].concat(arr(p.serves)))) {
-      if (!serviceHosts.has(n)) { serviceHosts.set(n, []); }
-      serviceHosts.get(n).push(p.host);
+      if (!serviceHosts.has(n)) { serviceHosts.set(n, new Set()); }
+      serviceHosts.get(n).add(p.host);
     }
   });
-  function hostsOfService(name) { return serviceHosts.get(name) || []; }
+  function hostsOfService(name) { return Array.from(serviceHosts.get(name) || []); }
 
   // serviceShown filters a mesh service. Under a host filter it is
   // shown when a process of it runs in that host directory, or one of
@@ -479,7 +479,7 @@
     const by = groupedBy();
     if (by === 'name') { return layout.family(name); }
     if (by !== 'host') { return ''; }
-    const hs = Array.from(new Set(hostsOfService(name)));
+    const hs = hostsOfService(name);
     return hs.length === 1 ? hs[0] : hs.length ? 'several hosts' : 'not traced';
   }
 
@@ -1469,6 +1469,7 @@
   function projectOf(ref) { return String(ref || '').split('/')[0]; }
 
   const code = {
+    whole: new Set(),    // the processes whose tree is drawn from its first row
     runtime: false,      // the language's own code is listed too
     shut: new Map(),     // process → the calls closed in its tree
     span: new Map(),     // function → the lines its file is open at
@@ -1566,9 +1567,11 @@
     });
     t.appendChild(el('tr', '', ['function', 'events', 'bytes', 'did'].map(function (h) { return el('th', '', h); })));
     const at = rows.findIndex(function (r) { return r.c.at === node; });
-    grow(t, rows.length, Math.max(200, at + 40), function (k) { return callRow(i, calls, rows[k], node, shut); }, function (b) {
-      const td = el('td', '', b); td.colSpan = 4; return el('tr', 'grow', td);
-    });
+    const wide = function (b) { const td = el('td', '', b); td.colSpan = 4; return el('tr', 'grow', td); };
+    // Far down a long tree, the rows from shortly above the call on.
+    const from = at > 300 && !code.whole.has(i) ? at - 100 : 0;
+    if (from) { t.appendChild(wide(button('the ' + from + ' functions above', function () { code.whole.add(i); goTo(here(), true); placeCursor(); }))); }
+    grow(t, rows.length - from, Math.max(200, at - from + 40), function (k) { return callRow(i, calls, rows[from + k], node, shut); }, wide);
     t.addEventListener('click', function (ev) {
       const r = ev.target.closest('tr[data-call]');
       if (!r || ev.target.closest('button') || ev.ctrlKey || ev.metaKey || ev.shiftKey) { return; }
@@ -2970,6 +2973,14 @@
     }
     drawMore(); look('more boxes');
     want(mesh.was.boxes.length > n, 'no more boxes drawn');
+    // A service of many processes names each of its hosts once.
+    const hostsNamed = function (i) {
+      goTo(['mesh', 'svc', i], true);
+      const row = Array.from(document.querySelectorAll('#detail .kv tr')).find(function (r) { return r.firstChild.textContent === 'hosts'; });
+      return row ? row.lastChild.textContent : '';
+    };
+    want(hostsNamed(0) === 'node000', 'hosts of service 0: ' + hostsNamed(0));
+    want(hostsNamed(1) === 'node001, node002', 'hosts of service 1: ' + hostsNamed(1));
     const last = arr(M.threads).length - 1;
     goTo(['threads'], true);
     listState.threads.by = false; render(); goTo(['threads'], true);
@@ -2981,6 +2992,9 @@
     goTo(['code', 0], true); look('a call tree');
     goTo(['code', 0, calls - 1], true); look('the last call');
     want(!!document.querySelector('tr.sel[data-call="' + (calls - 1) + '"]'), 'the last call is not in its tree');
+    const above = document.querySelector('table.calls tr.grow button');
+    if (above) { above.click(); }
+    want(!!document.querySelector('tr[data-call="0"]') && !!document.querySelector('tr.sel[data-call="' + (calls - 1) + '"]'), 'the calls above are not drawn');
     goTo(['source', F.length - 1], true); look('a long file');
     want(!!document.querySelector('#view table.source tr.sel'), 'the traced line is not shown');
     // A text that is only inside the parts.

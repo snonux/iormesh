@@ -49,6 +49,14 @@ func scaleModel(n int) viewmodel.Model {
 		m.Processes = append(m.Processes, p)
 	}
 	scaleCode(&m)
+	// Like a database's: many processes of one service on one host, and
+	// a service on two hosts.
+	for i := range 200 {
+		m.Processes = append(m.Processes, viewmodel.Process{Project: "scale", Host: host(0), FQDN: host(0) + ".example.org",
+			PID: uint32(5000 + i), Incarnations: 1, Comm: "postgres", Service: name(0)})
+	}
+	m.Processes = append(m.Processes, viewmodel.Process{Project: "scale", Host: host(2), FQDN: host(2) + ".example.org",
+		PID: 6000, Incarnations: 1, Comm: "java", Service: name(1)})
 	at := t0.Add(6 * time.Hour)
 	for i := range 500 {
 		c := viewmodel.Conversation{ID: fmt.Sprintf("%04d", i+1), Entry: name(i % 24)}
