@@ -113,3 +113,16 @@ machines, registered, deployed, traced and read as an operator would.
     waits for a second key but `ctrl+w`.
   - *`/` still filters.* The rows left are the matches, so `n` and `N`
     walk those, around the ends as vi does.
+- **#87 The local site works by keys, and shows them.** Everything a
+  click does has a key, and the key is on the page: a cap on each
+  control, a bar with the keys of the moment, and `?` for all of
+  them. The keys are listed in [the local
+  site](../../visualization/renderers.md#keys-of-the-site).
+  - *The terminal UI's keys (#84) where both do the same*, so one
+    set is to be learned. The digits follow the site's tabs, which
+    are not the terminal's screens.
+  - *The cap is the binding.* The script finds the control for a key
+    by the key it shows, so a cap cannot name a dead key.
+  - *The browser keeps its own keys*, `tab` and `ctrl+f` among them.
+    `ctrl+w` would close the tab, so `w` alone moves between a view
+    and its details. `ctrl+d` and `ctrl+u` are taken, as vi's.

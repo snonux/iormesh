@@ -49,7 +49,6 @@ a { color: var(--accent); text-decoration: none; cursor: pointer; }
 a:hover { color: var(--accent-hi); text-decoration: underline; }
 
 #filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; }
-#filters label { color: var(--muted); }
 input, select, button {
   font: inherit; color: var(--fg); background: var(--panel); max-width: 100%;
   border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px;
@@ -60,6 +59,31 @@ input:hover, select:hover, button:hover { border-color: var(--accent); }
 input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: var(--glow); }
 button { cursor: pointer; color: var(--accent); min-width: 32px; }
 button:hover { color: var(--accent-hi); box-shadow: var(--glow); }
+
+/* A key cap: beside or in the control the key works, in the key bar and
+   in the overview. */
+kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 4px; background: var(--raise); color: var(--accent-hi); font: inherit; font-size: 11px;
+  line-height: 16px; text-align: center; white-space: nowrap; }
+kbd + kbd { margin-left: 3px; }
+nav kbd, button kbd, .toolbar a kbd, #view p kbd { margin-left: 7px; }
+nav button { margin: 3px 0 5px auto; padding: 2px 10px; }
+.field { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.field input, .field select { min-width: 0; }
+.field:focus-within kbd { border-color: var(--accent); }
+#keys { flex: none; display: flex; flex-wrap: wrap; gap: 4px 20px; padding: 7px 20px; color: var(--muted);
+  border-top: 1px solid var(--line); background: var(--panel); }
+#keys kbd { margin-right: 6px; }
+#keys kbd + kbd { margin-left: -3px; }
+dialog { color: var(--fg); background: var(--panel); border: 1px solid var(--accent); border-radius: 12px;
+  box-shadow: var(--glow); padding: 14px 22px 18px; max-width: min(860px, 94vw); max-height: 92vh; }
+dialog::backdrop { background: rgba(7, 10, 24, 0.75); }
+dialog .groups { columns: 2; column-gap: 34px; margin-bottom: 12px; }
+dialog section { break-inside: avoid; }
+dialog h3 { margin-top: 10px; }
+dialog td { border: 0; padding: 3px 14px 3px 0; }
+dialog td:first-child { white-space: nowrap; }
+dialog tr:hover td { background: none; }
 
 main { flex: 1 1 auto; display: flex; gap: 14px; padding: 4px 20px 20px; min-height: 0; }
 #view { flex: 1 1 auto; min-width: 0; overflow: auto; }
@@ -74,7 +98,11 @@ main { flex: 1 1 auto; display: flex; gap: 14px; padding: 4px 20px 20px; min-hei
   #view > * { flex-shrink: 0; }
   #view > .canvas { flex: 1 1 0; min-height: 260px; }
 }
+/* No keyboard, no key caps. */
+@media (hover: none) and (pointer: coarse) { kbd, #keys, nav button { display: none; } }
 @media (max-width: 800px) {
+  dialog .groups { columns: 1; }
+  #keys { position: sticky; bottom: 0; }
   header p { margin-left: 0; }
   header, nav, #filters, main { padding-left: 12px; padding-right: 12px; }
   main { flex-direction: column; }
@@ -92,6 +120,12 @@ th, td { overflow-wrap: anywhere; text-align: left; padding: 5px 16px 5px 8px; v
 th { color: var(--muted); font-weight: normal; overflow-wrap: normal; border-bottom-color: var(--accent); }
 #view td:first-child { min-width: 7em; }
 tr:hover td { background: var(--raise); }
+/* The row the keys are on, as j and k move it. */
+#view tr:focus, #view li:focus { outline: none; }
+#view tr:focus td, #view li:focus { background: rgba(255, 77, 157, 0.16); }
+#view tr:focus td:first-child, #view li:focus { box-shadow: inset 3px 0 var(--sel); }
+#detail:focus-within { border-color: var(--accent); }
+#detail:focus { outline: none; }
 .kv td { padding-left: 0; }
 .kv tr:hover td { background: none; }
 .kv td:first-child { color: var(--muted); overflow-wrap: normal; }
