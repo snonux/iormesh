@@ -1,6 +1,7 @@
 package report
 
 import (
+	"cmp"
 	"net/netip"
 	"strconv"
 
@@ -42,7 +43,9 @@ type Collector struct {
 	// methods holds each session's method table by id, keyed by
 	// Source.Session.
 	methods map[string]map[uint64]schema.Method
-	procs   map[procKey]*procAcc
+	// code holds what each session's native stacks say, by stack id.
+	code  map[string]map[uint32]Code
+	procs map[procKey]*procAcc
 	// limit is maxTracked; tests lower it to reach the cap.
 	limit     int
 	tracked   int
@@ -122,6 +125,20 @@ func NewCollector(methods map[string]map[uint64]schema.Method) *Collector {
 	return &Collector{methods: methods, procs: map[procKey]*procAcc{}, limit: maxTracked}
 }
 
+// Code is what the rollup takes from a native stack (schema.Stack, decision
+// #90): the program's language and its own innermost frame, "function(file:
+// line)", "" when every frame is the language's.
+type Code struct {
+	Lang, Cause string
+}
+
+// WithCode names the I/O of programs other than Java from their stacks,
+// keyed by Source.Session and stack id, and returns c.
+func (c *Collector) WithCode(code map[string]map[uint32]Code) *Collector {
+	c.code = code
+	return c
+}
+
 // Add folds one event of src into the rollup. It keeps no reference to
 // ev. Host-level records (pid 0: loss, session, end) belong to no
 // process; the view model reports them. An event some part of which
@@ -154,6 +171,13 @@ func (c *Collector) add(src Source, ev *schema.Event) bool {
 	if ev.Attribution == schema.AttributionJava && ev.Java != nil {
 		p.p.JavaEvents++
 		method = normalize.CausingMethod(*ev, c.methods[src.Session])
+	} else if ev.StackID != nil {
+		if code, ok := c.code[src.Session][*ev.StackID]; ok {
+			p.p.CodeEvents++
+			// The last one counts: an interpreter's first calls, before
+			// it runs a line, are its own C code.
+			p.p.Language, method = cmp.Or(code.Lang, p.p.Language), code.Cause
+		}
 	}
 	// Sampled sums hold many threads' calls and name none (decision #86).
 	ok := ev.Args.Unsampled != nil || c.thread(p, ev)

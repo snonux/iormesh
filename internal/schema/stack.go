@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -31,6 +33,57 @@ type Stack struct {
 	// Frames lists the stack innermost first: the frame that made the
 	// syscall, then its callers.
 	Frames []StackFrame `json:"frames" parquet:"frames,list"`
+	// Lang is the program's language ("go", "rust", "c", "c++", "python",
+	// "ruby", "bash", "java"), absent when unknown. Lang and Code were
+	// appended with decision #90.
+	Lang string `json:"lang,omitempty" parquet:"lang,optional,dict"`
+	// Code is the same stack as its source shows it, innermost first: for
+	// compiled programs from Frames, for Python, Ruby and Bash the
+	// interpreter's own call stack, whose Frames hold the syscall
+	// instruction only.
+	Code []CodeFrame `json:"code,omitempty" parquet:"code,list"`
+}
+
+// CodeFrame is one function of a stack in the program's own language.
+type CodeFrame struct {
+	// Function is the function's name, demangled ("shop::Store::save"),
+	// or MODULE+0xOFFSET for a function without one.
+	Function string `json:"function" parquet:"function"`
+	// File is the source file's path and Line the line the frame is at,
+	// absent when the program does not say.
+	File string  `json:"file,omitempty" parquet:"file,optional,dict"`
+	Line *uint32 `json:"line,omitempty" parquet:"line,optional"`
+	// Module is the program or library the function is in, a file name
+	// without its directory; only of compiled code.
+	Module string `json:"module,omitempty" parquet:"module,optional,dict"`
+	// Runtime marks code of the language itself - its standard library,
+	// libc - so that the first frame without it is the program's own.
+	Runtime bool `json:"runtime,omitempty" parquet:"runtime,optional"`
+}
+
+// String is the frame in one line, "function(file:line)" with the file's
+// name only, the shape of a Java frame; without a source file the module
+// stands in its place.
+func (f CodeFrame) String() string {
+	where := f.Module
+	if f.File != "" {
+		where = path.Base(f.File)
+	}
+	if f.File != "" && f.Line != nil {
+		where += ":" + strconv.FormatUint(uint64(*f.Line), 10)
+	}
+	return f.Function + "(" + where + ")"
+}
+
+// CausingFrame is the innermost frame that is the program's own code, or
+// false when there is none.
+func (s *Stack) CausingFrame() (CodeFrame, bool) {
+	for _, f := range s.Code {
+		if !f.Runtime {
+			return f, true
+		}
+	}
+	return CodeFrame{}, false
 }
 
 // StackFrame is one frame of a native stack, symbolized as far as the
@@ -75,6 +128,11 @@ func (s *Stack) Validate() error {
 		}
 		if f.Offset != nil && f.Module == "" {
 			return invalidf("stack %d frame %d: offset without a module", s.StackID, i)
+		}
+	}
+	for i, f := range s.Code {
+		if f.Function == "" {
+			return invalidf("stack %d code frame %d: no function", s.StackID, i)
 		}
 	}
 	return nil

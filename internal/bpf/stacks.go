@@ -21,8 +21,8 @@ const (
 )
 
 // setNativeStacks sets the load-time switch and, when it is off, shrinks
-// stack_map to one entry: the map is preallocated (about 4.3 MB at its
-// full size), and a session without native stacks never writes it.
+// the stacks' maps to one entry - stack_map is preallocated, about 4.3 MB -
+// and keeps the walkers from loading (codestack.go).
 func (t *Tracer) setNativeStacks(on bool) error {
 	flag := uint32(0)
 	if on {
@@ -31,17 +31,11 @@ func (t *Tracer) setNativeStacks(on bool) error {
 	if err := t.module.InitGlobalVariable(stackFlagName, flag); err != nil {
 		return fmt.Errorf("set %s: %w", stackFlagName, err)
 	}
+	t.codeStacks = on
 	if on {
 		return nil
 	}
-	m, err := t.module.GetMap(stackMapName)
-	if err != nil {
-		return fmt.Errorf("get %s: %w", stackMapName, err)
-	}
-	if err := m.SetMaxEntries(1); err != nil {
-		return fmt.Errorf("shrink %s: %w", stackMapName, err)
-	}
-	return nil
+	return t.dropCodeStacks()
 }
 
 // StackTrace returns the user stack behind a stack_event's id: its

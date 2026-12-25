@@ -38,6 +38,15 @@ func (s *fakeStacks) InlineID(_ uint32, _ uint64, ips []uint64, tag uint64) (uin
 	return uint32(ips[0]) + 200, true, nil
 }
 
+// CodeID hands out an interpreter's innermost position + 300; the other
+// records are no stacks.
+func (s *fakeStacks) CodeID(rec any, _ uint64) (uint32, bool, error) {
+	if r, ok := rec.(*types.LangStackEvent); ok {
+		return uint32(r.Pos[0]) + 300, true, nil
+	}
+	return 0, false, nil
+}
+
 func (s *fakeStacks) Forget(pid uint32) { s.forgot = append(s.forgot, pid) }
 
 func newStackTest(t *testing.T, st StackIDs) (*Correlator, *memSink, feeder) {

@@ -1,6 +1,7 @@
 package report
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strings"
@@ -49,7 +50,7 @@ func writeProcess(b *strings.Builder, p Process) {
 	if len(p.Serves) > 0 {
 		fmt.Fprintf(b, "  serves   %s\n", s(strings.Join(p.Serves, ", ")))
 	}
-	fmt.Fprintf(b, "  events   %d, %d with a Java stack\n", p.Events, p.JavaEvents)
+	fmt.Fprintf(b, "  events   %d, %d with a Java stack%s\n", p.Events, p.JavaEvents, codeNote(p))
 	for _, f := range p.Files {
 		fmt.Fprintf(b, "  file     %s\n", fileLine(f))
 	}
@@ -159,4 +160,12 @@ func dash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// codeNote counts a process's events with a stack of another language.
+func codeNote(p Process) string {
+	if p.CodeEvents == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d with a %s stack", p.CodeEvents, cmp.Or(p.Language, "native"))
 }

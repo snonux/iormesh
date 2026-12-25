@@ -105,7 +105,8 @@ func checkSegmentCommand(args []string, e env) error {
 }
 
 // checkFile decodes the file its name says it is: a methods table
-// (query's -method reads them, task pb4) or an events file. Any other
+// (query's -method reads them, task pb4), a stacks table (stacks.go) or an
+// events file. Any other
 // table is refused — nothing reads one yet, so nothing may ask for it
 // to be trusted.
 func checkFile(ctx context.Context, path string) (segment.Summary, error) {
@@ -118,6 +119,8 @@ func checkFile(ctx context.Context, path string) (segment.Summary, error) {
 		return segment.CheckEvents(ctx, path, nil)
 	case segment.TableMethods:
 		return segment.CheckMethods(ctx, path, nil)
+	case segment.TableStacks:
+		return segment.CheckStacks(ctx, path, nil)
 	}
 	return segment.Summary{}, fmt.Errorf("segment: %s: no check for %s tables", path, name.Table)
 }

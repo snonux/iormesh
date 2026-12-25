@@ -144,6 +144,14 @@ func addControlDecoders(d map[types.EventType]decoder) {
 	// The same with the frames inline, for a stack the stack map refused
 	// (task kd4).
 	d[types.STACK_INLINE_EVENT] = typed(types.NewStackInlineEvent)
+	// The code behind an enter (codestack.c, decision #90), only sent with
+	// Config.NativeStacks.
+	d[types.STACK_COPY_EVENT] = typed(types.NewStackCopyEvent)
+	d[types.LANG_STACK_EVENT] = typed(types.NewLangStackEvent)
+	d[types.BASH_STACK_EVENT] = typed(types.NewBashStackEvent)
+	d[types.LANG_CODE_EVENT] = typed(types.NewLangCodeEvent)
+	d[types.LANG_TABLE_EVENT] = typed(types.NewLangTableEvent)
+	d[types.LANG_EXE_EVENT] = typed(types.NewLangExeEvent)
 	// M3 (task td4): the JDK native a syscall enter was issued from
 	// (javamark.c), only sent with Config.JavaMarks — then once per hooked
 	// call, so decoded field by field, not by reflection (task ud4).

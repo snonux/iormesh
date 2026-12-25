@@ -75,7 +75,12 @@ type Process struct {
 	Serves []string `json:"serves"`
 	Events uint64   `json:"events"`
 	// JavaEvents counts its events with a Java stack (attribution java).
-	JavaEvents  uint64       `json:"java_events"`
+	JavaEvents uint64 `json:"java_events"`
+	// Language is what the program is written in ("go", "python", ...) and
+	// CodeEvents counts its events with a native or interpreter stack
+	// (iormesh run -native-stacks, decision #90).
+	Language    string       `json:"language,omitempty"`
+	CodeEvents  uint64       `json:"code_events,omitempty"`
 	Files       []File       `json:"files"`
 	MoreFiles   int          `json:"more_files"`
 	Conns       []Conn       `json:"conns"`
@@ -103,7 +108,7 @@ type File struct {
 	Ops     []string `json:"ops"`
 	MoreOps int      `json:"more_ops"`
 	// Methods are the first MaxFileMethods causing Java methods
-	// ("class#method") of its events, first seen first; later ones are
+	// ("class#method") or functions ("save(store.py:12)") of its events, first seen first; later ones are
 	// not listed (and not counted: that would need tracking them all).
 	Methods []string `json:"methods"`
 }
@@ -181,7 +186,8 @@ type Call struct {
 	Carrier bool `json:"carrier,omitempty"`
 }
 
-// MethodStat counts the events a Java method caused and the bytes they
+// MethodStat counts the events a Java method, or a function at one line of
+// a program in another language, caused and the bytes they
 // moved (schema.Event.StreamBytes: a MSG_PEEK receive adds none, task
 // cl4).
 type MethodStat struct {

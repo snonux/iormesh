@@ -9,6 +9,7 @@ require (
 	github.com/aquasecurity/libbpfgo v0.9.2-libbpf-1.5.1
 	github.com/charmbracelet/x/ansi v0.11.7
 	github.com/charmbracelet/x/exp/teatest/v2 v2.0.0-20260608090822-c3ad58c6c9e5
+	github.com/ianlancetaylor/demangle v0.0.0-20261130012334-e0087895d102
 	github.com/klauspost/compress v1.17.9
 	github.com/magefile/mage v1.17.2
 	github.com/parquet-go/parquet-go v0.29.0

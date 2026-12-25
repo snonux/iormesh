@@ -47,6 +47,8 @@ type matcher struct {
 	apps map[string]string
 	// methods holds, per session, the method ids whose frame matched.
 	methods map[string]map[uint64]bool
+	// stacks holds, per session, the stack ids whose code matched.
+	stacks map[string]map[uint32]bool
 	// files are the open fd instances of a matching path.
 	files map[fdKey]bool
 	// pathHit says some event's path matched File; baseMatch is the
@@ -63,7 +65,7 @@ type matcher struct {
 
 // newMatcher prepares a matcher for in's sources.
 func newMatcher(f Filter, in Input) *matcher {
-	m := &matcher{f: f, methods: in.Methods, files: map[fdKey]bool{}}
+	m := &matcher{f: f, methods: in.Methods, stacks: in.Stacks, files: map[fdKey]bool{}}
 	if f.Ref != "" {
 		m.refSession, m.refSeq, _ = ParseRef(f.Ref) // Validate accepted it
 	}
@@ -160,9 +162,12 @@ func (m *matcher) conn(ev *schema.Event) bool {
 }
 
 // method matches when a frame of the event's Java stack is one of the
-// session's matching method ids.
+// session's matching method ids, or its stack one of the matching stacks.
 func (m *matcher) method(src *Source, ev *schema.Event) bool {
 	if m.f.Method == "" {
+		return true
+	}
+	if ev.StackID != nil && m.stacks[src.Session][*ev.StackID] {
 		return true
 	}
 	ids := m.methods[src.Session]

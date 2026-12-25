@@ -16,6 +16,7 @@ import (
 
 	"git.buetow.org/iormesh/internal/bpf"
 	"git.buetow.org/iormesh/internal/correlate"
+	"git.buetow.org/iormesh/internal/langs"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/target"
 	"git.buetow.org/iormesh/internal/types"
@@ -338,6 +339,12 @@ func (f *fakeTracer) SweepSamples(time.Duration, uint64) error {
 }
 
 // StackTrace has no stacks to give: the fake sends no stack records.
+func (f *fakeTracer) SetLang(_, _ uint64, _ langs.Words) error { return nil }
+
+func (f *fakeTracer) ForgetLang(_, _ uint64) error { return nil }
+
+func (f *fakeTracer) StackSkips() (uint64, error) { return 0, nil }
+
 func (f *fakeTracer) StackTrace(uint32) ([]uint64, error) {
 	return nil, errors.New("no stacks in the fake")
 }

@@ -132,7 +132,7 @@
 // iormesh: hot read or write calls of one thread on one fd folded into one
 // record (struct rw_aggregate_event, rwagg.c, M2 step 11, decision #25).
 #define RW_AGGREGATE_EVENT 73
-// iormesh: the native user stack of a syscall enter, sent right before the
+// iormesh: the native user stack of a syscall enter, sent right after the
 // enter record when native stacks are on (struct stack_event, stack.c, M2
 // step 9).
 #define STACK_EVENT 74
@@ -164,6 +164,22 @@
 // record holds only the head of, whole, sent by the call's exit (struct
 // long_name_fixup_event, filter.c, ior_emit_long_name_fixup).
 #define LONG_NAME_FIXUP_EVENT 81
+// iormesh: the code behind a syscall enter, sent right after the enter
+// record when native stacks are on (codestack.c, decision #90): registers
+// and a copy of the stack (struct stack_copy_event), the interpreter frames
+// of a Python or Ruby thread (struct lang_stack_event), a Bash call stack
+// (struct bash_stack_event).
+#define STACK_COPY_EVENT 82
+#define LANG_STACK_EVENT 83
+#define BASH_STACK_EVENT 84
+// iormesh: a code object a LANG_STACK_EVENT names for the first time
+// (struct lang_code_event), and a part of its line table (struct
+// lang_table_event).
+#define LANG_CODE_EVENT 85
+#define LANG_TABLE_EVENT 86
+// iormesh: a traced process runs an executable codestack.c has no entry
+// for yet (struct lang_exe_event).
+#define LANG_EXE_EVENT 87
 
 #define UNCLASSIFIED 0
 #define READ_CLASSIFIED 1
@@ -1327,8 +1343,8 @@ struct rw_aggregate_event {
 // nothing unwound; -EEXIST: the id's bucket holds another stack). time is
 // the enter handler's clock read, the very value its enter record carries,
 // which is how userspace pairs the two: the stack record is sent right
-// before the enter record (or not at all), so a stack whose enter never
-// arrived - a full ring - pairs with nothing. trace_id is 0: the enter
+// after the enter record (or not at all; decision #90), so a stack whose
+// enter never arrived - a full ring - pairs with nothing. trace_id is 0: the enter
 // record names the syscall. image is the address space's mm->arg_start,
 // which /proc/<pid>/stat shows as field 48: an exec draws a new one, so
 // userspace reads /proc/<pid>/maps for these addresses only while the
@@ -1372,6 +1388,135 @@ struct stack_inline_event {
     __u32 nr;
     __u64 image;
     __u64 ips[IORMESH_STACK_DEPTH];
+};
+
+// The records of codestack.c (iormesh, decision #90). time, pid, tid and
+// image are stack_event's: the enter's own clock read, which pairs the
+// record with its enter, and mm->arg_start, which names the process image.
+
+// IORMESH_STACK_COPY is how much of a user stack stack_copy_event carries.
+#define IORMESH_STACK_COPY 8192
+
+// stack_copy_event is what an unwinder needs of a thread without frame
+// pointers: len bytes of its stack from the stack pointer up, and its
+// registers. x86_64: rip rsp rbp rbx r12 r13 r14 r15; arm64: pc sp x29 x30
+// x19..x28.
+struct stack_copy_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u64 time;
+    __u32 pid;
+    __u32 tid;
+    __u32 len;
+    __u32 reserved;
+    __u64 image;
+    __u64 regs[16];
+    __u8 stack[IORMESH_STACK_COPY];
+};
+
+// lang_stack_event is the interpreter stack of a Python or Ruby thread: nr
+// frames, innermost first. id names a code object (lang_code_event), pos is
+// Python's byte offset into its bytecode, line Ruby's source line. minor is the
+// interpreter's minor version (3.minor). ip is
+// the native instruction that made the syscall.
+struct lang_stack_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u64 time;
+    __u32 pid;
+    __u32 tid;
+    __u32 lang;
+    __u32 minor;
+    __u32 nr;
+    __u32 reserved;
+    __u64 image;
+    __u64 ip;
+    __u64 id[IORMESH_STACK_DEPTH];
+    __s32 pos[IORMESH_STACK_DEPTH];
+};
+
+#define IORMESH_LANG_NAME 128
+#define IORMESH_LANG_FILE 256
+#define IORMESH_LANG_TABLE 4096
+#define IORMESH_LANG_TABLES 4
+
+// lang_code_event describes the code object id of process pid: its function
+// name, file and first line. *_kind is Python's storage of the string (1
+// Latin-1, 2 UCS-2, 4 UCS-4), 0 for NUL-terminated bytes; *_len its length
+// in characters, before the cut to the array. table_len is the length of
+// the line table that follows in lang_table_event records.
+struct lang_code_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u64 time;
+    __u32 pid;
+    __u32 tid;
+    __u64 id;
+    __u64 image;
+    __s32 first_line;
+    __u32 table_len;
+    __u32 name_kind;
+    __u32 name_len;
+    __u32 file_kind;
+    __u32 file_len;
+    __u8 name[IORMESH_LANG_NAME];
+    __u8 file[IORMESH_LANG_FILE];
+};
+
+// lang_table_event is len bytes of a code object's line table at offset.
+struct lang_table_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u64 time;
+    __u32 pid;
+    __u32 tid;
+    __u64 id;
+    __u64 image;
+    __u32 offset;
+    __u32 len;
+    __u8 table[IORMESH_LANG_TABLE];
+};
+
+#define IORMESH_BASH_FRAMES 16
+#define IORMESH_BASH_FUNC 64
+#define IORMESH_BASH_FILE 192
+#define IORMESH_BASH_LINE 16
+#define IORMESH_BASH_FUNCS 1024
+#define IORMESH_BASH_FILES 3072
+#define IORMESH_BASH_LINES 256
+
+// bash_stack_event is Bash's own call stack, innermost first: FUNCNAME,
+// BASH_SOURCE and BASH_LINENO, nr elements each, as slots of 64, 192 and 16
+// bytes. lineno[i] is the line in frame i+1 that called frame i; line is
+// the line frame 0 is at. script is $0, for a shell with no frames (bash
+// -c).
+struct bash_stack_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u64 time;
+    __u32 pid;
+    __u32 tid;
+    __u32 nr;
+    __s32 line;
+    __u64 image;
+    __u64 ip;
+    __u8 func[IORMESH_BASH_FUNCS];
+    __u8 file[IORMESH_BASH_FILES];
+    __u8 lineno[IORMESH_BASH_LINES];
+    __u8 script[IORMESH_BASH_FILE];
+};
+
+// lang_exe_event asks userspace what executable (inode ino on device dev,
+// the kernel's own numbers) process pid runs. It answers in lang_exe_map.
+struct lang_exe_event {
+    __u32 event_type;
+    __u32 trace_id;
+    __u64 time;
+    __u32 pid;
+    __u32 tid;
+    __u64 ino;
+    __u64 dev;
+    __u64 image;
 };
 
 // java_mark_event (iormesh, javamark.c, task td4) says which hooked JDK

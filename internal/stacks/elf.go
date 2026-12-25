@@ -8,7 +8,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"os"
 	"slices"
+
+	"git.buetow.org/iormesh/internal/langs"
 )
 
 // ntGNUBuildID is the note type of a GNU build id (elf.h NT_GNU_BUILD_ID).
@@ -21,6 +24,18 @@ type module struct {
 	loads   []elf.ProgHeader
 	syms    []symbol
 	buildID string
+	lang    string
+	// src is the line information, read from file when first needed; file
+	// is then closed.
+	src  *source
+	file *os.File
+}
+
+func (m *module) close() {
+	if m.file != nil {
+		_ = m.file.Close()
+		m.file = nil
+	}
 }
 
 // symbol is one function symbol of a module.
@@ -57,26 +72,35 @@ func readModule(r io.ReaderAt) (*module, error) {
 	}
 	// No f.Close: an elf.File from NewFile owns nothing to close; the
 	// caller closes r.
-	m := &module{buildID: buildID(f)}
+	return &module{buildID: readBuildID(f), loads: loadSegments(f), syms: functionSymbols(f),
+		lang: langs.Compiled(f)}, nil
+}
+
+func loadSegments(f *elf.File) (loads []elf.ProgHeader) {
 	for _, p := range f.Progs {
 		if p.Type == elf.PT_LOAD {
-			m.loads = append(m.loads, p.ProgHeader)
+			loads = append(loads, p.ProgHeader)
 		}
 	}
+	return loads
+}
+
+// functionSymbols lists f's functions by address.
+func functionSymbols(f *elf.File) (syms []symbol) {
 	static, _ := f.Symbols()
 	dynamic, _ := f.DynamicSymbols()
 	for _, s := range slices.Concat(static, dynamic) {
 		if elf.ST_TYPE(s.Info) == elf.STT_FUNC && s.Value != 0 && s.Name != "" {
-			m.syms = append(m.syms, symbol{start: s.Value, size: s.Size, name: s.Name})
+			syms = append(syms, symbol{start: s.Value, size: s.Size, name: s.Name})
 		}
 	}
-	slices.SortFunc(m.syms, func(a, b symbol) int {
+	slices.SortFunc(syms, func(a, b symbol) int {
 		if a.start != b.start {
 			return cmp.Compare(a.start, b.start)
 		}
 		return cmp.Compare(b.size, a.size) // the widest first, the innermost last
 	})
-	return m, nil
+	return syms
 }
 
 // vaddr turns a file offset into the virtual address the symbol tables
@@ -98,24 +122,37 @@ func (m *module) symbolize(off uint64) string {
 	if !ok {
 		return ""
 	}
-	i, _ := slices.BinarySearchFunc(m.syms, va+1, func(s symbol, t uint64) int {
-		return cmp.Compare(s.start, t)
-	})
-	// syms[i-1] is the last symbol starting at or before va.
-	if i == 0 {
-		return ""
-	}
-	s := m.syms[i-1]
-	if s.size != 0 && va >= s.start+s.size {
+	s, ok := symbolAt(m.syms, va)
+	if !ok {
 		return ""
 	}
 	return fmt.Sprintf("%s+0x%x", s.name, va-s.start)
 }
 
-// buildID reads the NT_GNU_BUILD_ID note, from its usual section or any
+// symbolAt is the function of syms, sorted by address, that contains va.
+func symbolAt(syms []symbol, va uint64) (symbol, bool) {
+	i, _ := slices.BinarySearchFunc(syms, va+1, func(s symbol, t uint64) int {
+		return cmp.Compare(s.start, t)
+	})
+	// syms[i-1] is the last symbol starting at or before va.
+	if i == 0 {
+		return symbol{}, false
+	}
+	s := syms[i-1]
+	return s, s.size == 0 || va < s.start+s.size
+}
+
+func nameAt(syms []symbol, va uint64) string {
+	if s, ok := symbolAt(syms, va); ok {
+		return s.name
+	}
+	return ""
+}
+
+// readBuildID reads the NT_GNU_BUILD_ID note, from its usual section or any
 // PT_NOTE segment; "" when the file has none (a Go binary built without
 // an external linker, say).
-func buildID(f *elf.File) string {
+func readBuildID(f *elf.File) string {
 	if s := f.Section(".note.gnu.build-id"); s != nil {
 		if data, err := s.Data(); err == nil {
 			if id := noteBuildID(data, f.ByteOrder); id != "" {

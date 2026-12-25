@@ -165,6 +165,29 @@ func (f Filter) MatchesMethod(m *schema.Method) bool {
 	return f.Method != "" && (glob(f.Method, m.Class+"#"+m.Method) || glob(f.Method, m.Frame))
 }
 
+// MatchesCode reports whether Method names a function in a stack's code
+// (decision #90): "function" or "function(file:line)" as -frames prints it.
+// A Go function answers without its package's directories too, since path.
+// Match's '*' stops at '/': "store.*.Save" of example.org/shop/store.
+func (f Filter) MatchesCode(s *schema.Stack) bool {
+	if f.Method == "" {
+		return false
+	}
+	for _, c := range s.Code {
+		text := c.String()
+		if glob(f.Method, c.Function) || glob(f.Method, text) ||
+			glob(f.Method, unqualified(c.Function)) || glob(f.Method, unqualified(text)) {
+			return true
+		}
+	}
+	return false
+}
+
+// unqualified cuts the directories off a Go package path.
+func unqualified(name string) string {
+	return name[strings.LastIndexByte(name, '/')+1:]
+}
+
 // TimeSpec is a -from or -to value: an absolute instant (RFC 3339, or
 // a date and time of day in UTC), or a bare time of day (UTC) that
 // Resolve places on the date the caller gives.

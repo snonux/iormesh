@@ -41,6 +41,13 @@ type Input struct {
 	// an4). Nil leaves the lines schema events; non-nil, even empty,
 	// ends every line with a Java stack in java_frames.
 	Frames map[string]map[uint64]string
+	// Stacks holds, per Source.Session, the stack ids with a function
+	// Filter.MatchesCode accepted.
+	Stacks map[string]map[uint32]bool
+	// Code holds, per Source.Session, the code frames of each stack id
+	// ("function(file:line)", innermost first), for -frames: an event with
+	// one of these stacks ends in code_frames (decision #90).
+	Code map[string]map[uint32][]string
 }
 
 // Stats is what a query wrote.
@@ -90,6 +97,11 @@ func Run(ctx context.Context, w io.Writer, in Input, f Filter, maxBytes int64) (
 		if in.Frames != nil && ev.Java != nil && len(ev.Java.Stack) > 0 {
 			buf = appendFrames(buf, in.Frames[src.Session], ev.Java.Stack)
 		}
+		if ev.StackID != nil {
+			if code := in.Code[src.Session][*ev.StackID]; len(code) > 0 {
+				buf = appendMember(buf, "code_frames", code)
+			}
+		}
 		return out.line(termsafe.JSON(append(buf, '\n')))
 	})
 	if err != nil {
@@ -110,14 +122,24 @@ func Run(ctx context.Context, w io.Writer, in Input, f Filter, maxBytes int64) (
 // A frame comes from a server: termsafe.JSON escapes the whole line
 // after.
 func appendFrames(line []byte, frames map[uint64]string, stack []uint64) []byte {
-	line = append(line[:len(line)-1], `,"java_frames":[`...)
+	texts := make([]string, len(stack))
 	for i, id := range stack {
-		if i > 0 {
-			line = append(line, ',')
-		}
 		f, ok := frames[id]
 		if !ok {
 			f = "method#" + strconv.FormatUint(id, 10)
+		}
+		texts[i] = f
+	}
+	return appendMember(line, "java_frames", texts)
+}
+
+// appendMember ends line, one encoded object, with a member that lists
+// frames.
+func appendMember(line []byte, name string, frames []string) []byte {
+	line = append(line[:len(line)-1], `,"`+name+`":[`...)
+	for i, f := range frames {
+		if i > 0 {
+			line = append(line, ',')
 		}
 		quoted, _ := json.Marshal(f) // a string always encodes
 		line = append(line, quoted...)
