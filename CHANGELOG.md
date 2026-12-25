@@ -58,7 +58,8 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   tree behind each process's I/O, with every function's source, callers
   and calls. `iormeshctl source -project P DIR` names where the source
   is on your machine. In the terminal UI `e` opens the function in
-  `$EDITOR` at its line. [How to](docs/browse-code.md) (decision #92).
+  `$EDITOR` at its line. Both UIs colour the source's comments, strings
+  and keywords. [How to](docs/browse-code.md) (decision #92).
 
 ### Changed
 

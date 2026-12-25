@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 
+	"charm.land/lipgloss/v2"
+
 	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
@@ -78,6 +80,9 @@ r collects the traces and builds it · 8 shows the hosts · a lists everything
 func (m *Model) detailText(s screen, w int) []string {
 	if s == scrOutput && m.job() != nil {
 		return m.jobLines(w)
+	}
+	if s == scrCode && w > 0 { // the source is coloured: each line opens its own colours
+		return strings.Split(strings.TrimRight(lipgloss.Wrap(m.detail(s), w, ""), "\n"), "\n")
 	}
 	return wrapped(m.detail(s), w)
 }

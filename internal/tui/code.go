@@ -151,7 +151,7 @@ func (m *Model) codeDetail(b *strings.Builder, i int) {
 	if note := viewmodel.SourceNote(m.vm, f); note != "" {
 		b.WriteString(note + "\n\n")
 	}
-	for _, l := range viewmodel.SourceLines(m.vm, f, m.bodyHeight()) {
+	for _, l := range viewmodel.SourceLines(m.vm, f, m.bodyHeight(), m.st.painter(f.Lang)) {
 		b.WriteString(l + "\n")
 	}
 }

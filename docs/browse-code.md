@@ -71,6 +71,10 @@ on a step of a sequence. `0` returns to the code you had open.
 of the function. The terminal UI comes back when you leave the editor.
 `i` shows the language's own code, `l` scrolls the source.
 
+Comments, strings and keywords are coloured, as in the browser: in your
+terminal's own green and magenta, comments faint. With `NO_COLOR` set
+the colours are left out. `iormeshctl show code` prints plain text.
+
 The editor is `$EDITOR`, else `$VISUAL`, else `vi`. Options are fine:
 `EDITOR='code --wait'`. The line works with vi, vim, neovim, nano,
 emacs, micro, kakoune, helix, VS Code and its relatives, Sublime Text,

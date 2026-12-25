@@ -254,7 +254,7 @@ Eight screens show the build, each a list and a detail pane (side by side from
 | `5` | threads | lifelines (a carrier's marked `virtual`) | `show thread`'s story |
 | `6` | processes | host, comm[pid], service, restarts | `show processes`' block |
 | `7` | health | — | the build summary, then `show health` |
-| `0` | code | the call tree of the process, or the stack of the step, it was opened from | the function's callers and source |
+| `0` | code | the call tree of the process, or the stack of the step, it was opened from | the function's callers and source, coloured as in the site |
 
 `⏎` walks down: a service or an edge opens the conversations
 scoped to it, a conversation its sequence, a step its thread's

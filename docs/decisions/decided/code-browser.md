@@ -41,6 +41,11 @@ Part of [Decided](../decided.md). The narrated form is
     `$EDITOR` may hold options. The file is an argument of its own, so
     its name cannot run anything. The line is given in the form the
     editor takes; one iormesh does not know gets the file alone.
+  - *Source is coloured by eye*: comments, strings and keywords, by one
+    pattern for `#` languages and one for the others, no parser and no
+    dependency. The site and the terminal UI each have the pattern in
+    their own language; a test holds their word lists together. The
+    terminal uses its own 16 colours, so its theme keeps them readable.
   - *Bounded*: 64 stacks a process, the busiest, 1000 calls a tree,
     32,768 functions. What is left out is counted.
   - Left for later: Java stacks hold the 10 innermost frames

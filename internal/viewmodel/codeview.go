@@ -98,9 +98,10 @@ func SourceNote(m Model, f Function) string {
 }
 
 // SourceLines are f's lines, numbered, the one it was at marked with >;
-// around says how many lines to show about a line outside any function.
+// around says how many lines to show about a line outside any function,
+// and paint, if any, colours the text of each line in turn.
 // None without source.
-func SourceLines(m Model, f Function, around int) []string {
+func SourceLines(m Model, f Function, around int, paint func(string) string) []string {
 	if f.Source == 0 {
 		return nil
 	}
@@ -116,7 +117,11 @@ func SourceLines(m Model, f Function, around int) []string {
 		if n == int(f.Line) {
 			mark = ">"
 		}
-		out = append(out, fmt.Sprintf("%s%5d  %s", mark, n, lines[n-1]))
+		text := lines[n-1]
+		if paint != nil {
+			text = paint(text)
+		}
+		out = append(out, fmt.Sprintf("%s%5d  %s", mark, n, text))
 	}
 	return out
 }
@@ -148,7 +153,7 @@ func WriteFunctions(w io.Writer, m Model, glob string) error {
 		if note := SourceNote(m, f); note != "" {
 			fmt.Fprintf(&b, "  note     %s\n", note)
 		}
-		for _, l := range SourceLines(m, f, sourceAround) {
+		for _, l := range SourceLines(m, f, sourceAround, nil) {
 			b.WriteString(l + "\n")
 		}
 	}
