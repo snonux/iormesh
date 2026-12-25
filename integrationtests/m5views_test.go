@@ -185,7 +185,8 @@ func assertProcessesShow(t *testing.T, b *viewsBuild) {
 	gateway := pidOf(t, b, "gateway")
 	wantMatches(t, "show processes, orders' block", block, `(?m)^\s+serves\s+orders$`,
 		`(?m)^\s+file\s+\S+/orders\.d/orders\.conf: [1-9]\d* B read, [1-9]\d* B written`,
-		`(?m)^\s+file\s+\S+/orders\.d/order-42\.json\.tmp: .*rename -> \S+/orders\.d/order-42\.json$`,
+		`(?m)^\s+file\s+\S+/orders\.d/order-42\.json\.tmp: .*rename -> \S+/orders\.d/order-42\.json; `+
+			`by iormesh\.workload\.scenarios\.DataStore#save$`,
 		fmt.Sprintf(`(?m)^\s+socket\s+\S+ fd \d+ server %s:%s -> .*service orders, peer edge/hosta/java\[%d\]`,
 			regexp.QuoteMeta(rigServerAddr), spreadTLSPort, gateway))
 }

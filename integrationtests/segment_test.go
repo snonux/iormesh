@@ -6,9 +6,9 @@ package integrationtests
 // (docs/output-contract.md "Parquet bulk files").
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -40,11 +40,21 @@ func TestParquetSegments(t *testing.T) {
 	}
 	for _, st := range stacks {
 		// Whole rows: every frame's address, module, offset, build id and
-		// symbol, not only the stack's shape.
-		if w, ok := want[st.StackID]; !ok || !reflect.DeepEqual(st, w) {
+		// symbol, not only the stack's shape. As lines: parquet reads a
+		// stack without code back as an empty list, NDJSON as none.
+		if w, ok := want[st.StackID]; !ok || stackLine(t, st) != stackLine(t, w) {
 			t.Fatalf("stack %d differs from stacks.ndjson:\nparquet %+v\nndjson  %+v", st.StackID, st, w)
 		}
 	}
+}
+
+func stackLine(t *testing.T, st schema.Stack) string {
+	t.Helper()
+	line, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(line)
 }
 
 // readSegments reads ready/: the events files in name order (seq order
