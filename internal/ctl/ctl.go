@@ -35,7 +35,8 @@
 // database forgetting them first (prune.go); show
 // prints the last build's view model as text (show.go, internal/viewmodel); open opens the newest
 // local site a build wrote (open.go, internal/site); tui explores the same
-// model in a terminal (tui.go, internal/tui); query cuts the merged
+// model in a terminal and runs every other subcommand from there (tui.go,
+// tuiforms.go, internal/tui); query cuts the merged
 // trace into a size-capped NDJSON slice (query.go, internal/query). expand
 // lists which unresolved peers the next expansion round would enroll and
 // why the others stay (expand.go, internal/expand, docs/milestones.md M6);
@@ -64,7 +65,6 @@ import (
 	"git.buetow.org/iormesh/internal/termsafe"
 	"git.buetow.org/iormesh/internal/tui"
 	"git.buetow.org/iormesh/internal/version"
-	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // Exit codes, as the tracer's (internal/cli) uses them.
@@ -107,7 +107,13 @@ type env struct {
 	// runs the explorer on it: tests fake both, so no test needs a TTY.
 	// A nil terminal is no terminal.
 	terminal func() bool
-	tui      func(viewmodel.Model) error
+	tui      func(tui.Options) error
+	// run runs a subcommand for the TUI (tuiBackend): it is ctl's run,
+	// handed in because the command table cannot refer to itself.
+	run func(args []string, e env) int
+	// password is the signing key's for keygen and sign, from the TUI's
+	// form; nil is $IORMESH_MINISIGN_PASSWORD, for sign else the terminal.
+	password func() (string, error)
 	// now is the clock build -last and prune -older-than count back
 	// from (window.go); nil is time.Now. Tests fix it.
 	now func() time.Time
@@ -163,7 +169,8 @@ func defaultEnv(stdout, stderr io.Writer) env {
 		servicedb: servicedb.DefaultPath, releaseKey: defaultKeyPath, deployed: defaultDeployedPath,
 		traces: defaultStorePath, builds: defaultBuildsPath, transport: sshTransport,
 		rsync: federate.CheckFetchRsync, hosts: hostsAtOnce,
-		opener: systemOpener, terminal: stdioIsTerminal, tui: tui.Run}
+		opener: systemOpener, terminal: stdioIsTerminal, run: run,
+		tui: func(o tui.Options) error { return tui.RunControl(o, stderr) }}
 }
 
 // defaultHostTimeout is the ceiling on the time one command (collect,

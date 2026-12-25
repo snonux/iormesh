@@ -37,13 +37,9 @@ func keygenCommand(args []string, e env) error {
 		}
 		*pubPath = p
 	}
-	password, ok := os.LookupEnv(signPasswordEnv)
-	if !ok {
-		return fmt.Errorf("keygen: set %s to the new key's password (by hand, minisign -G asks on the terminal)",
-			signPasswordEnv)
-	}
-	if password == "" {
-		return fmt.Errorf("keygen: %s is empty; the secret key must be password-encrypted", signPasswordEnv)
+	password, err := keygenPassword(e)
+	if err != nil {
+		return err
 	}
 	pub, err := release.WriteKeyPair(*keyPath, *pubPath, password, os.Getuid())
 	if err != nil {
@@ -52,4 +48,21 @@ func keygenCommand(args []string, e env) error {
 	_, _ = fmt.Fprintf(e.stdout, "secret key: %s\npublic key: %s\nkey id: %X\n",
 		termsafe.String(*keyPath), termsafe.String(*pubPath), pub.ID())
 	return nil
+}
+
+// keygenPassword is the new key's password: the TUI's form's
+// (env.password), else $IORMESH_MINISIGN_PASSWORD, never empty.
+func keygenPassword(e env) (string, error) {
+	if e.password != nil {
+		return e.password()
+	}
+	password, ok := os.LookupEnv(signPasswordEnv)
+	if !ok {
+		return "", fmt.Errorf("keygen: set %s to the new key's password (by hand, minisign -G asks on the terminal)",
+			signPasswordEnv)
+	}
+	if password == "" {
+		return "", fmt.Errorf("keygen: %s is empty; the secret key must be password-encrypted", signPasswordEnv)
+	}
+	return password, nil
 }

@@ -293,7 +293,7 @@ func TestDeterministic(t *testing.T) {
 func TestEmptyModel(t *testing.T) {
 	m := New(viewmodel.Model{})
 	m.Update(tea.WindowSizeMsg{Width: 80, Height: 20})
-	for s := range numScreens {
+	for s := range scrHosts { // the control center's two have control_test.go
 		press(m, string(rune('1'+s)), "enter", "down", "s")
 		checkFrame(t, m, 80, 20)
 	}

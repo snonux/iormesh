@@ -39,7 +39,7 @@ const usageSynopsis = `usage:
   iormeshctl open [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
                   [-namespace NS] [-windowed]
   iormeshctl tui [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
-                 [-namespace NS] [-windowed]     (needs a terminal)
+                 [-namespace NS] [-windowed] [-registry FILE]     (needs a terminal)
   iormeshctl expand [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [-hops N] [-json]
                     [-apply [-dist DIR] [-key FILE]]
   iormeshctl query [-project NAME]... [-store DIR] [-db FILE] [-from T] [-to T]
