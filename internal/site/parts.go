@@ -11,7 +11,7 @@ import (
 
 // The model of a busy mesh is tens of megabytes, nearly all of it the
 // insides of its conversations, threads and processes, of which a screen
-// shows one. So the page has the model in pieces (decision #89): the
+// shows one. So the page has the model in pieces (decision #90): the
 // head, which is the model without those insides, and the parts, blocks
 // of about partSize each that hold them. The script reads the head at
 // once and a part when something of it is shown or searched

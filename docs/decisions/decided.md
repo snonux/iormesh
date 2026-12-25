@@ -34,7 +34,7 @@ Each part is its own file; open only the one you need.
 - [Sampling](decided/sampling.md) — #86 a busy session records
   plain reads and writes as exact sums past an event budget, and a
   merge stays bounded.
-- [The local site on a large run](decided/site-scale.md) — #89 the
+- [The local site on a large run](decided/site-scale.md) — #90 the
   site draws a bounded part of a run, and its conversations are a
   sample of the whole run.
 - [Runtime control, explorer and the Java

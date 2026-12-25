@@ -28,17 +28,17 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   own with its callers, processes and callees, calls and file runs
   of a conversation close, long lists come in groups, and a timeline
   narrows the conversations to a time. A trail leads back out, and
-  each has a key (decision #89).
+  each has a key (decision #90).
 - The model keeps up to 400 conversations older than the newest 100,
   a sample over the whole run: failed, slow, and evenly spread
-  (decision #89).
+  (decision #90).
 
 ### Changed
 
 - The local site stays quick on a large run: it reads the details of
   conversations, threads and processes when they are looked at, and
   draws the busiest part of a mesh and the rows in sight
-  (decision #89).
+  (decision #90).
 - iormesh writes no trace to a drive that is 95% used, and no flag
   lifts that (decision #85). `-disk-limit` defaults to 95, was 90; 0 now
   means 95, and more is refused. `run -out`, pods, `collect` and `build`

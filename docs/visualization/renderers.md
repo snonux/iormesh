@@ -118,7 +118,7 @@ widen, `a` shows all again. It sets the filter's from and to.
 ### Large runs
 
 What the page holds and draws does not grow with the run
-(decision #89):
+(decision #90):
 
 - **The model comes in parts** (`internal/site/parts.go`,
   `assets/store.js`). The first block is the model without the

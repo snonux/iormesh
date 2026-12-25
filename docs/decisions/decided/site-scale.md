@@ -2,7 +2,7 @@
 
 Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.md).
 
-- **#89 The local site draws a bounded part of a run, reads the rest
+- **#90 The local site draws a bounded part of a run, reads the rest
   when it is asked for, and its conversations are a sample of the
   whole run.** A run of thousands of services must not overload the
   browser, and must not look like its last second only. How it is

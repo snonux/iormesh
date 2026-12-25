@@ -16,7 +16,7 @@ const (
 )
 
 // pick keeps the MaxConversations newest of roots (newest first) and,
-// of the older ones, a sample of at most MaxSampled (decision #89): on
+// of the older ones, a sample of at most MaxSampled (decision #90): on
 // a busy mesh the newest hundred span a second, and the run's other
 // hours would not be in the model at all. As the tracer's own sampling
 // does (decision #86), it prefers what is worth looking at: a quarter

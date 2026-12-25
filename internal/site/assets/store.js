@@ -1,4 +1,4 @@
-// The explorer's store (decision #89): the model as the build put it
+// The explorer's store (decision #90): the model as the build put it
 // into the page. The head block is the model without the insides of its
 // conversations, threads and processes; those are in the part blocks
 // behind the script (internal/site parts.go). A part is parsed when

@@ -1,4 +1,4 @@
-// The mesh's layout (decision #89): which boxes stand for the services,
+// The mesh's layout (decision #90): which boxes stand for the services,
 // and where they go. Pure functions of what they are given. A large mesh
 // is drawn as groups that open, and of what is open only the busiest
 // boxes, so a drawing has a bounded number of elements whatever the run.
