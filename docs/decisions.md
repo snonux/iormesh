@@ -33,7 +33,7 @@ then open only the part you need.
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72, #74.
   - [Using the controller](decisions/decided/controller-use.md) — #80,
-    #81, #82, #83, #84.
+    #81, #82, #83, #84, #87.
   - [Sampling](decisions/decided/sampling.md) — #86.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
@@ -240,3 +240,5 @@ next free number is #87.
 - **#86** [A busy session records plain reads and writes as exact
   sums past an event budget, and a merge stays
   bounded](decisions/decided/sampling.md) — decided
+- **#87** [The local site works by keys, and shows
+  them](decisions/decided/controller-use.md) — decided

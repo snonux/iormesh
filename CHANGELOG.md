@@ -20,6 +20,9 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   `build` say when it is at work. With a
   [runbook](docs/skills/iormesh/references/sampling.md) for the agent
   (decision #86).
+- The local site works by keys: every control has one and shows it,
+  a bar at the bottom names those of the moment, and `?` lists all.
+  They are the terminal UI's where both do the same (decision #87).
 
 ### Changed
 
