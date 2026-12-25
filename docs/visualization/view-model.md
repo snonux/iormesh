@@ -26,7 +26,10 @@ type Model struct {
     Services      []Service      // named or host:port, sorted
     Edges         []Edge         // service → service, with stats
     Conversations []Conversation // one per traced request chain
-    Processes     []Process      // per host: threads, files, sockets
+    Processes     []Process      // per host: threads, files, sockets,
+                                 //   the call tree (Calls)
+    Functions     []Function     // of all call trees (#92)
+    Sources       []SourceFile   // the operator's files they are in
 }
 
 type Edge struct {

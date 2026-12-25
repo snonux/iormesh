@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,6 +28,7 @@ type fakeBackend struct {
 	asked  int
 	loaded [][]string
 	model  viewmodel.Model
+	edited []string
 	// run is what a command does; nil prints one line.
 	run func(ctx context.Context, args []string, stdout, stderr io.Writer) int
 }
@@ -39,6 +41,10 @@ func (b *fakeBackend) Hosts() ([]Host, error) { return b.hosts, nil }
 func (b *fakeBackend) States(context.Context) ([]HostState, error) {
 	b.asked++
 	return b.states, nil
+}
+func (b *fakeBackend) Edit(project, path string, line int) (*exec.Cmd, error) {
+	b.edited = append(b.edited, fmt.Sprintf("%s %s:%d", project, path, line))
+	return exec.Command("true"), nil
 }
 func (b *fakeBackend) Run(ctx context.Context, args []string, _ string, stdout, stderr io.Writer) int {
 	b.ran = append(b.ran, args)

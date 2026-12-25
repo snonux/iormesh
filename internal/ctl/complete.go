@@ -51,6 +51,7 @@ var verbNames = map[string][][2]string{
 		{"sequence", "one conversation, step by step"},
 		{"thread", "what one thread did"},
 		{"processes", "the traced processes"},
+		{"code", "the calls behind the I/O, and a function's source"},
 		{"report", "the summary and the run's rollup"},
 	},
 	"routes": {{"discover", "read a cluster's routes with kubectl"}},
@@ -72,8 +73,8 @@ func completions(e env) shellcomp.Command {
 		for _, v := range verbNames[c.Name] {
 			sub := shellcomp.Command{Name: v[0], Short: v[1], Values: values,
 				Flags: func() *flag.FlagSet { return flagSetOf(e, c.Name, v[0]) }}
-			if c.Name == "show" && (v[0] == "sequence" || v[0] == "thread") {
-				sub.Lead = 1 // the conversation's or the thread's id
+			if c.Name == "show" && (v[0] == "sequence" || v[0] == "thread" || v[0] == "code") {
+				sub.Lead = 1 // the conversation's or the thread's id, or a function
 			}
 			c.Subs = append(c.Subs, sub)
 			topic.Subs = append(topic.Subs, shellcomp.Command{Name: v[0], Short: v[1]})
@@ -134,6 +135,7 @@ func argValues(e env) map[string]shellcomp.Values {
 		"refresh":   targets,
 		"status":    targets,
 		"verify":    shellcomp.Files,
+		"source":    shellcomp.Dirs,
 		"sign":      shellcomp.Dirs,
 
 		shellcomp.CommandName: shellcomp.ScriptCommand().Args,

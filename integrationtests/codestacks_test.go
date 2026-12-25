@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/source"
 )
 
 const codeStacksDir = "testdata/codestacks"
@@ -161,7 +162,23 @@ func assertCode(t *testing.T, p codeProgram, st schema.Stack) {
 		}
 		if line := markedLine(t, p.source, want.mark); f.Line == nil || int(*f.Line) != line || filepath.Base(f.File) != p.source {
 			t.Errorf("%s at %s, want %s:%d:\n  %s", want.mark, f, p.source, line, text)
+		} else {
+			assertSource(t, st.Lang, f, line)
 		}
+	}
+}
+
+// assertSource: the function's source is found from what the trace says
+// (decision #92), and holds the line.
+func assertSource(t *testing.T, lang string, f schema.CodeFrame, line int) {
+	t.Helper()
+	tree, err := source.Open([]string{codeStacksDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := tree.Find(source.Query{Function: f.Function, Lang: lang, File: f.File, Line: line})
+	if !ok || got.From == 0 || got.From > line || got.To < line || got.To-got.From > 12 {
+		t.Errorf("the source of %s in %s: %+v, %v", f, f.File, got, ok)
 	}
 }
 

@@ -23,7 +23,7 @@
   const fields = {};         // the filter's inputs
   let litNow = new Map();    // what the filter says of the mesh's names (lit)
   const tabs = [['mesh', 'Mesh'], ['convs', 'Conversations'], ['threads', 'Threads'],
-    ['procs', 'Processes'], ['health', 'Health']];
+    ['procs', 'Processes'], ['health', 'Health'], ['code', 'Code']];
 
   // ---- data access -------------------------------------------------
 
@@ -1263,7 +1263,7 @@
     if (!s) {
       add(d, [el('h2', '', 'Conversation ' + c.id), kv([['start', c.start], ['entry', c.entry], ['request', c.label],
         ['hops', String(c.hops)], ['services', arr(c.services).join(' → ')]]),
-      el('p', 'muted', 'click a step for its Java stack')]);
+      el('p', 'muted', 'click a step for its Java stack and code')]);
       return;
     }
     // A folded run (count > 1, task vg4): its bytes and latency are sums,
@@ -1274,7 +1274,8 @@
       ['to', s.to], [n ? 'bytes (' + n + ' calls)' : 'bytes', s.bytes ? String(s.bytes) : ''],
       [n ? 'latency (sum of ' + n + ' calls)' : 'latency', s.latency_ns ? dur(s.latency_ns) : ''],
       ['ordering', s.ordering], ['hop', s.hop]])]);
-    add(d, [el('h3', '', n ? 'Java stack (first call)' : 'Java stack (top first)'), arr(s.stack).length ? el('ol', '', arr(s.stack).map(function (f) { return el('li', '', f); })) : el('p', 'empty', 'no Java frames')]);
+    add(d, el('h3', '', n ? 'Java stack (first call)' : 'Java stack (top first)'));
+    if (arr(s.stack).length) { stackList(d, s); } else { add(d, el('p', 'empty', 'no Java frames')); }
     const peer = arr(c.lifelines)[s.to_lane];
     const si = storyIndex(arr(c.lifelines)[s.lane] || {}), pi = peer ? storyIndex(peer) : -1;
     add(d, el('p', '', [si >= 0 ? link(['thread', si], 'this thread’s story') : null,
@@ -1397,8 +1398,10 @@
       ['java events', String(p.java_events)], ['language', p.language || ''],
       ['events with code', p.code_events ? String(p.code_events) : '']])]);
     if (arr(p.code).length) {
-      add(view, [el('h3', '', 'code behind the I/O'), table(['method or function', 'events', 'bytes'],
-        arr(p.code).map(function (c) { return { cells: [c.name, String(c.events), String(c.bytes)] }; })),
+      add(view, [el('h3', '', 'code behind the I/O'),
+        p.n_calls ? el('p', '', button('its call tree and source', function () { location.hash = route(['code', i]); }, 'e')) : null, table(['method or function', 'events', 'bytes'],
+        arr(p.code).map(function (c) { const k = frameIndex(p.project, c.name);
+          return { cells: [k >= 0 ? link(['source', k], c.name) : c.name, String(c.events), String(c.bytes)] };; })),
       more(p.more_code, 'methods or functions')]);
     }
     add(view, [el('h3', '', 'threads'), table(['name', 'tid', 'events', 'bytes', 'calls', 'carried (virtual threads)'],
@@ -1451,6 +1454,388 @@
           return { cells: [link(['mesh', 'flag', i], f.kind), f.subject, f.detail, f.conns ? String(f.conns) : '-'] };
         }))]);
     }
+  }
+
+  // ---- code: call trees and source ---------------------------------
+
+  // A process's calls (viewmodel Call) are its call tree in reading
+  // order: what a function called follows it, one deeper. F are the
+  // functions they point into, M.sources the files of the operator's own
+  // copy of the source that those are in (decision #92).
+  const F = arr(M.functions);
+  const frameKey = function (project, text) { return project + '\u0000' + text; };
+  const frameAt = new Map(F.map(function (f, i) { return [frameKey(f.project, f.text), i]; }));
+  function frameIndex(project, text) { const i = frameAt.get(frameKey(project, text)); return i === undefined ? -1 : i; }
+  function projectOf(ref) { return String(ref || '').split('/')[0]; }
+
+  const code = {
+    runtime: false,      // the language's own code is listed too
+    shut: new Map(),     // process → the calls closed in its tree
+    span: new Map(),     // function → the lines its file is open at
+  };
+  // picker selects the call of a row in the tree on the screen.
+  let picker = null;
+
+  // ownCalls lists the calls to show, each {at, depth, did, more}: all,
+  // or without the language's own, as viewmodel.OwnCalls does.
+  function ownCalls(calls) {
+    const own = [], out = [], up = [];
+    if (code.runtime) { return calls.map(function (c, i) { return { at: i, depth: c.d, did: arr(c.did), more: c.more_did }; }); }
+    for (let i = calls.length - 1; i >= 0; i--) {
+      own[i] = own[i] || !F[calls[i].f].runtime;
+      const p = own[i] ? callerOf(calls, i) : -1;
+      if (p >= 0) { own[p] = true; }
+    }
+    calls.forEach(function (c, i) {
+      while (up.length && calls[up[up.length - 1].at].d >= c.d) { up.pop(); }
+      const above = up[up.length - 1];
+      if (F[c.f].runtime && (above || own[i])) {
+        if (above) {
+          arr(c.did).forEach(function (x) { if (above.did.indexOf(x) < 0) { above.did.push(x); } });
+          above.more = above.more || c.more_did;
+        }
+        return;
+      }
+      const x = { at: i, depth: up.length, did: arr(c.did).slice(), more: c.more_did };
+      up.push(x); out.push(x);
+    });
+    return out;
+  }
+
+  function callerOf(calls, i) {
+    for (let j = i - 1; j >= 0; j--) { if (calls[j].d < calls[i].d) { return j; } }
+    return -1;
+  }
+
+  function calledBy(calls, i) {
+    const out = [];
+    for (let j = i + 1; j < calls.length && calls[j].d > calls[i].d; j++) { if (calls[j].d === calls[i].d + 1) { out.push(j); } }
+    return out;
+  }
+
+  function didText(did, more) { return did.join(', ') + (more ? ', …' : ''); }
+
+  const NOCODE = 'no call stacks: register the project with -java (Java) or -stacks (Go, Rust, C, C++, Python, Ruby, Bash) and deploy it';
+  const NOSOURCE = 'no source: name its directories on this machine with “iormeshctl source -project P DIR”, then build';
+
+  function renderCode(view) {
+    const ps = arr(M.processes), is = ps.map(function (p, i) { return i; }).filter(function (i) { return ps[i].n_calls > 0; })
+      .sort(function (a, b) { return (ps[b].n_sourced > 0) - (ps[a].n_sourced > 0) || a - b; });
+    if (!is.length) { add(view, [el('h2', '', 'Code'), el('p', 'empty', NOCODE)]); return; }
+    bigList(view, {
+      key: 'code', n: is.length, by: 'host', cols: ['process', 'service', 'language', 'source', 'busiest functions', 'events'],
+      title: function (n) { return 'Code — the calls behind the I/O of ' + n + ' of ' + is.length + ' processes'; },
+      extra: arr(M.sources).length ? null : el('p', 'muted', NOSOURCE),
+      test: function (k) {
+        const p = ps[is[k]];
+        if (filter.host && p.host !== filter.host) { return false; }
+        return procShown(p) || arr(p.calls).some(function (c) { return hit([F[c.f].text]); });
+      },
+      group: function (k) { return ps[is[k]].host; },
+      cells: function (k) {
+        const p = ps[is[k]];
+        return [link(['code', is[k]], p.host + ' ' + p.comm + '[' + p.pid + ']'), p.service || '', p.language || (p.java_events ? 'java' : ''),
+          p.n_sourced ? 'here' : '',
+          short(arr(p.code).slice(0, 3).map(function (c) { return c.name; }).join(', '), 90), num(p.events)];
+      },
+    });
+  }
+
+  // renderCalls is one process's tree, a function a row.
+  function renderCalls(view, d, i, node) {
+    const p = arr(M.processes)[i];
+    if (!p) { add(d, el('p', 'empty', 'no such process')); return; }
+    const calls = arr(p.calls), shut = shutCalls(i);
+    if (!calls.length) { add(view, el('p', 'empty', NOCODE)); return; }
+    if (calls[node] && F[calls[node].f].runtime && !ownCalls(calls).some(function (c) { return c.at === node; })) { code.runtime = true; }
+    let list = ownCalls(calls);
+    const sum = list.filter(function (c) { return c.depth === 0; }).reduce(function (n, c) { return n + calls[c.at].events; }, 0);
+    list = searched(list, calls);
+    add(view, [el('h2', '', 'Calls of ' + p.host + ' ' + p.comm + '[' + p.pid + ']'),
+      el('p', 'muted', num(sum) + ' of ' + num(p.events) + ' events, by the functions they were made from: each calls those below it'),
+      arr(M.sources).length ? null : el('p', 'muted', NOSOURCE),
+      el('div', 'toolbar', [button((code.runtime ? 'hide' : 'show') + ' the language’s own code', function () { code.runtime = !code.runtime; goTo(here(), true); placeCursor(); }, 'i'),
+        button('open or close all', foldAll, 'Z'), hint(link(['proc', i], 'the process'), 'p')])]);
+    const t = el('table', 'calls'), rows = [];
+    let under = -1; // the depth below which a closed call hides its own
+    list.forEach(function (c, k) {
+      if (under >= 0 && c.depth > under) { return; }
+      const kids = k + 1 < list.length && list[k + 1].depth > c.depth;
+      under = kids && shut.has(c.at) ? c.depth : -1;
+      rows.push({ c: c, kids: kids });
+    });
+    t.appendChild(el('tr', '', ['function', 'events', 'bytes', 'did'].map(function (h) { return el('th', '', h); })));
+    const at = rows.findIndex(function (r) { return r.c.at === node; });
+    grow(t, rows.length, Math.max(200, at + 40), function (k) { return callRow(i, calls, rows[k], node, shut); }, function (b) {
+      const td = el('td', '', b); td.colSpan = 4; return el('tr', 'grow', td);
+    });
+    t.addEventListener('click', function (ev) {
+      const r = ev.target.closest('tr[data-call]');
+      if (!r || ev.target.closest('button') || ev.ctrlKey || ev.metaKey || ev.shiftKey) { return; }
+      ev.preventDefault();
+      picker(r);
+    });
+    add(view, [t, rows.length ? null : el('p', 'empty', 'no function matches the filter'), more(p.more_stacks, 'call stacks, the rarest'),
+      more(p.unlisted_stack_events, 'events of further call stacks')]);
+    picker = function (r) {
+      const n = Number(r.dataset.call);
+      for (const x of t.querySelectorAll('tr.sel')) { x.classList.remove('sel'); }
+      r.classList.add('sel');
+      const parts = ['code', String(i), String(n)];
+      if (here().join('/') === parts.join('/') && d.firstChild) { return; }
+      pendingHash = route(parts);
+      clearTimeout(syncTimer); syncTimer = setTimeout(syncURL, 150);
+      d.replaceChildren(); d.scrollTop = 0;
+      callDetail(d, i, n); foldable(d);
+    };
+    callDetail(d, i, node);
+  }
+
+  function shutCalls(i) {
+    if (!code.shut.has(i)) { code.shut.set(i, new Set()); }
+    return code.shut.get(i);
+  }
+
+  // searched keeps the calls the filter's text is in, and their callers.
+  function searched(list, calls) {
+    if (!filter.text) { return list; }
+    const keep = new Set();
+    for (let k = list.length - 1; k >= 0; k--) {
+      const c = list[k];
+      if (keep.has(c) || hit([F[calls[c.at].f].text, F[calls[c.at].f].file].concat(c.did))) {
+        keep.add(c);
+        for (let j = k - 1; j >= 0; j--) { if (list[j].depth < c.depth) { keep.add(list[j]); break; } }
+      }
+    }
+    return list.filter(function (c) { return keep.has(c); });
+  }
+
+  function callRow(i, calls, r, node, shut) {
+    const c = calls[r.c.at], f = F[c.f], cell = el('td', 'fn');
+    cell.style.paddingLeft = (8 + Math.min(r.c.depth, 40) * 16) + 'px';
+    const open = !shut.has(r.c.at), turn = button('', function () { toggleCall(i, r.c.at); });
+    turn.className = 'fold';
+    turn.setAttribute('aria-label', open ? 'close' : 'open');
+    turn.setAttribute('aria-expanded', String(open));
+    add(turn, el('span', 'turn' + (open ? ' open' : ''), '▸'));
+    add(cell, [r.kids ? turn : el('span', 'leaf', '·'), ' ']);
+    const a = link(['code', i, r.c.at], shortName(f));
+    if (f.runtime) { a.className = 'runtime'; }
+    add(cell, [a, el('span', 'muted', ' ' + placeOf(f))]);
+    const tr = el('tr', r.c.at === node ? 'sel' : '', [cell, el('td', '', num(c.events)), el('td', '', num(c.bytes)),
+      el('td', 'did', short(didText(r.c.did, r.c.more), 90))]);
+    tr.dataset.call = r.c.at;
+    cell.title = f.text; tr.lastChild.title = didText(r.c.did, r.c.more);
+    return tr;
+  }
+
+  // shortName is a function without the directories or packages before its
+  // class, which the details have.
+  function shortName(f) {
+    const n = String(f.name || f.text);
+    if (f.lang === 'java') { return n.slice(n.lastIndexOf('.', n.indexOf('#')) + 1); }
+    return f.lang === 'go' ? n.slice(n.lastIndexOf('/') + 1) : n;
+  }
+
+  function placeOf(f) { return f.file ? f.file.slice(f.file.lastIndexOf('/') + 1) + (f.line ? ':' + f.line : '') : ''; }
+
+  function toggleCall(i, at) {
+    const s = shutCalls(i);
+    if (!s.delete(at)) { s.add(at); }
+    goTo(['code', i, at], true);
+    placeCursor();
+  }
+
+  function foldCalls(i) {
+    const s = shutCalls(i), calls = arr((arr(M.processes)[i] || {}).calls);
+    if (s.size) { s.clear(); } else { calls.forEach(function (c, k) { if (calls[k + 1] && calls[k + 1].d > c.d) { s.add(k); } }); }
+    goTo(['code', i], true);
+    placeCursor();
+  }
+
+  // callDetail is the function of a call: its source, the stack it was
+  // called through, and what it called.
+  function callDetail(d, i, node) {
+    const calls = arr((arr(M.processes)[i] || {}).calls), c = calls[node];
+    if (!c) { add(d, el('p', 'muted', 'pick a function for its source, its callers and what it called')); return; }
+    const f = F[c.f];
+    functionHead(d, f, [['events', String(c.events) + ' in it and all it called'], ['bytes', String(c.bytes)], ['did here', didText(arr(c.did), c.more_did)]]);
+    sourceBox(d, c.f);
+    const stack = [];
+    for (let j = callerOf(calls, node); j >= 0; j = callerOf(calls, j)) { stack.push(j); }
+    const nodeLink = function (j) { return frameLink(F[calls[j].f], ['code', i, j]); };
+    add(d, [el('h3', '', 'called from (innermost first)'), stack.length ? list(stack.map(nodeLink)) : el('p', 'empty',
+      f.lang === 'java' ? 'no caller recorded: the Java agent keeps the 10 innermost frames' : 'nothing: the program starts here')]);
+    const kids = calledBy(calls, node);
+    add(d, [el('h3', '', 'called'), kids.length ? list(kids.map(nodeLink)) : el('p', 'empty', 'nothing further: the system call is made here')]);
+    methodBox(d, f);
+  }
+
+  function frameLink(f, parts) { const a = link(parts, f.text); if (f.runtime) { a.className = 'runtime'; } return a; }
+
+  function functionHead(d, f, pairs) {
+    add(d, [el('h2', '', f.name || f.text), kv([['at', f.file ? f.file + (f.line ? ':' + f.line : '') : ''],
+      ['language', f.lang ? f.lang + (f.runtime ? ', its own code' : '') : '']].concat(pairs))]);
+  }
+
+  // methodBox is the query for the events a function made.
+  function methodBox(d, f) {
+    const glob = String(f.text).replace(/[\[\\]/g, '\\$&');
+    cmdBox(d, 'its raw events', 'iormeshctl query -project ' + shellQuote(clean(f.project)) + ' -method ' + shellQuote(clean(glob)) + ' -frames', 'y');
+  }
+
+  // sourceNote is viewmodel.SourceNote: what to know of a function's
+  // source before reading it, '' when nothing.
+  function sourceNote(f) {
+    const s = arr(M.sources)[f.source - 1];
+    if (!f.source) {
+      return !f.file ? 'the program does not say where this function’s source is' : !arr(M.sources).length ? NOSOURCE
+        : 'its file is not among the project’s source directories (iormeshctl source)';
+    }
+    if (!s || !arr(s.lines).length) { return 'the file is too large to show here'; }
+    return f.from ? '' : 'this copy has no such function at that line: what ran was likely another version';
+  }
+
+  // sourceBox shows the function itself, and the way to its whole file.
+  function sourceBox(d, k) {
+    const f = F[k], s = arr(M.sources)[f.source - 1], note = sourceNote(f);
+    add(d, el('h3', '', 'source'));
+    if (note) { add(d, el('p', f.source ? 'warn' : 'empty', note)); }
+    if (!s || !arr(s.lines).length) { return; }
+    const near = function (n) { return Math.max(1, Math.min(s.lines.length, n)); };
+    // A long function is shown around the line; e has all of it.
+    const from = f.from || near(f.line - 10), to = f.to || near(f.line + 10), long = to - from > 160;
+    const a = long ? Math.max(from, f.line - 60) : from, b = long ? Math.min(to, f.line + 60) : to;
+    add(d, [el('p', '', [button('whole file', function () { location.hash = route(['source', k]); }, 'e'), ' ',
+      el('span', 'muted', s.path + (long ? ' · lines ' + a + '–' + b + ' of the function’s ' + from + '–' + to : ''))]),
+    sourceTable(s, f, a, b, function (n) { return n === f.line ? 'sel' : ''; })]);
+  }
+
+  // sourceTable is lines a to b of a file; cls gives a line's class, and
+  // mark, if any, what stands behind its number.
+  function sourceTable(s, f, a, b, cls, mark) {
+    const t = el('table', 'source'), paint = painter(f.lang);
+    for (let n = a; n <= b; n++) {
+      const text = el('td', 'line');
+      paint(s.lines[n - 1]).forEach(function (p) { add(text, p[0] ? el('span', p[0], p[1]) : p[1]); });
+      const tr = el('tr', cls(n), [el('td', 'no', [String(n), mark ? mark(n) : null]), text]);
+      tr.dataset.line = n;
+      t.appendChild(tr);
+    }
+    return el('div', 'code', t);
+  }
+
+  const WORDS = new Set(('and as assert async await begin break case catch chan class const continue def default defer do done elif else elsif end ' +
+    'ensure enum esac except extends extern false fi final finally fn for from func function go goto if impl implements import in interface let ' +
+    'local loop match mod module mut namespace new nil None not null of or package pass pub public private protected raise range rescue return self ' +
+    'select self static struct super switch template then this throw throws trait true True False try type typedef union unless until use using ' +
+    'var virtual void when where while with yield').split(' '));
+
+  // painter cuts lines into [class, text] pieces: comments, strings and
+  // words of the language. It goes by eye, not by grammar.
+  function painter(lang) {
+    const hash = ['python', 'ruby', 'bash'].indexOf(lang) >= 0;
+    const quote = hash ? "'(?:[^'\\\\]|\\\\.)*'" : "'(?:[^'\\\\]|\\\\.[^']*)'";
+    const re = new RegExp((hash ? '(^#.*|\\s#.*)' : '(\\/\\/.*|\\/\\*.*?(?:\\*\\/|$))') + '|("(?:[^"\\\\]|\\\\.)*"|`[^`]*`|' + quote + ')|([A-Za-z_]\\w*)', 'g');
+    let inside = false; // a comment over several lines
+    return function (line) {
+      line = String(line).replace(/\t/g, '    ');
+      const out = [];
+      let at = 0;
+      if (inside) {
+        const end = line.indexOf('*/');
+        if (end < 0) { return [['rem', line]]; }
+        inside = false; at = end + 2;
+        out.push(['rem', line.slice(0, at)]);
+      }
+      re.lastIndex = at;
+      for (let m = re.exec(line); m; m = re.exec(line)) {
+        const cls = m[1] ? 'rem' : m[2] ? 'str' : WORDS.has(m[3]) ? 'word' : '';
+        if (!cls) { continue; }
+        if (m.index > at) { out.push(['', line.slice(at, m.index)]); }
+        out.push([cls, m[0]]);
+        at = m.index + m[0].length;
+        if (m[1] && !hash && m[1].slice(0, 2) === '/*' && m[1].slice(-2) !== '*/') { inside = true; }
+      }
+      if (at < line.length) { out.push(['', line.slice(at)]); }
+      return out;
+    };
+  }
+
+  // renderSource is a function's whole file, the traced lines marked: each
+  // leads to the function that was there.
+  const SPAN = 150;
+  function renderSource(view, d, k) {
+    const f = F[k];
+    if (!f) { add(d, el('p', 'empty', 'no such function')); return; }
+    const s = arr(M.sources)[f.source - 1], note = sourceNote(f);
+    functionHead(d, f, []);
+    usesOf(d, k);
+    if (s) {
+      const here = F.map(function (x, i) { return i; }).filter(function (i) { return F[i].source === f.source && i !== k; });
+      here.sort(function (a, b) { return (F[a].line || 0) - (F[b].line || 0); });
+      add(d, [el('h3', '', 'also traced in this file'), longList(here.length, function (i) { return frameLink(F[here[i]], ['source', here[i]]); })]);
+    }
+    methodBox(d, f);
+    add(view, [el('h2', '', s ? s.path : f.text), note ? el('p', s ? 'warn' : 'empty', note) : null]);
+    const n = s ? arr(s.lines).length : 0;
+    if (!n) { return; }
+    const traced = new Map();
+    F.forEach(function (x, i) { if (x.source === f.source && x.line && (i === k || !traced.has(x.line) || x.line !== f.line)) { traced.set(x.line, i); } });
+    const line = f.line || f.from || 1;
+    const span = code.span.get(k) || [Math.max(1, Math.min(f.from || line, line) - 20), Math.min(n, Math.max(Math.min(f.to || line, line + 2 * SPAN), line) + SPAN)];
+    const widen = function (a, b, keep) {
+      code.span.set(k, [a, b]);
+      goTo(['source', k], true);
+      const r = document.querySelector('#view tr[data-line="' + keep + '"]');
+      if (r) { r.scrollIntoView({ block: 'center' }); }
+    };
+    const a = span[0], b = span[1];
+    add(view, [a > 1 ? el('p', '', button('the ' + Math.min(SPAN * 2, a - 1) + ' lines above', function () { widen(Math.max(1, a - SPAN * 2), b, a); }, '{')) : null,
+      sourceTable(s, f, a, b, function (i) {
+        return (i === f.line ? 'sel ' : '') + (traced.has(i) ? 'traced ' : '') + (i >= f.from && i <= f.to ? 'own' : '');
+      }, function (i) {
+        const x = traced.get(i);
+        if (x === undefined) { return null; }
+        const l = link(['source', x], '●');
+        l.title = F[x].text; l.setAttribute('aria-label', F[x].text);
+        return l;
+      }),
+      b < n ? el('p', '', button('the ' + Math.min(SPAN * 2, n - b) + ' lines below', function () { widen(a, Math.min(n, b + SPAN * 2), b); }, '}')) : null]);
+  }
+
+  // usesOf lists where a function was called from and what it called, over
+  // all processes.
+  function usesOf(d, k) {
+    const from = new Set(), to = new Set(), seen = new Set();
+    const ps = arr(M.processes);
+    const search = function (title, each) {
+      add(d, [el('h3', '', title), slowList(ps.length, function (i) {
+        if (!ps[i].n_calls || ps[i].project !== F[k].project) { return []; }
+        const calls = arr(ps[i].calls), out = [];
+        calls.forEach(function (c, j) { if (c.f === k) { each(calls, j, i, out); } });
+        return out;
+      })]);
+    };
+    const once = function (set, g, out) {
+      if (!set.has(g)) { set.add(g); out.push(function () { return frameLink(F[g], ['source', g]); }); }
+    };
+    search('called from', function (calls, j, i, out) { const p = callerOf(calls, j); if (p >= 0) { once(from, calls[p].f, out); } });
+    search('called', function (calls, j, i, out) { calledBy(calls, j).forEach(function (x) { once(to, calls[x].f, out); }); });
+    search('in the call trees of', function (calls, j, i, out) {
+      if (seen.has(i)) { return; }
+      seen.add(i);
+      out.push(function () { return link(['code', i, j], ps[i].host + ' ' + ps[i].comm + '[' + ps[i].pid + ']'); });
+    });
+  }
+
+  // stackList is a step's stack, each frame whose code is known leading
+  // to it, and the source of the innermost of the program's own.
+  function stackList(d, s) {
+    const project = projectOf(s.ref), at = arr(s.stack).map(function (t) { return frameIndex(project, t); });
+    add(d, el('ol', '', arr(s.stack).map(function (t, i) { return el('li', '', at[i] < 0 ? t : frameLink(F[at[i]], ['source', at[i]])); })));
+    const own = at.find(function (i) { return i >= 0 && F[i].source && !F[i].runtime; });
+    if (own !== undefined) { sourceBox(d, own); }
   }
 
   // ---- long lists --------------------------------------------------
@@ -1685,7 +2070,7 @@
   // slowList fills a list from items that take reading: each(i) gives
   // the entries of item i, and the list grows while the page works on.
   function slowList(n, each) {
-    const ul = el('ul'), note = el('p', 'muted', 'searching…'), found = [];
+    const ul = el('ul'), note = el('p', 'muted', 'searching…'), found = [], box = el('div', '', [ul, note]);
     let at = 0;
     const run = function () {
       const until = patient ? Infinity : performance.now() + 10;
@@ -1706,7 +2091,7 @@
       grow(ul, found.length, FIRST, function (i) { return el('li', '', found[i]()); }, function (b) { return el('li', 'grow', b); });
     };
     run();
-    return el('div', '', [ul, note]);
+    return box;
   }
 
   // ---- folding sections --------------------------------------------
@@ -1791,7 +2176,7 @@
   // route and its name. x goes one up.
   function trail(parts) {
     const n = Number(parts[1]), out = [];
-    const tab = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh' }[parts[0]] || parts[0];
+    const tab = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh', source: 'code' }[parts[0]] || parts[0];
     const t = tabs.find(function (x) { return x[0] === tab; });
     out.push([[tab], t ? t[1] : 'Mesh']);
     const svcName = function (i) { const s = arr(M.services)[i]; return s ? s.name : '?'; };
@@ -1817,7 +2202,10 @@
       const p = arr(M.processes)[n], i = p ? serviceIndex(p.service) : -1;
       if (i >= 0) { out[0] = [['mesh'], 'Mesh']; out.push([['svc', i], p.service]); }
       out.push([parts, p ? p.host + ' pid ' + p.pid : '?']);
-    }
+    } else if (parts[0] === 'code' && parts[1]) {
+      const p = arr(M.processes)[n];
+      out.push([['code', n], p ? p.host + ' ' + p.comm + '[' + p.pid + ']' : '?']);
+    } else if (parts[0] === 'source') { out.push([parts, F[n] ? shortName(F[n]) : '?']); }
     return out;
   }
 
@@ -1840,6 +2228,7 @@
     }
     if (lister) { lister.fold(cursor().at); return; }
     if (at[0] === 'conv') { foldAtStep(convByID(at[1]), Number(at[3])); return; }
+    if (at[0] === 'code' && picker) { const row = a.closest('tr[data-call]'); if (row) { toggleCall(Number(at[1]), Number(row.dataset.call)); } return; }
     if (at[0] === 'mesh') {
       const s = at[1] === 'svc' ? arr(M.services)[Number(at[2])] : null, g = at[1] === 'group' ? at[2] : s ? groupOf(s.name) : '';
       if (at[1] === 'rest') { drawMore(); } else if (g) { toggleGroup(g); }
@@ -1854,6 +2243,7 @@
     const at = here();
     if (lister) { lister.foldAll(); return; }
     if (at[0] === 'conv') { foldSteps(convByID(at[1])); return; }
+    if (at[0] === 'code' && at[1]) { foldCalls(Number(at[1])); return; }
     if (mesh.open.size) { mesh.open.clear(); } else { names.forEach(function (n) { const g = groupOf(n.name); if (g) { mesh.open.add(g); } }); }
     redrawMesh([]);
   }
@@ -1964,11 +2354,13 @@
       [['z'], 'open or close: a group, a call, a section'], [['Z'], 'open or close all of them'],
       [['b'], 'group by name, host, or not at all']]],
     ['Filter', [[['/'], 'service, thread, pid, path, method, frame'], [['o'], 'host'], [['f', 't'], 'from, to (time)'],
-      [['n', 'N'], 'next, previous match'], [['enter'], 'in a field: keep it'], [['esc'], 'in a field: clear it']]],
+      [['n', 'N'], 'next, previous match; in a source file: traced line'], [['enter'], 'in a field: keep it'], [['esc'], 'in a field: clear it']]],
     ['Time (conversations)', [[['[', ']'], 'earlier, later'], [['}', '{'], 'closer, wider'], [['a'], 'all times']]],
     ['Drawing', [[['+', '-'], 'zoom in, out'], [['0'], 'fit'], [['shift+arrows'], 'pan']]],
     ['Conversation', [[['v'], 'static SVG'], [['y'], 'copy the step’s query command'],
       [['Y'], 'copy the command for every call of a run']]],
+    ['Code', [[['e'], 'a process’s call tree; a function’s whole file'], [['i'], 'show or hide the language’s own code'], [['p'], 'the process of a call tree'],
+      [['{', '}'], 'more of the file above, below'], [['y'], 'copy the function’s query command']]],
   ];
 
   function cap(key) {
@@ -2045,9 +2437,11 @@
       if (here()[0] === 'conv' || (here()[0] !== 'svc' && groupedBy() !== 'off')) { ks.push([['z', 'Z'], 'open or close it, all']); }
     } else {
       ks = [[['j', 'k'], 'next, previous row'], [['l'], 'open'], [['h'], 'back']];
+      if (picker) { ks = [[['j', 'k'], 'next, previous function'], [['l'], 'into its details'], [['e'], 'whole file'], [['z', 'Z'], 'open or close it, all'], [['i'], 'language’s own code'], [['h'], 'back']]; }
+      if (here()[0] === 'source') { ks = [[['j', 'k'], 'next, previous line'], [['n', 'N'], 'next, previous traced line'], [['l'], 'the function traced there'], [['w'], 'callers and calls'], [['h'], 'back']]; }
       if (lister && lister.grouped()) { ks.push([['z', 'Z'], 'open or close the group, all']); }
     }
-    if (filter.text && !(a && a.tagName === 'INPUT')) { ks.push([['n', 'N'], 'next, previous match']); }
+    if (filter.text && here()[0] !== 'source' && !(a && a.tagName === 'INPUT')) { ks.push([['n', 'N'], 'next, previous match']); }
     ks.push([['/'], 'filter'], [['?'], 'all keys']);
     bar.replaceChildren();
     add(bar, ks.map(function (k) { return el('span', '', k[0].map(cap).concat(k[1])); }));
@@ -2157,7 +2551,8 @@
     const f = document.activeElement.closest('#view tr, #view li'), rs = lister ? null : rows();
     const n = lister ? lister.size() : rs.length, last = rowAt[location.hash];
     const at = !f ? -1 : !lister ? rs.indexOf(f) : f.dataset.pos === undefined ? -1 : Number(f.dataset.pos);
-    return { n: n, at: at >= 0 || last === undefined ? at : Math.min(last, n - 1),
+    const sel = lister ? -1 : rs.findIndex(function (r) { return r.classList.contains('sel'); });
+    return { n: n, at: at >= 0 ? at : last === undefined ? sel : Math.min(last, n - 1),
       row: function (i) { return lister ? lister.reveal(i) : rs[i]; } };
   }
 
@@ -2166,6 +2561,7 @@
     r.focus({ preventScroll: true });
     if (first) { document.getElementById('view').scrollTop = 0; }
     r.scrollIntoView({ block: 'nearest' });
+    if (picker && r.dataset.call) { picker(r); }
   }
 
   function moveRow(d, around) {
@@ -2195,8 +2591,17 @@
     if (inDetail()) { scrollDetail(d * document.getElementById('detail').clientHeight / 2); } else { move(d * PAGE); }
   }
 
+  // moveTraced goes to the next line of a source file that was traced.
+  function moveTraced(d) {
+    const rs = rows(), now = rs[cursor().at], ts = rs.filter(function (r) { return r.classList.contains('traced'); });
+    if (!ts.length) { return; }
+    const after = ts.filter(function (r) { return now && (Number(r.dataset.line) - Number(now.dataset.line)) * d > 0; });
+    focusRow(d > 0 ? after[0] || ts[0] : after[after.length - 1] || ts[ts.length - 1]);
+  }
+
   function match(d) {
-    if (document.activeElement) { document.activeElement.blur(); }
+    if (here()[0] !== 'source' && document.activeElement) { document.activeElement.blur(); }
+    if (here()[0] === 'source') { moveTraced(d); return; }
     if (onCanvas()) { moveCanvas(d, true); } else { moveRow(d, true); }
   }
 
@@ -2218,6 +2623,7 @@
     if (inDetail()) { if (a.matches('a, button')) { a.click(); } return; }
     if (!onCanvas()) {
       const c = cursor(), r = c.at >= 0 ? c.row(c.at) : null, l = r && r.querySelector('a, button');
+      if (r && r.dataset.call) { focusRow(r); enterDetail(); return; }
       if (l) { l.click(); }
       return;
     }
@@ -2233,7 +2639,7 @@
     if (inDetail()) { leaveDetail(); return; }
     syncURL();
     if (depth > 0) { history.back(); return; }
-    const at = here(), up = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh' }[at[0]] || (at[1] ? 'mesh' : '');
+    const at = here(), up = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh', source: 'code' }[at[0]] || (at[1] ? (at[0] === 'code' ? 'code' : 'mesh') : '');
     if (up) { goTo([up], true); placeCursor(); }
   }
 
@@ -2241,7 +2647,7 @@
   function placeCursor() {
     if (onCanvas()) { return; }
     const c = cursor(), i = Math.max(0, c.at), r = c.n ? c.row(i) : null;
-    if (r) { focusRow(r, i === 0); }
+    if (r) { focusRow(r, i === 0 && !r.dataset.line); }
   }
 
   const PAN = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] };
@@ -2365,15 +2771,18 @@
   // the room it gets.
   function show(parts) {
     const view = document.getElementById('view'), d = document.getElementById('detail');
+    const scrolled = view.scrollTop;
     if (lister) { lister.stop(); lister = null; }
+    picker = null;
     clearTimeout(waiting);
     store.missed();
-    const top = ['mesh', 'svc', 'convs', 'conv', 'threads', 'thread', 'procs', 'proc', 'health'].indexOf(parts[0]) >= 0 ? parts[0] : 'mesh';
+    const top = ['mesh', 'svc', 'convs', 'conv', 'threads', 'thread', 'procs', 'proc', 'health', 'code', 'source'].indexOf(parts[0]) >= 0 ? parts[0] : 'mesh';
     const at = top === parts[0] ? parts : ['mesh'];
-    const screen = top + '/' + (['svc', 'conv', 'thread', 'proc'].indexOf(top) >= 0 ? at[1] : '');
+    const screen = top + '/' + (['svc', 'conv', 'thread', 'proc', 'source'].indexOf(top) >= 0 || (top === 'code' && at[1]) ? at[1] : '');
     const way = trail(at), deep = (screen.slice(-1) === '/' ? 1 : way.length);
     fresh = screen !== shown.screen;
     view.replaceChildren(); d.replaceChildren();
+    document.querySelector('main').classList.toggle('reading', top === 'code' && !!at[1]);
     markTab(top);
     if (way.length > 1) { view.appendChild(trailBar(way)); }
     const n = Number(at[2]);
@@ -2386,11 +2795,16 @@
       case 'thread': renderThread(view, Number(at[1])); break;
       case 'procs': renderProcs(view); break;
       case 'proc': renderProc(view, Number(at[1])); break;
+      case 'code': if (at[1]) { renderCalls(view, d, Number(at[1]), at[2] === undefined ? -1 : n); } else { renderCode(view); } break;
+      case 'source': renderSource(view, d, Number(at[1])); break;
       default: renderHealth(view);
     }
     foldable(d);
     if (top === 'proc' || top === 'health') { foldable(view); }
     if (fresh) { zoomScreen(view, deep - shown.depth); }
+    if (top === 'code' && at[1]) { view.scrollTop = fresh ? 0 : scrolled; }
+    const line = top === 'source' || (top === 'code' && fresh) ? view.querySelector('tr.sel') : null;
+    if (line) { line.scrollIntoView({ block: 'center' }); }
     shown = { screen: screen, depth: deep };
     // Something on it is still coming in: once more in a moment. A big
     // list waits by itself.
@@ -2418,7 +2832,7 @@
   }
 
   function markTab(top) {
-    const on = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh' }[top] || top;
+    const on = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh', source: 'code' }[top] || top;
     for (const a of document.querySelectorAll('#tabs a')) { a.className = a.dataset.tab === on ? 'on' : ''; }
   }
 
@@ -2466,13 +2880,17 @@
   function selftest() {
     if (store.progress() < 1) { setTimeout(selftest, 50); return; }
     patient = true;
-    const routes = [['mesh'], ['convs'], ['threads'], ['procs'], ['health']];
+    const routes = [['mesh'], ['convs'], ['threads'], ['procs'], ['health'], ['code']];
     arr(M.services).forEach(function (s, i) { routes.push(['mesh', 'svc', i], ['svc', i]); });
     arr(M.edges).forEach(function (e, i) { routes.push(['mesh', 'edge', i]); });
     arr(M.routes).forEach(function (r, i) { routes.push(['mesh', 'route', i]); });
     arr((M.health || {}).route_flags).forEach(function (f, i) { routes.push(['mesh', 'flag', i]); });
     arr(M.threads).forEach(function (t, i) { routes.push(['thread', i]); });
-    arr(M.processes).forEach(function (p, i) { routes.push(['proc', i]); });
+    arr(M.processes).forEach(function (p, i) {
+      routes.push(['proc', i]);
+      arr(p.calls).forEach(function (c, k) { routes.push(['code', i, k]); });
+    });
+    F.forEach(function (f, i) { routes.push(['source', i]); });
     for (const c of arr(M.conversations)) {
       routes.push(['conv', c.id]);
       arr(c.steps).forEach(function (s, n) { routes.push(['conv', c.id, 'step', n + 1]); });
@@ -2481,7 +2899,7 @@
     // forged hash), must land on their "no such …" guard, not throw or
     // index a prototype.
     const guarded = [['mesh', 'route', 999], ['mesh', 'flag', -1], ['mesh', 'route', '__proto__'], ['mesh', 'group', 'none*'],
-      ['mesh', 'bundle', 'g:a', '__proto__']];
+      ['mesh', 'bundle', 'g:a', '__proto__'], ['code', 999], ['source', '__proto__']];
     const failed = [];
     for (const r of routes.concat(guarded)) {
       try { show(r.map(String)); } catch (e) { failed.push(r.join('/') + ': ' + e); }
@@ -2489,6 +2907,23 @@
     for (const r of guarded) {
       show(r.map(String));
       if (document.getElementById('detail').textContent.indexOf('no such') < 0) { failed.push(r.join('/') + ': no guard shown'); }
+    }
+    // A function's source is shown at its line, on its own screen, in a
+    // call tree and beside a step.
+    const traced = function (at, f) {
+      const src = arr(M.sources)[f.source - 1];
+      if (!f.from || !arr(src.lines).length) { return; }
+      show(at.map(String));
+      const row = document.querySelector('table.source tr.sel td.line');
+      if (!row || row.textContent !== clean(src.lines[f.line - 1])) { failed.push(at.join('/') + ': not at its line'); }
+    };
+    F.forEach(function (f, i) { traced(['source', i], f); });
+    arr(M.processes).forEach(function (p, i) { arr(p.calls).forEach(function (c, k) { traced(['code', i, k], F[c.f]); }); });
+    for (const c of arr(M.conversations)) {
+      arr(c.steps).forEach(function (s, n) {
+        const k = arr(s.stack).length ? frameIndex(projectOf(s.ref), s.stack[0]) : -1;
+        if (k >= 0) { traced(['conv', c.id, 'step', n + 1], F[k]); }
+      });
     }
     // A folded run's detail must say its fields are sums or its first
     // call's (task vg4), and give the query for the whole run.
@@ -2541,6 +2976,13 @@
     const row = lister.reveal(last);
     want(lister.size() === last + 1 && row && row.querySelector('a').getAttribute('href') === route(['thread', last]), 'the last thread is not in reach');
     look('threads, the last');
+    // A full call tree, a call at its end, and a file of 20,000 lines.
+    const calls = arr(M.processes[0].calls).length;
+    goTo(['code', 0], true); look('a call tree');
+    goTo(['code', 0, calls - 1], true); look('the last call');
+    want(!!document.querySelector('tr.sel[data-call="' + (calls - 1) + '"]'), 'the last call is not in its tree');
+    goTo(['source', F.length - 1], true); look('a long file');
+    want(!!document.querySelector('#view table.source tr.sel'), 'the traced line is not shown');
     // A text that is only inside the parts.
     filter.text = 'Handler3.java'; filterChanged(); goTo(['convs'], true);
     want(lister.size() >= arr(M.conversations).length, 'a frame in every conversation is found in ' + lister.size());

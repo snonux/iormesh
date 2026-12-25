@@ -39,6 +39,7 @@ then open only the part you need.
     run](decisions/decided/site-scale.md) — #90.
   - [Code in languages other than
     Java](decisions/decided/code-stacks.md) — #91.
+  - [Browsing the called code](decisions/decided/code-browser.md) — #92.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
     #60, #61, #62, #69, #70.
@@ -79,7 +80,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #92.
+next free number is #93.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -258,3 +259,6 @@ next free number is #92.
   run](decisions/decided/site-scale.md) — decided
 - **#91** [Native stacks show the code of Go, Rust, C, C++, Python,
   Ruby and Bash programs](decisions/decided/code-stacks.md) — decided
+- **#92** [The build has the call tree behind each process's I/O, and
+  shows the functions' source from the operator's own
+  copy](decisions/decided/code-browser.md) — decided

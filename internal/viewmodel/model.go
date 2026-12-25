@@ -64,6 +64,12 @@ type Model struct {
 	// order (project, host, pid, incarnation); MoreProcesses counts those the rollup cut.
 	Processes     []Process `json:"processes"`
 	MoreProcesses int       `json:"more_processes"`
+	// Functions are the functions of the call stacks, each at one line
+	// (code.go, decision #92): the processes' Calls and, where their
+	// source is known, the steps' frames. Sources are the source files
+	// among the operator's own that they are in.
+	Functions []Function   `json:"functions,omitempty"`
+	Sources   []SourceFile `json:"sources,omitempty"`
 	// Untracked is the rollup's report.Report.Untracked: events past its
 	// tracking cap, so processes, files, threads and connections first
 	// seen after it are missing. Not zero, every processes view says the

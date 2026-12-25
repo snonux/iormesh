@@ -10,6 +10,7 @@ import (
 	"git.buetow.org/iormesh/internal/report"
 	"git.buetow.org/iormesh/internal/routemap"
 	"git.buetow.org/iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/source"
 )
 
 // Input is what one build hands the model: its own reading (Tally,
@@ -44,6 +45,9 @@ type Input struct {
 	// (federate.ContainersFile, task jk4): what names a process's
 	// container; nil, or a directory without one, leaves the id.
 	Containers map[string]map[string]string
+	// Source finds the source of a project's functions, by project; nil,
+	// or a project without one, leaves the functions without source.
+	Source map[string]*source.Tree
 }
 
 // New builds the model. Every list is sorted, so equal inputs give equal
@@ -76,6 +80,7 @@ func New(in Input) Model {
 		m.MoreConversations, m.Health.RequestsCut = r.more, r.cut
 	}
 	m.Processes, m.MoreProcesses = processes(in.Report, n, in.Containers)
+	m.code(in.Report, in.Source)
 	if in.Report != nil {
 		m.Untracked = in.Report.Untracked
 	}

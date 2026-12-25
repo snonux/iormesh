@@ -57,6 +57,9 @@ summary, so read the index and open only the part you need.
   one, what as sums, and the runbook to choose.
 - [code stacks](docs/code-stacks.md) — the function and line behind a
   call in Go, Rust, C, C++, Python, Ruby and Bash programs.
+- [browse the code](docs/browse-code.md) — the call tree behind the I/O
+  with each function's source, in the browser, the terminal and your
+  editor.
 - [kubernetes](docs/kubernetes.md) — runbook for tracing pods.
 - [troubleshooting](docs/troubleshooting.md) — failures by message.
 - [java-attach](docs/java-attach.md) — getting the agent into a JVM.

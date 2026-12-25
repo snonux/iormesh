@@ -26,6 +26,8 @@
 // SSH user's sudo, or runs them with -apply (bootstrap.go, decision
 // #1). status prints a table of each target's tracer state from the tracers'
 // own status reports (status.go), and list prints the registry (list.go).
+// source names the directories on this machine that hold a project's
+// source, which build shows beside the traced functions (source.go).
 // ensure restarts the sessions that ended on their own and collects, for
 // tracing over days from a timer (ensure.go).
 // build merges the collected segments offline into the merged graph
@@ -250,6 +252,7 @@ var commands = map[string]func([]string, env) error{
 	"status":     statusCommand,
 	"ensure":     ensureCommand,
 	"list":       listCommand,
+	"source":     sourceCommand,
 	"build":      buildCommand,
 	"refresh":    refreshCommand,
 	"show":       showCommand,

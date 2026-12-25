@@ -33,6 +33,7 @@ Set up a host
   bootstrap    install the tracer on registered hosts, the first time
   deploy       upgrade the tracer and start the sessions
   list         print the registered hosts and projects
+  source       say where a project's source code is on this machine
   rm           stop, collect once more, uninstall and unregister
 
 Trace
@@ -43,7 +44,7 @@ Trace
   ensure       restart sessions that ended, and collect (for a timer)
 
 Look at the mesh
-  show         as text: services, edges, sequences, threads, health
+  show         as text: services, edges, sequences, threads, code, health
   tui          explore it, and do all of this, in the terminal
   open         explore it in the browser
   query        cut single events out of the trace, as NDJSON

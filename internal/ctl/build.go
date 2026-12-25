@@ -68,7 +68,8 @@ import (
 //     `iormeshctl open` opens), and the summary is printed.
 //
 // Build never contacts a server, and everything it writes is a function
-// of the store and the database, so a rerun over the same segments
+// of the store, the database and the source directories the registry names
+// (source.go), so a rerun over the same segments
 // writes the same bytes (the import is idempotent, the merge sorted, the
 // model free of clocks and local paths).
 //
@@ -334,6 +335,9 @@ func build(ctx context.Context, e env, f buildFlags) (buildOutput, error) {
 	var badMaps []string
 	in.Containers, badMaps = containerMaps(paths.store, sel.segs)
 	in.Ignored = append(in.Ignored, badMaps...)
+	if in.Source, err = openSources(ctx, e, f.registry, sel.projects); err != nil {
+		return buildOutput{}, err
+	}
 	model := viewmodel.New(in)
 	if sel.window != nil { // the site and the TUI say which window they show
 		model.Run.Window = windowText(sel.window)

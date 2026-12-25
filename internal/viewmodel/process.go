@@ -66,6 +66,12 @@ type Process struct {
 	// functions at a line.
 	Code     []ProcCode `json:"code,omitempty"`
 	MoreCode int        `json:"more_code,omitempty"`
+	// Calls is the call tree its events were made from (code.go), and
+	// MoreStacks how many of its distinct call stacks are not in it.
+	// UnlistedStackEvents were made from stacks too many to tell apart.
+	Calls               []Call `json:"calls,omitempty"`
+	MoreStacks          int    `json:"more_stacks,omitempty"`
+	UnlistedStackEvents uint64 `json:"unlisted_stack_events,omitempty"`
 }
 
 // ProcThread is one kernel thread of a process, in first-seen order.

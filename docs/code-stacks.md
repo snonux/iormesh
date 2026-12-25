@@ -46,6 +46,9 @@ iormeshctl query -project shop -method 'Store.save_order' -frames
  "code_frames":["Store.save_order(p.py:9)","handle(p.py:14)","main(p.py:20)","<module>(p.py:24)"]}
 ```
 
+To go through the whole call stacks, with the source of each function,
+see [browse the code](browse-code.md).
+
 `-method` takes a function, or `function(file:line)`, with `*`. A Go
 function may be given without its package's path: `store.*.Save`.
 

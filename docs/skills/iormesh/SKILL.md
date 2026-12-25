@@ -140,6 +140,9 @@ Notes:
   `fused`; a `mixed` edge is never acceptable: follow
   [ch. 6](../../guide/06-collect-build.md#name-your-services)'s
   steps, proposing its `prune -apply`, or stop and ask.
+- Which code did the I/O: `show code`, and `show code FUNCTION` with
+  its source once `source -project P DIR` names the user's checkout
+  ([browse-code](../../browse-code.md)). Ask for the directory.
 - Full stack: `show sequence ID -json` or `query -frames`;
   `query -file` globs match whole paths
   ([ch. 8](../../guide/08-java-query.md#from-a-step-to-its-raw-events-query)).

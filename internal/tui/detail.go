@@ -44,6 +44,11 @@ func (m *Model) detail(s screen) string {
 	case scrProcesses:
 		_ = viewmodel.WriteProcess(&b, m.vm.Processes[i])
 		b.WriteString(m.partialNote(s))
+		if len(m.vm.Processes[i].Calls) > 0 {
+			b.WriteString("\n⏎ opens its call tree and the source\n")
+		}
+	case scrCode:
+		m.codeDetail(&b, i)
 	case scrHosts:
 		m.hostDetail(&b)
 	}
@@ -88,6 +93,8 @@ func (m *Model) emptyText(s screen) string {
 		return "Nothing was run yet. a lists what can be done; what it prints shows here."
 	case m.missing != "":
 		return noBuild + m.missing
+	case s == scrCode:
+		return viewmodel.NoCode
 	case (s == scrConversations || s == scrSequence) && len(m.vm.Conversations) == 0:
 		return "the build holds no conversations (no http events)"
 	case s == scrConversations && m.scope != (scope{}):
@@ -216,6 +223,9 @@ func stepDetail(b *strings.Builder, c viewmodel.Conversation, i int) {
 	}
 	if len(s.Stack) == 0 {
 		b.WriteString("  none recorded\n")
+	}
+	if len(s.Stack) > 0 {
+		b.WriteString("  c shows their code\n")
 	}
 	fmt.Fprintf(b, "ref        %s%s\n", s.Ref, ifRun(run, fmt.Sprintf(" (first of %d)", s.Count)))
 	fmt.Fprintf(b, "raw event  iormeshctl query -ref %s\n", viewmodel.ShellWord(s.Ref))

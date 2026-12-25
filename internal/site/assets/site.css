@@ -255,6 +255,37 @@ li.grow { list-style: none; }
   border: 2px solid var(--accent); border-top-color: transparent; border-radius: 50%; animation: turn 0.8s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
 
+/* Call trees and source. The panel beside a tree is as wide as code. */
+@media (min-width: 801px) {
+  .reading #detail { flex: 1 1 52%; max-width: 60vw; }
+  .reading #view { flex: 1 1 48%; }
+}
+table.calls td { padding-top: 2px; padding-bottom: 2px; }
+table.calls { table-layout: fixed; }
+table.calls th:nth-child(1) { width: 54%; }
+table.calls th:nth-child(2), table.calls th:nth-child(3) { width: 5.5em; }
+#view table.calls td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+table.calls .did { color: var(--muted); }
+table.calls button.fold { padding: 0; border: 0; background: none; min-width: 14px; }
+table.calls button.fold:hover { box-shadow: none; }
+table.calls .leaf { display: inline-block; width: 14px; text-align: center; color: var(--line); }
+table.calls tr.sel td { background: rgba(255, 77, 157, 0.12); }
+a.runtime { color: var(--muted); }
+.code { overflow-x: auto; margin: 4px 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+#view table.source, table.source { width: 100%; margin: 6px 0; line-height: 1.45; }
+#view table.source td, table.source td { padding: 0 10px 0 0; border: 0; min-width: 0; }
+#view table.source td.no, table.source td.no { width: 1%; min-width: 5.5em; padding-left: 10px; color: var(--muted); text-align: right;
+  white-space: nowrap; user-select: none; }
+table.source .no a { margin-left: 5px; }
+table.source td.line { white-space: pre; overflow-wrap: normal; }
+#view table.source tr:not(.own) td.line { opacity: 0.6; }
+table.source tr.traced td { background: rgba(34, 211, 238, 0.1); }
+table.source tr.sel td { background: rgba(255, 77, 157, 0.2); }
+table.source tr.sel td:first-child { box-shadow: inset 3px 0 var(--sel); }
+table.source .rem { color: var(--muted); font-style: italic; }
+table.source .str { color: var(--ok); }
+table.source .word { color: var(--route); }
+
 /* The way out, and the conversations over time. */
 #view > .trail { margin: 2px 0; font-size: 12px; }
 .times { margin: 2px 0 6px; }

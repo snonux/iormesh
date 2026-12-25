@@ -55,6 +55,7 @@ func safeModel(m Model) Model {
 	for i := range m.Processes {
 		m.Processes[i] = safeProcess(m.Processes[i])
 	}
+	safeCode(&m)
 	m.Routes, h.RouteFlags = safeRoutes(m.Routes, h.RouteFlags)
 	return m
 }
@@ -121,6 +122,10 @@ func safeProcess(p Process) Process {
 	p.Language, p.Code = s(p.Language), slices.Clone(p.Code)
 	for i := range p.Code {
 		p.Code[i].Name = s(p.Code[i].Name)
+	}
+	p.Calls = slices.Clone(p.Calls)
+	for i := range p.Calls {
+		p.Calls[i].Did = safeAll(p.Calls[i].Did)
 	}
 	p.Threads = slices.Clone(p.Threads)
 	for i := range p.Threads {

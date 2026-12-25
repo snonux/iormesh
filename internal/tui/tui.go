@@ -28,6 +28,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -41,7 +42,8 @@ type screen int
 // mesh as a service table (a graph does not fit a terminal), its edges,
 // the conversations, one conversation's sequence, the thread stories,
 // the processes, and the run's health. The last two are the control
-// center's: the registered hosts and what the commands printed.
+// center's: the registered hosts and what the commands printed. After them,
+// on 0, comes the code: a process's calls or a step's stack (code.go).
 const (
 	scrServices screen = iota
 	scrEdges
@@ -52,6 +54,7 @@ const (
 	scrHealth
 	scrHosts
 	scrOutput
+	scrCode
 	numScreens
 )
 
@@ -59,8 +62,8 @@ const (
 // fit the width.
 var (
 	screenNames = [numScreens]string{"services", "edges", "conversations", "sequence", "threads",
-		"processes", "health", "hosts", "output"}
-	screenShort = [numScreens]string{"svc", "edg", "conv", "seq", "thr", "proc", "hlth", "host", "out"}
+		"processes", "health", "hosts", "output", "code"}
+	screenShort = [numScreens]string{"svc", "edg", "conv", "seq", "thr", "proc", "hlth", "host", "out", "code"}
 )
 
 // pane is one screen's position: the selected row and the list's first
@@ -85,6 +88,7 @@ type place struct {
 	pane   pane
 	scope  scope
 	conv   int
+	code   codeAt
 }
 
 // Model is the explorer's state.
@@ -99,7 +103,12 @@ type Model struct {
 	scope scope
 	// conv is the conversation the sequence screen shows (an index into
 	// vm.Conversations).
-	conv        int
+	conv int
+	// code is what the code screen shows, runtime whether the language's
+	// own functions too; functions finds a step's frames.
+	code        codeAt
+	runtime     bool
+	functions   map[viewmodel.FunctionKey]int
 	detailFocus bool
 	filtering   bool
 	// commanding is the : line being typed, command its text; window a
@@ -144,7 +153,16 @@ type control struct {
 
 // New returns the explorer over m, made terminal-safe once here.
 func New(m viewmodel.Model) *Model {
-	return &Model{vm: viewmodel.Safe(m), st: newStyles()}
+	out := &Model{st: newStyles()}
+	out.show(m)
+	return out
+}
+
+// show takes vm as the build on screen, made terminal-safe.
+func (m *Model) show(vm viewmodel.Model) {
+	m.vm = viewmodel.Safe(vm)
+	m.functions = viewmodel.FunctionIndex(m.vm)
+	m.code = codeAt{proc: slices.IndexFunc(m.vm.Processes, func(p viewmodel.Process) bool { return len(p.Calls) > 0 }), step: -1}
 }
 
 // Init reads the registry; the window size arrives as a message.

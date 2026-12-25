@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"maps"
+	"os/exec"
 	"slices"
 	"strings"
 
@@ -33,6 +34,9 @@ type Backend interface {
 	// Run runs a subcommand, as the shell would, until ctx ends, and
 	// returns its exit code. password answers a Secret field.
 	Run(ctx context.Context, args []string, password string, stdout, stderr io.Writer) int
+	// Edit is the operator's editor on a line of a source file: path is a
+	// viewmodel.SourceFile's, of project. It runs on the terminal.
+	Edit(project, path string, line int) (*exec.Cmd, error)
 }
 
 // Host is one registered target and project.
@@ -100,7 +104,7 @@ func NewControl(o Options) *Model {
 		m.missing = termsafe.String(o.Missing)
 		m.cur = scrHosts
 	} else {
-		m.vm = viewmodel.Safe(*o.Model)
+		m.show(*o.Model)
 	}
 	return m
 }
@@ -202,6 +206,10 @@ func (m *Model) took(msg tea.Msg) tea.Cmd {
 		if msg.opened && msg.err == nil { // it may name another registry
 			return m.readHosts()
 		}
+	case editedMsg:
+		if msg.err != nil {
+			m.note = "the editor: " + errLine(msg.err)
+		}
 	case jobMsg:
 		return m.tookJob(msg)
 	}
@@ -221,7 +229,8 @@ func (m *Model) tookModel(msg modelMsg) {
 		}
 		return
 	}
-	m.vm, m.showing, m.missing = viewmodel.Safe(msg.vm), msg.args, ""
+	m.show(msg.vm)
+	m.showing, m.missing = msg.args, ""
 	m.scope, m.conv = scope{}, 0
 	for i, p := range m.back {
 		m.back[i] = place{screen: p.screen, pane: pane{filter: p.pane.filter}}
@@ -229,6 +238,7 @@ func (m *Model) tookModel(msg modelMsg) {
 	for s := range scrHosts {
 		m.panes[s] = pane{filter: m.panes[s].filter}
 	}
+	m.panes[scrCode] = pane{filter: m.panes[scrCode].filter}
 	if msg.opened {
 		m.switchTo(scrServices)
 	}

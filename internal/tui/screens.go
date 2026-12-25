@@ -44,6 +44,8 @@ func (m *Model) listing(s screen) listing {
 		head, cells, idx = m.threadRows()
 	case scrProcesses:
 		head, cells, idx = m.processRows()
+	case scrCode:
+		head, cells, idx = m.codeRows()
 	case scrHosts:
 		head, cells, idx = m.hostRows()
 	case scrOutput:

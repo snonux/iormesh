@@ -119,6 +119,8 @@ func (b *builder) process(k procKey) Process {
 	out.Serves = slices.Sorted(maps.Keys(serves))
 	out.Threads, out.MoreThreads = b.threads(p)
 	out.Methods, out.MoreMethods = topMethods(p.methods)
+	out.Stacks, out.MoreStacks = topStacks(p)
+	out.UnlistedStackEvents = p.moreStacks
 	out.Files, out.Conns, out.Serves = nonNil(out.Files), nonNil(out.Conns), nonNil(out.Serves)
 	return out
 }

@@ -97,14 +97,17 @@ func (m *Model) title() string {
 func (m *Model) tabs() string {
 	names, format := screenNames, " %d %s "
 	switch w := tabsWidth(names); {
-	case w-int(numScreens) > m.width:
+	case w-int(numScreens)-1 > m.width: // without the first blank
 		names = screenShort
 	case w > m.width:
 		format = " %d %s"
 	}
 	var b strings.Builder
 	for i, n := range names {
-		label := fmt.Sprintf(format, i+1, n)
+		label := fmt.Sprintf(format, (i+1)%10, n)
+		if i == 0 && format == " %d %s" {
+			label = label[1:]
+		}
 		if screen(i) == m.cur {
 			label = m.st.tab.Render(label)
 		}
@@ -152,6 +155,8 @@ func (m *Model) footer() string {
 		if j := m.job(); j != nil && j.appliable() {
 			f = "⏎ go ahead with it · " + f
 		}
+	case m.cur == scrCode:
+		f = "jk move · e edit · E edit at its start · l scroll code · i language's own · h back · ? help"
 	case m.cur == scrHosts:
 		f = "jk move · ⏎ what to do · r check again · a actions · / filter · ? help · q quit"
 	default:
@@ -169,12 +174,16 @@ func (m *Model) helpLines() []string {
 		"a             everything there is to do; first what fits the selected row",
 		"r             collect and rebuild the mesh; on hosts, ask them again",
 		":refresh ...  any iormeshctl command, as in a shell (tab completes)",
-		"1-9 s         services, edges, conversations, sequence (s), threads,",
-		"              processes, health, hosts, output",
+		"1-9 0 s       services, edges, conversations, sequence (s), threads,",
+		"              processes, health, hosts, output, code",
+		"c             the code behind a process or a step: calls and source;",
+		"              there e opens the line in $EDITOR, E the function's",
+		"              start, and i shows the language's own code too",
 		"j k  ↓ ↑      move (scrolls the detail when it has the focus)",
 		"l  ⏎ →        open: service or edge -> its conversations -> sequence",
 		"              -> a step's thread story -> its newest conversation;",
-		"              a host -> what to do; a listed change -> go ahead",
+		"              a process -> its calls; a host -> what to do; a listed",
+		"              change -> go ahead",
 		"h  esc ⌫ ←    back; drops a conversations scope",
 		"tab           focus the list or the detail (scroll a long stack);",
 		"              ctrl+w h, ctrl+w l pick one, ctrl+w w the other",
@@ -186,7 +195,7 @@ func (m *Model) helpLines() []string {
 		"ctrl+f ctrl+b a page down, up",
 		"q :q ctrl+c   quit",
 		"",
-		"A step's detail holds its whole Java stack; a there reads its raw event.",
+		"A step's detail holds its Java stack; a there reads its raw event.",
 	}
 	out := make([]string, 0, m.bodyHeight())
 	for i := range m.bodyHeight() {

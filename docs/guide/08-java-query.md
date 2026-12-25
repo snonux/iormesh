@@ -188,6 +188,9 @@ ends in a truncation record. From the test golden
 
 Narrow the filters rather than raising the cap.
 
+To go through the call stacks with the source beside them instead of
+reading them as text, see [browse the code](../browse-code.md).
+
 ## The rollup
 
 `iormeshctl show report` prints the summary, then the per-run

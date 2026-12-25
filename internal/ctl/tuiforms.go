@@ -155,6 +155,16 @@ func setUpForms() []tui.Command {
 		{Name: []string{"list"}, Group: groupSetUp, Title: "Print the registered hosts",
 			Help:   "The registry as a table: hosts, projects, what they trace. 8 shows the same, with their state.",
 			Fields: fields(registryField())},
+		{Name: []string{"source"}, Group: groupSetUp, Title: "Say where the source code is",
+			Help: "Names the directories on this machine that hold a project's source, so that 0 can show the code " +
+				"of the traced functions and open it in your editor. Rebuild the mesh to see it.",
+			Fields: fields(
+				projectField("Whose source it is.", "lists what is named"),
+				tui.Field{Label: "Directories", Kind: tui.Words, Default: "lists what is named",
+					Help: "Such as ~/src/shop, one or more."},
+				tui.Field{Flag: "rm", Label: "Forget them", Kind: tui.Bool,
+					Help: "Takes these directories back, or all of the project's. No file is touched."},
+				registryField())},
 		{Name: []string{"rm"}, Group: groupSetUp, Title: "Remove a host", Hosts: true,
 			Help: "Stops tracing, collects what is left, uninstalls the tracer and forgets the host. " +
 				"With a project, only that one goes.",
@@ -229,8 +239,8 @@ func lookForms() []tui.Command {
 			Fields: with(fields(
 				tui.Field{Label: "View", Kind: tui.Choice, Choices: showViews, Required: true, First: true,
 					Help: "What to print."},
-				tui.Field{Label: "Which one", First: true, Default: "sequence: the newest; thread: a list",
-					Help: "Only for sequence (a conversation's ID) and thread (SERVICE/THREAD)."},
+				tui.Field{Label: "Which one", First: true, Default: "sequence: the newest; thread, code: a list",
+					Help: "Only for sequence (a conversation's ID), thread (SERVICE/THREAD) and code (a function)."},
 				tui.Field{Flag: "json", Label: "As JSON", Kind: tui.Bool, Help: "For programs."},
 				tui.Field{Flag: "unresolved", Label: "Only unresolved edges", Kind: tui.Bool,
 					Help: "Only for edges: the ones whose other end is unknown."}), readFields()...)},

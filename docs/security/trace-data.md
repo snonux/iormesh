@@ -36,6 +36,11 @@ Part of [Security & scope](../security.md).
   `internal/c/generated_tracepoints.c`). A read that faults, or an exit
   without its park, makes the sum a marked lower bound
   (`MMSG_BYTES_PARTIAL`), never a guess.
+- **Source code never leaves a traced host.** The functions' source in
+  the views is the operator's own copy, from the directories named with
+  `iormeshctl source` (decision #92). `build` copies the files it shows
+  into `model.json` and the site, both 0600: a site handed on carries
+  them.
 - **Metadata is not harmless — redaction covers it.** Command
   lines carry passwords and tokens, URIs carry ids and secrets
   in path segments and query strings. One redaction policy

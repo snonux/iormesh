@@ -106,14 +106,34 @@ func (in interner) of(s string) string {
 	return s
 }
 
-// loadCode reads what the rollup shows of each stack: its language and the
-// program's own frame that caused the call.
+// maxStackFrames bounds the frames kept across all stacks, eight bytes
+// each: a stack past it keeps only its cause.
+const maxStackFrames = 1 << 24
+
+// loadCode reads what the rollup shows of each stack: its language, the
+// program's own frame that caused the call, and the whole stack, whose
+// frames the stacks share.
 func loadCode(ctx context.Context, segs *federate.Segments) (map[string]map[uint32]report.Code, error) {
 	in := interner{}
+	frames := map[report.Frame]*report.Frame{}
+	n := 0
 	return stackTables(ctx, segs, func(s *schema.Stack) (report.Code, bool) {
 		c := report.Code{Lang: in.of(s.Lang)}
 		if f, ok := s.CausingFrame(); ok {
 			c.Cause = in.of(f.String())
+		}
+		if n += len(s.Code); n <= maxStackFrames {
+			c.Frames = make([]*report.Frame, 0, len(s.Code))
+			for _, f := range s.Code {
+				k := report.CodeFrame(f, c.Lang)
+				p := frames[k]
+				if p == nil {
+					k.Text, k.Function, k.File = in.of(k.Text), in.of(k.Function), in.of(k.File)
+					p = &k
+					frames[k] = p
+				}
+				c.Frames = append(c.Frames, p)
+			}
 		}
 		return c, c.Lang != "" || c.Cause != ""
 	})

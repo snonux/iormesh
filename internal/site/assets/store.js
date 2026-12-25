@@ -1,6 +1,6 @@
 // The explorer's store (decision #90): the model as the build put it
 // into the page. The head block is the model without the insides of its
-// conversations, threads and processes; those are in the part blocks
+// conversations, threads, processes and source files; those are in the part blocks
 // behind the script (internal/site parts.go). A part is parsed when
 // something in it is asked for, and the few last used are kept, so what
 // the page holds does not grow with the run. store.js, layout.js and
@@ -8,7 +8,7 @@
 'use strict';
 const store = (function () {
   // INSIDES are, per list, the fields its parts hold.
-  const INSIDES = { conversations: ['lifelines', 'steps'], threads: ['entries'], processes: ['threads', 'files', 'sockets'] };
+  const INSIDES = { conversations: ['lifelines', 'steps'], threads: ['entries'], processes: ['threads', 'files', 'sockets', 'calls'], sources: ['lines'] };
   const KEEP = 24; // parsed parts, of about 256 KiB each
 
   const parsed = new Map(); // part id → its items, the last used at the end

@@ -10,7 +10,7 @@ import (
 )
 
 // The model of a busy mesh is tens of megabytes, nearly all of it the
-// insides of its conversations, threads and processes, of which a screen
+// insides of its conversations, threads, processes and source files, of which a screen
 // shows one. So the page has the model in pieces (decision #90): the
 // head, which is the model without those insides, and the parts, blocks
 // of about partSize each that hold them. The script reads the head at
@@ -39,6 +39,7 @@ type head struct {
 	Conversations []headConversation `json:"conversations"`
 	Threads       []headThread       `json:"threads"`
 	Processes     []headProcess      `json:"processes"`
+	Sources       []headSource       `json:"sources,omitempty"`
 	// Parts are, per list, the index of each part's first item.
 	Parts map[string][]int `json:"parts"`
 }
@@ -67,6 +68,26 @@ type headProcess struct {
 	ThreadCount int     `json:"n_threads"`
 	FileCount   int     `json:"n_files"`
 	SocketCount int     `json:"n_sockets"`
+	Calls       omitted `json:"calls,omitempty"`
+	CallCount   int     `json:"n_calls,omitempty"`
+	// SourceCount is how many of the calls have their source here.
+	SourceCount int `json:"n_sourced,omitempty"`
+}
+
+// sourced counts p's calls whose source is in m.
+func sourced(m viewmodel.Model, p viewmodel.Process) int {
+	n := 0
+	for _, c := range p.Calls {
+		if m.Functions[c.Function].Source > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+type headSource struct {
+	viewmodel.SourceFile
+	Lines omitted `json:"lines,omitempty"`
 }
 
 type conversationInside struct {
@@ -88,6 +109,11 @@ type processInside struct {
 	Threads []viewmodel.ProcThread `json:"threads"`
 	Files   []viewmodel.ProcFile   `json:"files"`
 	Sockets []viewmodel.ProcSocket `json:"sockets"`
+	Calls   []viewmodel.Call       `json:"calls,omitempty"`
+}
+
+type sourceInside struct {
+	Lines []string `json:"lines,omitempty"`
 }
 
 // split is m as the head and the parts.
@@ -111,9 +137,19 @@ func split(m viewmodel.Model) (head, []*part) {
 	}
 	for _, x := range m.Processes {
 		h.Processes = append(h.Processes, headProcess{Process: x, ThreadCount: len(x.Threads),
-			FileCount: len(x.Files), SocketCount: len(x.Sockets)})
-		in := p.room("processes", 100*len(x.Threads)+150*len(x.Files)+300*len(x.Sockets))
-		in.Items = append(in.Items, processInside{x.Threads, x.Files, x.Sockets})
+			FileCount: len(x.Files), SocketCount: len(x.Sockets), CallCount: len(x.Calls),
+			SourceCount: sourced(m, x)})
+		in := p.room("processes", 100*len(x.Threads)+150*len(x.Files)+300*len(x.Sockets)+90*len(x.Calls))
+		in.Items = append(in.Items, processInside{x.Threads, x.Files, x.Sockets, x.Calls})
+	}
+	for _, x := range m.Sources {
+		h.Sources = append(h.Sources, headSource{SourceFile: x})
+		size := 0
+		for _, l := range x.Lines {
+			size += len(l) + 4
+		}
+		in := p.room("sources", size)
+		in.Items = append(in.Items, sourceInside{x.Lines})
 	}
 	for list, starts := range p.starts {
 		h.Parts[list] = starts // a map marshals with its keys sorted
@@ -191,6 +227,10 @@ func Model(page []byte) (viewmodel.Model, error) {
 	for _, p := range h.Processes {
 		m.Processes = append(m.Processes, p.Process)
 	}
+	m.Sources = nil // absent from model.json when there is none
+	for _, s := range h.Sources {
+		m.Sources = append(m.Sources, s.SourceFile)
+	}
 	err := errors.Join(
 		readParts(page, "conversations", h.Parts, len(m.Conversations), func(i int, in conversationInside, frames []string) error {
 			steps, err := in.whole(frames)
@@ -203,6 +243,11 @@ func Model(page []byte) (viewmodel.Model, error) {
 		}),
 		readParts(page, "processes", h.Parts, len(m.Processes), func(i int, in processInside, _ []string) error {
 			m.Processes[i].Threads, m.Processes[i].Files, m.Processes[i].Sockets = in.Threads, in.Files, in.Sockets
+			m.Processes[i].Calls = in.Calls
+			return nil
+		}),
+		readParts(page, "sources", h.Parts, len(m.Sources), func(i int, in sourceInside, _ []string) error {
+			m.Sources[i].Lines = in.Lines
 			return nil
 		}))
 	return m, err
