@@ -184,10 +184,10 @@ func TestSourceNote(t *testing.T) {
 			t.Errorf("%+v: %q, want %q", c.f, got, c.want)
 		}
 	}
-	if got := SourceLines(m, Function{Source: 1, Line: 1}, 1); len(got) != 2 {
+	if got := SourceLines(m, Function{Source: 1, Line: 1}, 1, nil); len(got) != 2 {
 		t.Errorf("around the first line: %q", got)
 	}
-	if got := SourceLines(m, Function{Source: 1, Line: 4_000_000}, 5); len(got) != 0 {
+	if got := SourceLines(m, Function{Source: 1, Line: 4_000_000}, 5, nil); len(got) != 0 {
 		t.Errorf("past the end: %q", got)
 	}
 }

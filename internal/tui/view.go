@@ -32,12 +32,16 @@ const (
 // terminal-safe.
 type styles struct {
 	title, tab, head, sel, selDim, faint lipgloss.Style
+	// A source line's comments, strings and keywords (highlight.go).
+	comment, str, keyword lipgloss.Style
 }
 
 func newStyles() styles {
 	s := lipgloss.NewStyle()
 	return styles{title: s.Bold(true), tab: s.Reverse(true), head: s.Bold(true).Underline(true),
-		sel: s.Reverse(true), selDim: s.Underline(true), faint: s.Faint(true)}
+		sel: s.Reverse(true), selDim: s.Underline(true), faint: s.Faint(true),
+		// The terminal's own colours, so its theme keeps them readable.
+		comment: s.Faint(true).Italic(true), str: s.Foreground(lipgloss.Green), keyword: s.Foreground(lipgloss.Magenta)}
 }
 
 // Render is the frame as text, for View and for tests.
