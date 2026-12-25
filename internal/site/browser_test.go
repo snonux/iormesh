@@ -26,8 +26,35 @@ const browserEnv = "IORMESH_SITE_BROWSER"
 // request or an injected script would show) or any other message fails
 // it. Set IORMESH_SITE_BROWSER=1 (or a browser's path) to run it.
 func TestBrowserSelftest(t *testing.T) {
+	dom := browse(t, sampleModel(hostile), "#/selftest")
+	if want := "selftest: ok " + strconv.Itoa(selftestRoutes(sampleModel(hostile))) + " routes"; !strings.Contains(dom, want) {
+		t.Errorf("selftest did not pass with %q; DOM:\n%s", want, dom)
+	}
+	// The host filter, host by host (task mj4): exactly the pinned
+	// conversations, threads and services.
+	for _, want := range hostFilterWant {
+		if !strings.Contains(dom, "<li>"+want+"</li>") {
+			t.Errorf("host filter: want %q in #hostfilter; got %s", want, hostFilterGot(dom))
+		}
+	}
+}
+
+// TestBrowserScale loads the site of a large model at #/selftest/scale:
+// every screen stays within its number of elements, groups and lists
+// open, and what is not drawn is found (app.js scaletest).
+func TestBrowserScale(t *testing.T) {
+	if dom := browse(t, scaleModel(400), "#/selftest/scale"); !strings.Contains(dom, "scaletest: ok") {
+		i := max(0, strings.Index(dom, "scaletest: FAILED"))
+		t.Errorf("scaletest did not pass: %.2000s", dom[i:])
+	}
+}
+
+// browse loads m's site at the given hash and returns the DOM; any
+// console message fails the test.
+func browse(t *testing.T, m viewmodel.Model, hash string) string {
+	t.Helper()
 	bin := browser(t)
-	dir, err := Write(filepath.Join(t.TempDir(), "sites"), schema.Graph{}, sampleModel(hostile))
+	dir, err := Write(filepath.Join(t.TempDir(), "sites"), schema.Graph{}, m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,28 +62,19 @@ func TestBrowserSelftest(t *testing.T) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--headless=new", "--disable-gpu", "--no-first-run",
 		"--user-data-dir="+t.TempDir(), "--enable-logging=stderr", "--v=0", "--virtual-time-budget=5000",
-		"--dump-dom", "file://"+filepath.Join(dir, IndexName)+"#/selftest")
+		"--dump-dom", "file://"+filepath.Join(dir, IndexName)+hash)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("%s: %v\n%s", bin, err, stderr.String())
 	}
-	if want := "selftest: ok " + strconv.Itoa(selftestRoutes(sampleModel(hostile))) + " routes"; !strings.Contains(string(out), want) {
-		t.Errorf("selftest did not pass with %q; DOM:\n%s", want, out)
-	}
-	// The host filter, host by host (task mj4): exactly the pinned
-	// conversations, threads and services.
-	for _, want := range hostFilterWant {
-		if !strings.Contains(string(out), "<li>"+want+"</li>") {
-			t.Errorf("host filter: want %q in #hostfilter; got %s", want, hostFilterGot(string(out)))
-		}
-	}
 	for _, line := range strings.Split(stderr.String(), "\n") {
 		if strings.Contains(line, "CONSOLE") || strings.Contains(line, "Refused to") {
 			t.Errorf("console: %s", line)
 		}
 	}
+	return string(out)
 }
 
 // hostFilterGot is the selftest's #hostfilter list out of the dumped
@@ -74,15 +92,17 @@ func hostFilterGot(dom string) string {
 }
 
 // selftestRoutes is how many routes app.js's selftest renders for m:
-// the five screens, three guarded deep links, then every service, edge,
+// the five screens, five guarded deep links, then every service (in the
+// mesh and on its own), edge,
 // routed edge, route flag, thread, process, conversation and step — so
 // a screen the selftest skipped (the routed edges, task bf4) fails the
 // count.
 func selftestRoutes(m viewmodel.Model) int {
-	// The 3: the out-of-range and hostile deep links the selftest checks
-	// land on their "no such …" guard (mesh/route/999, mesh/flag/-1,
-	// mesh/route/__proto__).
-	n := 5 + 3 + len(m.Services) + len(m.Edges) + len(m.Routes) + len(m.Health.RouteFlags) + len(m.Threads) +
+	// The second 5: the out-of-range and hostile deep links the selftest
+	// checks land on their "no such …" guard (mesh/route/999,
+	// mesh/flag/-1, mesh/route/__proto__, mesh/group/none*,
+	// mesh/bundle/g:a/__proto__).
+	n := 5 + 5 + 2*len(m.Services) + len(m.Edges) + len(m.Routes) + len(m.Health.RouteFlags) + len(m.Threads) +
 		len(m.Processes)
 	for _, c := range m.Conversations {
 		n += 1 + len(c.Steps)

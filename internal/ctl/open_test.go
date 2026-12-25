@@ -82,17 +82,11 @@ func TestSiteRendersTheModel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const open = `<script type="application/json" id="model">`
-	i := bytes.Index(page, []byte(open))
-	if i < 0 {
-		t.Fatal("no model in the page")
-	}
-	data := page[i+len(open):]
-	data = data[:bytes.Index(data, []byte("</script>"))]
-	var embedded, shown viewmodel.Model
-	if err := json.Unmarshal(data, &embedded); err != nil {
+	embedded, err := site.Model(page)
+	if err != nil {
 		t.Fatal(err)
 	}
+	var shown viewmodel.Model
 	if err := json.Unmarshal([]byte(f.shopOutput(t, modelFileName)), &shown); err != nil {
 		t.Fatal(err)
 	}

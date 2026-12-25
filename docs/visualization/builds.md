@@ -104,8 +104,10 @@ still decodes to the same value.
 
 V2 as built (task mb4; files and passes in
 [implementation.md](../implementation.md), M5 "Conversations and
-exports"): `Model` gains `Conversations` (the newest 100, newest
-first, `MoreConversations` counting the rest) and
+exports"): `Model` gains `Conversations` (the newest 100 and
+a sample of at most 400 older ones, `Conversation.Sampled` saying
+why each was taken, decision #90; newest first,
+`MoreConversations` counting the rest) and
 `Health.RequestsCut`; task 0f4 added the per-thread lifelines,
 `Threads` and `Processes` (below). A
 conversation is built from the http events only — the correlated

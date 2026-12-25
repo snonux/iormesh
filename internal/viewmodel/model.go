@@ -52,8 +52,9 @@ type Model struct {
 	Health   Health    `json:"health"`
 	Services []Service `json:"services"`
 	Edges    []Edge    `json:"edges"`
-	// Conversations are the newest MaxConversations request chains,
-	// newest first; MoreConversations counts the older ones left out.
+	// Conversations are the newest MaxConversations request chains and
+	// a sample of the older ones (Conversation.Sampled), newest first;
+	// MoreConversations counts the older ones left out.
 	Conversations     []Conversation `json:"conversations"`
 	MoreConversations int            `json:"more_conversations"`
 	// Threads are the stories of the conversations' threads, sorted by
