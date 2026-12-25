@@ -36,6 +36,9 @@ Each part is its own file; open only the one you need.
 - [Sampling](decided/sampling.md) — #86 a busy session records
   plain reads and writes as exact sums past an event budget, and a
   merge stays bounded.
+- [Code in languages other than Java](decided/code-stacks.md) — #91
+  native stacks show the code of Go, Rust, C, C++, Python, Ruby and
+  Bash programs.
 - [Runtime control, explorer and the Java
   agent](decided/runtime-java.md) — #19 runtime control, #11
   explorer form factor, #2 Java agent attach strategy, #6 Java

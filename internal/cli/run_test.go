@@ -339,9 +339,9 @@ func (f *fakeTracer) SweepSamples(time.Duration, uint64) error {
 }
 
 // StackTrace has no stacks to give: the fake sends no stack records.
-func (f *fakeTracer) SetLang(_, _ uint64, _ langs.Words) error { return nil }
+func (f *fakeTracer) SetLang(langs.Exe, langs.Words) error { return nil }
 
-func (f *fakeTracer) ForgetLang(_, _ uint64) error { return nil }
+func (f *fakeTracer) ForgetLang(langs.Exe) error { return nil }
 
 func (f *fakeTracer) StackSkips() (uint64, error) { return 0, nil }
 

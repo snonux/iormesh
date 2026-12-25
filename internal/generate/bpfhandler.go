@@ -467,9 +467,9 @@ func renderHandler(h handlerSpec) string {
 	return b.String()
 }
 
-// renderStackHook writes, for every enter handler, the call that sends the
-// thread's native user stack id ahead of the enter record
-// (iormesh_stack_on_enter, internal/c/stack.c; M2 step 9). It sits after
+// renderStackHook writes, for every enter handler, the call that has the
+// code behind the enter sent after it (iormesh_stack_on_enter, internal/c/
+// stack.c; M2 step 9, codestack.c, decision #91). It sits after
 // every hook that may decide not to emit the enter (sampling, the read/write
 // fold), so a stack is taken only for an enter that is sent, and before the
 // fd-name enter, which may send close's record and return. With native

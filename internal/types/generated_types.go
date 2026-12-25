@@ -5147,11 +5147,12 @@ type LangExeEvent struct {
 	Tid       uint32
 	Ino       uint64
 	Dev       uint64
+	Size      uint64
 	Image     uint64
 }
 
 func (l LangExeEvent) String() string {
-	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Ino:%v Dev:%v Image:%v", l.EventType, l.TraceId, l.Time, l.Pid, l.Tid, l.Ino, l.Dev, l.Image)
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Ino:%v Dev:%v Size:%v Image:%v", l.EventType, l.TraceId, l.Time, l.Pid, l.Tid, l.Ino, l.Dev, l.Size, l.Image)
 }
 
 func (l LangExeEvent) Equals(other any) bool {
@@ -5159,7 +5160,7 @@ func (l LangExeEvent) Equals(other any) bool {
 	if !ok {
 		return false
 	}
-	return l.EventType == otherConcrete.EventType && l.TraceId == otherConcrete.TraceId && l.Time == otherConcrete.Time && l.Pid == otherConcrete.Pid && l.Tid == otherConcrete.Tid && l.Ino == otherConcrete.Ino && l.Dev == otherConcrete.Dev && l.Image == otherConcrete.Image
+	return l.EventType == otherConcrete.EventType && l.TraceId == otherConcrete.TraceId && l.Time == otherConcrete.Time && l.Pid == otherConcrete.Pid && l.Tid == otherConcrete.Tid && l.Ino == otherConcrete.Ino && l.Dev == otherConcrete.Dev && l.Size == otherConcrete.Size && l.Image == otherConcrete.Image
 }
 
 func (l *LangExeEvent) GetEventType() EventType {
@@ -5187,7 +5188,7 @@ var poolOfLangExeEvents = sync.Pool{
 }
 
 func NewLangExeEvent(raw []byte) *LangExeEvent {
-	if len(raw) < 48 {
+	if len(raw) < 56 {
 		return nil
 	}
 	l := poolOfLangExeEvents.Get().(*LangExeEvent)
@@ -5198,7 +5199,8 @@ func NewLangExeEvent(raw []byte) *LangExeEvent {
 	l.Tid = binary.LittleEndian.Uint32(raw[20:])
 	l.Ino = binary.LittleEndian.Uint64(raw[24:])
 	l.Dev = binary.LittleEndian.Uint64(raw[32:])
-	l.Image = binary.LittleEndian.Uint64(raw[40:])
+	l.Size = binary.LittleEndian.Uint64(raw[40:])
+	l.Image = binary.LittleEndian.Uint64(raw[48:])
 	return l
 }
 

@@ -18,7 +18,9 @@
 // task cm4); leader_start added to process_exec_event and
 // process_exit_event, creator_start to task_newtask_event (exec.c, task
 // iq4); ACTIVATION_EVENT, REFUSAL_EVENT and struct activation_event added
-// (filter.c, task kq4).
+// (filter.c, task kq4); STACK_COPY_EVENT, LANG_STACK_EVENT, BASH_STACK_EVENT,
+// LANG_CODE_EVENT, LANG_TABLE_EVENT and LANG_EXE_EVENT with their structs
+// and IORMESH_* sizes added (codestack.c, decision #91).
 
 //+build ignore
 
@@ -1507,7 +1509,8 @@ struct bash_stack_event {
 };
 
 // lang_exe_event asks userspace what executable (inode ino on device dev,
-// the kernel's own numbers) process pid runs. It answers in lang_exe_map.
+// the kernel's own numbers, size bytes long) process pid runs. It answers in
+// lang_exe_map.
 struct lang_exe_event {
     __u32 event_type;
     __u32 trace_id;
@@ -1516,6 +1519,7 @@ struct lang_exe_event {
     __u32 tid;
     __u64 ino;
     __u64 dev;
+    __u64 size;
     __u64 image;
 };
 

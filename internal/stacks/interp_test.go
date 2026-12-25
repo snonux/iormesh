@@ -1,8 +1,12 @@
 package stacks
 
 import (
+	"os"
 	"slices"
+	"sync"
+	"syscall"
 	"testing"
+	"time"
 
 	"git.buetow.org/iormesh/internal/langs"
 	"git.buetow.org/iormesh/internal/schema"
@@ -149,7 +153,7 @@ func TestRuntimeCode(t *testing.T) {
 		{langs.C, "write", "libc.so.6", true},
 		{langs.C, "PQsendQuery", "libpq.so.5", false},
 	} {
-		if got := nativeRuntime(c.lang, c.name, c.mod); got != c.want {
+		if got := nativeRuntime(c.lang, schema.CodeFrame{Function: c.name, Module: c.mod}); got != c.want {
 			t.Errorf("%s %s in %s: runtime %v", c.lang, c.name, c.mod, got)
 		}
 	}
@@ -185,5 +189,75 @@ func TestReadable(t *testing.T) {
 		if got := readable(in); got != want {
 			t.Errorf("readable(%s) = %s, want %s", in, got, want)
 		}
+	}
+}
+
+// kernelSide records what a table tells the kernel side.
+type kernelSide struct {
+	mu        sync.Mutex
+	set       map[langs.Exe]uint64 // the kind of walk
+	forgotten int
+}
+
+func (k *kernelSide) SetLang(exe langs.Exe, w langs.Words) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.set[exe] = w[0]
+	return nil
+}
+
+func (k *kernelSide) ForgetLang(exe langs.Exe) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	delete(k.set, exe)
+	k.forgotten++
+	return nil
+}
+
+// TestExecutablesAnswered: a question about a running program is answered,
+// one whose process is gone is taken back so that the next process asks
+// again, but not once the answer is known: a shell's children are often gone
+// before their question arrives.
+func TestExecutablesAnswered(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		t.Skip("no inode numbers")
+	}
+	exe := langs.Exe{Ino: st.Ino, Dev: 5, Size: uint64(st.Size)}
+	side := &kernelSide{set: map[langs.Exe]uint64{}}
+	tab := NewTable(Config{ProcRoot: "/proc", Write: func(schema.Stack) error { return nil }, To: side})
+	ask := func(pid uint32) {
+		if _, ok, err := tab.CodeID(&types.LangExeEvent{Pid: pid, Ino: exe.Ino, Dev: exe.Dev, Size: exe.Size}, 1); ok || err != nil {
+			t.Fatalf("a question got a stack: %v %v", ok, err)
+		}
+	}
+	const gone = 1<<31 - 1 // above any pid
+	ask(gone)
+	if side.forgotten != 1 {
+		t.Errorf("the question of a process that is gone was not taken back")
+	}
+	ask(uint32(os.Getpid()))
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		side.mu.Lock()
+		_, ok = side.set[exe]
+		side.mu.Unlock()
+		if ok {
+			break
+		}
+	}
+	ask(gone)
+	if err := tab.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if kind, ok := side.set[exe]; !ok || kind != langs.KindFramePtr || side.forgotten != 1 {
+		t.Errorf("a Go program is answered with %d %v, forgotten %d times", kind, ok, side.forgotten)
 	}
 }

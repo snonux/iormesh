@@ -2,7 +2,10 @@
 // run -native-stacks; docs/schema.md "Native stacks"): it turns the
 // kernel's stack ids into the trace's own, reads each distinct stack once
 // from the kernel's stack map, symbolizes it in userspace and writes it to
-// stacks.ndjson. It is cgo-free: the stack map is read through a Lookup
+// stacks.ndjson. Compiled programs get function, file and line from their
+// debug information; the stacks of Python, Ruby and Bash come from the
+// interpreter's own frames, and C, C++ and Rust stacks are unwound here from
+// copies (decision #91). It is cgo-free: the stack map is read through a Lookup
 // function the caller wires to internal/bpf.
 package stacks
 

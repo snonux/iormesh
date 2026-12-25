@@ -123,8 +123,8 @@ type tracer interface {
 	SampleStats() (bpf.SampleStats, error)
 	SweepSamples(age time.Duration, now uint64) error
 	StackTrace(id uint32) ([]uint64, error)
-	SetLang(ino, dev uint64, w langs.Words) error
-	ForgetLang(ino, dev uint64) error
+	SetLang(exe langs.Exe, w langs.Words) error
+	ForgetLang(exe langs.Exe) error
 	StackSkips() (uint64, error)
 	AttachJavaMarks(pid uint32, natives []bpf.JavaNative) ([]string, error)
 	DetachJavaMarks(pid uint32) error

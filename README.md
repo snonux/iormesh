@@ -4,8 +4,9 @@
 
 BPF-based process observability mesh: iormesh maps what a PID
 touches (files, sockets), follows each connection across the wire
-to the process on its other side, and traces the Java code flow
-that drove it — across hosts, into one queryable graph. Companion
+to the process on its other side, and traces the code that drove
+it, in Java and [other languages](docs/code-stacks.md) — across
+hosts, into one queryable graph. Companion
 project to [ior](https://github.com/snonux/ior): where `ior` asks
 *"what is this process doing to its I/O right now?"*, iormesh asks
 *"what does this process touch — and what touches it back?"*
@@ -54,6 +55,8 @@ summary, so read the index and open only the part you need.
   the local site" width="480" />
 - [sampling](docs/sampling.md) — busy hosts: what is recorded one by
   one, what as sums, and the runbook to choose.
+- [code stacks](docs/code-stacks.md) — the function and line behind a
+  call in Go, Rust, C, C++, Python, Ruby and Bash programs.
 - [kubernetes](docs/kubernetes.md) — runbook for tracing pods.
 - [troubleshooting](docs/troubleshooting.md) — failures by message.
 - [java-attach](docs/java-attach.md) — getting the agent into a JVM.

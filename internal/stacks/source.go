@@ -281,7 +281,7 @@ func (r *resolver) code(maps []mapping, exe string, ips []uint64) (lang string, 
 		}
 		for _, f := range r.lookup(m, at) {
 			f.Module = path.Base(m.path)
-			f.Runtime = nativeRuntime(lang, f.Function, f.Module)
+			f.Runtime = nativeRuntime(lang, f)
 			out = append(out, f)
 		}
 	}

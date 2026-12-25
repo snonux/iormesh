@@ -49,6 +49,12 @@ without the flag, are unchanged.
  "java_frames":["com.shop.Http#send(Http.java:7)","method#4"]}
 ```
 
+A line without a Java stack whose event has a `stack_id` with `code`
+([native stacks](native-stacks.md), decision #91) ends in
+`code_frames` the same way: `function(file:line)`, innermost first,
+the file without its directories, or `function` where the line is
+unknown. `-method` matches these too.
+
 
 ## Summary rollup (M5)
 
@@ -120,6 +126,10 @@ The Go types are `internal/report`'s `Report`.
   (`normalize.CausingMethod`: the innermost frame of `java.stack`
   outside the JDK's packages), resolved through the session's
   methods tables; a stack the table cannot resolve names none.
+  In a process other than a JVM they are functions of its stacks
+  (`function(file:line)`, decision #91): `code_events` counts the
+  events with one and `language` names what the program is written in,
+  both omitted without native stacks.
 - **Connections** are one entry per end: a process holding both
   ends of a connection (calling its own server over loopback) or of
   a pipe gets two, told apart by `fd`, each the other's peer. They

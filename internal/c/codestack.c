@@ -117,6 +117,7 @@ static __always_inline int iormesh_exe_of(struct iormesh_exe_key *key) {
         return 0;
     key->ino = BPF_CORE_READ(inode, i_ino);
     key->dev = BPF_CORE_READ(inode, i_sb, s_dev);
+    key->size = BPF_CORE_READ(inode, i_size);
     return 1;
 }
 
@@ -919,6 +920,7 @@ static __always_inline void iormesh_ask_exe(struct iormesh_code_pending *p, stru
     ev->tid = p->tid;
     ev->ino = key->ino;
     ev->dev = key->dev;
+    ev->size = key->size;
     ev->image = iormesh_image_tag();
     bpf_ringbuf_submit(ev, 0);
 }
@@ -934,7 +936,7 @@ int handle_code_stack(void *ctx) {
     p->armed = 0;
     if (p->pid_tgid != bpf_get_current_pid_tgid())
         return 0;
-    p->exe.ino = p->exe.dev = 0;
+    p->exe.ino = p->exe.dev = p->exe.size = 0;
     if (iormesh_exe_of(&p->exe)) {
         l = bpf_map_lookup_elem(&lang_exe_map, &p->exe);
         if (l)

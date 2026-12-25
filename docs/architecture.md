@@ -170,7 +170,8 @@ Each component at a glance; the sections below describe them.
     spike S1 ([result](spikes/s1-java-join.md)) on a curated
     set of leaf I/O natives.
   - Native stack capture is opt-in and meant for non-JVM
-    targets; BPF cannot unwind JIT-compiled Java frames
+    targets: it names function, file and line for Go, Rust, C, C++,
+    Python, Ruby and Bash ([code-stacks](code-stacks.md)). BPF cannot unwind JIT-compiled Java frames
     reliably.
 - **Correlator (Go, inside the tracer)**
   - Consumes the BPF ring buffer, resolves inode→path, keeps
@@ -504,6 +505,8 @@ internal/routemap/    # FQDN→ingress→workload map (config + k8s discovery)
 internal/javaattach/  # live attach of the Java agent (HotSpot
                       #   attach protocol)
 internal/stacks/      # native stack table (opt-in)
+internal/langs/       # a program's language, interpreter offsets
+internal/ehframe/     # .eh_frame unwinding of stack copies
 internal/release/     # minisign signing and verification
 internal/dist/        # mage release's reproducible archives
 internal/hostlayout/  # the server install's paths

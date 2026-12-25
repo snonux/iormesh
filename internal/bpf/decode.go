@@ -9,7 +9,7 @@
 // STACK_EVENT (M2 step 9), STACK_INLINE_EVENT (task kd4) and
 // JAVA_MARK_EVENT (task td4; its fast decoder, task ud4), TCP_SEQ_EVENT
 // (task xe4), MMSG_EVENT (task oh4), ACTIVATION_EVENT and REFUSAL_EVENT
-// (task kq4) added.
+// (task kq4), CODE_STACK_EVENT and its kin (decision #91) added.
 
 package bpf
 

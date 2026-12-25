@@ -68,6 +68,33 @@ func TestDecodeStackStrict(t *testing.T) {
 	}
 }
 
+// TestCodeFrames: a frame prints as a Java one does, the program's own
+// innermost frame is the causing one, and a frame needs a function.
+func TestCodeFrames(t *testing.T) {
+	line := uint32(12)
+	for want, f := range map[string]CodeFrame{
+		"Store.save(store.py:12)": {Function: "Store.save", File: "/srv/shop/store.py", Line: &line},
+		"write(write.c)":          {Function: "write", File: "write.c", Module: "libc.so.6"},
+		"PQsend(libpq.so.5)":      {Function: "PQsend", Module: "libpq.so.5"},
+	} {
+		if got := f.String(); got != want {
+			t.Errorf("%s, want %s", got, want)
+		}
+	}
+	s := Stack{SchemaVersion: Version, StackID: 1, PID: 7, Frames: []StackFrame{{Addr: "0x1"}},
+		Code: []CodeFrame{{Function: "write", Runtime: true}, {Function: "save"}, {Function: "main"}}}
+	if f, ok := s.CausingFrame(); !ok || f.Function != "save" {
+		t.Errorf("causing frame %v %v, want save", f, ok)
+	}
+	if err := s.Validate(); err != nil {
+		t.Error(err)
+	}
+	s.Code = []CodeFrame{{Runtime: true}}
+	if _, ok := s.CausingFrame(); ok || s.Validate() == nil {
+		t.Error("a frame without a function passed")
+	}
+}
+
 // TestStackIDValidated: an event's stack_id, when set, names a table id.
 func TestStackIDValidated(t *testing.T) {
 	ev := Event{SchemaVersion: Version, Project: "p", HostID: "h", Seq: 1, Event: KindRead,

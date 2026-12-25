@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"git.buetow.org/iormesh/internal/langs"
+	"git.buetow.org/iormesh/internal/schema"
 )
 
 // Which code is the language's own (schema.CodeFrame.Runtime): the reader
@@ -45,11 +46,16 @@ var goStd = func() map[string]bool {
 
 var rustStd = []string{"std", "core", "alloc", "__rust", "rust_begin_unwind", "_start"}
 
-// nativeRuntime is about a function of a compiled program; mod is the file
-// name of its module.
-func nativeRuntime(lang, function, mod string) bool {
+// nativeRuntime is about a frame f of a compiled program in lang. What a
+// system header has inlined into the program (glibc's checked open, the C++
+// library's templates) is no code of its own either.
+func nativeRuntime(lang string, f schema.CodeFrame) bool {
+	function := f.Function
+	if strings.HasPrefix(f.File, "/usr/include/") {
+		return true
+	}
 	for _, l := range systemLibs {
-		if strings.HasPrefix(mod, l) {
+		if strings.HasPrefix(f.Module, l) {
 			return true
 		}
 	}

@@ -20,7 +20,7 @@ const (
 	codeProgsMap   = "code_stack_progs"
 	langExeMap     = "lang_exe_map"
 	codeSkipMap    = "code_stack_skip"
-	langExeKeySize = 16
+	langExeKeySize = 24
 )
 
 // codeWalkers are the walkers by their slot in code_stack_progs.
@@ -99,10 +99,9 @@ func (t *Tracer) attachCodeStacks() error {
 }
 
 // SetLang tells the kernel side how to read the code stack of processes
-// running the executable with inode ino on device dev, the kernel's own
-// numbers (types.LangExeEvent).
-func (t *Tracer) SetLang(ino, dev uint64, w langs.Words) error {
-	m, key, err := t.langEntry(ino, dev)
+// running exe (types.LangExeEvent).
+func (t *Tracer) SetLang(exe langs.Exe, w langs.Words) error {
+	m, key, err := t.langEntry(exe)
 	if err != nil {
 		return err
 	}
@@ -111,24 +110,24 @@ func (t *Tracer) SetLang(ino, dev uint64, w langs.Words) error {
 		value = binary.LittleEndian.AppendUint64(value, v)
 	}
 	if err := m.Update(unsafe.Pointer(&key[0]), unsafe.Pointer(&value[0])); err != nil {
-		return fmt.Errorf("describe executable %d:%d: %w", dev, ino, err)
+		return fmt.Errorf("describe executable %+v: %w", exe, err)
 	}
 	return nil
 }
 
 // ForgetLang drops an executable's entry, so the kernel side asks again.
-func (t *Tracer) ForgetLang(ino, dev uint64) error {
-	m, key, err := t.langEntry(ino, dev)
+func (t *Tracer) ForgetLang(exe langs.Exe) error {
+	m, key, err := t.langEntry(exe)
 	if err != nil {
 		return err
 	}
 	if err := m.DeleteKey(unsafe.Pointer(&key[0])); err != nil && !errors.Is(err, syscall.ENOENT) {
-		return fmt.Errorf("forget executable %d:%d: %w", dev, ino, err)
+		return fmt.Errorf("forget executable %+v: %w", exe, err)
 	}
 	return nil
 }
 
-func (t *Tracer) langEntry(ino, dev uint64) (*bpf.BPFMap, []byte, error) {
+func (t *Tracer) langEntry(exe langs.Exe) (*bpf.BPFMap, []byte, error) {
 	if t.closed() {
 		return nil, nil, errClosed
 	}
@@ -136,8 +135,9 @@ func (t *Tracer) langEntry(ino, dev uint64) (*bpf.BPFMap, []byte, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("get %s: %w", langExeMap, err)
 	}
-	key := binary.LittleEndian.AppendUint64(make([]byte, 0, langExeKeySize), ino)
-	return m, binary.LittleEndian.AppendUint64(key, dev), nil
+	key := binary.LittleEndian.AppendUint64(make([]byte, 0, langExeKeySize), exe.Ino)
+	key = binary.LittleEndian.AppendUint64(key, exe.Dev)
+	return m, binary.LittleEndian.AppendUint64(key, exe.Size), nil
 }
 
 // StackSkips is how many syscalls got no stack because the ring buffer was

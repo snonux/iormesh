@@ -130,7 +130,9 @@ Notes:
   When the user asks for less or more detail, `status` says `busy:`,
   records are lost or a build takes long, follow the runbook
   [references/sampling.md](references/sampling.md).
-- For Java stacks put `-java` before HOST in the `add` command.
+- For Java stacks put `-java` before HOST in the `add` command, for
+  the code of Go, Rust, C, C++, Python, Ruby and Bash programs
+  `-stacks` ([code-stacks](../../code-stacks.md)). Both may be given.
 - `bootstrap`, `deploy` read `./dist` unless `-dist` names the
   signed release directory.
 - Services are named after their projects: register one project per

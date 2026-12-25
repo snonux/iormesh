@@ -9,6 +9,11 @@ package langs
 // needs to know of one executable, indexed by the constants below.
 type Words [48]uint64
 
+// Exe names an executable file: its inode on a device, in the kernel's own
+// numbers, and its size, which tells an upgraded program from the old one
+// whose inode number it was given.
+type Exe struct{ Ino, Dev, Size uint64 }
+
 // The kinds of stack walk (codestack.c, IORMESH_KIND_*).
 const (
 	// KindCopy copies registers and stack for userspace to unwind.

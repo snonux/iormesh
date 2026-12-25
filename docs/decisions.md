@@ -35,6 +35,8 @@ then open only the part you need.
   - [Using the controller](decisions/decided/controller-use.md) — #80,
     #81, #82, #83, #84, #87, #88.
   - [Sampling](decisions/decided/sampling.md) — #86.
+  - [Code in languages other than
+    Java](decisions/decided/code-stacks.md) — #91.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
     #60, #61, #62, #69, #70.
@@ -247,3 +249,5 @@ next free number is #89.
   them](decisions/decided/controller-use.md) — decided
 - **#88** [The shells complete every
   command](decisions/decided/controller-use.md) — decided
+- **#91** [Native stacks show the code of Go, Rust, C, C++, Python,
+  Ruby and Bash programs](decisions/decided/code-stacks.md) — decided

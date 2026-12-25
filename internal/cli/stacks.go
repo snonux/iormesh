@@ -56,9 +56,9 @@ func openStacks(cfg runConfig, tr tracer, seg *segOutput, log io.Writer) (*stack
 		}
 		o.w = schema.NewStackWriter(f)
 	}
-	stacks.DescribeInterpreters(tr)
 	o.table = stacks.NewTable(stacks.Config{Lookup: tr.StackTrace, ProcRoot: procRoot, Write: o.writer(seg),
 		To: tr, Warn: func(msg string) { _, _ = fmt.Fprintln(log, "iormesh: "+msg) }})
+	o.table.DescribeInterpreters()
 	o.skips = tr.StackSkips
 	return o, nil
 }

@@ -509,9 +509,12 @@ struct {
     __uint(value_size, IORMESH_STACK_DEPTH * sizeof(__u64));
 } stack_map SEC(".maps");
 
+// iormesh_exe_key names an executable. Its size tells an upgraded program
+// from the old one whose inode number it was given.
 struct iormesh_exe_key {
     __u64 ino;
     __u64 dev;
+    __u64 size;
 };
 
 // code_stack_pending is one CPU's note from an enter handler that sent an

@@ -69,7 +69,7 @@ then open only the part you need.
   - [Host-level events: session, drop,
     end](schema/envelope.md#host-level-events-session-drop-end)
 - [Native stacks (M2 step 9)](schema/native-stacks.md) — opt-in native stacks
-  (M2 step 9).
+  (M2 step 9), with function, file and line per language (#91).
 - [Java attribution (M3)](schema/java.md) — the agent's fields on events (M3).
 - [HTTP, DNS and OpenTelemetry](schema/http-dns-otel.md) — HTTP events, DNS
   events, span context (M3).

@@ -324,8 +324,8 @@ func TestExitedProcessIsCounted(t *testing.T) {
 // noLangs is a kernel side that is told nothing.
 type noLangs struct{}
 
-func (noLangs) SetLang(_, _ uint64, _ langs.Words) error { return nil }
-func (noLangs) ForgetLang(_, _ uint64) error             { return nil }
+func (noLangs) SetLang(langs.Exe, langs.Words) error { return nil }
+func (noLangs) ForgetLang(langs.Exe) error           { return nil }
 
 func testTable(lookup Lookup, root string, write func(schema.Stack) error) *Table {
 	return NewTable(Config{Lookup: lookup, ProcRoot: root, Write: write, To: noLangs{}})

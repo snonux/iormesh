@@ -20,6 +20,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	ibpf "git.buetow.org/iormesh/internal/bpf"
+	"git.buetow.org/iormesh/internal/langs"
 	"git.buetow.org/iormesh/internal/tracepoints"
 	"git.buetow.org/iormesh/internal/types"
 )
@@ -348,12 +349,15 @@ func TestLoaderRefusesEmptyAttach(t *testing.T) {
 	}
 }
 
-// TestNativeStacksOnlyWhenAsked (M2 step 9): without -native-stacks the
-// kernel holds a one-entry stack_map and sends no stack record; with it,
-// the map has its full size and the target's open is preceded by a stack
-// record stamped with the open's own time and image tag, whose stack is
-// non-empty: read back by its id, or carried inline when the stack's
-// bucket was taken (task kd4).
+// TestNativeStacksOnlyWhenAsked (M2 step 9, decision #91): without
+// -native-stacks the kernel holds a one-entry stack_map and sends no stack
+// record; with it, the map has its full size and the target's open is
+// followed by a stack record stamped with the open's own time and image tag.
+// While nobody has said how to read the target's executable, that is a copy
+// of its registers and stack, and a question about the executable; once
+// answered with "it keeps frame pointers", a stack the kernel walked: read
+// back by its id, or carried inline when the stack's bucket was taken (task
+// kd4).
 func TestNativeStacksOnlyWhenAsked(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		tg := startTarget(t)
@@ -363,77 +367,109 @@ func TestNativeStacksOnlyWhenAsked(t *testing.T) {
 			t.Fatalf("native stacks %v: stack_map holds %d (%v), want %d", on, entries, err, want)
 		}
 		tg.poke(t)
-		stack, open := stackBeforeOpen(tr, tg.pid(), 2*time.Second)
-		switch {
-		case open == nil:
+		s := stackOfOpen(tr, tg.pid(), on, 2*time.Second)
+		if s.open == nil {
 			t.Fatalf("native stacks %v: no open of %s", on, probePath)
-		case !on && stack != nil:
-			t.Fatalf("a stack record without native stacks: %+v", stack)
-		case on:
-			checkStackRecord(t, tr, stack, open)
 		}
+		if !on {
+			if s.stack != nil || s.exe != nil {
+				t.Fatalf("a stack record without native stacks: %+v %+v", s.stack, s.exe)
+			}
+			_ = tr.Close()
+			continue
+		}
+		c, ok := s.stack.(*types.StackCopyEvent)
+		if !ok || s.exe == nil || c.Regs[0] == 0 || c.Regs[1] == 0 || c.Len == 0 || c.Image == 0 {
+			t.Fatalf("the first open's stack is %+v, asked %+v; want a stack copy and a question", s.stack, s.exe)
+		}
+		exe := langs.Exe{Ino: s.exe.Ino, Dev: s.exe.Dev, Size: s.exe.Size}
+		if err := tr.SetLang(exe, langs.Words{langs.KindFramePtr}); err != nil {
+			t.Fatal(err)
+		}
+		tg.poke(t)
+		s = stackOfOpen(tr, tg.pid(), on, 2*time.Second)
+		if s.open == nil {
+			t.Fatalf("no second open of %s", probePath)
+		}
+		checkStackRecord(t, tr, s.stack)
 		_ = tr.Close()
 	}
 }
 
-// checkStackRecord: stack is the open's own stack record (its time and an
-// image tag) and names a non-empty stack, either a stack_map id that
-// reads back or frames inline.
-func checkStackRecord(t *testing.T, tr *ibpf.Tracer, stack any, open *types.OpenEvent) {
+// checkStackRecord: stack names a non-empty stack of one process image,
+// either a stack_map id that reads back or frames inline.
+func checkStackRecord(t *testing.T, tr *ibpf.Tracer, stack any) {
 	t.Helper()
 	switch s := stack.(type) {
 	case *types.StackEvent:
-		if s.Time != open.Time || s.StackId < 0 || s.Image == 0 {
-			t.Fatalf("stack record %+v for the open at %d", s, open.Time)
+		if s.StackId < 0 || s.Image == 0 {
+			t.Fatalf("stack record %+v", s)
 		}
 		if ips, err := tr.StackTrace(uint32(s.StackId)); err != nil || len(ips) == 0 {
 			t.Fatalf("stack %d reads back %v, %v", s.StackId, ips, err)
 		}
 	case *types.StackInlineEvent:
-		if s.Time != open.Time || s.Nr == 0 || s.Image == 0 {
-			t.Fatalf("inline stack record %+v for the open at %d", s, open.Time)
+		if s.Nr == 0 || s.Image == 0 {
+			t.Fatalf("inline stack record %+v", s)
 		}
 	default:
-		t.Fatalf("no stack record for the open at %d", open.Time)
+		t.Fatalf("no stack record the kernel walked: %+v", stack)
 	}
 }
 
-// stackBeforeOpen returns pid's open of probePath and the stack record
-// (a copied *types.StackEvent or *types.StackInlineEvent) that came right
-// before it on the same thread, if any.
-func stackBeforeOpen(tr *ibpf.Tracer, pid uint32, wait time.Duration) (any, *types.OpenEvent) {
-	var last any
-	var lastTid uint32
+// openStack is pid's open of probePath, the stack record with its thread and
+// time, and the last question about pid's executable.
+type openStack struct {
+	open  *types.OpenEvent
+	stack any
+	exe   *types.LangExeEvent
+}
+
+// stackOfOpen reads records until it has pid's next open of probePath and,
+// when stacks are on, that open's stack record.
+func stackOfOpen(tr *ibpf.Tracer, pid uint32, on bool, wait time.Duration) (s openStack) {
 	deadline := time.After(wait)
+	of := func(tid uint32, at uint64) bool { return s.open != nil && tid == s.open.Tid && at == s.open.Time }
 	for {
 		select {
 		case batch, ok := <-tr.Records():
 			if !ok {
-				return nil, nil
+				return s
 			}
 			for _, rec := range batch {
 				switch ev := rec.(type) {
 				case *types.StackEvent:
-					if ev.Pid == pid {
+					if of(ev.Tid, ev.Time) {
 						cp := *ev
-						last, lastTid = &cp, ev.Tid
+						s.stack = &cp
 					}
 				case *types.StackInlineEvent:
+					if of(ev.Tid, ev.Time) {
+						cp := *ev
+						s.stack = &cp
+					}
+				case *types.StackCopyEvent:
+					if of(ev.Tid, ev.Time) {
+						cp := *ev
+						s.stack = &cp
+					}
+				case *types.LangExeEvent:
 					if ev.Pid == pid {
 						cp := *ev
-						last, lastTid = &cp, ev.Tid
+						s.exe = &cp
 					}
 				case *types.OpenEvent:
-					if ev.Pid == pid && types.StringValue(ev.Filename[:]) == probePath {
-						if last != nil && lastTid != ev.Tid {
-							last = nil
-						}
-						return last, ev
+					if s.open == nil && ev.Pid == pid && types.StringValue(ev.Filename[:]) == probePath {
+						cp := *ev
+						s.open = &cp
 					}
 				}
 			}
+			if s.open != nil && (!on || s.stack != nil) {
+				return s
+			}
 		case <-deadline:
-			return nil, nil
+			return s
 		}
 	}
 }
