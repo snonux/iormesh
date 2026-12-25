@@ -216,6 +216,62 @@ marker path { fill: var(--accent); }
 .routed.sel .hopline { stroke: var(--sel); marker-end: url(#arrow-sel); }
 .routed.sel .hop rect { stroke: var(--sel); stroke-width: 2; }
 
+/* A crowded mesh: its lines step back but those of the selected box. */
+.crowd .edge { opacity: 0.4; }
+.crowd .edge.dim { opacity: 0.08; }
+.crowd .edge.near, .crowd .edge.sel, .crowd .edge:hover { opacity: 1; }
+.crowd .edge.near path.pulse { display: inline; animation: pulse 1s linear infinite; }
+
+/* Groups, and what stands for the boxes not drawn: a stack of cards. */
+.node.group rect, .node.rest rect { stroke: var(--route); }
+.node.rest rect { stroke-dasharray: 3 2; }
+.node rect.card { fill: var(--file); stroke-opacity: 0.5; }
+.node.group.sel rect, .node.rest.sel rect { stroke: var(--sel); }
+.node.group text:first-of-type { fill: #d9c6ff; }
+.node.proc rect { fill: var(--file); }
+.frame { fill: rgba(34, 211, 238, 0.05); stroke: var(--accent); }
+
+/* What opens and closes: a call's or a file run's twist in a sequence,
+   a list's groups, a panel's sections. */
+.twist rect { fill: var(--raise); stroke: var(--line); }
+.canvas .twist text { fill: var(--accent-hi); }
+.twist:hover rect { stroke: var(--accent-hi); }
+.twist.closed rect { stroke: var(--route); }
+.turn { display: inline-block; color: var(--accent); transition: transform 0.18s; }
+.turn.open { transform: rotate(90deg); }
+.section[hidden] { display: none; }
+h3 button.fold, tr.group button { padding: 0 4px 0 0; border: 0; background: none; min-width: 0; text-align: left; }
+h3 button.fold { color: inherit; }
+h3 button.fold:hover, tr.group button:hover { box-shadow: none; color: #fff; }
+tr.group td { background: var(--panel); }
+tr.group td { border-left: 2px solid var(--route); }
+tr.in td:first-child { padding-left: 26px; }
+table.big { margin: 0; }
+table.big.fixed { table-layout: fixed; }
+table.big .pad td { padding: 0; border: 0; height: 0; }
+table.big thead th { position: sticky; top: 0; background: var(--bg); z-index: 1; }
+li.grow { list-style: none; }
+.busy::after, .load::before { content: ""; display: inline-block; width: 9px; height: 9px; margin: 0 8px;
+  border: 2px solid var(--accent); border-top-color: transparent; border-radius: 50%; animation: turn 0.8s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+
+/* The way out, and the conversations over time. */
+#view > .trail { margin: 2px 0; font-size: 12px; }
+.times { margin: 2px 0 6px; }
+.timeline { display: block; width: 100%; height: 54px; border-bottom: 1px solid var(--line); }
+.timeline rect { fill: var(--accent); fill-opacity: 0.55; }
+.timeline .none rect { fill: var(--line); }
+.timeline rect.hit { fill: transparent; }
+.timeline .bar { cursor: zoom-in; }
+.timeline .none { cursor: default; }
+.timeline .bar:not(.none):hover rect:not(.hit) { fill: var(--accent-hi); fill-opacity: 1; }
+.times .toolbar { margin: 6px 0 0; }
+
+#detail { animation: arrive 0.22s ease-out; }
+@keyframes arrive { from { opacity: 0; transform: translateX(14px); } }
+
 @media (prefers-reduced-motion: reduce) {
-  .edge.sel path.pulse, .edge:hover path.pulse { display: none; animation: none; }
+  #detail, .busy::after, .load::before { animation: none; }
+  .turn { transition: none; }
+  .edge.sel path.pulse, .edge:hover path.pulse, .crowd .edge.near path.pulse { display: none; animation: none; }
 }

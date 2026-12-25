@@ -25,10 +25,21 @@ import (
 // not run or load anything even if one got in. The model itself sits in
 // a <script type="application/json"> block: an inert data block the
 // browser never executes (so the CSP need not allow it), read by the
-// script with textContent and JSON.parse.
+// script with textContent and JSON.parse. The long lists' details are in
+// further blocks of the kind (parts.go), read when a screen needs them.
 
-//go:embed assets/app.js
-var appJS string
+// The script is three files, run as one: the store the model is read
+// through, the mesh's grouping and layout, and the page.
+var (
+	//go:embed assets/store.js
+	storeJS string
+	//go:embed assets/layout.js
+	layoutJS string
+	//go:embed assets/app.js
+	mainJS string
+
+	appJS = storeJS + layoutJS + mainJS
+)
 
 //go:embed assets/site.css
 var siteCSS string
@@ -43,7 +54,8 @@ const csp = "default-src 'none'; script-src '%s'; style-src '%s'; img-src 'none'
 // the assets are fixed, encoding/json writes struct fields in order, and
 // nothing of the build machine or the clock goes in.
 func Page(m viewmodel.Model) ([]byte, error) {
-	data, err := modelJSON(m)
+	head, parts := split(m)
+	data, err := inertJSON(head)
 	if err != nil {
 		return nil, err
 	}
@@ -62,22 +74,33 @@ func Page(m viewmodel.Model) ([]byte, error) {
 		"<aside id=\"detail\"></aside></main>\n")
 	b.WriteString("<script type=\"application/json\" id=\"model\">")
 	b.Write(data)
-	b.WriteString("</script>\n<script>" + appJS + "</script>\n</body>\n</html>\n")
+	b.WriteString("</script>\n<script>" + appJS + "</script>\n")
+	// After the script: the page works while the parts still load.
+	for _, p := range parts {
+		data, err := inertJSON(p)
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(&b, "<script type=\"application/json\" class=\"part\" id=\"%s\">", p.id)
+		b.Write(data)
+		b.WriteString("</script>\n")
+	}
+	b.WriteString("</body>\n</html>\n")
 	return b.Bytes(), nil
 }
 
-// modelJSON is the model as JSON that cannot leave its script element.
+// inertJSON is v, the model or a part of it, as JSON that cannot leave its script element.
 // encoding/json writes '<', '>', '&', U+2028 and U+2029 as six-character
 // backslash-u escapes, so no "</script", "<!--" or line
 // terminator reaches the HTML parser; invalid UTF-8 becomes U+FFFD. The
 // escaping is asked for explicitly (SetEscapeHTML) rather than relied on
 // as a default, and checked once more: the page must never be built
 // around a block that could close early.
-func modelJSON(m viewmodel.Model) ([]byte, error) {
+func inertJSON(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(true)
-	if err := enc.Encode(m); err != nil {
+	if err := enc.Encode(v); err != nil {
 		return nil, fmt.Errorf("site: model: %w", err)
 	}
 	out := bytes.TrimRight(b.Bytes(), "\n")

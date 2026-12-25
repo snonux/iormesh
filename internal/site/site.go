@@ -58,7 +58,8 @@ type File struct {
 }
 
 // Files renders a run's site: index.html, graph.svg and one
-// sequence/<ID>.svg per conversation, in that order. A conversation ID
+// sequence/<ID>.svg per conversation that is not of the sample of older
+// ones, in that order. A conversation ID
 // is a file name here, so one that is not all digits (the model numbers
 // them "0001", …) is refused rather than trusted to stay in the folder —
 // as app.js links only such IDs to their SVG.
@@ -71,6 +72,9 @@ func Files(g schema.Graph, m viewmodel.Model) ([]File, error) {
 	for _, c := range m.Conversations {
 		if !digits(c.ID) {
 			return nil, fmt.Errorf("site: conversation ID %q is not a number", c.ID)
+		}
+		if c.Sampled != "" {
+			continue // the page draws it; 400 more files a run would only fill the disk
 		}
 		files = append(files, File{"sequence/" + c.ID + ".svg", render.Sequence(c)})
 	}

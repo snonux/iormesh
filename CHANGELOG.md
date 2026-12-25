@@ -31,6 +31,15 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 - The local site works by keys: every control has one and shows it,
   a bar at the bottom names those of the moment, and `?` lists all.
   They are the terminal UI's where both do the same (decision #87).
+- The local site can be gone into and folded: a mesh of more than 40
+  services starts as groups that open, a service has a screen of its
+  own with its callers, processes and callees, calls and file runs
+  of a conversation close, long lists come in groups, and a timeline
+  narrows the conversations to a time. A trail leads back out, and
+  each has a key (decision #90).
+- The model keeps up to 400 conversations older than the newest 100,
+  a sample over the whole run: failed, slow, and evenly spread
+  (decision #90).
 - TAB completion for bash, zsh, fish and PowerShell: `iormeshctl
   completion SHELL` prints the script, and so do `iormesh`,
   `iormesheval` and `iormeshtrial`. It completes subcommands, flags,
@@ -47,6 +56,10 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Changed
 
+- The local site stays quick on a large run: it reads the details of
+  conversations, threads and processes when they are looked at, and
+  draws the busiest part of a mesh and the rows in sight
+  (decision #90).
 - iormesh writes no trace to a drive that is 95% used, and no flag
   lifts that (decision #85). `-disk-limit` defaults to 95, was 90; 0 now
   means 95, and more is refused. `run -out`, pods, `collect` and `build`

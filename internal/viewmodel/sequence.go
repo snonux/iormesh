@@ -40,9 +40,27 @@ func WriteConversations(w io.Writer, m Model) error {
 	return writeMore(w, m)
 }
 
-// writeMore says what the model left out of the list.
+// sampledCount is how many of the conversations are the older ones'
+// sample.
+func sampledCount(m Model) int {
+	n := 0
+	for _, c := range m.Conversations {
+		if c.Sampled != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// writeMore says what the model left out of the list, and that the
+// older part of it is a sample.
 func writeMore(w io.Writer, m Model) error {
 	var err error
+	if n := sampledCount(m); n > 0 {
+		if _, err = fmt.Fprintf(w, "sampled: the %d oldest are a sample of the older ones: failed, slow, and spread evenly\n", n); err != nil {
+			return err
+		}
+	}
 	if m.MoreConversations > 0 {
 		_, err = fmt.Fprintf(w, "truncated: %d older conversations\n", m.MoreConversations)
 	}
@@ -197,6 +215,7 @@ func stepLine(s Step, to string) string {
 func safeConversation(c Conversation) Conversation {
 	s := termsafe.String
 	c.ID, c.Entry, c.Label, c.Services = s(c.ID), s(c.Entry), s(c.Label), safeAll(c.Services)
+	c.Sampled = s(c.Sampled)
 	c.Lifelines = slices.Clone(c.Lifelines)
 	for i := range c.Lifelines {
 		c.Lifelines[i] = safeLifeline(c.Lifelines[i])

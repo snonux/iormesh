@@ -1,5 +1,6 @@
 // iormesh explorer (internal/site; docs/visualization.md "The local
-// site"). One hand-written file, no dependencies, inlined into
+// site"). Hand-written, no dependencies, one script with store.js and
+// layout.js, which go before it, inlined into
 // index.html and allowed there by its sha256 in the page's CSP.
 //
 // Every string of the model came from the traced servers and is
@@ -13,23 +14,18 @@
 'use strict';
 (function () {
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const M = readModel();
+  // The insides of its conversations, threads and processes are read
+  // when they are asked for (store.js): to test or list many of them,
+  // go in slices (bigList, slowList), and leave them alone where the
+  // head's fields and counts (n_steps, n_entries, …) will do.
+  const M = store.model;
   const filter = { host: '', text: '', from: '', to: '' };
+  const fields = {};         // the filter's inputs
+  let litNow = new Map();    // what the filter says of the mesh's names (lit)
   const tabs = [['mesh', 'Mesh'], ['convs', 'Conversations'], ['threads', 'Threads'],
     ['procs', 'Processes'], ['health', 'Health']];
 
   // ---- data access -------------------------------------------------
-
-  // readModel parses the embedded model; a missing or broken block
-  // yields an empty model, so the page still renders and says so.
-  function readModel() {
-    const node = document.getElementById('model');
-    try {
-      return JSON.parse(node ? node.textContent : '{}') || {};
-    } catch (e) {
-      return { broken: String(e) };
-    }
-  }
 
   function arr(x) { return Array.isArray(x) ? x : []; }
 
@@ -52,6 +48,12 @@
     if (ns >= 1e9) { return (ns / 1e9).toFixed(2) + 's'; }
     if (ns >= 1e6) { return (ns / 1e6).toFixed(2) + 'ms'; }
     return (ns / 1e3).toFixed(1) + 'µs';
+  }
+
+  // num shortens a count that is large.
+  function num(n) {
+    n = n || 0;
+    return n >= 1e10 ? (n / 1e9).toFixed(0) + 'G' : n >= 1e7 ? (n / 1e6).toFixed(0) + 'M' : n >= 1e4 ? (n / 1e3).toFixed(0) + 'k' : String(n);
   }
 
   // ---- DOM helpers -------------------------------------------------
@@ -102,10 +104,13 @@
     if (rows.length === 0) { return el('p', 'empty', 'none'); }
     const t = el('table');
     t.appendChild(el('tr', '', head.map(function (h) { return el('th', '', h); })));
-    for (const r of rows) {
-      const tr = el('tr', r.sel ? 'sel' : '', r.cells.map(function (c) { return el('td', '', c); }));
-      t.appendChild(tr);
-    }
+    grow(t, rows.length, 100, function (i) {
+      return el('tr', rows[i].sel ? 'sel' : '', rows[i].cells.map(function (c) { return el('td', '', c); }));
+    }, function (b) {
+      const td = el('td', '', b);
+      td.colSpan = head.length;
+      return el('tr', 'grow', td);
+    });
     return t;
   }
 
@@ -132,7 +137,9 @@
   // tile is one of the health screen's numbers: what the run did not
   // see, so anything but 0 is marked.
   function tile(label, n) {
-    return el('div', 'tile ' + (n ? 'bad' : 'ok'), [el('b', '', String(n || 0)), label]);
+    const b = el('b', '', String(n || 0));
+    countUp(b, n);
+    return el('div', 'tile ' + (n ? 'bad' : 'ok'), [b, label]);
   }
 
   // ---- filter ------------------------------------------------------
@@ -149,18 +156,24 @@
   // against the instant's time of day.
   function inTime(t) {
     if (!t) { return !filter.from && !filter.to; }
-    const pick = function (f) { return f.length <= 12 ? t.slice(11, 11 + f.length) : t.slice(0, f.length); };
-    if (filter.from && pick(filter.from) < filter.from) { return false; }
-    if (filter.to && pick(filter.to) >= filter.to) { return false; }
-    return true;
+    // The model leaves out a fraction's last zeros: put back, instants
+    // compare as strings to the last digit given.
+    const dot = t.indexOf('.'), full = (dot < 0 ? t.slice(0, -1) + '.' : t.slice(0, -1)).padEnd(29, '0');
+    const pick = function (f) { return f.length <= 12 ? full.slice(11, 11 + f.length) : full.slice(0, f.length); };
+    const from = filter.from.replace(/Z$/, ''), to = filter.to.replace(/Z$/, '');
+    return !(from && pick(from) < from) && !(to && pick(to) >= to);
   }
 
-  function hostsOfService(name) {
-    const hs = arr(M.processes).filter(function (p) {
-      return p.service === name || arr(p.serves).indexOf(name) >= 0;
-    }).map(function (p) { return p.host; });
-    return hs;
-  }
+  // hostsOfService are the host directories of a service's processes,
+  // looked up once for all.
+  const serviceHosts = new Map();
+  arr(M.processes).forEach(function (p) {
+    for (const n of new Set([p.service].concat(arr(p.serves)))) {
+      if (!serviceHosts.has(n)) { serviceHosts.set(n, []); }
+      serviceHosts.get(n).push(p.host);
+    }
+  });
+  function hostsOfService(name) { return serviceHosts.get(name) || []; }
 
   // serviceShown filters a mesh service. Under a host filter it is
   // shown when a process of it runs in that host directory, or one of
@@ -206,8 +219,12 @@
   // hostSessions are the sessions recorded in the filter's host
   // directory.
   function hostSessions() {
-    return arr((M.health || {}).sessions).filter(function (s) { return s.host === filter.host; });
+    if (hostNow.host !== filter.host) {
+      hostNow = { host: filter.host, sessions: arr((M.health || {}).sessions).filter(function (s) { return s.host === filter.host; }) };
+    }
+    return hostNow.sessions;
   }
+  let hostNow = { host: null, sessions: [] };
 
   // refOnHost says whether ref — a raw event's
   // <project>/<host dir>/<fqdn>-<session>/<seq> (federate sessionKey) —
@@ -228,12 +245,11 @@
   }
 
   function convShown(c) {
-    const steps = arr(c.steps);
-    if (filter.host && !steps.some(function (s) { return onHost([s.ref], [s.host, hostOfLane(c, s.lane)]); })) {
+    if (!inTime(c.start)) { return false; }
+    if (filter.host && !arr(c.steps).some(function (s) { return onHost([s.ref], [s.host, hostOfLane(c, s.lane)]); })) {
       return false;
     }
-    if (!inTime(c.start)) { return false; }
-    return hit([c.id, c.entry, c.label].concat(arr(c.services), steps.map(stepWords)));
+    return hit([c.id, c.entry, c.label].concat(arr(c.services))) || arr(c.steps).some(function (s) { return hit([stepWords(s)]); });
   }
 
   function hostOfLane(c, i) { const l = arr(c.lifelines)[i]; return l ? l.host : ''; }
@@ -249,18 +265,22 @@
   const ownActs = ['send', 'reply', 'file'];
 
   function storyShown(t) {
-    const own = arr(t.entries).filter(function (e) { return ownActs.indexOf(e.act) >= 0; });
-    if (filter.host && !onHost(own.map(function (e) { return e.ref; }), [t.host])) { return false; }
-    return hit([t.service, t.thread, t.host, String(t.pid), String(t.tid)].concat(
-      arr(t.entries).map(function (e) { return e.label + ' ' + e.peer; })));
+    if (filter.host) {
+      const own = arr(t.entries).filter(function (e) { return ownActs.indexOf(e.act) >= 0; });
+      if (!onHost(own.map(function (e) { return e.ref; }), [t.host])) { return false; }
+    }
+    return hit([t.service, t.thread, t.host, String(t.pid), String(t.tid)]) ||
+      arr(t.entries).some(function (e) { return hit([e.label + ' ' + e.peer]); });
   }
 
   function procShown(p) {
     if (filter.host && p.host !== filter.host) { return false; }
-    return hit([p.host, p.fqdn, String(p.pid), p.comm, p.app, p.service, p.container, p.container_id]
-      .concat(arr(p.serves),
-      arr(p.threads).map(function (t) { return t.name; }), arr(p.files).map(function (f) { return f.path; })));
+    return hit([p.host, p.fqdn, String(p.pid), p.comm, p.app, p.service, p.container, p.container_id].concat(arr(p.serves))) ||
+      hit(arr(p.threads).map(function (t) { return t.name; })) || hit(arr(p.files).map(function (f) { return f.path; }));
   }
+
+  // filterChanged forgets what the last filter said.
+  function filterChanged() { litNow = new Map(); rowAt = {}; }
 
   // buildFilters makes the filter bar. The host dropdown lists the
   // store's host directories (run.hosts); refOnHost matches one to the
@@ -275,8 +295,14 @@
     const from = input('from (HH:MM:SS or RFC 3339)', 28);
     const to = input('to', 12);
     const bind = function (n, key) {
-      n.addEventListener('input', function () { filter[key] = n.value.trim(); rowAt = {}; render(); });
+      fields[key] = n;
+      n.addEventListener('input', function () {
+        filter[key] = n.value.trim(); filterChanged();
+        // Not at every letter: a large mesh takes a while to draw.
+        clearTimeout(typing); typing = setTimeout(render, names.length > layout.MANY ? 150 : 30);
+      });
     };
+    let typing = 0;
     bind(host, 'host'); bind(text, 'text'); bind(from, 'from'); bind(to, 'to');
     // A host picked from the open list gives the keys back to the page;
     // one stepped to with the arrows keeps the focus to step on.
@@ -285,7 +311,7 @@
     host.addEventListener('keydown', function () { picked = false; });
     host.addEventListener('focus', function () { picked = picked || byKey; });
     host.addEventListener('change', function () {
-      filter.host = host.value; render();
+      filter.host = host.value; filterChanged(); render();
       if (picked) { host.blur(); }
     });
     const field = function (n, key, name) {
@@ -305,6 +331,9 @@
   // lastView is the pan and zoom of the drawing last shown and its key:
   // selecting something in it renders it anew, and must not move it.
   let lastView = { key: '', st: null, pz: null };
+  // views keeps the pan and zoom of the drawings seen before, so the
+  // way out of one leads back to where it was left.
+  const views = new Map();
 
   // panZoom makes svg pannable (drag) and zoomable (wheel, buttons);
   // g carries the transform. Clicks after a drag are swallowed, so a
@@ -315,11 +344,30 @@
       g.setAttribute('transform', 'translate(' + st.x + ' ' + st.y + ') scale(' + st.k + ')');
       if (pin) { pin.setAttribute('transform', 'translate(0 ' + Math.max(0, (6 - st.y) / st.k) + ')'); }
     };
+    // goal is where the drawing is gliding to, null when it rests.
+    let goal = null, frame = 0;
+    const rest = function () { cancelAnimationFrame(frame); goal = null; };
+    // to glides to x, y at scale k; from anywhere, so a held key flows.
+    const to = function (x, y, k) {
+      rest();
+      if (still()) { st.x = x; st.y = y; st.k = k; apply(); return; }
+      goal = { x: x, y: y, k: k };
+      const x0 = st.x, y0 = st.y, k0 = st.k, t0 = performance.now();
+      const tick = function (t) {
+        const p = Math.max(0, Math.min(1, (t - t0) / 220)), e = 1 - Math.pow(1 - p, 3);
+        st.x = x0 + (x - x0) * e; st.y = y0 + (y - y0) * e; st.k = k0 + (k - k0) * e;
+        apply();
+        if (p < 1 && root.isConnected) { frame = requestAnimationFrame(tick); } else { goal = null; }
+      };
+      frame = requestAnimationFrame(tick);
+    };
+    const aim = function () { return goal || st; };
     root.addEventListener('wheel', function (ev) {
-      ev.preventDefault();
+      ev.preventDefault(); rest();
       zoomAt(st, ev.deltaY < 0 ? 1.15 : 1 / 1.15, ev.offsetX, ev.offsetY); apply();
     }, { passive: false });
     root.addEventListener('pointerdown', function (ev) {
+      rest();
       st.drag = { x: ev.clientX, y: ev.clientY, ox: st.x, oy: st.y }; st.moved = false;
     });
     root.addEventListener('pointermove', function (ev) {
@@ -334,17 +382,20 @@
     root.addEventListener('click', function (ev) { if (st.moved) { ev.stopPropagation(); ev.preventDefault(); } }, true);
     apply();
     return {
-      zoom: function (f) { zoomAt(st, f, root.clientWidth / 2, root.clientHeight / 2); apply(); },
-      pan: function (dx, dy) { st.x += dx; st.y += dy; apply(); },
+      zoom: function (f) {
+        const v = { x: aim().x, y: aim().y, k: aim().k };
+        zoomAt(v, f, root.clientWidth / 2, root.clientHeight / 2); to(v.x, v.y, v.k);
+      },
+      pan: function (dx, dy) { to(aim().x + dx, aim().y + dy, aim().k); },
       // reveal pans content point x, y to the middle, unless it is in
       // sight: below the pinned heads and off the borders.
       reveal: function (x, y) {
-        const sx = st.x + x * st.k, sy = st.y + y * st.k, w = root.clientWidth, h = root.clientHeight;
-        if (sx < 24 || sx > w - 24) { st.x = w / 2 - x * st.k; }
-        if (sy < (pin ? 80 : 24) || sy > h - 24) { st.y = h / 2 - y * st.k; }
-        apply();
+        const v = aim(), sx = v.x + x * v.k, sy = v.y + y * v.k, w = root.clientWidth, h = root.clientHeight;
+        const nx = sx < 24 || sx > w - 24 ? w / 2 - x * v.k : v.x;
+        const ny = sy < (pin ? 80 : 24) || sy > h - 24 ? h / 2 - y * v.k : v.y;
+        if (nx !== v.x || ny !== v.y) { to(nx, ny, v.k); }
       },
-      reset: function () { st.x = fit.x; st.y = fit.y; st.k = fit.k; apply(); },
+      reset: function () { to(fit.x, fit.y, fit.k); },
       st: st
     };
   }
@@ -376,7 +427,7 @@
     const bar = el('div', 'toolbar');
     add(bar, [button('zoom in', function () { pz.zoom(1.25); }, '+'), button('zoom out', function () { pz.zoom(0.8); }, '-'),
       button('fit', function () { pz.reset(); }, '0'),
-      el('span', 'muted', ['drag or ', cap('shift'), cap('arrows'), ' to pan, wheel to zoom'])]);
+      el('span', 'muted', ['drag or ', cap('shift'), cap('arrows'), ' to pan, wheel to zoom'])].concat(opt.tools || []));
     parent.appendChild(bar); parent.appendChild(root);
     const vw = root.clientWidth || 900, vh = root.clientHeight || 600;
     // Centred, with a margin of 24; a small drawing grows to 1.5 at most.
@@ -385,9 +436,10 @@
     };
     const wide = (vw - 48) / Math.max(w, 1), high = (vh - 48) / Math.max(h, 1);
     const fit = place(Math.max(0.1, Math.min(1.5, wide, high)));
-    const kept = lastView.key === key ? lastView.st : null;
+    if (lastView.st) { views.set(lastView.key, lastView.st); }
+    const kept = views.get(key) || null;
     const start = kept || place(Math.max(fit.k, Math.min(opt.min || 0, wide)));
-    if (opt.focus !== undefined) {
+    if (opt.focus !== undefined && (fresh || !kept)) {
       const y = start.y + opt.focus * start.k;
       if (y < 80 || y > vh - 40) { start.y = vh / 2 - opt.focus * start.k; }
     }
@@ -405,54 +457,193 @@
 
   // ---- mesh --------------------------------------------------------
 
-  // meshLayout ranks services left to right by the longest client →
-  // server path (bounded by the node count, so a cycle cannot loop),
-  // then stacks each rank in model order: a pure function of the
-  // sorted model, as the SVG exports' layout is.
-  function meshLayout() {
-    const names = arr(M.services).map(function (s) { return s.name; });
-    for (const e of arr(M.edges)) {
-      for (const n of [e.from, e.to]) { if (names.indexOf(n) < 0) { names.push(n); } }
+  // mesh is how the mesh is drawn: grouped by name, by host or not at
+  // all (null: by its size), which groups are open, and how many boxes.
+  const mesh = { by: null, open: new Set(), limit: layout.LIMIT, refit: false, was: null };
+
+  // names are the mesh's: the services, then what only an edge names,
+  // each with the connections of its edges.
+  const names = (function () {
+    const weight = new Map(arr(M.services).map(function (s) { return [s.name, 0]; }));
+    arr(M.edges).forEach(function (e) {
+      for (const n of [e.from, e.to]) { weight.set(n, (weight.get(n) || 0) + (e.conns || 0)); }
+    });
+    return Array.from(weight.keys()).map(function (n) { return { name: n, weight: weight.get(n), match: true }; });
+  })();
+
+  function groupedBy() { return mesh.by || (names.length > layout.MANY ? 'name' : 'off'); }
+
+  // groupOf is the group a name is in, '' for none. By host it is the
+  // one host its processes run on.
+  function groupOf(name) {
+    const by = groupedBy();
+    if (by === 'name') { return layout.family(name); }
+    if (by !== 'host') { return ''; }
+    const hs = Array.from(new Set(hostsOfService(name)));
+    return hs.length === 1 ? hs[0] : hs.length ? 'several hosts' : 'not traced';
+  }
+
+  // lit says whether the filter keeps a name of the mesh.
+  function lit(name) {
+    if (!litNow.has(name)) {
+      const s = arr(M.services)[serviceIndex(name)];
+      litNow.set(name, s ? serviceShown(s) : hit([name]));
     }
-    // Prototype-free maps: a service may be named "__proto__" or
-    // "constructor", and a plain object would hand back its prototype.
-    const rank = Object.create(null);
-    names.forEach(function (n) { rank[n] = 0; });
-    for (let i = 0; i < names.length; i++) {
-      let changed = false;
-      for (const e of arr(M.edges)) {
-        if (e.from !== e.to && rank[e.to] < rank[e.from] + 1 && rank[e.from] + 1 < names.length) {
-          rank[e.to] = rank[e.from] + 1; changed = true;
-        }
-      }
-      if (!changed) { break; }
-    }
-    const rows = Object.create(null), pos = Object.create(null);
-    names.forEach(function (n) { const r = rank[n]; rows[r] = (rows[r] || 0) + 1; pos[n] = { x: r * 280, y: (rows[r] - 1) * 60 }; });
-    return { names: names, pos: pos };
+    return litNow.get(name);
+  }
+
+  // drawn is the mesh as it is drawn now: its boxes, the lines between
+  // them and where the boxes are. sel's box is always among them.
+  function drawn(sel) {
+    names.forEach(function (n) { n.match = lit(n.name); });
+    const want = selNames(sel);
+    const bs = layout.boxes(names, groupOf, mesh.open, mesh.limit, function (b) {
+      return b.members.some(function (m) { return want.indexOf(m) >= 0; }) || (sel && sel.key === b.key) ? 1 : 0;
+    });
+    const ls = layout.links(bs, arr(M.edges));
+    return { boxes: bs, links: ls.links, all: ls.all, cut: ls.cut, inner: ls.inner, pos: layout.place(bs, ls.all) };
+  }
+
+  // selNames are the services a selection is about.
+  function selNames(sel) {
+    if (!sel) { return []; }
+    if (sel.kind === 'svc') { const s = arr(M.services)[sel.i]; return s ? [s.name] : []; }
+    if (sel.kind === 'edge') { const e = arr(M.edges)[sel.i]; return e ? [e.from, e.to] : []; }
+    return [];
+  }
+
+  function boxSelected(b, sel) {
+    if (!sel) { return false; }
+    return sel.kind === 'svc' ? b.members.indexOf(selNames(sel)[0]) >= 0 : sel.key === b.key;
+  }
+
+  function linkSelected(l, sel) {
+    if (!sel) { return false; }
+    return sel.kind === 'edge' ? l.edges.indexOf(sel.i) >= 0 : sel.kind === 'bundle' && sel.from === l.from.key && sel.to === l.to.key;
+  }
+
+  // boxRoute and linkRoute are where a click on one goes; null for a
+  // name that is no service.
+  function boxRoute(b) {
+    if (b.kind === 'group') { return ['mesh', 'group', b.name]; }
+    if (b.kind === 'rest') { return ['mesh', 'rest']; }
+    const i = serviceIndex(b.name);
+    return i >= 0 ? ['mesh', 'svc', i] : null;
+  }
+
+  function linkRoute(l) {
+    return l.edges.length === 1 ? ['mesh', 'edge', l.edges[0]] : ['mesh', 'bundle', l.from.key, l.to.key];
+  }
+
+  // meshSel is the selection the route's parts name.
+  function meshSel(parts) {
+    if (!parts[1]) { return null; }
+    const sel = { kind: parts[1], i: Number(parts[2]) };
+    if (sel.kind === 'group') { sel.key = 'g:' + parts[2]; }
+    if (sel.kind === 'rest') { sel.key = 'rest'; }
+    if (sel.kind === 'bundle') { sel.from = parts[2]; sel.to = parts[3]; }
+    return sel;
   }
 
   // renderMesh draws the services and edges, and below them the routed
-  // edges (routedBand). Without routes or flags the screen is what it
-  // was before routed edges existed: no band, no extra legend.
+  // edges (routedBand). Without routes or flags there is no band and no
+  // extra legend.
   function renderMesh(view, sel) {
-    const lay = meshLayout(), rs = arr(M.routes);
+    const lay = drawn(sel), rs = arr(M.routes);
     let w = 0, h = 0;
-    for (const n of lay.names) { w = Math.max(w, lay.pos[n].x + 200); h = Math.max(h, lay.pos[n].y + 40); }
+    lay.pos.forEach(function (p) { w = Math.max(w, p.x + 200); h = Math.max(h, p.y + 40); });
     const top = h + (h > 0 ? 40 : 0);
     if (rs.length > 0) {
       for (const r of rs) { w = Math.max(w, routedHops(r).length * HOPSTEP + 400); }
-      h = top + 30 + rs.length * 44;
+      h = top + 30 + Math.min(rs.length, ROUTES + 1) * 44;
     }
-    add(view, el('h2', '', 'Mesh — ' + lay.names.length + ' services, ' + arr(M.edges).length + ' edges' +
+    const grouped = groupedBy() !== 'off';
+    add(view, el('h2', '', 'Mesh — ' + names.length + ' services, ' + arr(M.edges).length + ' edges' +
       (rs.length ? ', ' + rs.length + ' routed' : '')));
-    add(view, el('p', 'muted', 'solid: fused · dashed: unresolved · click a service or an edge' +
+    add(view, el('p', 'muted', 'solid: fused · dashed: unresolved · click a box or a line, click a box again to go into it' +
       (rs.length ? ' · purple dashed: routed, completed from the route map (not traced)' : '')));
+    if (lay.cut) { add(view, el('p', 'more', lay.cut + ' quieter lines are not drawn')); }
     flagNote(view);
-    const g = canvas(view, w, h, 'mesh', {});
-    arr(M.edges).forEach(function (e, i) { g.appendChild(meshEdge(e, i, lay.pos, sel)); });
-    lay.names.forEach(function (n) { g.appendChild(meshNode(n, lay.pos[n], sel)); });
+    const tools = [button('group by: ' + groupedBy(), nextGrouping, 'b')];
+    if (grouped) { tools.push(button(mesh.open.size ? 'close all groups' : 'open all groups', foldAll, 'Z')); }
+    Array.from(mesh.open).slice(0, 8).forEach(function (g) {
+      const b = button('▾ ' + short(g, 18), function () { toggleGroup(g); });
+      b.title = 'close this group';
+      tools.push(b);
+    });
+    const g = canvas(view, w, h, 'mesh', { tools: tools });
+    const plain = lay.links.length > 100;
+    // Among many lines those of the selected box stand out.
+    const about = plain && sel ? lay.boxes.find(function (b) { return boxSelected(b, sel); }) : null;
+    const wires = svg('g', {}, plain ? 'crowd' : '');
+    lay.links.forEach(function (l) {
+      const e = arr(M.edges)[l.edges[0]], one = l.edges.length === 1;
+      wires.appendChild(meshEdge({
+        a: lay.pos.get(l.from.key), b: lay.pos.get(l.to.key), state: l.state, conns: l.conns, plain: plain,
+        dim: !l.edges.some(function (i) { return edgeShown(arr(M.edges)[i]); }), sel: linkSelected(l, sel),
+        near: about && (l.from === about || l.to === about),
+        title: one ? e.from + ' → ' + e.to + ' (' + e.state + ')' : l.edges.length + ' edges, ' + l.conns + ' connections',
+        to: linkRoute(l) }));
+    });
+    g.appendChild(wires);
+    const boxes = lay.boxes.map(function (b) {
+      const n = meshBox(b, lay.pos.get(b.key), boxSelected(b, sel));
+      g.appendChild(n);
+      return n;
+    });
     if (rs.length > 0) { routedBand(g, top, sel); }
+    settle(lay, boxes, wires);
+    if (mesh.refit) { mesh.refit = false; lastView.pz.reset(); }
+  }
+
+  // settle lets the boxes glide from where they were to where they are:
+  // out of the group that opened, or together into the one that closed.
+  function settle(lay, boxes, wires) {
+    const was = mesh.was;
+    mesh.was = lay;
+    if (!was || still()) { return; }
+    const home = function (b) {
+      if (was.pos.has(b.key)) { return was.pos.get(b.key); }
+      if (b.group && was.pos.has('g:' + b.group)) { return was.pos.get('g:' + b.group); }
+      const m = b.members.find(function (n) { return was.pos.has('s:' + n); });
+      return m === undefined ? was.pos.get('rest') : was.pos.get('s:' + m);
+    };
+    let moved = false;
+    lay.boxes.forEach(function (b, i) {
+      const p = lay.pos.get(b.key), q = home(b);
+      if (q && was.pos.has(b.key) && q.x === p.x && q.y === p.y) { return; }
+      moved = true;
+      if (q) { glide(boxes[i], q.x - p.x, q.y - p.y); } else { fade(boxes[i]); }
+    });
+    if (moved) { fade(wires); }
+  }
+
+  function nextGrouping() {
+    const by = ['name', 'host', 'off'];
+    mesh.by = by[(by.indexOf(groupedBy()) + 1) % by.length];
+    mesh.open.clear();
+    redrawMesh([]);
+  }
+
+  function toggleGroup(g) {
+    if (!mesh.open.delete(g)) { mesh.open.add(g); }
+    const at = here();
+    redrawMesh(mesh.open.has(g) ? [] : at[1] === 'svc' || at[1] === 'group' ? ['group', g] : at.slice(1));
+  }
+
+  // redrawMesh shows the mesh anew with the selection sel, whole.
+  function redrawMesh(sel) { mesh.refit = true; goTo(['mesh'].concat(sel), true); }
+
+  // drawMore draws more of the quieter boxes.
+  function drawMore() { mesh.limit += layout.LIMIT; redrawMesh([]); }
+
+  // into goes into a box that is selected: a group opens, a service
+  // gets the screen to itself.
+  function into(b) {
+    if (b.kind === 'group') { toggleGroup(b.name); return; }
+    if (b.kind === 'rest') { drawMore(); return; }
+    const i = serviceIndex(b.name);
+    if (i >= 0) { location.hash = route(['svc', i]); }
   }
 
   // ---- routed edges (route map, docs/milestones.md M7) -------------
@@ -461,7 +652,8 @@
   // workload (→ pod), the hops no tracer saw drawn as boxes of their
   // own kind. Only a fused edge (both ends traced) is drawn solid; one
   // the route map completed is dashed, so it never reads as traced.
-  const HOPSTEP = 230;
+  // Past ROUTES rows the details list the rest.
+  const HOPSTEP = 230, ROUTES = 60;
   const HOPKINDS = ['client', 'fqdn', 'ingress', 'service', 'workload', 'pod'];
 
   // routedHops are r's hops with their kinds, the empty ones left out.
@@ -503,8 +695,17 @@
   }
 
   function routedBand(g, top, sel) {
-    g.appendChild(stext(0, top + 14, 'routed edges (route map)', 'start', 'label'));
-    arr(M.routes).forEach(function (r, i) { g.appendChild(routedRow(r, i, top + 30 + i * 44, sel)); });
+    const is = routesDrawn(sel), all = arr(M.routes).length;
+    g.appendChild(stext(0, top + 14, 'routed edges (route map)' + (is.length < all ? ', ' + is.length + ' of ' + all +
+      ': the details list the rest' : ''), 'start', 'label'));
+    is.forEach(function (i, row) { g.appendChild(routedRow(arr(M.routes)[i], i, top + 30 + row * 44, sel)); });
+  }
+
+  // routesDrawn are the first ROUTES routed edges, and the selected one.
+  function routesDrawn(sel) {
+    const is = arr(M.routes).slice(0, ROUTES).map(function (r, i) { return i; });
+    if (sel && sel.kind === 'route' && sel.i >= ROUTES && arr(M.routes)[sel.i]) { is.push(sel.i); }
+    return is;
   }
 
   function routedRow(r, i, y, sel) {
@@ -566,50 +767,198 @@
 
   // routedList links each routed edge.
   function routedList() {
-    return list(arr(M.routes).map(function (r, i) {
+    return longList(arr(M.routes).length, function (i) {
+      const r = arr(M.routes)[i];
       return [link(['mesh', 'route', i], routedHops(r).map(function (h) { return h.name; }).join(' → ')), ' ' + routeNote(r)];
-    }));
+    });
   }
 
-  function serviceIndex(name) { return arr(M.services).findIndex(function (s) { return s.name === name; }); }
+  const serviceAt = new Map();
+  arr(M.services).forEach(function (s, i) { if (!serviceAt.has(s.name)) { serviceAt.set(s.name, i); } });
+  function serviceIndex(name) { const i = serviceAt.get(name); return i === undefined ? -1 : i; }
 
-  function meshNode(name, p, sel) {
-    const i = serviceIndex(name), s = arr(M.services)[i];
-    let cls = 'node' + (s && arr(s.endpoints).length > 0 ? '' : ' client');
-    if (s && !serviceShown(s)) { cls += ' dim'; }
-    if (sel && sel.kind === 'svc' && sel.i === i) { cls += ' sel'; }
-    const g = svg('g', {}, cls);
-    g.appendChild(svg('rect', { x: p.x, y: p.y, width: 200, height: 36, rx: 6 }, 'halo'));
-    g.appendChild(svg('rect', { x: p.x, y: p.y, width: 200, height: 36, rx: 6 }));
-    g.appendChild(stext(p.x + 8, p.y + 15, short(name, 28)));
-    g.appendChild(stext(p.x + 8, p.y + 29, s ? (s.requests || 0) + ' req · ' + (s.conns || 0) + ' conns' : '', 'start', 'label'));
-    g.addEventListener('click', function () { if (i >= 0) { location.hash = route(['mesh', 'svc', i]); } });
+  // meshBox draws a service, a group (a stack of cards) or the rest.
+  function meshBox(b, p, selected) {
+    const s = b.kind === 'svc' ? arr(M.services)[serviceIndex(b.name)] : null;
+    let cls = 'node ' + b.kind + (b.kind === 'svc' && !(s && arr(s.endpoints).length > 0) ? ' client' : '');
+    if (!b.match) { cls += ' dim'; }
+    const n = b.members.length;
+    let title = b.name, note = s ? num(s.requests) + ' req · ' + num(s.conns) + ' conns' : '';
+    if (b.kind === 'group') { title = '▸ ' + b.name; note = n + ' services · ' + num(b.weight) + ' conns'; }
+    if (b.kind === 'rest') { title = '+ ' + b.boxes + ' quieter boxes'; note = n + ' services · ' + num(b.weight) + ' conns'; }
+    if (b.kind !== 'svc' && b.match < n) { note = b.match + ' of ' + n + ' match the filter'; }
+    return box(p, 200, cls, title, note, selected, boxRoute(b), function () { into(b); });
+  }
+
+  // box is a node of a drawing. A click selects it (to), a click on the
+  // selected one goes into it.
+  function box(p, w, cls, title, note, selected, to, enter) {
+    const g = svg('g', {}, cls + (selected ? ' sel' : ''));
+    if (/\b(group|rest)\b/.test(cls)) {
+      g.appendChild(svg('rect', { x: p.x + 8, y: p.y + 8, width: w, height: 36, rx: 6 }, 'card'));
+      g.appendChild(svg('rect', { x: p.x + 4, y: p.y + 4, width: w, height: 36, rx: 6 }, 'card'));
+    }
+    g.appendChild(svg('rect', { x: p.x, y: p.y, width: w, height: 36, rx: 6 }, 'halo'));
+    g.appendChild(svg('rect', { x: p.x, y: p.y, width: w, height: 36, rx: 6 }));
+    g.appendChild(stext(p.x + 8, p.y + 15, short(title, Math.floor(w / 7))));
+    g.appendChild(stext(p.x + 8, p.y + 29, note, 'start', 'label'));
+    const t = svg('title', {}); t.textContent = clean(title); g.appendChild(t);
+    g.addEventListener('click', function () {
+      if (selected) { enter(); } else if (to) { location.hash = route(to); }
+    });
     return g;
   }
 
-  function meshEdge(e, i, pos, sel) {
-    const a = pos[e.from], b = pos[e.to];
-    const x1 = a.x + 200, y1 = a.y + 18, x2 = b.x, y2 = b.y + 18, mid = (x1 + x2) / 2;
+  // meshEdge draws the line w from box corner w.a to w.b; a plain one
+  // has no glow, for a crowded drawing.
+  function meshEdge(w) {
+    const x1 = w.a.x + (w.a.w || 200), y1 = w.a.y + 18, x2 = w.b.x, y2 = w.b.y + 18, mid = (x1 + x2) / 2;
     const d = x2 > x1 ? 'M' + x1 + ',' + y1 + ' C' + mid + ',' + y1 + ' ' + mid + ',' + y2 + ' ' + x2 + ',' + y2
       : 'M' + x1 + ',' + y1 + ' C' + (x1 + 80) + ',' + (y1 - 60) + ' ' + (x2 - 80) + ',' + (y2 - 60) + ' ' + x2 + ',' + y2;
-    const state = ['fused', 'unresolved', 'mixed'].indexOf(e.state) >= 0 ? e.state : 'other';
-    let cls = 'edge ' + state;
-    if (!edgeShown(e)) { cls += ' dim'; }
-    if (sel && sel.kind === 'edge' && sel.i === i) { cls += ' sel'; }
-    const g = svg('g', {}, cls);
-    const width = 1 + Math.min(4, Math.log2((e.conns || 0) + 1));
-    g.appendChild(svg('path', { d: d }, 'halo'));
+    const state = ['fused', 'unresolved', 'mixed'].indexOf(w.state) >= 0 ? w.state : 'other';
+    const g = svg('g', {}, 'edge ' + state + (w.dim ? ' dim' : '') + (w.sel ? ' sel' : '') + (w.near ? ' near' : ''));
+    const width = 1 + Math.min(4, Math.log2((w.conns || 0) + 1) / (w.plain ? 3 : 1));
+    if (!w.plain || w.sel) { g.appendChild(svg('path', { d: d }, 'halo')); }
     g.appendChild(svg('path', { d: d, 'stroke-width': width.toFixed(1), 'marker-end': 'url(#arrow)' }, 'wire'));
     g.appendChild(svg('path', { d: d }, 'pulse'));
     g.appendChild(svg('path', { d: d }, 'hit'));
-    const t = svg('title', {}); t.textContent = clean(e.from + ' → ' + e.to + ' (' + e.state + ')'); g.appendChild(t);
-    g.addEventListener('click', function () { location.hash = route(['mesh', 'edge', i]); });
+    const t = svg('title', {}); t.textContent = clean(w.title); g.appendChild(t);
+    g.addEventListener('click', function () { location.hash = route(w.to); });
     return g;
   }
 
-  function edgeShown(e) {
-    const a = arr(M.services)[serviceIndex(e.from)], b = arr(M.services)[serviceIndex(e.to)];
-    return (!a || serviceShown(a)) || (!b || serviceShown(b));
+  function edgeShown(e) { return lit(e.from) || lit(e.to); }
+
+  // groupDetail is a group's panel: what it stands for, and its members.
+  function groupDetail(d, g) {
+    const ms = names.filter(function (n) { return groupOf(n.name) === g; });
+    if (!ms.length) { return add(d, el('p', 'empty', 'no such group')); }
+    const isIn = new Set(ms.map(function (n) { return n.name; }));
+    ms.sort(function (a, b) { return b.weight - a.weight; });
+    add(d, [el('h2', '', g), kv([['services', String(ms.length)],
+      ['connections', num(ms.reduce(function (n, m) { return n + m.weight; }, 0))]]),
+    button(mesh.open.has(g) ? 'close the group' : 'open the group', function () { toggleGroup(g); }, 'z')]);
+    add(d, [el('h3', '', 'services, the busiest first'), longList(ms.length, function (k) {
+      const i = serviceIndex(ms[k].name);
+      return [i >= 0 ? link(['mesh', 'svc', i], ms[k].name) : ms[k].name, ' ' + num(ms[k].weight) + ' conns'];
+    })]);
+    add(d, [el('h3', '', 'edges out of and into the group'), edgeList(function (e) { return isIn.has(e.from) !== isIn.has(e.to); })]);
+  }
+
+  function restDetail(d) {
+    const r = drawn({ kind: 'rest', key: 'rest' }).boxes.find(function (b) { return b.kind === 'rest'; });
+    if (!r) { return add(d, el('p', 'empty', 'everything is drawn')); }
+    add(d, [el('h2', '', r.boxes + ' quieter boxes'), el('p', 'muted', 'Only the ' + mesh.limit +
+      ' busiest are drawn, and those the filter matches first.'), button('draw ' + Math.min(r.boxes, layout.LIMIT) + ' more', drawMore, 'z')]);
+    add(d, [el('h3', '', 'services'), longList(r.members.length, function (k) {
+      const i = serviceIndex(r.members[k]);
+      return i >= 0 ? link(['mesh', 'svc', i], r.members[k]) : r.members[k];
+    })]);
+  }
+
+  // bundleDetail lists the edges one line stands for.
+  function bundleDetail(d, from, to) {
+    const l = drawn(null).all.find(function (x) { return x.from.key === from && x.to.key === to; });
+    if (!l) { return add(d, el('p', 'empty', 'no such line in the mesh as it is grouped now')); }
+    const label = function (b) { return b.kind === 'rest' ? 'quieter boxes' : b.name; };
+    add(d, [el('h2', '', label(l.from) + ' → ' + label(l.to)), kv([['edges', String(l.edges.length)],
+      ['state', stateTag(l.state)], ['connections', num(l.conns)]])]);
+    const es = l.edges.slice().sort(function (a, b) { return arr(M.edges)[b].conns - arr(M.edges)[a].conns; });
+    add(d, [el('h3', '', 'edges, the busiest first'), longList(es.length, function (k) { return edgeItem(es[k]); })]);
+  }
+
+  // ---- one service -------------------------------------------------
+
+  // A service on a screen of its own, one step into the mesh: who calls
+  // it, its processes, and whom it calls. Going into a neighbour walks
+  // on along the edge.
+  const AROUND = 30, INSIDE = 12;
+  // around is how many neighbours of the service are drawn a side.
+  let around = { i: -1, n: AROUND };
+
+  // neighbours are the service's edges, in and out, the busiest first.
+  function neighbours(i) {
+    const s = arr(M.services)[i], out = { ins: [], outs: [] };
+    arr(M.edges).forEach(function (e, k) {
+      if (e.from === s.name) { out.outs.push(k); } else if (e.to === s.name) { out.ins.push(k); }
+    });
+    for (const side of ['ins', 'outs']) {
+      out[side].sort(function (a, b) { return arr(M.edges)[b].conns - arr(M.edges)[a].conns || a - b; });
+    }
+    return out;
+  }
+
+  function procsOf(name) {
+    const out = [];
+    arr(M.processes).forEach(function (p, i) { if (p.service === name || arr(p.serves).indexOf(name) >= 0) { out.push(i); } });
+    return out;
+  }
+
+  function renderService(view, i, kind, k) {
+    const s = arr(M.services)[i];
+    if (!s) { return add(view, el('p', 'empty', 'no such service')); }
+    if (around.i !== i) { around = { i: i, n: AROUND }; }
+    const nb = neighbours(i), ps = procsOf(s.name), W = 280, X = 340;
+    add(view, [el('h2', '', s.name + ' — ' + nb.ins.length + ' in, ' + nb.outs.length + ' out, ' + ps.length + ' processes'),
+      el('p', 'muted', 'left: who calls it · right: whom it calls · click a box, click it again to go into it')]);
+    const rows = Math.max(1, Math.min(nb.ins.length, around.n + 1), Math.min(nb.outs.length, around.n + 1));
+    const inner = 50 + Math.min(ps.length, INSIDE + 1) * 44, h = Math.max(rows * 60, inner);
+    const g = canvas(view, 2 * X + W - 80, h, 'svc/' + i, {});
+    const mid = { x: X - 40, y: (h - inner) / 2, w: W };
+    // The lines meet the frame at the height of its title.
+    const port = { x: mid.x, y: mid.y, w: W };
+    const wires = svg('g', {}); g.appendChild(wires);
+    const side = function (es, x, end) {
+      const n = Math.min(es.length, around.n), y0 = (h - Math.min(es.length, around.n + 1) * 60) / 2;
+      for (let r = 0; r < n; r++) {
+        const e = arr(M.edges)[es[r]], at = { x: x, y: y0 + r * 60 }, name = e[end], j = serviceIndex(name);
+        const chosen = kind === 'edge' && k === es[r], to = ['svc', i, 'edge', es[r]];
+        wires.appendChild(meshEdge({ a: end === 'from' ? at : port, b: end === 'from' ? port : at, state: e.state, conns: e.conns,
+          dim: !lit(name), sel: chosen, title: e.from + ' → ' + e.to + ' (' + e.state + ')', to: to }));
+        const peer = box(at, 200, 'node svc' + (j < 0 ? ' client' : '') + (lit(name) ? '' : ' dim'), name,
+          num(e.conns) + ' conns · ' + e.state, chosen, to, function () { if (j >= 0) { location.hash = route(['svc', j]); } });
+        g.appendChild(peer);
+        if (!still() && fresh) { glide(peer, end === 'from' ? 60 : -60, 0, true); }
+      }
+      if (es.length > n) {
+        g.appendChild(box({ x: x, y: y0 + n * 60 }, 200, 'node rest', '+ ' + (es.length - n) + ' more', 'click to draw more',
+          false, null, null)).addEventListener('click', drawAround);
+      }
+    };
+    side(nb.ins, 0, 'from'); side(nb.outs, 2 * X + W - 280, 'to');
+    g.appendChild(svg('rect', { x: mid.x, y: mid.y, width: W, height: inner, rx: 10 }, 'frame'));
+    g.appendChild(stext(mid.x + 12, mid.y + 18, short(s.name, 36)));
+    g.appendChild(stext(mid.x + 12, mid.y + 34, num(s.requests) + ' req · ' + num(s.conns) + ' conns' + (s.tls ? ' · ' + s.tls : ''), 'start', 'label'));
+    ps.slice(0, INSIDE).forEach(function (pi, r) {
+      const p = arr(M.processes)[pi];
+      g.appendChild(box({ x: mid.x + 12, y: mid.y + 48 + r * 44 }, W - 24, 'node proc' + (procShown(p) ? '' : ' dim'),
+        p.host + ' pid ' + p.pid, (p.comm || '') + ' · ' + num(p.events) + ' events', kind === 'proc' && k === pi,
+        ['svc', i, 'proc', pi], function () { location.hash = route(['proc', pi]); }));
+    });
+    if (ps.length > INSIDE) {
+      g.appendChild(stext(mid.x + 20, mid.y + 66 + INSIDE * 44, '+ ' + (ps.length - INSIDE) + ' more, in the details', 'start', 'label'));
+    }
+  }
+
+  function drawAround() { around.n += AROUND * 2; goTo(here(), true); }
+
+  function serviceScreenDetail(d, i, kind, k) {
+    if (kind === 'edge') {
+      const e = arr(M.edges)[k], s = arr(M.services)[i];
+      const j = e && s ? serviceIndex(e.from === s.name ? e.to : e.from) : -1;
+      if (j >= 0 && j !== i) { add(d, button('go into ' + short(arr(M.services)[j].name, 24), function () { location.hash = route(['svc', j]); }, 'e')); }
+      edgeDetail(d, k);
+      return;
+    }
+    if (kind === 'proc') {
+      const p = arr(M.processes)[k];
+      if (!p) { return add(d, el('p', 'empty', 'no such process')); }
+      add(d, [button('go into the process', function () { location.hash = route(['proc', k]); }, 'e'),
+        el('h2', '', p.host + ' pid ' + p.pid), kv([['comm', p.comm], ['app', p.app], ['container', containerLabel(p)],
+          ['events', num(p.events)], ['threads', String(p.n_threads)], ['files', String(p.n_files)], ['sockets', String(p.n_sockets)]])]);
+      return;
+    }
+    serviceDetail(d, i);
   }
 
   function serviceDetail(d, i) {
@@ -623,19 +972,23 @@
       return { cells: [p.method, p.path, String(p.count)] };
     })), more(s.more_paths, 'paths')]);
     add(d, [el('h3', '', 'edges'), edgeList(function (e) { return e.from === s.name || e.to === s.name; })]);
-    add(d, [el('h3', '', 'processes'), list(procLinks(function (p) { return p.service === s.name || arr(p.serves).indexOf(s.name) >= 0; }))]);
-    add(d, [el('h3', '', 'conversations'), list(convLinks(function (c) { return arr(c.services).indexOf(s.name) >= 0; }))]);
+    add(d, [el('h3', '', 'processes'), procLinks(procsOf(s.name))]);
+    add(d, [el('h3', '', 'conversations'), convLinks(function (c) { return arr(c.services).indexOf(s.name) >= 0; })]);
+  }
+
+  // edgeItem is the entry of edge i in a list.
+  function edgeItem(i) {
+    const e = arr(M.edges)[i];
+    return [link(['mesh', 'edge', i], e.from + ' → ' + e.to), ' ', stateTag(e.state)];
   }
 
   // edgeList links each matching edge; following one walks the
   // connection to its other side (decision #11: "follow a connection
   // across hosts").
   function edgeList(pred) {
-    const items = [];
-    arr(M.edges).forEach(function (e, i) {
-      if (pred(e)) { items.push([link(['mesh', 'edge', i], e.from + ' → ' + e.to), ' ', stateTag(e.state)]); }
-    });
-    return list(items);
+    const is = [];
+    arr(M.edges).forEach(function (e, i) { if (pred(e)) { is.push(i); } });
+    return longList(is.length, function (k) { return edgeItem(is[k]); });
   }
 
   function edgeDetail(d, i) {
@@ -649,82 +1002,206 @@
     if (e.state !== 'fused') {
       add(d, el('p', 'warn', e.unresolved + ' of ' + e.conns + ' connections are unresolved: ' + (e.why || 'the far end was not traced (iormeshctl expand)')));
     }
-    add(d, [el('h3', '', 'hops on this edge'), list(hopLinks(e))]);
+    add(d, [el('h3', '', 'hops on this edge'), hopLinks(e)]);
   }
 
   // hopLinks are the request steps that cross edge e, each a link to
   // its step in the sequence view.
   function hopLinks(e) {
-    const out = [];
-    for (const c of arr(M.conversations)) {
+    // The head names a conversation's services: only one that has both
+    // ends is opened.
+    const cs = arr(M.conversations).filter(function (c) { return arr(c.services).indexOf(e.from) >= 0 && arr(c.services).indexOf(e.to) >= 0; });
+    return slowList(cs.length, function (i) {
+      const c = cs[i], out = [];
+      if (!convShown(c)) { return out; }
       arr(c.steps).forEach(function (s, n) {
-        if (s.kind === 'request' && s.service === e.from && s.to === e.to && convShown(c)) {
-          out.push([link(['conv', c.id, 'step', n + 1], c.id + ' step ' + (n + 1)), ' ' + short(s.label, 50) + ' (' + s.ordering + ')']);
-        }
+        if (s.kind !== 'request' || s.service !== e.from || s.to !== e.to) { return; }
+        const text = ' ' + short(s.label, 50) + ' (' + s.ordering + ')';
+        out.push(function () { return [link(['conv', c.id, 'step', n + 1], c.id + ' step ' + (n + 1)), text]; });
       });
-    }
-    return out;
-  }
-
-  function list(items) {
-    if (items.length === 0) { return el('p', 'empty', 'none'); }
-    return el('ul', '', items.map(function (it) { return el('li', '', it); }));
-  }
-
-  function procLinks(pred) {
-    const out = [];
-    arr(M.processes).forEach(function (p, i) {
-      if (pred(p)) { out.push(link(['proc', i], p.host + ' pid ' + p.pid + ' ' + (p.comm || ''))); }
+      return out;
     });
-    return out;
+  }
+
+  function list(items) { return longList(items.length, function (i) { return items[i]; }); }
+
+  function procLinks(is) {
+    return longList(is.length, function (k) {
+      const p = arr(M.processes)[is[k]];
+      return link(['proc', is[k]], p.host + ' pid ' + p.pid + ' ' + (p.comm || ''));
+    });
   }
 
   function convLinks(pred) {
-    return arr(M.conversations).filter(pred).map(function (c) {
-      return [link(['conv', c.id], c.id + ' ' + short(c.label, 40)), ' ' + c.start];
+    const cs = arr(M.conversations).filter(pred);
+    return longList(cs.length, function (i) {
+      return [link(['conv', cs[i].id], cs[i].id + ' ' + short(cs[i].label, 40)), ' ' + cs[i].start];
     });
   }
 
   // ---- conversations and the sequence view -------------------------
 
   function renderConvs(view) {
-    const cs = arr(M.conversations).filter(convShown);
-    add(view, el('h2', '', 'Conversations — ' + cs.length + ' of ' + arr(M.conversations).length + ' shown'));
-    add(view, table(['id', 'start', 'entry', 'request', 'hops', 'services'], cs.map(function (c) {
-      return { cells: [link(['conv', c.id], c.id), c.start, c.entry, short(c.label, 50), String(c.hops),
-        short(arr(c.services).join(' → '), 80)] };
-    })));
-    add(view, more(M.more_conversations, 'conversations (older, not in the model)'));
+    const cs = arr(M.conversations), sampled = cs.filter(function (c) { return c.sampled; }).length;
+    bigList(view, {
+      key: 'convs', n: cs.length, by: 'request', cols: ['id', 'start', 'entry', 'request', 'hops', 'services'],
+      title: function (n) { return 'Conversations — ' + n + ' of ' + cs.length + ' shown'; },
+      extra: timeline(),
+      test: function (i) { return convShown(cs[i]); },
+      group: function (i) { return cs[i].entry + '  ' + family(cs[i].label); },
+      sum: function (is) { return 'newest ' + cs[is[0]].start; },
+      cells: function (i) {
+        const c = cs[i];
+        return [link(['conv', c.id], c.id), c.sampled ? [c.start + ' ', tag(c.sampled)] : c.start, c.entry, short(c.label, 50), String(c.hops),
+          short(arr(c.services).join(' → '), 80)];
+      },
+      after: [sampled ? el('p', 'more', 'the newest ' + (cs.length - sampled) + ' are complete; the other ' + sampled +
+        ' are a sample of the older ones: failed, slow, and spread evenly over the run') : null,
+      more(M.more_conversations, 'conversations (older, not in the model)')],
+    });
   }
 
-  function convByID(id) { return arr(M.conversations).find(function (c) { return c.id === id; }); }
+  // tag marks a sampled conversation with why it was taken.
+  function tag(why) { return el('span', 'tag' + (why === 'failed' || why === 'slow' ? ' mixed' : ''), why); }
+
+  // family is a request without what differs from call to call: the ids
+  // in its path.
+  function family(label) {
+    return String(label || '').replace(/\?.*$/, '').replace(/\/(?=[^\/]*\d)[^\/]+/g, '/…');
+  }
+
+  const convAt = new Map(arr(M.conversations).map(function (c) { return [c.id, c]; }));
+  function convByID(id) { return convAt.get(id); }
 
   const LANE = 230, ROW = 30, TOP = 64;
+
+  // ---- folding a conversation --------------------------------------
+
+  // folds are what of a conversation can be closed: a call, over the
+  // steps between the request and its answer, and a run of file work on
+  // one lifeline, over all but its first step. An entry of the map is
+  // the step it hangs on (from 0) with the last step it hides.
+  function foldsOf(c) {
+    const steps = arr(c.steps), out = new Map();
+    for (let n = 0; n < steps.length; n++) {
+      const s = steps[n];
+      if (s.kind === 'request' && s.to_lane >= 0) {
+        let deep = 0;
+        for (let k = n + 1; k < steps.length; k++) {
+          const r = steps[k];
+          if (r.kind === 'request' && r.lane === s.lane && r.to_lane === s.to_lane) { deep++; }
+          if (r.kind !== 'response' || r.lane !== s.to_lane || r.to_lane !== s.lane) { continue; }
+          if (deep-- > 0) { continue; }
+          if (k > n + 1) { out.set(n, { to: k - 1, files: false }); }
+          break;
+        }
+      }
+      if (s.kind === 'file' && !(n > 0 && steps[n - 1].kind === 'file' && steps[n - 1].lane === s.lane)) {
+        let k = n;
+        while (k + 1 < steps.length && steps[k + 1].kind === 'file' && steps[k + 1].lane === s.lane) { k++; }
+        if (k - n >= 2) { out.set(n, { to: k, files: true }); }
+      }
+    }
+    return out;
+  }
+
+  // shut are, per conversation, the folds that are closed. A long one
+  // opens with its file work closed, so the calls can be seen.
+  const shut = new Map();
+  const LONG = 60;
+  function shutOf(c, folds) {
+    // Its steps are still coming in: not settled yet.
+    if (!arr(c.steps).length) { return new Set(); }
+    if (!shut.has(c.id)) {
+      const s = new Set();
+      if (arr(c.steps).length > LONG) { folds.forEach(function (f, n) { if (f.files) { s.add(n); } }); }
+      shut.set(c.id, s);
+    }
+    return shut.get(c.id);
+  }
+
+  // openSteps are the steps to draw. The selected one is never hidden:
+  // what covers it opens.
+  function openSteps(c, folds, stepNo) {
+    const s = shutOf(c, folds), out = [];
+    folds.forEach(function (f, n) { if (s.has(n) && stepNo - 1 > n && stepNo - 1 <= f.to) { s.delete(n); } });
+    for (let n = 0; n < arr(c.steps).length; n++) {
+      out.push(n);
+      if (s.has(n) && folds.has(n)) { n = folds.get(n).to; }
+    }
+    return out;
+  }
+
+  function toggleFold(c, n) {
+    const s = shutOf(c, foldsOf(c));
+    if (!s.delete(n)) { s.add(n); }
+    goTo(['conv', c.id, 'step', n + 1], true);
+  }
+
+  // foldAtStep opens or closes the fold on step stepNo, or closes the
+  // innermost one it is in.
+  function foldAtStep(c, stepNo) {
+    if (!c || !stepNo) { return; }
+    const folds = foldsOf(c);
+    let at = folds.has(stepNo - 1) ? stepNo - 1 : -1;
+    if (at < 0) { folds.forEach(function (f, n) { if (n < stepNo - 1 && f.to >= stepNo - 1) { at = Math.max(at, n); } }); }
+    if (at >= 0) { toggleFold(c, at); }
+  }
+
+  function foldSteps(c) {
+    if (!c || !arr(c.steps).length) { return; }
+    const folds = foldsOf(c), s = shutOf(c, folds);
+    if (s.size) { s.clear(); } else { folds.forEach(function (f, n) { s.add(n); }); }
+    goTo(['conv', c.id], true);
+  }
+
+  // drawnSteps is where each step of the conversation last drawn was.
+  let drawnSteps = { id: '', y: new Map() };
 
   function renderSequence(view, id, stepNo) {
     const c = convByID(id);
     if (!c) { return add(view, el('p', 'empty', 'no conversation ' + id)); }
     add(view, el('h2', '', 'Conversation ' + c.id + ' — ' + c.label + ' (' + c.hops + ' hops)'));
     const exp = el('p', 'muted', ['solid: causal · dashed: time-ordered · dotted: unordered · ']);
-    if (/^[0-9]+$/.test(c.id)) {
+    if (/^[0-9]+$/.test(c.id) && !c.sampled) {
       const a = el('a', '', 'static SVG'); a.href = 'sequence/' + c.id + '.svg'; exp.appendChild(hint(a, 'v'));
     }
+    if (c.sampled) { add(exp, sampleNote(c)); }
     add(view, exp);
     const lanes = arr(c.lifelines), steps = arr(c.steps);
+    // Before any fold is looked at: which start closed is settled once.
+    if (!steps.length && c.n_steps) { return add(view, el('p', 'empty', 'loading its ' + c.n_steps + ' steps…')); }
+    const folds = foldsOf(c), open = openSteps(c, folds, stepNo), closed = shutOf(c, folds);
     // The last lifeline's file notes reach half a lane past it.
     const heads = svg('g', {}), w = (Math.max(1, lanes.length) + 0.5) * LANE;
     heads.appendChild(svg('rect', { x: 0, y: -6, width: w, height: 50 }, 'headback'));
-    const g = canvas(view, w, TOP + steps.length * ROW + 20,
-      'conv/' + c.id, { min: 1, pin: heads, focus: steps[stepNo - 1] ? TOP + (stepNo - 1) * ROW + 14 : undefined });
-    const bottom = TOP + steps.length * ROW;
+    const row = open.indexOf(stepNo - 1);
+    const g = canvas(view, w, TOP + open.length * ROW + 20, 'conv/' + c.id,
+      { min: 1, pin: heads, focus: row >= 0 ? TOP + row * ROW + 14 : undefined,
+        tools: folds.size ? [button(closed.size ? 'open all calls' : 'close all calls', foldAll, 'Z')] : [] });
+    const bottom = TOP + open.length * ROW;
     lanes.forEach(function (l, i) {
       const x = i * LANE + LANE / 2;
       g.appendChild(svg('line', { x1: x, y1: 40, x2: x, y2: bottom }, 'life'));
       heads.appendChild(laneHead(l, i));
     });
-    steps.forEach(function (s, n) { g.appendChild(seqStep(c, s, n, stepNo === n + 1)); });
+    const was = drawnSteps.id === c.id ? drawnSteps.y : null, ys = new Map();
+    open.forEach(function (n, r) {
+      const fold = folds.get(n), s = seqStep(c, steps[n], n, r, stepNo === n + 1, fold, closed.has(n));
+      g.appendChild(s);
+      ys.set(n, r);
+      if (!was) { if (r < 30) { fade(s, r * 14, -10); } } else if (!was.has(n)) { fade(s, 0, -14); } else if (was.get(n) !== r) { glide(s, 0, (was.get(n) - r) * ROW); }
+    });
+    drawnSteps = { id: c.id, y: ys };
     g.appendChild(heads);
     add(view, more(c.more_steps, 'steps'));
+  }
+
+  // sampleNote says that a conversation is one of the older ones' sample
+  // and why it was taken.
+  function sampleNote(c) {
+    const why = { failed: 'it failed', slow: 'it was slow', spread: 'picked evenly over the run' }[c.sampled] || c.sampled;
+    return 'one of the sample of older conversations: ' + why;
   }
 
   function laneHead(l, i) {
@@ -737,34 +1214,45 @@
     return g;
   }
 
-  function storyIndex(l) {
-    return arr(M.threads).findIndex(function (t) {
-      return t.service === l.service && t.host === l.host && t.pid === l.pid &&
-        t.pid_incarnation === l.pid_incarnation && t.tid === l.tid &&
-        t.thread === l.thread && !!t.carrier === !!l.carrier;
-    });
-  }
+  const laneKey = function (l) {
+    return JSON.stringify([l.service, l.host, l.pid, l.pid_incarnation, l.tid, l.thread, !!l.carrier]);
+  };
+  const storyAt = new Map();
+  arr(M.threads).forEach(function (t, i) { if (!storyAt.has(laneKey(t))) { storyAt.set(laneKey(t), i); } });
+  function storyIndex(l) { const i = storyAt.get(laneKey(l)); return i === undefined ? -1 : i; }
 
   // seqStep draws step n: an arrow between two lifelines, or a file
-  // note on its own; the ordering picks the line style.
-  function seqStep(c, s, n, selected) {
-    const y = TOP + n * ROW + 14, x1 = s.lane * LANE + LANE / 2;
+  // note on its own; the ordering picks the line style. row is where it
+  // is drawn; fold is what hangs on it, closed or not.
+  function seqStep(c, s, n, row, selected, fold, closed) {
+    const y = TOP + row * ROW + 14, x1 = s.lane * LANE + LANE / 2;
     const ord = ['causal', 'time-ordered', 'unordered'].indexOf(s.ordering) >= 0 ? s.ordering : 'unordered';
     const g = svg('g', {}, 'step' + (selected ? ' sel' : ''));
     if (s.to_lane >= 0 && s.kind !== 'file') {
       const x2 = s.to_lane * LANE + LANE / 2;
       g.appendChild(svg('rect', { x: Math.min(x1, x2), y: y - 13, width: Math.max(Math.abs(x2 - x1), 4), height: 18 }, 'hit'));
       g.appendChild(svg('line', { x1: x1, y1: y, x2: x2, y2: y, 'marker-end': 'url(#arrow)' }, 'arrow ' + ord));
-      const lbl = (n + 1) + ' ' + short(s.label, 34) + (ord === 'unordered' ? ' ?' : '');
+      const lbl = (n + 1) + ' ' + short(s.label, 34) + (ord === 'unordered' ? ' ?' : '') +
+        (closed ? ' · ' + (fold.to - n) + ' steps inside' : '');
       g.appendChild(stext((x1 + x2) / 2, y - 4, lbl, 'middle'));
     } else {
       const note = svg('g', {}, 'note');
       note.appendChild(svg('rect', { x: x1 + 6, y: y - 12, width: LANE - 20, height: 18, rx: 2 }));
-      note.appendChild(stext(x1 + 10, y + 1, (n + 1) + ' ' + short(s.label, 26)));
+      note.appendChild(stext(x1 + 10, y + 1, closed ? (n + 1) + '–' + (fold.to + 1) + ' ' + (fold.to - n + 1) + ' file steps'
+        : (n + 1) + ' ' + short(s.label, 26)));
       g.appendChild(svg('rect', { x: x1 + 6, y: y - 12, width: LANE - 20, height: 18 }, 'hit'));
       g.appendChild(note);
     }
     g.addEventListener('click', function () { location.hash = route(['conv', c.id, 'step', n + 1]); });
+    if (fold) {
+      const right = s.to_lane >= 0 && s.to_lane < s.lane, x = right ? x1 + 6 : x1 - 20;
+      const f = svg('g', {}, 'twist' + (closed ? ' closed' : ''));
+      f.appendChild(svg('rect', { x: x, y: y - 9, width: 14, height: 14, rx: 3 }));
+      f.appendChild(stext(x + 7, y + 2, closed ? '+' : '−', 'middle'));
+      const t = svg('title', {}); t.textContent = closed ? 'open' : 'close'; f.appendChild(t);
+      f.addEventListener('click', function (ev) { ev.stopPropagation(); toggleFold(c, n); });
+      g.appendChild(f);
+    }
     return g;
   }
 
@@ -845,15 +1333,18 @@
   }
 
   function renderThreads(view) {
-    const rows = [];
-    arr(M.threads).forEach(function (t, i) {
-      if (storyShown(t)) {
-        rows.push({ cells: [link(['thread', i], laneName(t)), t.host || '', String(t.pid || ''), String(t.tid || ''),
-          String(arr(t.entries).length + (t.more_entries || 0))] });
-      }
+    const ts = arr(M.threads);
+    bigList(view, {
+      key: 'threads', n: ts.length, by: 'service', cols: ['service / thread', 'host', 'pid', 'tid', 'entries'],
+      title: function (n) { return 'Threads — ' + n + ' of ' + ts.length + ' shown'; },
+      test: function (i) { return storyShown(ts[i]); },
+      group: function (i) { return ts[i].service; },
+      cells: function (i) {
+        const t = ts[i];
+        return [link(['thread', i], laneName(t)), t.host || '', String(t.pid || ''), String(t.tid || ''),
+          String((t.n_entries || 0) + (t.more_entries || 0))];
+      },
     });
-    add(view, [el('h2', '', 'Threads — ' + rows.length + ' of ' + arr(M.threads).length + ' shown'),
-      table(['service / thread', 'host', 'pid', 'tid', 'entries'], rows)]);
   }
 
   function renderThread(view, i) {
@@ -870,17 +1361,21 @@
   }
 
   function renderProcs(view) {
-    const rows = [];
-    arr(M.processes).forEach(function (p, i) {
-      if (procShown(p)) {
-        rows.push({ cells: [link(['proc', i], p.host + ' ' + p.pid), p.comm, p.app || '', p.service || '',
-          String(p.incarnations > 1 ? p.incarnations + ' (restart)' : 1), String(arr(p.threads).length),
-          String(arr(p.files).length), String(arr(p.sockets).length)] });
-      }
+    const ps = arr(M.processes);
+    bigList(view, {
+      key: 'procs', n: ps.length, by: 'host', cols: ['host pid', 'comm', 'app', 'service', 'incarnations', 'threads', 'files', 'sockets'],
+      title: function (n) { return 'Processes — ' + n + ' of ' + ps.length + ' shown'; },
+      extra: partial(M.untracked),
+      test: function (i) { return procShown(ps[i]); },
+      group: function (i) { return ps[i].host; },
+      sum: function (is) { return num(is.reduce(function (n, i) { return n + ps[i].events; }, 0)) + ' events'; },
+      cells: function (i) {
+        const p = ps[i];
+        return [link(['proc', i], p.host + ' ' + p.pid), p.comm, p.app || '', p.service || '',
+          String(p.incarnations > 1 ? p.incarnations + ' (restart)' : 1), String(p.n_threads), String(p.n_files), String(p.n_sockets)];
+      },
+      after: more(M.more_processes, 'processes'),
     });
-    add(view, [el('h2', '', 'Processes — ' + rows.length + ' of ' + arr(M.processes).length + ' shown'),
-      partial(M.untracked), table(['host pid', 'comm', 'app', 'service', 'incarnations', 'threads', 'files', 'sockets'], rows),
-      more(M.more_processes, 'processes')]);
   }
 
   // containerLabel is viewmodel.ContainerLabel (task jk4): "NAME (ID12)"
@@ -958,6 +1453,482 @@
     }
   }
 
+  // ---- long lists --------------------------------------------------
+
+  // A list of the run can have thousands of rows. bigList has the table
+  // hold only those near the window, tests the filter in slices between
+  // which the browser stays alive, and folds the rows into groups. st is
+  // what a list keeps from one look to the next.
+  const CHUNK = 40, FOLD = 40;
+  const listState = {};
+  let lister = null; // the big list on the screen, null when there is none
+
+  // bigList shows spec's rows: n of them, test(i) says whether the
+  // filter keeps row i, cells(i) are its cells, group(i) its group;
+  // title(shown) is the heading.
+  function bigList(view, spec) {
+    const st = listState[spec.key] = listState[spec.key] || { by: null, turned: new Set(), scroll: 0, filter: '' };
+    const head = el('h2'), tools = el('div', 'toolbar'), t = el('table', 'big'), found = [], shown = new Map();
+    const above = el('tbody'), below = el('tbody'), top = el('td'), bottom = el('td');
+    let flat = [], heights = [], at = 0, timer = 0, widths = false, dead = false;
+    const isGrouped = function () { return st.by === null ? spec.n > FOLD : st.by; };
+    // A list that is searched, or left short, opens its groups: the rows are the
+    // answer. turned holds the groups turned against that.
+    const openByDefault = function () { return !!filter.text || (at >= spec.n && found.length <= FOLD); };
+    const isOpen = function (g) { return st.turned.has(g) !== openByDefault(); };
+    const now = JSON.stringify(filter);
+    if (st.filter !== now) { st.filter = now; st.scroll = 0; st.turned.clear(); }
+
+    for (const p of [[above, top], [below, bottom]]) { p[1].colSpan = spec.cols.length; p[0].className = 'pad'; add(p[0], el('tr', '', p[1])); }
+    add(t, [el('thead', '', el('tr', '', spec.cols.map(function (c) { return el('th', '', c); }))), above, below]);
+
+    // arrange lists the rows as they are folded now, and drops the drawn
+    // chunks from the first that changed.
+    const arrange = function () {
+      const next = [];
+      if (isGrouped()) {
+        const groups = new Map();
+        found.forEach(function (i) {
+          const g = spec.group(i);
+          if (!groups.has(g)) { groups.set(g, []); }
+          groups.get(g).push(i);
+        });
+        const one = groups.size === 1;
+        groups.forEach(function (is, g) {
+          next.push({ g: g, is: is, open: one || isOpen(g) });
+          if (one || isOpen(g)) { is.forEach(function (i) { next.push({ i: i, in: g }); }); }
+        });
+      } else { found.forEach(function (i) { next.push({ i: i }); }); }
+      let same = 0;
+      const like = function (a, b) { return a && b && a.i === b.i && a.g === b.g && a.open === b.open && (!a.is || a.is.length === b.is.length); };
+      while (same < flat.length && like(flat[same], next[same])) { same++; }
+      const from = Math.floor(same / CHUNK);
+      if (same < flat.length || next.length > flat.length) {
+        shown.forEach(function (b, c) { if (c >= from) { b.remove(); shown.delete(c); } });
+      }
+      heights.length = Math.min(heights.length, from);
+      flat = next;
+    };
+
+    const rowOf = function (pos) {
+      const r = flat[pos];
+      let tr;
+      if (r.is) {
+        const b = button('', function () { toggle(r.g); });
+        add(b, [el('span', 'turn' + (r.open ? ' open' : ''), '▸'), ' ' + short(r.g, 90)]);
+        b.setAttribute('aria-expanded', String(r.open));
+        const c = el('td', '', [b, el('span', 'muted', ' ' + r.is.length + (spec.sum ? ' · ' + spec.sum(r.is) : ''))]);
+        c.colSpan = spec.cols.length;
+        tr = el('tr', 'group', c);
+      } else {
+        tr = el('tr', r.in === undefined ? '' : 'in', spec.cells(r.i).map(function (c) { return el('td', '', c); }));
+      }
+      tr.dataset.pos = pos;
+      return tr;
+    };
+
+    const chunks = function () { return Math.ceil(flat.length / CHUNK); };
+    const rowsIn = function (c) { return Math.min(CHUNK, flat.length - c * CHUNK); };
+    // height is a chunk's, measured once it was drawn.
+    const height = function (c) { return heights[c] || rowsIn(c) * 30; };
+    const before = function (c) { let h = 0; for (let k = 0; k < c; k++) { h += height(k); } return h; };
+
+    // draw has the chunks near the window in the table, and pads it for
+    // the others.
+    const draw = function () {
+      if (dead) { return; }
+      const y0 = -above.getBoundingClientRect().top - 500, y1 = y0 + window.innerHeight + 1000;
+      let y = 0, first = -1, last = -1;
+      for (let c = 0; c < chunks(); c++) {
+        const h = height(c);
+        if (y + h >= y0 && y <= y1) { if (first < 0) { first = c; } last = c; }
+        y += h;
+      }
+      if (first < 0) { first = Math.max(0, chunks() - 1); last = chunks() - 1; }
+      const focus = document.activeElement.closest('tr[data-pos]');
+      const held = focus && t.contains(focus) ? Math.floor(focus.dataset.pos / CHUNK) : -1;
+      shown.forEach(function (b, c) { if ((c < first || c > last) && c !== held) { b.remove(); shown.delete(c); } });
+      if (held >= 0) { first = Math.min(first, held); last = Math.max(last, held); }
+      if (last - first > 12) { last = first + 12; }
+      for (let c = first; c <= last; c++) {
+        if (shown.has(c)) { continue; }
+        const b = el('tbody', 'rows');
+        for (let pos = c * CHUNK; pos < c * CHUNK + rowsIn(c); pos++) { b.appendChild(rowOf(pos)); }
+        let next = below;
+        shown.forEach(function (n, k) { if (k > c && (next === below || k < next.dataset.c)) { next = n; } });
+        b.dataset.c = c;
+        t.insertBefore(b, next);
+        shown.set(c, b);
+      }
+      shown.forEach(function (b, c) { heights[c] = b.offsetHeight; });
+      top.style.height = before(first) + 'px';
+      let rest = 0;
+      for (let c = last + 1; c < chunks(); c++) { rest += height(c); }
+      bottom.style.height = rest + 'px';
+      // The columns stay as wide as the first rows made them.
+      if (!widths && chunks() > 1 && window.innerWidth > 800) {
+        widths = true;
+        const ths = Array.from(t.querySelectorAll('th')), ws = ths.map(function (h) { return h.offsetWidth; });
+        ths.forEach(function (h, i) { h.style.width = ws[i] + 'px'; });
+        t.classList.add('fixed');
+      }
+    };
+
+    const caption = function () {
+      const part = at < spec.n ? ' · searching, ' + Math.floor(100 * at / spec.n) + '%' : '';
+      head.textContent = clean(spec.title(found.length) + part);
+      head.classList.toggle('busy', at < spec.n);
+      if (at >= spec.n && !found.length && !t.nextSibling) { t.after(el('p', 'empty', 'none')); }
+    };
+
+    // search tests rows for as long as a frame has room.
+    const search = function () {
+      if (dead) { return; }
+      const until = patient ? Infinity : performance.now() + 12, had = found.length;
+      store.missed();
+      while (at < spec.n && performance.now() < until) {
+        const ok = spec.test(at);
+        if (store.missed()) { break; } // its part is still coming in
+        if (ok) { found.push(at); }
+        at++;
+      }
+      if (found.length !== had || had === 0) { arrange(); }
+      caption(); draw();
+      if (at < spec.n) { timer = setTimeout(search, 4); }
+    };
+
+    const toggle = function (g) {
+      if (!st.turned.delete(g)) { st.turned.add(g); }
+      const pos = flat.findIndex(function (r) { return r.g === g; });
+      arrange(); draw();
+      const row = lister.reveal(pos);
+      if (row) { focusRow(row); }
+      // What opened slides in.
+      if (row && !still()) {
+        for (let r = row.nextElementSibling, k = 0; r && r.classList.contains('in') && k < 25; r = r.nextElementSibling, k++) { fade(r, k * 12, -8); }
+      }
+    };
+
+    lister = {
+      size: function () { return flat.length; },
+      // reveal has row pos drawn and gives it back.
+      reveal: function (pos) {
+        if (pos < 0 || pos >= flat.length) { return null; }
+        const c = Math.floor(pos / CHUNK);
+        if (!shown.has(c)) {
+          scroller().scrollBy(0, above.getBoundingClientRect().top + before(c) - window.innerHeight / 2);
+          draw();
+        }
+        return t.querySelector('tr[data-pos="' + pos + '"]');
+      },
+      draw: draw,
+      grouped: isGrouped,
+      // fold turns the group of row pos, head or member.
+      fold: function (pos) { const r = flat[pos]; if (r && (r.is || r.in !== undefined)) { toggle(r.is ? r.g : r.in); } },
+      foldAll: function () {
+        const heads = flat.filter(function (r) { return r.is; }), opened = heads.some(function (r) { return r.open; });
+        heads.forEach(function (r) { if (r.open === opened) { if (!st.turned.delete(r.g)) { st.turned.add(r.g); } } });
+        rowAt = {}; arrange(); draw(); placeCursor();
+      },
+      stop: function () { dead = true; clearTimeout(timer); st.scroll = scroller().scrollTop; },
+    };
+    tools.appendChild(button(isGrouped() ? 'group by: ' + spec.by : 'group by: off', function () {
+      st.by = !isGrouped(); rowAt = {}; render();
+    }, 'b'));
+    if (isGrouped()) { tools.appendChild(button('open or close all', lister.foldAll, 'Z')); }
+    add(view, [head, spec.extra, tools, t].concat(spec.after));
+    search();
+    if (st.scroll) { scroller().scrollTop = st.scroll; draw(); }
+  }
+
+  // scroller is what scrolls the view: itself, or a narrow window's page.
+  function scroller() {
+    const v = document.getElementById('view');
+    return getComputedStyle(document.body).display === 'flex' && window.matchMedia('(min-width: 801px) and (min-height: 500px)').matches
+      ? v : document.scrollingElement;
+  }
+
+  // longList is a list of n items, made as they are asked for: the first
+  // FIRST, and more by its button.
+  const FIRST = 40, MORE = 200;
+  function longList(n, make) {
+    if (n === 0) { return el('p', 'empty', 'none'); }
+    const ul = el('ul');
+    grow(ul, n, FIRST, function (i) { return el('li', '', make(i)); }, function (b) { return el('li', 'grow', b); });
+    return ul;
+  }
+
+  // grow appends items to box up to a first number and then, on its
+  // button, more of them.
+  function grow(box, n, first, make, wrap) {
+    let at = 0;
+    const step = function (k) {
+      const to = Math.min(n, at + k), start = at;
+      for (; at < to; at++) {
+        const x = make(at);
+        box.appendChild(x);
+        if (start > 0 && at - start < 25) { fade(x, (at - start) * 10, -6); }
+      }
+      if (at >= n) { return; }
+      const b = button(Math.min(MORE, n - at) + ' more of ' + (n - at), function () {
+        const last = holder.previousSibling, focused = document.activeElement === b;
+        holder.remove(); step(MORE);
+        const next = last.nextSibling && last.nextSibling.querySelector('a, button');
+        if (focused && next) { next.focus(); }
+      });
+      const holder = wrap(b);
+      box.appendChild(holder);
+    };
+    step(first);
+  }
+
+  // slowList fills a list from items that take reading: each(i) gives
+  // the entries of item i, and the list grows while the page works on.
+  function slowList(n, each) {
+    const ul = el('ul'), note = el('p', 'muted', 'searching…'), found = [];
+    let at = 0;
+    const run = function () {
+      const until = patient ? Infinity : performance.now() + 10;
+      store.missed();
+      while (at < n && performance.now() < until) {
+        const some = each(at);
+        if (store.missed()) { break; }
+        some.forEach(function (x) { found.push(x); });
+        at++;
+      }
+      if (at < n && (ul.isConnected || !ul.dataset.on)) {
+        note.textContent = 'searching… ' + Math.floor(100 * at / n) + '%, ' + found.length + ' found';
+        ul.dataset.on = '1';
+        setTimeout(run, 4);
+        return;
+      }
+      if (found.length) { note.remove(); } else { note.textContent = 'none'; note.className = 'empty'; }
+      grow(ul, found.length, FIRST, function (i) { return el('li', '', found[i]()); }, function (b) { return el('li', 'grow', b); });
+    };
+    run();
+    return el('div', '', [ul, note]);
+  }
+
+  // ---- folding sections --------------------------------------------
+
+  // shutSections are the headings the reader closed: they stay closed
+  // from one panel to the next.
+  const shutSections = new Set();
+
+  // foldable makes each h3 of a panel or a screen a button that closes
+  // what is below it.
+  function foldable(parent) {
+    for (const h of Array.from(parent.children).filter(function (n) { return n.tagName === 'H3'; })) {
+      const name = h.textContent, body = el('div', 'section');
+      while (h.nextSibling && !/^H[23]$/.test(h.nextSibling.tagName)) { body.appendChild(h.nextSibling); }
+      h.after(body);
+      const turn = el('span', 'turn', '▸'), b = button('', function () {
+        if (!shutSections.delete(name)) { shutSections.add(name); }
+        paint();
+        if (!body.hidden) { fade(body, 0, -8); }
+      });
+      const paint = function () {
+        body.hidden = shutSections.has(name);
+        turn.classList.toggle('open', !body.hidden);
+        b.setAttribute('aria-expanded', String(!body.hidden));
+      };
+      b.className = 'fold';
+      add(b, [turn, ' ' + name]);
+      h.replaceChildren(b);
+      paint();
+    }
+  }
+
+  // ---- motion ------------------------------------------------------
+
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // patient is the selftest's: every list is searched in one go, and
+  // nothing moves.
+  let patient = false;
+  // fresh: the screen being drawn is another than the last one.
+  let fresh = false;
+
+  function still() { return patient || calm.matches || document.hidden; }
+
+  const EASE = 'cubic-bezier(0.2, 0.8, 0.2, 1)';
+
+  // glide moves node to its place from dx, dy beside it.
+  function glide(node, dx, dy, faded) {
+    if (still()) { return; }
+    node.animate([{ transform: 'translate(' + dx + 'px, ' + dy + 'px)', opacity: faded ? 0 : 1 }, { transform: 'none', opacity: 1 }],
+      { duration: 320, easing: EASE });
+  }
+
+  function fade(node, delay, dy) {
+    if (still()) { return; }
+    node.animate([{ opacity: 0, transform: dy ? 'translateY(' + dy + 'px)' : 'none' }, { opacity: 1, transform: 'none' }],
+      { duration: 280, delay: delay || 0, easing: EASE, fill: 'backwards' });
+  }
+
+  // zoomScreen has a new screen come towards the reader who goes in, and
+  // from behind for one who goes out.
+  function zoomScreen(view, by) {
+    if (still()) { return; }
+    const from = by > 0 ? 'scale(0.94)' : by < 0 ? 'scale(1.05)' : 'translateY(8px)';
+    view.animate([{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], { duration: 240, easing: EASE });
+  }
+
+  // countUp runs a number of the health screen up to its value.
+  function countUp(node, n) {
+    if (still() || !(n > 0)) { return; }
+    const start = performance.now();
+    const step = function (t) {
+      const k = Math.min(1, (t - start) / 600);
+      node.textContent = k < 1 ? String(Math.floor(n * (1 - Math.pow(1 - k, 3)))) : String(n);
+      if (k < 1 && node.isConnected) { requestAnimationFrame(step); }
+    };
+    requestAnimationFrame(step);
+  }
+
+  // ---- the way out -------------------------------------------------
+
+  // trail is the way from a tab down to what parts show: each with its
+  // route and its name. x goes one up.
+  function trail(parts) {
+    const n = Number(parts[1]), out = [];
+    const tab = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh' }[parts[0]] || parts[0];
+    const t = tabs.find(function (x) { return x[0] === tab; });
+    out.push([[tab], t ? t[1] : 'Mesh']);
+    const svcName = function (i) { const s = arr(M.services)[i]; return s ? s.name : '?'; };
+    const edgeName = function (i) { const e = arr(M.edges)[i]; return e ? e.from + ' → ' + e.to : '?'; };
+    if (parts[0] === 'mesh' && parts[1]) {
+      const k = Number(parts[2]);
+      out.push([parts, { svc: svcName(k), edge: edgeName(k), group: parts[2], rest: 'quieter boxes', bundle: 'edges between two boxes',
+        route: 'routed edge', flag: 'route flag' }[parts[1]] || parts[1]]);
+    } else if (parts[0] === 'svc') {
+      const g = groupOf(svcName(n));
+      if (g && !mesh.open.has(g) && names.filter(function (x) { return groupOf(x.name) === g; }).length > 1) { out.push([['mesh', 'group', g], g]); }
+      out.push([['svc', n], svcName(n)]);
+      if (parts[2] === 'edge') { out.push([parts, edgeName(Number(parts[3]))]); }
+      if (parts[2] === 'proc') { const p = arr(M.processes)[Number(parts[3])]; out.push([parts, p ? 'pid ' + p.pid : '?']); }
+    } else if (parts[0] === 'conv') {
+      const c = convByID(parts[1]);
+      out.push([['conv', parts[1]], parts[1] + (c ? ' ' + c.label : '')]);
+      if (parts[2] === 'step') { out.push([parts, 'step ' + parts[3]]); }
+    } else if (parts[0] === 'thread') {
+      const t = arr(M.threads)[n];
+      out.push([parts, t ? laneName(t) : '?']);
+    } else if (parts[0] === 'proc') {
+      const p = arr(M.processes)[n], i = p ? serviceIndex(p.service) : -1;
+      if (i >= 0) { out[0] = [['mesh'], 'Mesh']; out.push([['svc', i], p.service]); }
+      out.push([parts, p ? p.host + ' pid ' + p.pid : '?']);
+    }
+    return out;
+  }
+
+  function trailBar(way) {
+    const n = el('p', 'trail');
+    way.forEach(function (w, i) {
+      if (i) { add(n, el('span', 'muted', ' › ')); }
+      const name = short(w[1], 48);
+      add(n, i === way.length - 1 ? el('b', '', name) : i === way.length - 2 ? hint(link(w[0], name), 'x') : link(w[0], name));
+    });
+    return n;
+  }
+
+  // foldKey is z: it opens or closes what the reader is at.
+  function foldKey() {
+    const a = document.activeElement, at = here();
+    if (inDetail()) {
+      const sec = a.closest('#detail .section'), b = sec ? sec.previousElementSibling.querySelector('button') : a.closest('.fold');
+      if (b) { b.focus(); b.click(); return; }
+    }
+    if (lister) { lister.fold(cursor().at); return; }
+    if (at[0] === 'conv') { foldAtStep(convByID(at[1]), Number(at[3])); return; }
+    if (at[0] === 'mesh') {
+      const s = at[1] === 'svc' ? arr(M.services)[Number(at[2])] : null, g = at[1] === 'group' ? at[2] : s ? groupOf(s.name) : '';
+      if (at[1] === 'rest') { drawMore(); } else if (g) { toggleGroup(g); }
+      return;
+    }
+    const sec = a.closest('.section'), b = sec && sec.previousElementSibling.querySelector('button');
+    if (b) { b.click(); b.focus(); }
+  }
+
+  // foldAll is Z: it closes everything, or opens it when nothing is open.
+  function foldAll() {
+    const at = here();
+    if (lister) { lister.foldAll(); return; }
+    if (at[0] === 'conv') { foldSteps(convByID(at[1])); return; }
+    if (mesh.open.size) { mesh.open.clear(); } else { names.forEach(function (n) { const g = groupOf(n.name); if (g) { mesh.open.add(g); } }); }
+    redrawMesh([]);
+  }
+
+  // ---- time --------------------------------------------------------
+
+  const BARS = 80;
+
+  // span is the time the conversations' timeline shows, in ms: the
+  // filter's when from and to are full instants, else all of them.
+  function span() {
+    const a = Date.parse(filter.from), b = Date.parse(filter.to);
+    if (filter.from.length > 12 && filter.to.length > 12 && b > a) { return { from: a, to: b, all: false }; }
+    let lo = Infinity, hi = -Infinity;
+    arr(M.conversations).forEach(function (c) { const t = Date.parse(c.start); lo = Math.min(lo, t); hi = Math.max(hi, t); });
+    return { from: lo, to: hi + 1, all: true };
+  }
+
+  // timeline draws when the conversations started; a click on a bar goes
+  // into its time, which the bars then divide anew.
+  function timeline() {
+    const s = span(), step = (s.to - s.from) / BARS;
+    if (arr(M.conversations).length < 2 || !(step > 0)) { return null; }
+    const counts = new Array(BARS).fill(0);
+    arr(M.conversations).forEach(function (c) {
+      const k = Math.floor((Date.parse(c.start) - s.from) / step);
+      if (k >= 0 && k < BARS) { counts[k]++; }
+    });
+    const most = Math.max.apply(null, counts.concat(1)), n = svg('svg', { viewBox: '0 0 ' + BARS * 10 + ' 44', preserveAspectRatio: 'none' }, 'timeline');
+    counts.forEach(function (c, k) {
+      const g = svg('g', {}, c ? 'bar' : 'bar none'), h = c ? 4 + 36 * Math.sqrt(c / most) : 1;
+      g.appendChild(svg('rect', { x: k * 10, y: 0, width: 10, height: 44 }, 'hit'));
+      g.appendChild(svg('rect', { x: k * 10 + 1, y: 42 - h, width: 8, height: h, rx: 1 }));
+      const t = svg('title', {}); t.textContent = c + ' from ' + iso(s.from + k * step); g.appendChild(t);
+      if (c && step >= 1) { g.addEventListener('click', function () { setTime(s.from + k * step, s.from + (k + 1) * step); }); }
+      n.appendChild(g);
+    });
+    const bar = el('div', 'toolbar');
+    add(bar, [button('earlier', function () { shiftTime(-1); }, '['), button('later', function () { shiftTime(1); }, ']'),
+      button('closer', function () { zoomTime(0.25); }, '}'), button('wider', function () { zoomTime(4); }, '{'),
+      s.all ? null : button('all times', function () { setTime(NaN, NaN); }, 'a'),
+      el('span', 'muted', iso(s.from) + ' – ' + iso(s.to))]);
+    return el('div', 'times', [n, bar]);
+  }
+
+  function iso(ms) { return new Date(ms).toISOString(); }
+
+  function setTime(from, to) {
+    filter.from = from < to ? iso(Math.floor(from)) : '';
+    filter.to = from < to ? iso(Math.max(Math.floor(from) + 1, Math.ceil(to))) : '';
+    fields.from.value = filter.from; fields.to.value = filter.to;
+    filterChanged(); render();
+    const n = document.querySelector('#view .timeline');
+    if (n) { zoomScreen(n, 1); }
+  }
+
+  // shiftTime moves the time on by its own length; of the whole run it
+  // takes the last tenth, or the first.
+  function shiftTime(by) {
+    const s = span(), w = s.all ? (s.to - s.from) / 10 : s.to - s.from;
+    if (s.all) { if (by < 0) { setTime(s.to - w, s.to); } else { setTime(s.from, s.from + w); } return; }
+    setTime(s.from + by * w, s.to + by * w);
+  }
+
+  // zoomTime narrows or widens it around its middle, up to the run's.
+  function zoomTime(f) {
+    const s = span(), mid = (s.from + s.to) / 2, w = (s.to - s.from) * f;
+    if (s.all && f > 1) { return; }
+    const saved = [filter.from, filter.to];
+    filter.from = ''; filter.to = '';
+    const whole = span();
+    filter.from = saved[0]; filter.to = saved[1];
+    if (w >= whole.to - whole.from) { setTime(NaN, NaN); } else if (w >= 2) { setTime(mid - w / 2, mid + w / 2); }
+  }
+
   // ---- keys --------------------------------------------------------
 
   // The keys are the terminal UI's (internal/tui/keys.go, decision #84)
@@ -989,8 +1960,12 @@
       [['ctrl+d', 'ctrl+u'], PAGE + ' down, up (in the details: scroll)'],
       [['l', 'enter'], 'open the row; go into the details; follow a link'], [['h', 'esc'], 'back to where you came from'],
       [['w'], 'switch between the view and its details'], [['↓', '↑', '→', '←'], 'the same as j k l h']]],
+    ['Go in, go out', [[['e'], 'go into what is selected: a service, a neighbour, a process'], [['x'], 'one level up'],
+      [['z'], 'open or close: a group, a call, a section'], [['Z'], 'open or close all of them'],
+      [['b'], 'group by name, host, or not at all']]],
     ['Filter', [[['/'], 'service, thread, pid, path, method, frame'], [['o'], 'host'], [['f', 't'], 'from, to (time)'],
       [['n', 'N'], 'next, previous match'], [['enter'], 'in a field: keep it'], [['esc'], 'in a field: clear it']]],
+    ['Time (conversations)', [[['[', ']'], 'earlier, later'], [['}', '{'], 'closer, wider'], [['a'], 'all times']]],
     ['Drawing', [[['+', '-'], 'zoom in, out'], [['0'], 'fit'], [['shift+arrows'], 'pan']]],
     ['Conversation', [[['v'], 'static SVG'], [['y'], 'copy the step’s query command'],
       [['Y'], 'copy the command for every call of a run']]],
@@ -1066,8 +2041,11 @@
     } else if (onCanvas()) {
       ks = [[['j', 'k'], here()[0] === 'conv' ? 'next, previous step' : 'next, previous service or edge'],
         [['l'], 'into the details'], [['h'], 'back']];
+      if (document.querySelector('#detail [data-key="e"]')) { ks.push([['e'], 'go into it']); }
+      if (here()[0] === 'conv' || (here()[0] !== 'svc' && groupedBy() !== 'off')) { ks.push([['z', 'Z'], 'open or close it, all']); }
     } else {
       ks = [[['j', 'k'], 'next, previous row'], [['l'], 'open'], [['h'], 'back']];
+      if (lister && lister.grouped()) { ks.push([['z', 'Z'], 'open or close the group, all']); }
     }
     if (filter.text && !(a && a.tagName === 'INPUT')) { ks.push([['n', 'N'], 'next, previous match']); }
     ks.push([['/'], 'filter'], [['?'], 'all keys']);
@@ -1106,19 +2084,31 @@
   function canvasItems() {
     const at = here();
     if (at[0] === 'conv') {
-      const c = convByID(at[1]);
+      const c = convByID(at[1]), folds = foldsOf(c || {}), seen = new Set(c ? openSteps(c, folds, Number(at[3])) : []);
       return arr(c && c.steps).map(function (s, n) {
-        return { to: ['conv', c.id, 'step', n + 1], match: hit([stepWords(s)]) };
+        return { to: ['conv', c.id, 'step', n + 1], match: hit([stepWords(s)]), hidden: !seen.has(n) };
       });
     }
-    const pos = meshLayout().pos, svcs = arr(M.services);
-    const order = svcs.map(function (s, i) { return i; }).sort(function (a, b) {
-      const p = pos[svcs[a].name], q = pos[svcs[b].name];
+    if (at[0] === 'svc') {
+      const i = Number(at[1]), s = arr(M.services)[i];
+      if (!s) { return []; }
+      const nb = neighbours(i), edge = function (end) {
+        return function (k) { return { to: ['svc', i, 'edge', k], match: lit(arr(M.edges)[k][end]) }; };
+      };
+      return nb.ins.slice(0, around.n).map(edge('from')).concat(procsOf(s.name).slice(0, INSIDE).map(function (p) {
+        return { to: ['svc', i, 'proc', p], match: procShown(arr(M.processes)[p]) };
+      }), nb.outs.slice(0, around.n).map(edge('to')));
+    }
+    const lay = mesh.was || drawn(null), sel = meshSel(at);
+    const order = lay.boxes.filter(boxRoute).sort(function (a, b) {
+      const p = lay.pos.get(a.key), q = lay.pos.get(b.key);
       return p.x - q.x || p.y - q.y;
     });
-    return order.map(function (i) { return { to: ['mesh', 'svc', i], match: serviceShown(svcs[i]) }; }).concat(
-      arr(M.edges).map(function (e, i) { return { to: ['mesh', 'edge', i], match: edgeShown(e) }; }),
-      arr(M.routes).map(function (r, i) { return { to: ['mesh', 'route', i], match: routeShown(r) }; }));
+    return order.map(function (b) { return { to: boxRoute(b), match: b.match > 0, box: b }; }).concat(
+      lay.links.map(function (l) {
+        return { to: linkRoute(l), match: l.edges.some(function (i) { return edgeShown(arr(M.edges)[i]); }), line: l };
+      }),
+      routesDrawn(sel).map(function (i) { return { to: ['mesh', 'route', i], match: routeShown(arr(M.routes)[i]) }; }));
   }
 
   // moveCanvas selects the item d further on. Items the mesh dims are
@@ -1126,17 +2116,22 @@
   // (matches) pass over some.
   function moveCanvas(d, matches) {
     const all = canvasItems(), at = route(here());
-    let i = all.findIndex(function (it) { return route(it.to) === at; });
+    // A service in a closed group is where the group is, and an edge
+    // where its line is.
+    const sel = here()[0] === 'mesh' ? meshSel(here()) : null;
+    let i = all.findIndex(function (it) {
+      return route(it.to) === at || (it.box && boxSelected(it.box, sel)) || (it.line && linkSelected(it.line, sel));
+    });
     const some = all.filter(function (it, k) {
-      const keep = it.match || (!matches && it.to[0] === 'conv');
+      const keep = matches ? it.match : it.to[0] === 'conv' ? !it.hidden : it.match;
       return keep || k === i;
     });
     i = i < 0 ? -1 : some.indexOf(all[i]);
     const j = step(i, d, some.length, matches);
     if (j < 0 || j === i) { return; }
     goTo(some[j].to);
-    const sel = document.querySelector('#view .sel');
-    if (sel) { const b = sel.getBBox(); lastView.pz.reveal(b.x + b.width / 2, b.y + b.height / 2); }
+    const node = document.querySelector('#view .sel');
+    if (node) { const b = node.getBBox(); lastView.pz.reveal(b.x + b.width / 2, b.y + b.height / 2); }
   }
 
   // step is the index d on from i among n, cut to the ends or, for the
@@ -1151,15 +2146,19 @@
   // rows are what j and k walk on a screen of tables and lists.
   function rows() {
     return Array.from(document.querySelectorAll('#view tr, #view li')).filter(function (r) {
-      return !r.querySelector('th') && !r.closest('.kv');
+      return !r.querySelector('th') && !r.closest('.kv') && r.offsetParent !== null;
     });
   }
 
-  function rowIndex(rs) {
-    const r = document.activeElement.closest('#view tr, #view li');
-    if (r) { return rs.indexOf(r); }
-    const i = rowAt[location.hash];
-    return i === undefined ? -1 : Math.min(i, rs.length - 1);
+  // cursor is what j and k have to know of the rows: how many, which one
+  // the cursor is on (-1: none), and how to get at one. A big list has
+  // only some of its rows in the page.
+  function cursor() {
+    const f = document.activeElement.closest('#view tr, #view li'), rs = lister ? null : rows();
+    const n = lister ? lister.size() : rs.length, last = rowAt[location.hash];
+    const at = !f ? -1 : !lister ? rs.indexOf(f) : f.dataset.pos === undefined ? -1 : Number(f.dataset.pos);
+    return { n: n, at: at >= 0 || last === undefined ? at : Math.min(last, n - 1),
+      row: function (i) { return lister ? lister.reveal(i) : rs[i]; } };
   }
 
   function focusRow(r, first) {
@@ -1170,14 +2169,14 @@
   }
 
   function moveRow(d, around) {
-    const rs = rows(), i = step(rowIndex(rs), d, rs.length, around);
-    if (i >= 0) { focusRow(rs[i], i === 0); }
+    const c = cursor(), i = step(c.at, d, c.n, around), r = i >= 0 ? c.row(i) : null;
+    if (r) { focusRow(r, i === 0); }
   }
 
   // moveDetail moves among the panel's links and buttons, or scrolls a
   // panel that has none.
   function moveDetail(d) {
-    const ls = Array.from(document.querySelectorAll('#detail a, #detail button'));
+    const ls = Array.from(document.querySelectorAll('#detail a, #detail button')).filter(function (n) { return n.offsetParent !== null; });
     if (!ls.length) { scrollDetail(Math.max(-1, Math.min(1, d)) * 60); return; }
     ls[step(ls.indexOf(document.activeElement), d, ls.length)].focus();
   }
@@ -1218,7 +2217,7 @@
     const a = document.activeElement;
     if (inDetail()) { if (a.matches('a, button')) { a.click(); } return; }
     if (!onCanvas()) {
-      const rs = rows(), r = rs[rowIndex(rs)], l = r && r.querySelector('a');
+      const c = cursor(), r = c.at >= 0 ? c.row(c.at) : null, l = r && r.querySelector('a, button');
       if (l) { l.click(); }
       return;
     }
@@ -1234,15 +2233,15 @@
     if (inDetail()) { leaveDetail(); return; }
     syncURL();
     if (depth > 0) { history.back(); return; }
-    const at = here(), up = { conv: 'convs', thread: 'threads', proc: 'procs' }[at[0]] || (at[1] ? 'mesh' : '');
+    const at = here(), up = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh' }[at[0]] || (at[1] ? 'mesh' : '');
     if (up) { goTo([up], true); placeCursor(); }
   }
 
   // placeCursor puts the cursor on the row it was on, or the first.
   function placeCursor() {
     if (onCanvas()) { return; }
-    const rs = rows();
-    if (rs.length) { const i = Math.max(0, rowIndex(rs)); focusRow(rs[i], i === 0); }
+    const c = cursor(), i = Math.max(0, c.at), r = c.n ? c.row(i) : null;
+    if (r) { focusRow(r, i === 0); }
   }
 
   const PAN = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] };
@@ -1252,7 +2251,7 @@
     j: function () { move(1); }, k: function () { move(-1); },
     g: function () { move(-Infinity); }, G: function () { move(Infinity); },
     n: function () { match(1); }, N: function () { match(-1); },
-    l: open, h: goBack,
+    l: open, h: goBack, z: foldKey,
     w: function () { if (inDetail()) { leaveDetail(); } else { enterDetail(); } },
     PageDown: function () { page(1); }, PageUp: function () { page(-1); },
   };
@@ -1323,11 +2322,18 @@
     document.addEventListener('click', syncURL, true);
     document.addEventListener('focusin', function (ev) {
       const r = ev.target.closest('#view tr, #view li');
-      if (r) { rowAt[location.hash] = rows().indexOf(r); }
+      if (r) { rowAt[location.hash] = cursor().at; }
       keyBar();
     });
     document.addEventListener('focusout', function (ev) { if (!ev.relatedTarget) { keyBar(); } });
     window.addEventListener('hashchange', onHash);
+    // Whatever scrolls, a big list draws the rows that come near.
+    let due = 0;
+    const near = function () {
+      if (lister && !due) { due = requestAnimationFrame(function () { due = 0; if (lister) { lister.draw(); } }); }
+    };
+    document.addEventListener('scroll', near, { capture: true, passive: true });
+    window.addEventListener('resize', near);
   }
 
   // ---- routing -----------------------------------------------------
@@ -1345,33 +2351,62 @@
   function render() {
     syncURL();
     const parts = parse(location.hash);
-    if (parts[0] === 'selftest') { selftest(); return; }
+    if (parts[0] === 'selftest') { if (parts[1] === 'scale') { scaletest(); } else { selftest(); } return; }
     show(parts);
     keyBar();
   }
+
+  // shown is the screen on the page: its route, without what is selected
+  // in it, and how deep it is.
+  let shown = { screen: '', depth: 0 };
 
   // show renders one route into the view and the detail panel: the panel
   // first, since an empty one takes no room and a drawing is fitted to
   // the room it gets.
   function show(parts) {
     const view = document.getElementById('view'), d = document.getElementById('detail');
+    if (lister) { lister.stop(); lister = null; }
+    clearTimeout(waiting);
+    store.missed();
+    const top = ['mesh', 'svc', 'convs', 'conv', 'threads', 'thread', 'procs', 'proc', 'health'].indexOf(parts[0]) >= 0 ? parts[0] : 'mesh';
+    const at = top === parts[0] ? parts : ['mesh'];
+    const screen = top + '/' + (['svc', 'conv', 'thread', 'proc'].indexOf(top) >= 0 ? at[1] : '');
+    const way = trail(at), deep = (screen.slice(-1) === '/' ? 1 : way.length);
+    fresh = screen !== shown.screen;
     view.replaceChildren(); d.replaceChildren();
-    const top = ['mesh', 'convs', 'conv', 'threads', 'thread', 'procs', 'proc', 'health'].indexOf(parts[0]) >= 0 ? parts[0] : 'mesh';
     markTab(top);
-    const n = Number(parts[2]);
+    if (way.length > 1) { view.appendChild(trailBar(way)); }
+    const n = Number(at[2]);
     switch (top) {
-      case 'mesh': meshDetail(d, parts[1], n); renderMesh(view, parts[1] ? { kind: parts[1], i: n } : null); break;
-      case 'convs': add(d, el('p', 'muted', 'pick a conversation')); renderConvs(view); break;
-      case 'conv': stepDetail(d, parts[1], Number(parts[3])); renderSequence(view, parts[1], Number(parts[3])); break;
+      case 'mesh': meshDetail(d, at[1], n, at); renderMesh(view, meshSel(at)); break;
+      case 'svc': serviceScreenDetail(d, Number(at[1]), at[2], Number(at[3])); renderService(view, Number(at[1]), at[2], Number(at[3])); break;
+      case 'convs': renderConvs(view); break;
+      case 'conv': stepDetail(d, at[1], Number(at[3])); renderSequence(view, at[1], Number(at[3])); break;
       case 'threads': renderThreads(view); break;
-      case 'thread': renderThread(view, Number(parts[1])); break;
+      case 'thread': renderThread(view, Number(at[1])); break;
       case 'procs': renderProcs(view); break;
-      case 'proc': renderProc(view, Number(parts[1])); break;
+      case 'proc': renderProc(view, Number(at[1])); break;
       default: renderHealth(view);
     }
+    foldable(d);
+    if (top === 'proc' || top === 'health') { foldable(view); }
+    if (fresh) { zoomScreen(view, deep - shown.depth); }
+    shown = { screen: screen, depth: deep };
+    // Something on it is still coming in: once more in a moment. A big
+    // list waits by itself.
+    if (store.missed() && !lister) { waiting = setTimeout(function () { show(here()); keyBar(); }, 100); }
   }
+  let waiting = 0;
 
-  function meshDetail(d, kind, i) {
+  function meshDetail(d, kind, i, parts) {
+    if (kind === 'group') { groupDetail(d, parts[2]); return; }
+    if (kind === 'rest') { restDetail(d); return; }
+    if (kind === 'bundle') { bundleDetail(d, parts[2], parts[3]); return; }
+    if (kind === 'svc' && arr(M.services)[i]) {
+      const g = groupOf(arr(M.services)[i].name);
+      add(d, [button('go into it', function () { location.hash = route(['svc', i]); }, 'e'),
+        mesh.open.has(g) ? button('close ' + short(g, 18), function () { toggleGroup(g); }, 'z') : null]);
+    }
     if (kind === 'svc') { serviceDetail(d, i); return; }
     if (kind === 'edge') { edgeDetail(d, i); return; }
     if (kind === 'route') { routeDetail(d, i); return; }
@@ -1383,7 +2418,7 @@
   }
 
   function markTab(top) {
-    const on = { conv: 'convs', thread: 'threads', proc: 'procs' }[top] || top;
+    const on = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh' }[top] || top;
     for (const a of document.querySelectorAll('#tabs a')) { a.className = a.dataset.tab === on ? 'on' : ''; }
   }
 
@@ -1409,6 +2444,14 @@
       // A windowed build's window (task hk4); a full build has none.
       r.window ? el('span', '', 'window ' + r.window) : null,
       M.broken ? el('span', 'warn', 'MODEL UNREADABLE: ' + M.broken) : null]);
+    const load = el('span', 'load');
+    const tick = function () {
+      const p = store.progress();
+      load.textContent = 'loading ' + Math.floor(p * 100) + '%';
+      if (p < 1) { setTimeout(tick, 100); } else { load.remove(); }
+    };
+    add(document.getElementById('run'), load);
+    tick();
     const nav = document.getElementById('tabs');
     tabs.forEach(function (t, i) {
       const a = link([t[0]], t[1]); a.dataset.tab = t[0]; nav.appendChild(hint(a, String(i + 1)));
@@ -1421,8 +2464,10 @@
   // ones that threw: what the headless-browser check reads
   // (internal/site browser_test.go), and a quick check by hand.
   function selftest() {
+    if (store.progress() < 1) { setTimeout(selftest, 50); return; }
+    patient = true;
     const routes = [['mesh'], ['convs'], ['threads'], ['procs'], ['health']];
-    arr(M.services).forEach(function (s, i) { routes.push(['mesh', 'svc', i]); });
+    arr(M.services).forEach(function (s, i) { routes.push(['mesh', 'svc', i], ['svc', i]); });
     arr(M.edges).forEach(function (e, i) { routes.push(['mesh', 'edge', i]); });
     arr(M.routes).forEach(function (r, i) { routes.push(['mesh', 'route', i]); });
     arr((M.health || {}).route_flags).forEach(function (f, i) { routes.push(['mesh', 'flag', i]); });
@@ -1435,7 +2480,8 @@
     // Deep links past the lists, or not numbers at all (a pasted or
     // forged hash), must land on their "no such …" guard, not throw or
     // index a prototype.
-    const guarded = [['mesh', 'route', 999], ['mesh', 'flag', -1], ['mesh', 'route', '__proto__']];
+    const guarded = [['mesh', 'route', 999], ['mesh', 'flag', -1], ['mesh', 'route', '__proto__'], ['mesh', 'group', 'none*'],
+      ['mesh', 'bundle', 'g:a', '__proto__']];
     const failed = [];
     for (const r of routes.concat(guarded)) {
       try { show(r.map(String)); } catch (e) { failed.push(r.join('/') + ': ' + e); }
@@ -1463,6 +2509,47 @@
     const out = el('pre', '', failed.length ? 'selftest: FAILED\n' + failed.join('\n') : 'selftest: ok ' + routes.length + ' routes');
     out.id = 'selftest';
     document.getElementById('view').replaceChildren(out, shownByHost);
+  }
+
+  // scaletest is the selftest for a large run (#/selftest/scale): no
+  // screen may put more on the page than MOST elements, whatever is
+  // opened, and what is not on it must still be found.
+  function scaletest() {
+    if (store.progress() < 1) { setTimeout(scaletest, 50); return; }
+    patient = true;
+    const MOST = 6000, failed = [];
+    const look = function (what) {
+      const n = document.querySelectorAll('*').length;
+      if (n > MOST) { failed.push(what + ': ' + n + ' elements'); }
+    };
+    const want = function (ok, what) { if (!ok) { failed.push(what); } };
+    for (const tab of tabs) { goTo([tab[0]], true); look(tab[0]); foldAll(); look(tab[0] + ', all open'); foldAll(); }
+    goTo(['mesh'], true);
+    const n = mesh.was.boxes.length, group = mesh.was.boxes.find(function (b) { return b.kind === 'group'; });
+    want(n <= layout.LIMIT + 1, 'mesh: ' + n + ' boxes');
+    want(!!group, 'mesh: no groups');
+    if (group) {
+      toggleGroup(group.name); look('open group');
+      want(mesh.was.boxes.some(function (b) { return b.name === group.members[0]; }), 'an open group does not show its members');
+      toggleGroup(group.name);
+    }
+    drawMore(); look('more boxes');
+    want(mesh.was.boxes.length > n, 'no more boxes drawn');
+    const last = arr(M.threads).length - 1;
+    goTo(['threads'], true);
+    listState.threads.by = false; render(); goTo(['threads'], true);
+    const row = lister.reveal(last);
+    want(lister.size() === last + 1 && row && row.querySelector('a').getAttribute('href') === route(['thread', last]), 'the last thread is not in reach');
+    look('threads, the last');
+    // A text that is only inside the parts.
+    filter.text = 'Handler3.java'; filterChanged(); goTo(['convs'], true);
+    want(lister.size() >= arr(M.conversations).length, 'a frame in every conversation is found in ' + lister.size());
+    filter.text = ''; filterChanged();
+    want(store.held() <= 24, store.held() + ' parts held');
+    const out = el('pre', '', failed.length ? 'scaletest: FAILED\n' + failed.join('\n') : 'scaletest: ok');
+    out.id = 'selftest';
+    goTo(['health'], true);
+    document.getElementById('view').replaceChildren(out);
   }
 
   // checkKeys looks at the keys: no screen may show one key on two
@@ -1500,16 +2587,16 @@
     const box = el('ul');
     box.id = 'hostfilter';
     arr(M.run && M.run.hosts).forEach(function (h, i) {
-      filter.host = h;
+      filter.host = h; filterChanged();
       const s = shownOnHost();
       add(box, el('li', '', 'host ' + i + ': convs ' + s.convs + '; threads ' + s.threads + '; services ' + s.services));
     });
-    filter.host = '\u0000no such host';
+    filter.host = '\u0000no such host'; filterChanged();
     const none = shownOnHost();
     if (none.convs || none.threads || none.services) {
       failed.push('filter host not in the run shows: ' + JSON.stringify(none));
     }
-    filter.host = saved;
+    filter.host = saved; filterChanged();
     return box;
   }
 

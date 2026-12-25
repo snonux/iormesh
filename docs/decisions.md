@@ -35,6 +35,8 @@ then open only the part you need.
   - [Using the controller](decisions/decided/controller-use.md) — #80,
     #81, #82, #83, #84, #87, #88, #89.
   - [Sampling](decisions/decided/sampling.md) — #86.
+  - [The local site on a large
+    run](decisions/decided/site-scale.md) — #90.
   - [Code in languages other than
     Java](decisions/decided/code-stacks.md) — #91.
   - [Runtime control, explorer and the Java
@@ -77,7 +79,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #90.
+next free number is #92.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -251,5 +253,8 @@ next free number is #90.
   command](decisions/decided/controller-use.md) — decided
 - **#89** [The terminal UI runs every
   command](decisions/decided/controller-use.md) — decided
+- **#90** [The local site draws a bounded part of a run, and its
+  conversations are a sample of the whole
+  run](decisions/decided/site-scale.md) — decided
 - **#91** [Native stacks show the code of Go, Rust, C, C++, Python,
   Ruby and Bash programs](decisions/decided/code-stacks.md) — decided

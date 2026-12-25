@@ -129,8 +129,9 @@ type Recorder struct {
 	// Set by Plan.
 	tl     federate.Timeline
 	links  links
-	kept   []int // the conversations' roots, newest first
-	more   int   // roots past MaxConversations
+	kept   []int          // the conversations' roots, newest first
+	sample map[int]string // of them the older ones, and why each is kept
+	more   int            // roots not kept
 	wanted map[threadKey][]int
 	procs  map[procKey]bool
 	// Set by File.
@@ -216,7 +217,7 @@ func (r *Recorder) origin(o Origin) int {
 }
 
 // Plan trims the records, links them and picks the conversations: the
-// MaxConversations newest roots. bounds are the merge's clock bounds
+// MaxConversations newest roots and a sample of the older. bounds are the merge's clock bounds
 // (Result.Clocks): the Timeline orders instants across hosts by them.
 func (r *Recorder) Plan(bounds []federate.ClockBound) {
 	r.trim()
@@ -228,11 +229,9 @@ func (r *Recorder) Plan(bounds []federate.ClockBound) {
 	slices.SortFunc(roots, func(a, b int) int {
 		return cmp.Or(cmp.Compare(r.reqs[b].start, r.reqs[a].start), cmp.Compare(a, b))
 	})
-	if len(roots) > MaxConversations {
-		r.more = len(roots) - MaxConversations
-		roots = roots[:MaxConversations]
-	}
-	r.kept = roots
+	r.kept, r.sample = r.pick(roots)
+	r.more = len(roots) - len(r.kept)
+	roots = r.kept
 	r.wanted, r.procs = map[threadKey][]int{}, map[procKey]bool{}
 	for _, root := range roots {
 		r.links.walk(root, func(i int) {

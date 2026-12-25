@@ -13,7 +13,7 @@ A folder of static files, written at the end of every `build`
   20261118T120731Z-3f9c0a1b2c4d/
     index.html          # the explorer: CSS, script and model inline
     graph.svg           # deterministic overview (also standalone)
-    sequence/<ID>.svg   # deterministic sequence diagrams
+    sequence/<ID>.svg   # deterministic sequence diagrams (newest 100)
 ```
 
 Design decisions:
@@ -26,9 +26,8 @@ Design decisions:
   stylesheet and the script inline, the model as an inert
   `<script type="application/json">` block the script reads with
   `textContent` and `JSON.parse`. The earlier sketch's
-  `data/*.js` chunks loaded on demand were dropped: the model is
-  capped (100 conversations, 200 steps each, 12 frames a step),
-  so it parses in one go.
+  `data/*.js` chunks loaded on demand were dropped; the page has
+  its chunks inside ([Large runs](#large-runs)).
 - **No dependencies, no network.** Hand-written JavaScript and
   CSS (`internal/site/assets`), embedded in the `iormeshctl`
   binary with `go:embed`; no CDN, no build step, no npm, nothing
@@ -62,8 +61,8 @@ Design decisions:
   no opener — over SSH, a browser-less host — the path is the
   answer.
 - **Deep links.** The URL hash holds the view
-  (`#/conv/0042/step/7`, `#/mesh/edge/3`, `#/thread/5`,
-  `#/proc/2`, `#/health`), so a link to a specific step can be
+  (`#/conv/0042/step/7`, `#/mesh/edge/3`, `#/svc/4`,
+  `#/thread/5`, `#/proc/2`, `#/health`), so a link to a specific step can be
   pasted to a colleague who has the same folder. The filter is
   not in the hash.
 
@@ -72,7 +71,8 @@ Screens:
 1. **Mesh** — the service graph: services as nodes, edges
    weighted by request count, TLS marked, unresolved edges
    dashed and ending in a host:port stub. Pan, zoom, click.
-   A toggle drops one level down to hosts and processes.
+   Going into a service shows it alone: its callers, its
+   processes and what it calls.
 2. **Edge panel** — click an edge: connections, requests,
    bytes, latency, top HTTP paths, and its conversations.
 3. **Sequence** — one conversation as a sequence diagram:
@@ -95,6 +95,56 @@ exports milestones.md M5 already requires; the interactive screens draw
 the same model with the same layout rules, so a screenshot and
 the export match.
 
+### Going in and out
+
+A click selects, a click on what is selected goes into it (`e`),
+and the trail above a screen leads back out (`x`). The levels are
+group → service → process, and conversation → step. The way back
+finds the drawing's zoom and the list's place as they were left.
+
+What can be closed, `z` opens and closes, and `Z` all of it:
+
+| Where | What closes |
+|-------|-------------|
+| mesh | a group of services |
+| conversation | a call, over the steps up to its answer; a run of three or more file steps. A conversation of more than 60 steps opens with its file runs closed. |
+| lists | a group of rows (conversations by request, threads by service, processes by host); `b` turns grouping off |
+| details, process and health screens | a section |
+
+Above the conversations, a timeline shows when they started. A click
+on a bar goes into its time; `[` `]` move on, `}` `{` narrow and
+widen, `a` shows all again. It sets the filter's from and to.
+
+### Large runs
+
+What the page holds and draws does not grow with the run
+(decision #90):
+
+- **The model comes in parts** (`internal/site/parts.go`,
+  `assets/store.js`). The first block is the model without the
+  steps of its conversations, the entries of its threads and the
+  insides of its processes. Those follow the script in blocks of
+  about 256 KiB, each parsed when something in it is shown or
+  searched; 24 stay parsed. The page works while they still
+  arrive, and the header says how far that is.
+- **The mesh is grouped** (`assets/layout.js`) when it has more than
+  40 services: by the first word of the name (`payment*`) or an
+  address's network, or by host (`b`). Of the boxes the 48 busiest
+  are drawn, and those the filter matches before them; one box
+  stands for the others and draws 48 more. The 150 busiest lines
+  are drawn. The screen says how many are not.
+- **Lists have only the rows near the window** in the page. The
+  filter tests rows in slices of 12 ms, so the page stays alive
+  while it reads the parts.
+- **Conversations are sampled**: the newest 100 are all there, and
+  up to 400 of the older ones, marked `failed`, `slow` or `spread`.
+  The tracer's own [sampling](../sampling.md) is another matter: it
+  thins the events before they are written.
+
+Measured with 4,000 services, 10,000 edges, 2,000 processes and 4,000
+threads, a page of 89 MB, in headless Chromium 0.2 s to the first
+drawing, under 5,000 elements on any screen.
+
 ### Keys of the site
 
 Everything a click does has a key (decision #87), the terminal UI's
@@ -116,6 +166,11 @@ the bottom names the keys that matter where the focus is, and `?`
 | `n` `N` | | next, previous one the filter kept, around the ends |
 | `+` `-` `0` | `=` | zoom in, out, fit |
 | `shift+arrows` | | pan |
+| `e` | | go into what is selected |
+| `x` | | one level up |
+| `z` `Z` | | open or close what the cursor is on, all |
+| `b` | | how the mesh or the list is grouped |
+| `[` `]` `}` `{` `a` | | conversations: earlier, later, closer, wider, all times |
 | `v` | | the conversation's static SVG |
 | `y` `Y` | | copy the step's `query` command, the one for every call of a folded run |
 

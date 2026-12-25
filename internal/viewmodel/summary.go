@@ -276,6 +276,9 @@ func conversationsLine(m Model) string {
 	}
 	line := fmt.Sprintf("%d conversations, %d steps (%d time-ordered, %d unordered)",
 		len(m.Conversations), steps, timed, unordered)
+	if n := sampledCount(m); n > 0 {
+		line += fmt.Sprintf("; %d of them a sample of the older ones", n)
+	}
 	if m.MoreConversations > 0 || m.Health.RequestsCut > 0 {
 		line += fmt.Sprintf("; truncated: %d older conversations, %d requests",
 			m.MoreConversations, m.Health.RequestsCut)

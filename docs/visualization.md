@@ -43,6 +43,8 @@ then open only the part you need.
 - [The local site, the terminal UI and plain text](visualization/renderers.md)
   — the three renderers.
   - [The local site](visualization/renderers.md#the-local-site)
+  - [Going in and out](visualization/renderers.md#going-in-and-out)
+  - [Large runs](visualization/renderers.md#large-runs)
     - [Keys of the site](visualization/renderers.md#keys-of-the-site)
   - [The terminal UI](visualization/renderers.md#the-terminal-ui)
   - [Plain text](visualization/renderers.md#plain-text)

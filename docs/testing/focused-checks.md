@@ -65,7 +65,9 @@ page renders every route in turn, and checks that no screen shows
 one key on two controls) and fails unless the DOM says
 `selftest: ok` and the browser logged no console message — an
 exception, or a CSP refusal, which is how a request or an
-injected script would show. It passed with Chrome 144 on
+injected script would show. A second one loads the site of a large
+generated model at `#/selftest/scale` and fails when a screen has more
+than 6,000 elements, or something not drawn cannot be found. The first passed with Chrome 144 on
 2026-11-20. Without Chrome, the same check by hand: build, run
 `iormeshctl open`, append `#/selftest` to the URL and see
 `selftest: ok N routes` with an empty console (Firefox included).
