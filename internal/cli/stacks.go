@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -23,6 +24,9 @@ const procRoot = "/proc"
 type stackOutput struct {
 	table *stacks.Table
 	w     *schema.StackWriter // nil without -out
+	// skips counts the syscalls without a stack because the ring buffer was
+	// filling up (bpf.Tracer.StackSkips).
+	skips func() (uint64, error)
 }
 
 // openStacks creates the table that fills cfg.out/stacks.ndjson (with
@@ -30,7 +34,7 @@ type stackOutput struct {
 // from tr's stack map, or, without -native-stacks, removes a stale
 // stacks.ndjson a previous run left in cfg.out: it would describe stack
 // ids no event of this trace carries.
-func openStacks(cfg runConfig, tr tracer, seg *segOutput) (*stackOutput, error) {
+func openStacks(cfg runConfig, tr tracer, seg *segOutput, log io.Writer) (*stackOutput, error) {
 	path := filepath.Join(cfg.out, StacksFile)
 	if !cfg.nativeStacks {
 		if cfg.out == "" {
@@ -52,7 +56,10 @@ func openStacks(cfg runConfig, tr tracer, seg *segOutput) (*stackOutput, error) 
 		}
 		o.w = schema.NewStackWriter(f)
 	}
-	o.table = stacks.NewTable(tr.StackTrace, procRoot, o.writer(seg))
+	o.table = stacks.NewTable(stacks.Config{Lookup: tr.StackTrace, ProcRoot: procRoot, Write: o.writer(seg),
+		To: tr, Warn: func(msg string) { _, _ = fmt.Fprintln(log, "iormesh: "+msg) }})
+	o.table.DescribeInterpreters()
+	o.skips = tr.StackSkips
 	return o, nil
 }
 
@@ -93,20 +100,26 @@ func (s *stackOutput) close() error {
 
 // summary is the stack part of the run's summary line: how many distinct
 // stacks the table holds, how many of them came inline because the stack
-// map refused them (bucket collisions), how many have only bare addresses
+// map refused them (bucket collisions), how many were read from an
+// interpreter (scripts), how many have only bare addresses
 // because their process was gone when the tracer went to read its
 // mappings (exited before read: stacks.Stats.Exited defines it, and what
 // it leaves out), and how many syscalls got no stack, split by why (a
-// collision whose inline walk failed too, a faulted walk, other), so a
+// collision whose inline walk failed too, a faulted walk, other, and those
+// not even tried because the ring buffer was filling up), so a
 // trace with missing or unsymbolized stacks says what went wrong.
 func (s *stackOutput) summary() string {
 	if s == nil {
 		return ""
 	}
 	st := s.table.Stats()
-	return fmt.Sprintf(", native stacks %d (inline %d, exited before read %d%s; uncaptured %d: collisions %d, faults %d, other %d)",
-		st.Stacks, st.Inline, st.Exited, exitedDetail(s.table.ExitedByPID()),
-		st.Uncaptured, st.Collisions, st.Faults, st.Other)
+	skipped := ""
+	if n, err := s.skips(); err == nil && n > 0 {
+		skipped = fmt.Sprintf(", skipped while busy %d", n)
+	}
+	return fmt.Sprintf(", native stacks %d (inline %d, scripts %d, exited before read %d%s; uncaptured %d: collisions %d, faults %d, other %d%s)",
+		st.Stacks, st.Inline, st.Scripts, st.Exited, exitedDetail(s.table.ExitedByPID()),
+		st.Uncaptured, st.Collisions, st.Faults, st.Other, skipped)
 }
 
 // exitedDetail says whose stacks the exited count holds, as

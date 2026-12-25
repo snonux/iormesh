@@ -317,7 +317,10 @@ func objectPrograms(t *testing.T) map[string]string {
 func TestEveryHandWrittenProgramIsAttached(t *testing.T) {
 	attached := map[string]bool{newtaskProg: true, newtaskNSProg: true,
 		javaMarkEnterProg: true, javaMarkExitProg: true, sockFinalProg: true,
-		seedListenProg: true, seedSockProg: true, userOpProg: true, activatePassProg: true}
+		seedListenProg: true, seedSockProg: true, userOpProg: true, activatePassProg: true, codeStackProg: true}
+	for _, name := range codeWalkers {
+		attached[name] = true
+	}
 	for _, p := range append(ProbesFor(tracepoints.AllFamilies()), dispatchers...) {
 		attached[p.Program] = true
 	}

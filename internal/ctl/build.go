@@ -320,7 +320,12 @@ func build(ctx context.Context, e env, f buildFlags) (buildOutput, error) {
 	if err != nil {
 		return buildOutput{}, err
 	}
-	in, rep, err := mergeAndImport(ctx, paths.db, sel.scope(), &sel.segs, methods, routes)
+	code, err := loadCode(ctx, &sel.segs)
+	if err != nil {
+		return buildOutput{}, err
+	}
+	col := report.NewCollector(methods).WithCode(code)
+	in, rep, err := mergeAndImport(ctx, paths.db, sel.scope(), &sel.segs, col, routes)
 	if err != nil {
 		return buildOutput{}, err
 	}
@@ -535,9 +540,8 @@ func checkedSegmentsIn(ctx context.Context, paths buildPaths, projects []string,
 // The rollup reads Observe's pass, through the merge's Dedup, so a process
 // two sessions traced counts once (decision #58).
 func mergeAndImport(ctx context.Context, dbPath string, scope servicedb.Filter, segs *federate.Segments,
-	methods map[string]map[uint64]schema.Method, routes *routemap.Table) (viewmodel.Input, report.Report, error) {
+	col *report.Collector, routes *routemap.Table) (viewmodel.Input, report.Report, error) {
 	tally := viewmodel.NewTally()
-	col := report.NewCollector(methods)
 	tallied := make([]federate.Source, len(segs.Sources))
 	for i, s := range segs.Sources {
 		tallied[i] = reportSegment{s, tally}

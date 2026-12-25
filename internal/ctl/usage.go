@@ -15,7 +15,7 @@ import (
 
 // usageSynopsis is the one-line synopsis of each subcommand.
 const usageSynopsis = `usage:
-  iormeshctl add -project NAME (-pattern GLOB | -listen-port N) [-java] [-home DIR] [-registry FILE]
+  iormeshctl add -project NAME (-pattern GLOB | -listen-port N) [-java] [-stacks] [-home DIR] [-registry FILE]
                  HOST [TRACER-FLAG...]
   iormeshctl rm [-project NAME] [-registry FILE] [-store DIR] [-force] [K8S] HOST|POD
   iormeshctl collect [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [K8S] [HOST|POD...]
@@ -74,6 +74,8 @@ deleted). The flags win over it. dist/ defaults to ./dist. add -home names
 the directory that holds everything of the tracer on that host (default
 /opt/iormesh); IORMESH_HOME does not change it. add -java turns on the
 Java agent: it adds the -spool and -agent a project needs, in that home.
+add -stacks records the function, file and line behind each call of Go,
+Rust, C, C++, Python, Ruby and Bash programs (it adds -native-stacks).
 open prints the newest site's
 path and opens it with xdg-open (open on macOS) when there is one.
 deploy only upgrades a tracer already installed on the host
@@ -159,7 +161,8 @@ no path but a path's last element says so on stderr. java.stack holds
 method ids; -frames ends each line with a Java stack in java_frames, its
 frames (class#method(file:line), innermost first) from the methods tables,
 an id they lack as method#ID; such a line is a schema event plus that one
-member.
+member. A line with a stack of another language ends in code_frames
+instead, function(file:line); -method matches those functions too.
 `
 
 // usagePods is the paragraph on Kubernetes targets (docs/milestones.md M7).

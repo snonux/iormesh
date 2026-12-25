@@ -118,13 +118,18 @@ func safeProcess(p Process) Process {
 	// Both are checked where they are read (schema, the container map);
 	// made safe here too so no renderer depends on that.
 	p.ContainerID, p.Container = s(p.ContainerID), s(p.Container)
+	p.Language, p.Code = s(p.Language), slices.Clone(p.Code)
+	for i := range p.Code {
+		p.Code[i].Name = s(p.Code[i].Name)
+	}
 	p.Threads = slices.Clone(p.Threads)
 	for i := range p.Threads {
 		p.Threads[i].Name = s(p.Threads[i].Name)
 	}
 	p.Files = slices.Clone(p.Files)
 	for i := range p.Files {
-		p.Files[i].Path, p.Files[i].Ops = s(p.Files[i].Path), safeAll(p.Files[i].Ops)
+		x := &p.Files[i]
+		x.Path, x.Ops, x.By = s(x.Path), safeAll(x.Ops), safeAll(x.By)
 	}
 	p.Sockets = slices.Clone(p.Sockets)
 	for i := range p.Sockets {

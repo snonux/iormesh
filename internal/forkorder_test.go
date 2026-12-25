@@ -173,7 +173,9 @@ func TestForkOrderObject(t *testing.T) {
 	// One delete is theirs: the current process's own follow_map entry,
 	// once it has activated a target word (decision #52), which changes no
 	// class, as target_map wins. The sampling's flush (sample.c, decision
-	// #86) deletes a dead process's sums, which are no class either.
+	// #86) deletes a dead process's sums, which are no class either, and
+	// the code stacks (codestack.c, decision #91) insert into two caches
+	// of their own: where an interpreter was loaded, and the code sent.
 	if err := subprogramWrites(f); err != nil {
 		t.Error(err)
 	}
@@ -195,9 +197,12 @@ func TestForkOrderObject(t *testing.T) {
 	}
 }
 
+// codeCaches are the maps the code stacks' subprograms fill.
+var codeCaches = map[string]bool{"lang_base_map": true, "lang_seen_map": true}
+
 // subprogramWrites returns an error for each insert in the object's
-// subprograms (.text), and for each delete there on another map than
-// follow_map and sample_sum_map. The map is the one loaded into r1 last before the call, as
+// subprograms (.text) on another map than codeCaches, and for each
+// delete there on another map than follow_map and sample_sum_map. The map is the one loaded into r1 last before the call, as
 // the instructions come: the subprograms are short and straight enough.
 func subprogramWrites(f *elf.File) error {
 	text, err := f.Section(".text").Data()
@@ -217,7 +222,8 @@ func subprogramWrites(f *elf.File) error {
 		case in[0] == bpfLdImm64 && in[1]&0x0f == 1:
 			r1 = refs[pc]
 		case in[0] == bpfCall && in[1]>>4 == 0:
-			if helper == helperUpdate || helper == helperDelete && r1 != "follow_map" && r1 != "sample_sum_map" {
+			if helper == helperUpdate && !codeCaches[r1] ||
+				helper == helperDelete && r1 != "follow_map" && r1 != "sample_sum_map" {
 				errs = append(errs, fmt.Errorf("subprogram instruction %d calls helper %d on %q, which forkOrder does "+
 					"not see", pc, helper, r1))
 			}

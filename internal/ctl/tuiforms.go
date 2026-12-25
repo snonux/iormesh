@@ -111,6 +111,8 @@ func setUpForms() []tui.Command {
 					Help: "Trace whichever process listens on this TCP port, instead of a pattern."},
 				tui.Field{Flag: "java", Label: "It is a Java program", Kind: tui.Bool,
 					Help: "Also records which Java code made each call."},
+				tui.Field{Flag: "stacks", Label: "Record its code", Kind: tui.Bool,
+					Help: "Also records which function and line made each call: Go, Rust, C, C++, Python, Ruby, Bash."},
 				tui.Field{Flag: "home", Label: "Directory on the host", Advanced: true, Default: "/opt/iormesh",
 					Help: "Where the tracer and its traces live on that host."},
 				tui.Field{Label: "Tracer flags", Kind: tui.Words, Advanced: true, Default: "none",

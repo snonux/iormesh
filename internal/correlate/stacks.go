@@ -16,20 +16,36 @@ type StackIDs interface {
 	// innermost first) because its stack map could not take it (struct
 	// stack_inline_event, internal/c/stack.c).
 	InlineID(pid uint32, inc uint64, ips []uint64, tag uint64) (id uint32, ok bool, err error)
+	// CodeID is ID for the other records of internal/c/codestack.c
+	// (decision #91): a stack copy (*types.StackCopyEvent), an
+	// interpreter's stack (*types.LangStackEvent, *types.BashStackEvent).
+	// A record that is no stack but tells the table something - a code
+	// object, its line table, a new executable - gives ok false.
+	CodeID(rec any, inc uint64) (id uint32, ok bool, err error)
 	// Forget says pid exec'd or exited: the table may drop its state.
 	Forget(pid uint32)
 }
 
-// stackRef is a stack record waiting for the enter it was sent ahead of
-// (internal/c/stack.c): the enter's time, and the trace stack id.
+// stackRef is a stack record waiting for the exit of the enter it was sent
+// behind (internal/c/codestack.c): the enter's time, and the trace stack id.
 type stackRef struct {
 	time uint64
 	id   uint32
 }
 
+// codeRecord is stackRecord for the records of the other walkers.
+func (c *Correlator) codeRecord(rec any, pid, tid uint32, at uint64) error {
+	if c.cfg.Stacks == nil {
+		return nil
+	}
+	c.advance(at)
+	id, ok, err := c.cfg.Stacks.CodeID(rec, c.proc(pid).inc)
+	return c.parkStack(tid, at, id, ok, err)
+}
+
 // stackRecord resolves a stack record's id and parks it on the thread
-// until the enter's exit makes the event (base, takeStack). The enter
-// record follows the stack record directly, so one slot per thread is
+// until the enter's exit makes the event (base, takeStack). The stack
+// record follows its enter directly, so one slot per thread is
 // enough; a stack whose enter was lost is replaced by the thread's next
 // one, or never matched, since the times differ.
 func (c *Correlator) stackRecord(r *types.StackEvent) error {

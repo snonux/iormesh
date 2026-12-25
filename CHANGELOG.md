@@ -46,6 +46,13 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   registered hosts and pods, projects and other known values; [how to
   turn it on](docs/guide/03-release.md#complete-commands-with-tab)
   (decision #88).
+- The code behind a call for programs in Go, Rust, C, C++, Python, Ruby
+  and Bash: function, file and line, without an agent or a restart.
+  `iormeshctl add -stacks` (`iormesh run -native-stacks`) turns it on.
+  `show processes`, `show report`, the local site and the terminal UI
+  name the functions that did the I/O, also of Java programs, and
+  `query -method` and `-frames` take and print them. [What each language
+  needs](docs/code-stacks.md) (decision #91).
 
 ### Changed
 

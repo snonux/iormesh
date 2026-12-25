@@ -1394,14 +1394,21 @@
       ['project', p.project], ['container', containerLabel(p)], ['app', p.app], ['service', p.service],
       ['serves', arr(p.serves).join(', ')],
       ['incarnation', String(p.pid_incarnation) + ' of ' + p.incarnations], ['events', String(p.events)],
-      ['java events', String(p.java_events)]])]);
+      ['java events', String(p.java_events)], ['language', p.language || ''],
+      ['events with code', p.code_events ? String(p.code_events) : '']])]);
+    if (arr(p.code).length) {
+      add(view, [el('h3', '', 'code behind the I/O'), table(['method or function', 'events', 'bytes'],
+        arr(p.code).map(function (c) { return { cells: [c.name, String(c.events), String(c.bytes)] }; })),
+      more(p.more_code, 'methods or functions')]);
+    }
     add(view, [el('h3', '', 'threads'), table(['name', 'tid', 'events', 'bytes', 'calls', 'carried (virtual threads)'],
       arr(p.threads).map(function (t) {
         return { cells: [t.name, String(t.tid), String(t.events), String(t.bytes), String(t.calls),
           t.carried || t.carried_calls ? t.carried + ' events, ' + t.carried_calls + ' calls' : ''] };
       })), more(p.more_threads, 'threads')]);
-    add(view, [el('h3', '', 'files'), table(['path', 'read', 'written', 'ops'], arr(p.files).map(function (f) {
-      return { cells: [f.path, String(f.read_bytes), String(f.write_bytes), arr(f.ops).join(', ') + (f.more_ops ? ' +' + f.more_ops : '')] };
+    add(view, [el('h3', '', 'files'), table(['path', 'read', 'written', 'ops', 'by'], arr(p.files).map(function (f) {
+      return { cells: [f.path, String(f.read_bytes), String(f.write_bytes), arr(f.ops).join(', ') + (f.more_ops ? ' +' + f.more_ops : ''),
+        arr(f.by).join(', ')] };
     })), more(p.more_files, 'files')]);
     add(view, [el('h3', '', 'sockets'), table(['conn', 'fd', 'role', 'local → remote', 'service', 'peer', 'sent', 'received', 'requests'],
       arr(p.sockets).map(socketRow)), more(p.more_sockets, 'sockets')]);

@@ -193,6 +193,32 @@ func CheckMethods(ctx context.Context, path string, want func(Meta) error) (Summ
 	return s, err
 }
 
+// ReadStacks streams a stacks table file (TableStacks) as ReadMethods
+// streams a methods table: each row is validated (schema.Stack.Validate)
+// before fn sees it. A table written before decision #91 has no lang and
+// code columns; its rows come without them.
+func ReadStacks(ctx context.Context, path string, want func(Meta) error,
+	fn func(*schema.Stack) error) (Meta, error) {
+	return readFile(ctx, path, TableStacks, want, newTableReader[schema.Stack], func(s *schema.Stack) error {
+		if err := s.Validate(); err != nil {
+			return &rowError{err}
+		}
+		return fn(s)
+	})
+}
+
+// CheckStacks reads a whole stacks table file and counts its rows, as
+// CheckMethods does.
+func CheckStacks(ctx context.Context, path string, want func(Meta) error) (Summary, error) {
+	var s Summary
+	m, err := ReadStacks(ctx, path, want, func(*schema.Stack) error {
+		s.Events++
+		return nil
+	})
+	s.Meta = m
+	return s, err
+}
+
 // CheckEvents reads a whole events file as ReadEvents does and
 // summarizes it: the footer, the one host id its events carry (a file
 // with events of two hosts, or with none, is an error — it cannot be

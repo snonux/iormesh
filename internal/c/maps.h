@@ -509,6 +509,125 @@ struct {
     __uint(value_size, IORMESH_STACK_DEPTH * sizeof(__u64));
 } stack_map SEC(".maps");
 
+// iormesh_exe_key names an executable. Its size tells an upgraded program
+// from the old one whose inode number it was given.
+struct iormesh_exe_key {
+    __u64 ino;
+    __u64 dev;
+    __u64 size;
+};
+
+// code_stack_pending is one CPU's note from an enter handler that sent an
+// enter to the program that sends the code behind it (codestack.c, decision
+// #91). Both run for the same syscall with preemption off, so one slot per
+// CPU is enough.
+struct iormesh_code_pending {
+    __u64 pid_tgid;
+    __u64 time;
+    __u32 pid;
+    __u32 tid;
+    __u32 armed;
+    __u32 reserved;
+    struct iormesh_exe_key exe; // set by handle_code_stack
+};
+
+struct {
+    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct iormesh_code_pending);
+} code_pending_map SEC(".maps");
+
+// struct iormesh_lang says how to read the code stack of the processes that
+// run one executable. Userspace finds it out from the ELF files (internal/
+// langs) and writes it as this array of words; the indexes are IORMESH_L_*
+// (codestack.c) and internal/langs' field order, held together by a test.
+#define IORMESH_LANG_WORDS 48
+struct iormesh_lang {
+    __u64 w[IORMESH_LANG_WORDS];
+};
+
+// lang_exe_map holds an executable's struct iormesh_lang by its inode. A
+// zero entry is one userspace was asked about (lang_exe_event) and has not
+// answered yet: its stacks are copied, which works for any native code.
+struct {
+    __uint(type, BPF_MAP_TYPE_HASH);
+    __uint(max_entries, 4096);
+    __uint(map_flags, BPF_F_NO_PREALLOC);
+    __type(key, struct iormesh_exe_key);
+    __type(value, struct iormesh_lang);
+} lang_exe_map SEC(".maps");
+
+// lang_zero_map is the zero entry's source: too big for the BPF stack.
+struct {
+    __uint(type, BPF_MAP_TYPE_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct iormesh_lang);
+} lang_zero_map SEC(".maps");
+
+struct iormesh_image_key {
+    __u32 pid;
+    __u32 reserved;
+    __u64 image;
+};
+
+// lang_base_map caches where a process image loaded the interpreter's
+// shared library.
+struct {
+    __uint(type, BPF_MAP_TYPE_LRU_HASH);
+    __uint(max_entries, 4096);
+    __type(key, struct iormesh_image_key);
+    __type(value, __u64);
+} lang_base_map SEC(".maps");
+
+struct iormesh_code_key {
+    __u32 pid;
+    __u32 reserved;
+    __u64 image;
+    __u64 id;
+};
+
+// lang_seen_map holds the code objects already described to userspace. An
+// evicted one is only described again.
+struct {
+    __uint(type, BPF_MAP_TYPE_LRU_HASH);
+    __uint(max_entries, 65536);
+    __type(key, struct iormesh_code_key);
+    __type(value, __u32);
+} lang_seen_map SEC(".maps");
+
+// code_walk_map is one CPU's interpreter stack while it is read.
+struct iormesh_code_walk {
+    __u64 frame; // the next frame's address
+    __u64 end;   // Ruby: where the frames end
+    struct lang_stack_event ev;
+};
+
+struct {
+    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, struct iormesh_code_walk);
+} code_walk_map SEC(".maps");
+
+// code_stack_progs are codestack.c's walkers by IORMESH_KIND_*.
+struct {
+    __uint(type, BPF_MAP_TYPE_PROG_ARRAY);
+    __uint(max_entries, 8);
+    __type(key, __u32);
+    __type(value, __u32);
+} code_stack_progs SEC(".maps");
+
+// code_stack_skip counts the enters that got no stack copy because the ring
+// buffer was filling up (codestack.c).
+struct {
+    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
+    __uint(max_entries, 1);
+    __type(key, __u32);
+    __type(value, __u64);
+} code_stack_skip SEC(".maps");
+
 // IORMESH_JAVA_MARK_DEPTH is how many nested hooked natives one thread's mark
 // keeps (javamark.c). Hooked natives are leaves (S1 rule 1): they nest only
 // when a native's JVM work runs Java code that calls another (an exception

@@ -51,12 +51,12 @@ type Config struct {
 	// ports, Sampling.HasPorts whether there are any.
 	Sampling    *SampleControl
 	SamplePorts map[uint16]SamplePort
-	// NativeStacks makes every emitted syscall enter send its thread's
-	// user stack id first, as a *types.StackEvent (stack.c, M2 step 9),
-	// or, for a stack stack_map refused (a bucket collision), the frames
-	// themselves as a *types.StackInlineEvent; StackTrace reads the stack
-	// behind an id. Off, stack_map shrinks to
-	// one entry and the handlers' stack walk is pruned at load.
+	// NativeStacks makes every emitted syscall enter be followed by the
+	// code behind it (codestack.c, decision #91): a frame-pointer walk
+	// (*types.StackEvent, or *types.StackInlineEvent for a stack stack_map
+	// refused; StackTrace reads the stack behind an id), a stack copy, or
+	// an interpreter's frames, as SetLang says for the executable. Off,
+	// the maps shrink to one entry and the walkers are not loaded.
 	NativeStacks bool
 	// JavaMarks makes every emitted syscall enter of a thread inside a
 	// hooked JDK native send that native's mark first, as a
@@ -154,6 +154,9 @@ type Tracer struct {
 	started     map[uint32]bool
 	// from is CLOCK_MONOTONIC once every probe was attached (TracingFrom).
 	from uint64
+	// codeStacks says whether the object was loaded with
+	// Config.NativeStacks.
+	codeStacks bool
 	// sampling says whether the object was loaded with Config.Sampling.
 	sampling bool
 	// loseForks is Config.TestLoseForks, set before the reader starts.
@@ -196,7 +199,7 @@ func Open(cfg Config) (_ *Tracer, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := t.attachDispatchers(); err != nil {
+	if err := errors.Join(t.attachDispatchers(), t.attachCodeStacks()); err != nil {
 		return nil, err
 	}
 	// The start targets were taken on before the attach (decision #51); a

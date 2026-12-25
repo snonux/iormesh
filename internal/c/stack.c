@@ -4,16 +4,17 @@
 // M2 "Native stacks are opt-in"). Included by iormesh.bpf.c after filter.c (it
 // uses ior_count_ringbuf_drop) and before the generated handlers, whose
 // enter side calls iormesh_stack_on_enter once the enter is known to be
-// emitted (internal/generate/bpfhandler.go, renderStackHook).
+// emitted (internal/generate/bpfhandler.go, renderStackHook), and
+// codestack.c, which sends the stacks.
 //
 // Why user stacks only: at a sys_enter tracepoint the kernel stack is the
 // syscall entry path (entry_SYSCALL_64, do_syscall_64) and says nothing
 // about who made the call; the user stack is the caller's code.
 //
-// Why this is for non-JVM targets: bpf_get_stackid walks frame pointers.
-// Go and C code built with them unwind; JIT-compiled Java frames and a
-// libjvm built without frame pointers do not, so a JVM's stacks stop in or
-// near libc. Java attribution comes from the agent (M3), not from here.
+// Who gets this walk: Go programs, whose compiler keeps frame pointers, and
+// JVMs, since bpf_get_stackid walks frame pointers. A JVM's stacks stop in
+// or near libc; Java attribution comes from the agent (M3), not from here.
+// Everything else goes through codestack.c's own walkers (decision #91).
 //
 // Why a side record instead of a field on every enter record: the
 // generated records stay as they are, and with the switch off
@@ -62,22 +63,20 @@ static __always_inline long iormesh_stack_inline(void *ctx, __u32 pid, __u32 tid
     return 0;
 }
 
-// iormesh_stack_on_enter sends the current thread's user stack id for the
-// syscall enter the handler is about to send: a stack_event stamped with
-// the enter's own time (now), so userspace pairs the two by tid and time.
+// iormesh_stack_send sends the current thread's user stack id for the
+// syscall enter stamped now: a stack_event with the enter's own time, so
+// userspace pairs the two by tid and time.
 // A stack stack_map cannot take (a colliding bucket, a full map) goes
 // inline instead (iormesh_stack_inline). A walk that fails anyway still
 // sends the record, carrying the negative errno, so userspace can count
 // stacks it did not get; a full ring counts one drop like every other lost
 // record. The record carries the image tag (see struct stack_event):
 // mm->arg_start, read through CO-RE.
-static __always_inline void iormesh_stack_on_enter(void *ctx, __u32 pid, __u32 tid, __u64 now) {
+static __always_inline void iormesh_stack_send(void *ctx, __u32 pid, __u32 tid, __u64 now) {
     struct task_struct *task;
     struct stack_event *ev;
     long id;
 
-    if (!IORMESH_NATIVE_STACKS)
-        return;
     id = bpf_get_stackid(ctx, &stack_map, BPF_F_USER_STACK);
     // -EFAULT means nothing unwound: bpf_get_stack would fail the same.
     if (id < 0 && id != -IORMESH_EFAULT) {
@@ -100,4 +99,25 @@ static __always_inline void iormesh_stack_on_enter(void *ctx, __u32 pid, __u32 t
     task = (struct task_struct *)bpf_get_current_task();
     ev->image = BPF_CORE_READ(task, mm, arg_start);
     bpf_ringbuf_submit(ev, 0);
+}
+
+// iormesh_stack_on_enter notes, for the generated enter handler that is
+// about to send its record, that codestack.c's program should send the code
+// behind this enter. That program runs right after the dispatcher's, on the
+// same tracepoint, CPU and syscall. Why not here: the walkers would be
+// verified and loaded in every one of the ~370 handlers.
+static __always_inline void iormesh_stack_on_enter(void *ctx, __u32 pid, __u32 tid, __u64 now) {
+    struct iormesh_code_pending *p;
+    __u32 zero = 0;
+
+    if (!IORMESH_NATIVE_STACKS)
+        return;
+    p = bpf_map_lookup_elem(&code_pending_map, &zero);
+    if (!p)
+        return;
+    p->pid_tgid = bpf_get_current_pid_tgid();
+    p->time = now;
+    p->pid = pid;
+    p->tid = tid;
+    p->armed = 1;
 }

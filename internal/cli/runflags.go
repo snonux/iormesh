@@ -385,7 +385,8 @@ func addRunFlags(fs *flag.FlagSet) runFlags {
 		aggregate: fs.Bool("aggregate", true,
 			"fold hot read/write loops into one event with args.count (false: one event per call, for debugging)"),
 		nativeStacks: fs.Bool("native-stacks", false,
-			"record each syscall's native user stack (stack_id, stacks.ndjson); not useful for JIT-compiled Java"),
+			"record the code behind each syscall: function, file and line in Go, Rust, C, C++, Python, Ruby and Bash "+
+				"programs (stack_id, stacks.ndjson); Java's comes from -agent"),
 		spool: fs.String("spool", "",
 			"directory for the Java agent's rings (created, mode 1733); join their JVMs' I/O to Java stacks"),
 		agent: fs.String("agent", "",

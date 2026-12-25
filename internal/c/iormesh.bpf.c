@@ -7,7 +7,8 @@
 // tcpseq.c added (task xe4); pidns.c added (M7, task 4f4); targethint.c
 // added (task 9f4); restart.c not included (task pf4); mmsg.c added (task
 // oh4); procstart.c added (task iq4); userop.c and activate.c added (task
-// kq4); fdfilter.c added (task gv4); sample.c added (decision #86).
+// kq4); fdfilter.c added (task gv4); sample.c added (decision #86); codestack.c
+// added (decision #91).
 
 #include "vmlinux.h"
 #include <bpf/bpf_core_read.h>
@@ -103,6 +104,11 @@
 // Opt-in native user stacks of syscall enters (M2 step 9), sent by a hook
 // of the generated enter handlers.
 #include "stack.c"
+
+// The code behind a syscall enter in the traced program's own terms: stack
+// copies for native code, interpreter frames for Python, Ruby and Bash
+// (decision #91). After stack.c, whose frame-pointer walk it uses.
+#include "codestack.c"
 
 // The Java mark (M3, task td4): uprobes on the JDK's hooked I/O natives mark
 // the thread, and a hook of the generated enter handlers sends the mark of

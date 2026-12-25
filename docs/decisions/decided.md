@@ -39,6 +39,9 @@ Each part is its own file; open only the one you need.
 - [The local site on a large run](decided/site-scale.md) — #90 the
   site draws a bounded part of a run, and its conversations are a
   sample of the whole run.
+- [Code in languages other than Java](decided/code-stacks.md) — #91
+  native stacks show the code of Go, Rust, C, C++, Python, Ruby and
+  Bash programs.
 - [Runtime control, explorer and the Java
   agent](decided/runtime-java.md) — #19 runtime control, #11
   explorer form factor, #2 Java agent attach strategy, #6 Java

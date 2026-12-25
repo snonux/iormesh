@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,7 +21,7 @@ func TestOpenStacksOffRemovesStale(t *testing.T) {
 	if err := os.WriteFile(stale, []byte("{}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	st, err := openStacks(runConfig{out: dir}, newFakeTracer(), nil)
+	st, err := openStacks(runConfig{out: dir}, newFakeTracer(), nil, io.Discard)
 	if err != nil || st != nil {
 		t.Fatalf("openStacks = %v, %v; want nil, nil", st, err)
 	}
@@ -36,7 +37,7 @@ func TestOpenStacksOffRemovesStale(t *testing.T) {
 // counts on the summary line.
 func TestOpenStacksOn(t *testing.T) {
 	dir := t.TempDir()
-	st, err := openStacks(runConfig{out: dir, nativeStacks: true}, newFakeTracer(), nil)
+	st, err := openStacks(runConfig{out: dir, nativeStacks: true}, newFakeTracer(), nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +47,7 @@ func TestOpenStacksOn(t *testing.T) {
 	if err := st.close(); err != nil {
 		t.Fatal(err)
 	}
-	if got := st.summary(); !strings.Contains(got, "native stacks 0 (inline 0, exited before read 0; uncaptured 1: collisions 0, faults 1, other 0)") {
+	if got := st.summary(); !strings.Contains(got, "native stacks 0 (inline 0, scripts 0, exited before read 0; uncaptured 1: collisions 0, faults 1, other 0)") {
 		t.Fatalf("summary %q", got)
 	}
 	if _, err := os.Stat(filepath.Join(dir, StacksFile)); err != nil {
@@ -77,7 +78,7 @@ func TestExitedDetail(t *testing.T) {
 // line.
 func TestSummaryNamesExitedPIDs(t *testing.T) {
 	tr := newFakeTracer()
-	st, err := openStacks(runConfig{nativeStacks: true}, tr, nil)
+	st, err := openStacks(runConfig{nativeStacks: true}, tr, nil, io.Discard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +88,7 @@ func TestSummaryNamesExitedPIDs(t *testing.T) {
 	if err := st.close(); err != nil {
 		t.Fatal(err)
 	}
-	if got := st.summary(); !strings.Contains(got, "native stacks 1 (inline 1, exited before read 1 (pid 0: 1); uncaptured 0:") {
+	if got := st.summary(); !strings.Contains(got, "native stacks 1 (inline 1, scripts 0, exited before read 1 (pid 0: 1); uncaptured 0:") {
 		t.Fatalf("summary %q", got)
 	}
 }

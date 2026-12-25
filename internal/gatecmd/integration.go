@@ -67,6 +67,7 @@ func IntegrationTests() []string {
 		"TestSampling",
 		"TestNonJavaPeer",
 		"TestNativeStacks",
+		"TestCodeStacks",
 		"TestParquetSegments",
 		"TestSystemdOtherHome",
 		"TestSystemdUnit",

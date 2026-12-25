@@ -67,7 +67,7 @@ type queryFlags struct {
 	// windowSegments loads only the window's segments (task ik4).
 	windowSegments bool
 	// frames resolves each printed Java stack's ids into java_frames
-	// (decision #42, task an4).
+	// (decision #42, task an4), a stack_id into code_frames (#91).
 	frames   bool
 	maxBytes int64
 }
@@ -109,14 +109,15 @@ func addQueryFlags(fs *flag.FlagSet, f *queryFlags) {
 	fs.BoolVar(&f.follow, "follow", false, "with -conn: also the threads' other events while they used it")
 	fs.StringVar(&f.file, "file", "", "path glob (path.Match: '*' stops at '/', so match the whole "+
 		"path, e.g. '/tmp/*/billing.crt'): events naming it and the fds opened from it")
-	fs.StringVar(&f.mth, "method", "", "Java frame glob: class#method or class#method(file:line)")
+	fs.StringVar(&f.mth, "method", "", "code glob: a Java frame, class#method or "+
+		"class#method(file:line), or a function, function or function(file:line)")
 	fs.StringVar(&f.ref, "ref", "", "one event, by a conversation step's ref (<session>/<seq>; iormeshctl show sequence)")
 	fs.StringVar(&f.event, "event", "", "event kind, exactly (openat, connect, http, ...)")
 	fs.StringVar(&f.pid, "pid", "", "process id, in decimal")
 	fs.StringVar(&f.errno, "errno", "", "failed with this errno: a name (ENOENT) or a number (2)")
 	fs.StringVar(&f.otelTrace, "otel-trace", "", "OpenTelemetry trace id (32 hex digits): events inside its spans")
 	fs.BoolVar(&f.frames, "frames", false, "end each line with a Java stack in java_frames: "+
-		"its frames, class#method(file:line), innermost first")
+		"its frames, class#method(file:line), innermost first; one with another program's stack in code_frames")
 	fs.Int64Var(&f.maxBytes, "max-bytes", defaultMaxBytes, "output cap in bytes, the truncation record included")
 }
 
@@ -330,9 +331,11 @@ func queryInput(ctx context.Context, segs *federate.Segments, filter query.Filte
 		}
 	}
 	if frames {
-		in.Frames, err = frameTexts(ctx, segs)
+		if in.Frames, err = frameTexts(ctx, segs); err != nil {
+			return query.Input{}, err
+		}
 	}
-	return in, err
+	return in, queryStacks(ctx, segs, filter, frames, &in)
 }
 
 // frameTexts reads every methods table of the queried sessions as

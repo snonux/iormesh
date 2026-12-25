@@ -3,7 +3,9 @@
 Without the Java agent, iormesh still sees every file and socket
 call of a JVM, but not which Java code made it. With the agent,
 every step carries the stack of the thread behind it (chapter 7
-shows them). This chapter turns the agent on for a project, then
+shows them). Programs in Go, Rust, C, C++, Python, Ruby and Bash need
+no agent: `add -stacks` instead of `-java`, see [the code behind a
+call](../code-stacks.md). This chapter turns the agent on for a project, then
 goes from a step down to its raw events with `query`.
 
 ## Turn on the Java agent
@@ -148,14 +150,14 @@ prints every http event the same way, both ends of each hop:
 | `-event KIND` | one event kind, exactly (`openat`, `connect`, `http`, …) |
 | `-host GLOB`, `-app GLOB`, `-pid PID`, `-thread GLOB` | where: store host or FQDN, app pattern or comm, process, Java thread name or kernel tid |
 | `-file GLOB` | events naming a path the glob matches whole, and the fds opened from it |
-| `-method GLOB` | a Java frame, `class#method` or `class#method(file:line)` |
+| `-method GLOB` | a Java frame, `class#method` or `class#method(file:line)`, or a function of [another language](../code-stacks.md), `function` or `function(file:line)` |
 | `-conn ID` (`-follow`) | one merged connection (and its threads' other events while they used it) |
 | `-errno NAME` | calls that failed with it (`ENOENT` or `2`); `ERESTARTSYS` and the other restart codes select the rows of calls a signal interrupted ([schema](../schema/envelope.md)) |
 | `-otel-trace ID` | events inside an OpenTelemetry trace's spans |
 | `-from T`, `-to T` | a window; `-to` is exclusive |
 
-`-frames` selects nothing: it adds `java_frames` to what the
-filters print.
+`-frames` selects nothing: it adds `java_frames`, or `code_frames` for
+other languages, to what the filters print.
 
 The GLOBs are Go `path.Match` patterns: `*` stops at `/`. A
 `-file` glob must match the whole path, so `-file

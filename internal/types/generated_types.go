@@ -163,6 +163,12 @@ const MMSG_EVENT = 78
 const ACTIVATION_EVENT = 79
 const REFUSAL_EVENT = 80
 const LONG_NAME_FIXUP_EVENT = 81
+const STACK_COPY_EVENT = 82
+const LANG_STACK_EVENT = 83
+const BASH_STACK_EVENT = 84
+const LANG_CODE_EVENT = 85
+const LANG_TABLE_EVENT = 86
+const LANG_EXE_EVENT = 87
 const UNCLASSIFIED = 0
 const READ_CLASSIFIED = 1
 const WRITE_CLASSIFIED = 2
@@ -227,6 +233,18 @@ const SIGNAL_SCOPE_SENDER = 1
 const SIGNAL_SCOPE_TARGET = 2
 const SIGNAL_SCOPE_USER = 4
 const IORMESH_STACK_DEPTH = 64
+const IORMESH_STACK_COPY = 8192
+const IORMESH_LANG_NAME = 128
+const IORMESH_LANG_FILE = 256
+const IORMESH_LANG_TABLE = 4096
+const IORMESH_LANG_TABLES = 4
+const IORMESH_BASH_FRAMES = 16
+const IORMESH_BASH_FUNC = 64
+const IORMESH_BASH_FILE = 192
+const IORMESH_BASH_LINE = 16
+const IORMESH_BASH_FUNCS = 1024
+const IORMESH_BASH_FILES = 3072
+const IORMESH_BASH_LINES = 256
 const MMSG_BYTES_PARTIAL = 1
 const SYS_ENTER_SOCKET TraceId = 1898
 const SYS_EXIT_SOCKET TraceId = 1897
@@ -4691,6 +4709,512 @@ func (s *StackInlineEvent) Bytes() ([]byte, error) {
 
 func (s *StackInlineEvent) Recycle() {
 	poolOfStackInlineEvents.Put(s)
+}
+
+type StackCopyEvent struct {
+	EventType EventType
+	TraceId   TraceId
+	Time      uint64
+	Pid       uint32
+	Tid       uint32
+	Len       uint32
+	Reserved  uint32
+	Image     uint64
+	Regs      [16]uint64
+	Stack     [IORMESH_STACK_COPY]byte
+}
+
+func (s StackCopyEvent) String() string {
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Len:%v Reserved:%v Image:%v Regs:%v Stack:%v", s.EventType, s.TraceId, s.Time, s.Pid, s.Tid, s.Len, s.Reserved, s.Image, s.Regs, hex.EncodeToString(s.Stack[:]))
+}
+
+func (s StackCopyEvent) Equals(other any) bool {
+	otherConcrete, ok := other.(*StackCopyEvent)
+	if !ok {
+		return false
+	}
+	return s.EventType == otherConcrete.EventType && s.TraceId == otherConcrete.TraceId && s.Time == otherConcrete.Time && s.Pid == otherConcrete.Pid && s.Tid == otherConcrete.Tid && s.Len == otherConcrete.Len && s.Reserved == otherConcrete.Reserved && s.Image == otherConcrete.Image && s.Regs == otherConcrete.Regs && s.Stack == otherConcrete.Stack
+}
+
+func (s *StackCopyEvent) GetEventType() EventType {
+	return s.EventType
+}
+
+func (s *StackCopyEvent) GetTraceId() TraceId {
+	return s.TraceId
+}
+
+func (s *StackCopyEvent) GetPid() uint32 {
+	return s.Pid
+}
+
+func (s *StackCopyEvent) GetTid() uint32 {
+	return s.Tid
+}
+
+func (s *StackCopyEvent) GetTime() uint64 {
+	return s.Time
+}
+
+var poolOfStackCopyEvents = sync.Pool{
+	New: func() any { return &StackCopyEvent{} },
+}
+
+func NewStackCopyEvent(raw []byte) *StackCopyEvent {
+	if len(raw) < 8360 {
+		return nil
+	}
+	s := poolOfStackCopyEvents.Get().(*StackCopyEvent)
+	s.EventType = EventType(binary.LittleEndian.Uint32(raw[0:]))
+	s.TraceId = TraceId(binary.LittleEndian.Uint32(raw[4:]))
+	s.Time = binary.LittleEndian.Uint64(raw[8:])
+	s.Pid = binary.LittleEndian.Uint32(raw[16:])
+	s.Tid = binary.LittleEndian.Uint32(raw[20:])
+	s.Len = binary.LittleEndian.Uint32(raw[24:])
+	s.Reserved = binary.LittleEndian.Uint32(raw[28:])
+	s.Image = binary.LittleEndian.Uint64(raw[32:])
+	for i := range s.Regs {
+		s.Regs[i] = binary.LittleEndian.Uint64(raw[40+i*8:])
+	}
+	copy(s.Stack[:], raw[168:8360])
+	return s
+}
+
+func (s *StackCopyEvent) Bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	err := binary.Write(buf, binary.LittleEndian, s)
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (s *StackCopyEvent) Recycle() {
+	poolOfStackCopyEvents.Put(s)
+}
+
+type LangStackEvent struct {
+	EventType EventType
+	TraceId   TraceId
+	Time      uint64
+	Pid       uint32
+	Tid       uint32
+	Lang      uint32
+	Minor     uint32
+	Nr        uint32
+	Reserved  uint32
+	Image     uint64
+	Ip        uint64
+	Id        [IORMESH_STACK_DEPTH]uint64
+	Pos       [IORMESH_STACK_DEPTH]int32
+}
+
+func (l LangStackEvent) String() string {
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Lang:%v Minor:%v Nr:%v Reserved:%v Image:%v Ip:%v Id:%v Pos:%v", l.EventType, l.TraceId, l.Time, l.Pid, l.Tid, l.Lang, l.Minor, l.Nr, l.Reserved, l.Image, l.Ip, l.Id, l.Pos)
+}
+
+func (l LangStackEvent) Equals(other any) bool {
+	otherConcrete, ok := other.(*LangStackEvent)
+	if !ok {
+		return false
+	}
+	return l.EventType == otherConcrete.EventType && l.TraceId == otherConcrete.TraceId && l.Time == otherConcrete.Time && l.Pid == otherConcrete.Pid && l.Tid == otherConcrete.Tid && l.Lang == otherConcrete.Lang && l.Minor == otherConcrete.Minor && l.Nr == otherConcrete.Nr && l.Reserved == otherConcrete.Reserved && l.Image == otherConcrete.Image && l.Ip == otherConcrete.Ip && l.Id == otherConcrete.Id && l.Pos == otherConcrete.Pos
+}
+
+func (l *LangStackEvent) GetEventType() EventType {
+	return l.EventType
+}
+
+func (l *LangStackEvent) GetTraceId() TraceId {
+	return l.TraceId
+}
+
+func (l *LangStackEvent) GetPid() uint32 {
+	return l.Pid
+}
+
+func (l *LangStackEvent) GetTid() uint32 {
+	return l.Tid
+}
+
+func (l *LangStackEvent) GetTime() uint64 {
+	return l.Time
+}
+
+var poolOfLangStackEvents = sync.Pool{
+	New: func() any { return &LangStackEvent{} },
+}
+
+func NewLangStackEvent(raw []byte) *LangStackEvent {
+	if len(raw) < 824 {
+		return nil
+	}
+	l := poolOfLangStackEvents.Get().(*LangStackEvent)
+	l.EventType = EventType(binary.LittleEndian.Uint32(raw[0:]))
+	l.TraceId = TraceId(binary.LittleEndian.Uint32(raw[4:]))
+	l.Time = binary.LittleEndian.Uint64(raw[8:])
+	l.Pid = binary.LittleEndian.Uint32(raw[16:])
+	l.Tid = binary.LittleEndian.Uint32(raw[20:])
+	l.Lang = binary.LittleEndian.Uint32(raw[24:])
+	l.Minor = binary.LittleEndian.Uint32(raw[28:])
+	l.Nr = binary.LittleEndian.Uint32(raw[32:])
+	l.Reserved = binary.LittleEndian.Uint32(raw[36:])
+	l.Image = binary.LittleEndian.Uint64(raw[40:])
+	l.Ip = binary.LittleEndian.Uint64(raw[48:])
+	for i := range l.Id {
+		l.Id[i] = binary.LittleEndian.Uint64(raw[56+i*8:])
+	}
+	for i := range l.Pos {
+		l.Pos[i] = int32(binary.LittleEndian.Uint32(raw[568+i*4:]))
+	}
+	return l
+}
+
+func (l *LangStackEvent) Bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	err := binary.Write(buf, binary.LittleEndian, l)
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (l *LangStackEvent) Recycle() {
+	poolOfLangStackEvents.Put(l)
+}
+
+type LangCodeEvent struct {
+	EventType EventType
+	TraceId   TraceId
+	Time      uint64
+	Pid       uint32
+	Tid       uint32
+	Id        uint64
+	Image     uint64
+	FirstLine int32
+	TableLen  uint32
+	NameKind  uint32
+	NameLen   uint32
+	FileKind  uint32
+	FileLen   uint32
+	Name      [IORMESH_LANG_NAME]byte
+	File      [IORMESH_LANG_FILE]byte
+}
+
+func (l LangCodeEvent) String() string {
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Id:%v Image:%v FirstLine:%v TableLen:%v NameKind:%v NameLen:%v FileKind:%v FileLen:%v Name:%v File:%v", l.EventType, l.TraceId, l.Time, l.Pid, l.Tid, l.Id, l.Image, l.FirstLine, l.TableLen, l.NameKind, l.NameLen, l.FileKind, l.FileLen, hex.EncodeToString(l.Name[:]), hex.EncodeToString(l.File[:]))
+}
+
+func (l LangCodeEvent) Equals(other any) bool {
+	otherConcrete, ok := other.(*LangCodeEvent)
+	if !ok {
+		return false
+	}
+	return l.EventType == otherConcrete.EventType && l.TraceId == otherConcrete.TraceId && l.Time == otherConcrete.Time && l.Pid == otherConcrete.Pid && l.Tid == otherConcrete.Tid && l.Id == otherConcrete.Id && l.Image == otherConcrete.Image && l.FirstLine == otherConcrete.FirstLine && l.TableLen == otherConcrete.TableLen && l.NameKind == otherConcrete.NameKind && l.NameLen == otherConcrete.NameLen && l.FileKind == otherConcrete.FileKind && l.FileLen == otherConcrete.FileLen && l.Name == otherConcrete.Name && l.File == otherConcrete.File
+}
+
+func (l *LangCodeEvent) GetEventType() EventType {
+	return l.EventType
+}
+
+func (l *LangCodeEvent) GetTraceId() TraceId {
+	return l.TraceId
+}
+
+func (l *LangCodeEvent) GetPid() uint32 {
+	return l.Pid
+}
+
+func (l *LangCodeEvent) GetTid() uint32 {
+	return l.Tid
+}
+
+func (l *LangCodeEvent) GetTime() uint64 {
+	return l.Time
+}
+
+var poolOfLangCodeEvents = sync.Pool{
+	New: func() any { return &LangCodeEvent{} },
+}
+
+func NewLangCodeEvent(raw []byte) *LangCodeEvent {
+	if len(raw) < 448 {
+		return nil
+	}
+	l := poolOfLangCodeEvents.Get().(*LangCodeEvent)
+	l.EventType = EventType(binary.LittleEndian.Uint32(raw[0:]))
+	l.TraceId = TraceId(binary.LittleEndian.Uint32(raw[4:]))
+	l.Time = binary.LittleEndian.Uint64(raw[8:])
+	l.Pid = binary.LittleEndian.Uint32(raw[16:])
+	l.Tid = binary.LittleEndian.Uint32(raw[20:])
+	l.Id = binary.LittleEndian.Uint64(raw[24:])
+	l.Image = binary.LittleEndian.Uint64(raw[32:])
+	l.FirstLine = int32(binary.LittleEndian.Uint32(raw[40:]))
+	l.TableLen = binary.LittleEndian.Uint32(raw[44:])
+	l.NameKind = binary.LittleEndian.Uint32(raw[48:])
+	l.NameLen = binary.LittleEndian.Uint32(raw[52:])
+	l.FileKind = binary.LittleEndian.Uint32(raw[56:])
+	l.FileLen = binary.LittleEndian.Uint32(raw[60:])
+	copy(l.Name[:], raw[64:192])
+	copy(l.File[:], raw[192:448])
+	return l
+}
+
+func (l *LangCodeEvent) Bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	err := binary.Write(buf, binary.LittleEndian, l)
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (l *LangCodeEvent) Recycle() {
+	poolOfLangCodeEvents.Put(l)
+}
+
+type LangTableEvent struct {
+	EventType EventType
+	TraceId   TraceId
+	Time      uint64
+	Pid       uint32
+	Tid       uint32
+	Id        uint64
+	Image     uint64
+	Offset    uint32
+	Len       uint32
+	Table     [IORMESH_LANG_TABLE]byte
+}
+
+func (l LangTableEvent) String() string {
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Id:%v Image:%v Offset:%v Len:%v Table:%v", l.EventType, l.TraceId, l.Time, l.Pid, l.Tid, l.Id, l.Image, l.Offset, l.Len, hex.EncodeToString(l.Table[:]))
+}
+
+func (l LangTableEvent) Equals(other any) bool {
+	otherConcrete, ok := other.(*LangTableEvent)
+	if !ok {
+		return false
+	}
+	return l.EventType == otherConcrete.EventType && l.TraceId == otherConcrete.TraceId && l.Time == otherConcrete.Time && l.Pid == otherConcrete.Pid && l.Tid == otherConcrete.Tid && l.Id == otherConcrete.Id && l.Image == otherConcrete.Image && l.Offset == otherConcrete.Offset && l.Len == otherConcrete.Len && l.Table == otherConcrete.Table
+}
+
+func (l *LangTableEvent) GetEventType() EventType {
+	return l.EventType
+}
+
+func (l *LangTableEvent) GetTraceId() TraceId {
+	return l.TraceId
+}
+
+func (l *LangTableEvent) GetPid() uint32 {
+	return l.Pid
+}
+
+func (l *LangTableEvent) GetTid() uint32 {
+	return l.Tid
+}
+
+func (l *LangTableEvent) GetTime() uint64 {
+	return l.Time
+}
+
+var poolOfLangTableEvents = sync.Pool{
+	New: func() any { return &LangTableEvent{} },
+}
+
+func NewLangTableEvent(raw []byte) *LangTableEvent {
+	if len(raw) < 4144 {
+		return nil
+	}
+	l := poolOfLangTableEvents.Get().(*LangTableEvent)
+	l.EventType = EventType(binary.LittleEndian.Uint32(raw[0:]))
+	l.TraceId = TraceId(binary.LittleEndian.Uint32(raw[4:]))
+	l.Time = binary.LittleEndian.Uint64(raw[8:])
+	l.Pid = binary.LittleEndian.Uint32(raw[16:])
+	l.Tid = binary.LittleEndian.Uint32(raw[20:])
+	l.Id = binary.LittleEndian.Uint64(raw[24:])
+	l.Image = binary.LittleEndian.Uint64(raw[32:])
+	l.Offset = binary.LittleEndian.Uint32(raw[40:])
+	l.Len = binary.LittleEndian.Uint32(raw[44:])
+	copy(l.Table[:], raw[48:4144])
+	return l
+}
+
+func (l *LangTableEvent) Bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	err := binary.Write(buf, binary.LittleEndian, l)
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (l *LangTableEvent) Recycle() {
+	poolOfLangTableEvents.Put(l)
+}
+
+type BashStackEvent struct {
+	EventType EventType
+	TraceId   TraceId
+	Time      uint64
+	Pid       uint32
+	Tid       uint32
+	Nr        uint32
+	Line      int32
+	Image     uint64
+	Ip        uint64
+	Func      [IORMESH_BASH_FUNCS]byte
+	File      [IORMESH_BASH_FILES]byte
+	Lineno    [IORMESH_BASH_LINES]byte
+	Script    [IORMESH_BASH_FILE]byte
+}
+
+func (b BashStackEvent) String() string {
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Nr:%v Line:%v Image:%v Ip:%v Func:%v File:%v Lineno:%v Script:%v", b.EventType, b.TraceId, b.Time, b.Pid, b.Tid, b.Nr, b.Line, b.Image, b.Ip, hex.EncodeToString(b.Func[:]), hex.EncodeToString(b.File[:]), hex.EncodeToString(b.Lineno[:]), hex.EncodeToString(b.Script[:]))
+}
+
+func (b BashStackEvent) Equals(other any) bool {
+	otherConcrete, ok := other.(*BashStackEvent)
+	if !ok {
+		return false
+	}
+	return b.EventType == otherConcrete.EventType && b.TraceId == otherConcrete.TraceId && b.Time == otherConcrete.Time && b.Pid == otherConcrete.Pid && b.Tid == otherConcrete.Tid && b.Nr == otherConcrete.Nr && b.Line == otherConcrete.Line && b.Image == otherConcrete.Image && b.Ip == otherConcrete.Ip && b.Func == otherConcrete.Func && b.File == otherConcrete.File && b.Lineno == otherConcrete.Lineno && b.Script == otherConcrete.Script
+}
+
+func (b *BashStackEvent) GetEventType() EventType {
+	return b.EventType
+}
+
+func (b *BashStackEvent) GetTraceId() TraceId {
+	return b.TraceId
+}
+
+func (b *BashStackEvent) GetPid() uint32 {
+	return b.Pid
+}
+
+func (b *BashStackEvent) GetTid() uint32 {
+	return b.Tid
+}
+
+func (b *BashStackEvent) GetTime() uint64 {
+	return b.Time
+}
+
+var poolOfBashStackEvents = sync.Pool{
+	New: func() any { return &BashStackEvent{} },
+}
+
+func NewBashStackEvent(raw []byte) *BashStackEvent {
+	if len(raw) < 4592 {
+		return nil
+	}
+	b := poolOfBashStackEvents.Get().(*BashStackEvent)
+	b.EventType = EventType(binary.LittleEndian.Uint32(raw[0:]))
+	b.TraceId = TraceId(binary.LittleEndian.Uint32(raw[4:]))
+	b.Time = binary.LittleEndian.Uint64(raw[8:])
+	b.Pid = binary.LittleEndian.Uint32(raw[16:])
+	b.Tid = binary.LittleEndian.Uint32(raw[20:])
+	b.Nr = binary.LittleEndian.Uint32(raw[24:])
+	b.Line = int32(binary.LittleEndian.Uint32(raw[28:]))
+	b.Image = binary.LittleEndian.Uint64(raw[32:])
+	b.Ip = binary.LittleEndian.Uint64(raw[40:])
+	copy(b.Func[:], raw[48:1072])
+	copy(b.File[:], raw[1072:4144])
+	copy(b.Lineno[:], raw[4144:4400])
+	copy(b.Script[:], raw[4400:4592])
+	return b
+}
+
+func (b *BashStackEvent) Bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	err := binary.Write(buf, binary.LittleEndian, b)
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (b *BashStackEvent) Recycle() {
+	poolOfBashStackEvents.Put(b)
+}
+
+type LangExeEvent struct {
+	EventType EventType
+	TraceId   TraceId
+	Time      uint64
+	Pid       uint32
+	Tid       uint32
+	Ino       uint64
+	Dev       uint64
+	Size      uint64
+	Image     uint64
+}
+
+func (l LangExeEvent) String() string {
+	return fmt.Sprintf("EventType:%v TraceId:%v Time:%v Pid:%v Tid:%v Ino:%v Dev:%v Size:%v Image:%v", l.EventType, l.TraceId, l.Time, l.Pid, l.Tid, l.Ino, l.Dev, l.Size, l.Image)
+}
+
+func (l LangExeEvent) Equals(other any) bool {
+	otherConcrete, ok := other.(*LangExeEvent)
+	if !ok {
+		return false
+	}
+	return l.EventType == otherConcrete.EventType && l.TraceId == otherConcrete.TraceId && l.Time == otherConcrete.Time && l.Pid == otherConcrete.Pid && l.Tid == otherConcrete.Tid && l.Ino == otherConcrete.Ino && l.Dev == otherConcrete.Dev && l.Size == otherConcrete.Size && l.Image == otherConcrete.Image
+}
+
+func (l *LangExeEvent) GetEventType() EventType {
+	return l.EventType
+}
+
+func (l *LangExeEvent) GetTraceId() TraceId {
+	return l.TraceId
+}
+
+func (l *LangExeEvent) GetPid() uint32 {
+	return l.Pid
+}
+
+func (l *LangExeEvent) GetTid() uint32 {
+	return l.Tid
+}
+
+func (l *LangExeEvent) GetTime() uint64 {
+	return l.Time
+}
+
+var poolOfLangExeEvents = sync.Pool{
+	New: func() any { return &LangExeEvent{} },
+}
+
+func NewLangExeEvent(raw []byte) *LangExeEvent {
+	if len(raw) < 56 {
+		return nil
+	}
+	l := poolOfLangExeEvents.Get().(*LangExeEvent)
+	l.EventType = EventType(binary.LittleEndian.Uint32(raw[0:]))
+	l.TraceId = TraceId(binary.LittleEndian.Uint32(raw[4:]))
+	l.Time = binary.LittleEndian.Uint64(raw[8:])
+	l.Pid = binary.LittleEndian.Uint32(raw[16:])
+	l.Tid = binary.LittleEndian.Uint32(raw[20:])
+	l.Ino = binary.LittleEndian.Uint64(raw[24:])
+	l.Dev = binary.LittleEndian.Uint64(raw[32:])
+	l.Size = binary.LittleEndian.Uint64(raw[40:])
+	l.Image = binary.LittleEndian.Uint64(raw[48:])
+	return l
+}
+
+func (l *LangExeEvent) Bytes() ([]byte, error) {
+	buf := new(bytes.Buffer)
+	err := binary.Write(buf, binary.LittleEndian, l)
+	if err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func (l *LangExeEvent) Recycle() {
+	poolOfLangExeEvents.Put(l)
 }
 
 type JavaMarkEvent struct {

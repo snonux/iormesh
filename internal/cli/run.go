@@ -19,6 +19,7 @@ import (
 	"git.buetow.org/iormesh/internal/claims"
 	"git.buetow.org/iormesh/internal/correlate"
 	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/langs"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/target"
 	"git.buetow.org/iormesh/internal/tracepoints"
@@ -122,6 +123,9 @@ type tracer interface {
 	SampleStats() (bpf.SampleStats, error)
 	SweepSamples(age time.Duration, now uint64) error
 	StackTrace(id uint32) ([]uint64, error)
+	SetLang(exe langs.Exe, w langs.Words) error
+	ForgetLang(exe langs.Exe) error
+	StackSkips() (uint64, error)
 	AttachJavaMarks(pid uint32, natives []bpf.JavaNative) ([]string, error)
 	DetachJavaMarks(pid uint32) error
 	MarkDrain() error
@@ -343,7 +347,7 @@ func openOutputs(ctx context.Context, cfg runConfig, tr tracer, stderr io.Writer
 	if o.seg, err = openSegments(cfg, o.session.FQDN); err != nil {
 		return o, err
 	}
-	if o.stacks, err = openStacks(cfg, tr, o.seg); err != nil {
+	if o.stacks, err = openStacks(cfg, tr, o.seg, stderr); err != nil {
 		return o, errors.Join(err, o.close())
 	}
 	if o.java, err = openJava(cfg, tr, o.seg, stderr); err != nil {

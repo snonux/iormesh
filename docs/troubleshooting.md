@@ -326,6 +326,12 @@ explicit `drop` event in the trace ([schema.md](schema.md)).
   the project with `-no-trace-families=file`
   ([network-only runs](trace-scope.md#network-only-runs)). Spike S3 measured the
   budget ([s3-overhead.md](spikes/s3-overhead.md)).
+- **stacks without names**: `no python stacks, its native ones
+  instead: …` in the journal names a program whose interpreter iormesh
+  cannot read, `skipped while busy N` the calls that went without a
+  stack so that no event is lost, and `stacks table left out` a build
+  with over 2 million of them: build a window (`-last 1h`). What each
+  language needs is in [code-stacks](code-stacks.md).
 - **skipped runs**: program runs the kernel skipped because a
   kprobe or tracepoint program was running on that CPU, or a `bpf()`
   map call was under way there; for the TCP state program

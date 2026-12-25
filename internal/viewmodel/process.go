@@ -47,16 +47,25 @@ type Process struct {
 	Container   string `json:"container,omitempty"`
 	// Service is its name on the conversations' lifelines: its
 	// program's name, else the app, else the comm (namer.process).
-	Service     string       `json:"service"`
-	Serves      []string     `json:"serves"`
-	Events      uint64       `json:"events"`
-	JavaEvents  uint64       `json:"java_events"`
+	Service    string   `json:"service"`
+	Serves     []string `json:"serves"`
+	Events     uint64   `json:"events"`
+	JavaEvents uint64   `json:"java_events"`
+	// Language and CodeEvents are the rollup's: what the program is
+	// written in, and its events with a stack of that language (iormesh
+	// run -native-stacks, decision #91).
+	Language    string       `json:"language,omitempty"`
+	CodeEvents  uint64       `json:"code_events,omitempty"`
 	Threads     []ProcThread `json:"threads"`
 	MoreThreads int          `json:"more_threads"`
 	Files       []ProcFile   `json:"files"`
 	MoreFiles   int          `json:"more_files"`
 	Sockets     []ProcSocket `json:"sockets"`
 	MoreSockets int          `json:"more_sockets"`
+	// Code is what in the program did most of its I/O: Java methods, or
+	// functions at a line.
+	Code     []ProcCode `json:"code,omitempty"`
+	MoreCode int        `json:"more_code,omitempty"`
 }
 
 // ProcThread is one kernel thread of a process, in first-seen order.
@@ -81,6 +90,15 @@ type ProcFile struct {
 	WriteBytes uint64   `json:"write_bytes"`
 	Ops        []string `json:"ops"`
 	MoreOps    int      `json:"more_ops"`
+	// By names the first methods or functions that worked on the file.
+	By []string `json:"by,omitempty"`
+}
+
+// ProcCode is one method or function and the events and bytes it caused.
+type ProcCode struct {
+	Name   string `json:"name"`
+	Events uint64 `json:"events"`
+	Bytes  uint64 `json:"bytes"`
 }
 
 // ProcSocket is one connection end of the process.
@@ -123,7 +141,8 @@ func processes(r *report.Report, n namer, containers map[string]map[string]strin
 			Service: n.processID(p.Project, p.ID, p.PID), Serves: nonNil(p.Serves), Events: p.Events,
 			JavaEvents: p.JavaEvents, Threads: procThreads(p.Threads), MoreThreads: p.MoreThreads,
 			Files: procFiles(p.Files), MoreFiles: p.MoreFiles, Sockets: procSockets(p.Conns),
-			MoreSockets: p.MoreConns})
+			MoreSockets: p.MoreConns, Language: p.Language, CodeEvents: p.CodeEvents,
+			Code: procCode(p.Methods), MoreCode: p.MoreMethods})
 	}
 	return out, r.MoreProcesses
 }
@@ -158,7 +177,16 @@ func procFiles(fs []report.File) []ProcFile {
 	out := make([]ProcFile, 0, len(fs))
 	for _, f := range fs {
 		out = append(out, ProcFile{Path: f.Path, ReadBytes: f.ReadBytes, WriteBytes: f.WriteBytes,
-			Ops: nonNil(f.Ops), MoreOps: f.MoreOps})
+			Ops: nonNil(f.Ops), MoreOps: f.MoreOps, By: f.Methods})
+	}
+	return out
+}
+
+// procCode projects the methods and functions behind a process's I/O.
+func procCode(ms []report.MethodStat) []ProcCode {
+	out := make([]ProcCode, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, ProcCode{Name: m.Method, Events: m.Events, Bytes: m.Bytes})
 	}
 	return out
 }

@@ -330,6 +330,18 @@ func (c *Correlator) handleStack(rec any) (handled bool, err error) {
 		return true, c.stackRecord(r)
 	case *types.StackInlineEvent:
 		return true, c.stackInlineRecord(r)
+	case *types.StackCopyEvent:
+		return true, c.codeRecord(r, r.Pid, r.Tid, r.Time)
+	case *types.LangStackEvent:
+		return true, c.codeRecord(r, r.Pid, r.Tid, r.Time)
+	case *types.BashStackEvent:
+		return true, c.codeRecord(r, r.Pid, r.Tid, r.Time)
+	case *types.LangCodeEvent:
+		return true, c.codeRecord(r, r.Pid, r.Tid, r.Time)
+	case *types.LangTableEvent:
+		return true, c.codeRecord(r, r.Pid, r.Tid, r.Time)
+	case *types.LangExeEvent:
+		return true, c.codeRecord(r, r.Pid, r.Tid, r.Time)
 	}
 	return false, nil
 }

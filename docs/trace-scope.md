@@ -110,7 +110,7 @@ out, [network only](#network-only-runs).
   source-level truth every event above is annotated with.*
 - **Non-Java processes** — traced in a degraded but explicit
   shape: files, sockets, IPC, signals and lifecycle, optional
-  native stacks; no Java stacks, no http events, no
+  [stacks in their own language](code-stacks.md); no Java stacks, no http events, no
   agent-sourced hostnames. Their events are marked
   unattributed, so "not a JVM" never reads as "nothing
   happened". *Real meshes end at nginx, a database or a

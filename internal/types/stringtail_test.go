@@ -280,6 +280,16 @@ var binaryFieldSizes = map[string]bool{
 	"IOR_RING_FDS_BYTES": true,
 	// iormesh: the IPv4/IPv6 addresses of tcp_state_event.
 	"TCP_ADDR_LEN": true,
+	// iormesh: code stacks (decision #91), decoded by internal/stacks: a
+	// piece of a stack, text whose length is a field, slots of strings.
+	"IORMESH_STACK_COPY": true,
+	"IORMESH_LANG_NAME":  true,
+	"IORMESH_LANG_FILE":  true,
+	"IORMESH_LANG_TABLE": true,
+	"IORMESH_BASH_FUNCS": true,
+	"IORMESH_BASH_FILES": true,
+	"IORMESH_BASH_LINES": true,
+	"IORMESH_BASH_FILE":  true,
 }
 
 // TestRingFdsFieldRendersAsHex: the array of a registered-ring record is

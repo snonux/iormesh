@@ -203,6 +203,18 @@ func javaTrace() (*hostTrace, []schema.Method) {
 // methods table) into store/<project>/<host>/.
 func writeJavaSegment(t *testing.T, store, host string, h *hostTrace, methods []schema.Method) []string {
 	t.Helper()
+	return writeTablesSegment(t, store, host, h, methods, nil)
+}
+
+// writeStackSegment is writeJavaSegment with a stacks table.
+func writeStackSegment(t *testing.T, store, host string, h *hostTrace, stacks []schema.Stack) []string {
+	t.Helper()
+	return writeTablesSegment(t, store, host, h, nil, stacks)
+}
+
+func writeTablesSegment(t *testing.T, store, host string, h *hostTrace, methods []schema.Method,
+	stacks []schema.Stack) []string {
+	t.Helper()
 	t0 := time.Unix(0, int64(buildWall0)).UTC()
 	srv := filepath.Join(t.TempDir(), h.project)
 	w, err := segment.New(segment.Config{Dir: srv, FQDN: h.host + ".example.org", Session: h.session,
@@ -212,6 +224,11 @@ func writeJavaSegment(t *testing.T, store, host string, h *hostTrace, methods []
 	}
 	for _, m := range methods {
 		if err := w.Method(m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, st := range stacks {
+		if err := w.Stack(st); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -363,5 +380,79 @@ func TestCheckFileRefusesOtherTables(t *testing.T) {
 	}
 	if _, err := checkFile(t.Context(), "/tmp/not-a-segment"); err == nil {
 		t.Error("a non-segment name was checked")
+	}
+}
+
+// codeTrace is a Python program's session (iormesh run -native-stacks,
+// decision #91): it writes a file from Store.save, once under json, and a Go
+// program's: both from one line of their own.
+func codeTrace() (*hostTrace, []schema.Stack) {
+	h := &hostTrace{host: "hostP", project: "shop", session: "p1"}
+	h.header()
+	h.add(400, schema.KindOpenat, 3, 3, 10, "", schema.Args{Path: bptr("/data/order-7.json")})
+	h.add(400, schema.KindWrite, 3, 12, 20, "", schema.Args{}).Bytes = 12
+	h.add(401, schema.KindOpenat, 4, 4, 30, "", schema.Args{Path: bptr("/data/go.json")})
+	for i := range h.events {
+		if h.events[i].PID != 0 {
+			h.events[i].Comm, h.events[i].StackID = "prog", bptr(uint32(i)) // the session record is first
+		}
+	}
+	h.end(40, schema.EndStop)
+	frame := func(function, file string, line uint32, runtime bool) schema.CodeFrame {
+		return schema.CodeFrame{Function: function, File: file, Line: &line, Runtime: runtime}
+	}
+	stack := func(id, pid uint32, lang string, code ...schema.CodeFrame) schema.Stack {
+		return schema.Stack{SchemaVersion: schema.Version, StackID: id, PID: pid, PIDInc: 1, Lang: lang,
+			Frames: []schema.StackFrame{{Addr: "0x7f0000001000"}}, Code: code}
+	}
+	main := frame("<module>", "/srv/shop/app.py", 30, false)
+	return h, []schema.Stack{
+		stack(1, 400, "python", frame("Store.save", "/srv/shop/store.py", 9, false), main),
+		stack(2, 400, "python", frame("dump", "/usr/lib/python3.12/json/__init__.py", 180, true),
+			frame("Store.save", "/srv/shop/store.py", 10, false), main),
+		stack(3, 401, "go", frame("os.Create", "/usr/lib/go/src/os/file.go", 400, true),
+			frame("example.org/shop/store.(*DB).Save", "/src/store/db.go", 41, false)),
+	}
+}
+
+// TestCodeStacks: the code behind the calls of programs other than Java is
+// found by -method, printed by -frames and named by the views, from the
+// session's checked stacks table. A damaged one is left out and named.
+func TestCodeStacks(t *testing.T) {
+	f := newBuildFixture(t)
+	h, stacks := codeTrace()
+	files := writeStackSegment(t, f.store, "appP", h, stacks)
+	query := []string{"query", "-project", "shop", "-host", "appP"}
+	for method, want := range map[string]int{"Store.save": 2, "Store.save(store.py:10)": 1, "json*": 0,
+		"dump": 1, "store.*.Save": 1, "store.*.Save(db.go:41)": 1, "example.org/shop/store.*.Save": 1} {
+		evs, _ := queryLines(t, f.mustRun(t, slices.Concat(query, []string{"-method", method})...))
+		if len(evs) != want {
+			t.Errorf("-method %s: %d events, want %d", method, len(evs), want)
+		}
+	}
+	out := f.mustRun(t, slices.Concat(query, []string{"-frames", "-pid", "400"})...)
+	if want := `"code_frames":["dump(__init__.py:180)","Store.save(store.py:10)","\u003cmodule\u003e(app.py:30)"]}`; !strings.Contains(out, want) {
+		t.Errorf("-frames: no %s in\n%s", want, out)
+	}
+	f.mustRun(t, slices.Concat([]string{"build"}, queryProjects)...)
+	views := f.mustRun(t, slices.Concat([]string{"show", "processes"}, queryProjects)...) +
+		f.mustRun(t, slices.Concat([]string{"show", "report"}, queryProjects)...)
+	for _, want := range []string{"2 with a python stack", "code     Store.save(store.py:10): 1 events, 12 B",
+		"/data/order-7.json: 0 B read, 12 B written; by Store.save(store.py:9), Store.save(store.py:10)",
+		"method   example.org/shop/store.(*DB).Save(db.go:41): 1 events, 0 B"} {
+		if !strings.Contains(views, want) {
+			t.Errorf("no %q in\n%s", want, views)
+		}
+	}
+	for _, p := range files {
+		if strings.HasSuffix(p, ".stacks.parquet") {
+			if err := os.WriteFile(p, []byte("PAR1 damaged PAR1"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if code := f.run(slices.Concat(query, []string{"-frames"})...); code != exitError ||
+		!strings.Contains(f.stderr.String(), "left out shop/appP/") || strings.Contains(f.stdout.String(), "code_frames") {
+		t.Errorf("damaged table: exit %d, stdout %s, stderr %s", code, f.stdout, f.stderr)
 	}
 }

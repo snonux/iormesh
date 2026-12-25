@@ -25,7 +25,7 @@ var ownedFlags = map[string]bool{
 }
 
 // addCommand registers a project on a host: iormeshctl add -project NAME
-// (-pattern GLOB | -listen-port N) [-java] [-home DIR] HOST [TRACER-FLAG...]. Only the
+// (-pattern GLOB | -listen-port N) [-java] [-stacks] [-home DIR] HOST [TRACER-FLAG...]. Only the
 // registry file changes; nothing contacts the host until deploy. Tracer
 // flags every later deploy would refuse (checkDeployFlags: a refused flag,
 // or -trace-dir/-spool/-agent off its pinned path) are refused here too:
@@ -39,6 +39,8 @@ func addCommand(args []string, e env) error {
 	home := fs.String("home", "", "the directory that holds everything of the tracer on HOST "+
 		"(default /opt/iormesh, or the registered host's; docs/security.md names the limits of another)")
 	java := fs.Bool("java", false, "trace the Java code behind every step: adds the -spool and -agent of this project")
+	stacks := fs.Bool("stacks", false, "trace the Go, Rust, C, C++, Python, Ruby or Bash code behind every step: "+
+		"adds -native-stacks")
 	path := fs.String("registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	if err := parseFlags(fs, args); err != nil {
 		return err
@@ -58,6 +60,9 @@ func addCommand(args []string, e env) error {
 	return editRegistry(*path, e, func(r *federate.Registry) error {
 		if *java {
 			p.Flags = append(javaFlags(r, host, *home, p.Name), p.Flags...)
+		}
+		if *stacks {
+			p.Flags = append([]string{"-native-stacks"}, p.Flags...)
 		}
 		if err := r.Add(host, *home, p); err != nil {
 			return err

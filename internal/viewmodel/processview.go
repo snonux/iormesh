@@ -1,6 +1,7 @@
 package viewmodel
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"strings"
@@ -66,7 +67,11 @@ func writeProcess(b *strings.Builder, p Process) {
 	if len(p.Serves) > 0 {
 		fmt.Fprintf(b, "  serves   %s\n", strings.Join(p.Serves, ", "))
 	}
-	fmt.Fprintf(b, "  events   %d, %d with a Java stack\n", p.Events, p.JavaEvents)
+	fmt.Fprintf(b, "  events   %d, %d with a Java stack%s\n", p.Events, p.JavaEvents, codeNote(p))
+	for _, c := range p.Code {
+		fmt.Fprintf(b, "  code     %s: %d events, %d B\n", c.Name, c.Events, c.Bytes)
+	}
+	moreLine(b, "methods or functions", p.MoreCode)
 	for _, t := range p.Threads {
 		fmt.Fprintf(b, "  thread   %s\n", procThreadLine(t))
 	}
@@ -123,7 +128,19 @@ func procFileLine(f ProcFile) string {
 	if f.MoreOps > 0 {
 		line += fmt.Sprintf(" (+%d more)", f.MoreOps)
 	}
+	if len(f.By) > 0 {
+		line += "; by " + strings.Join(f.By, ", ")
+	}
 	return line
+}
+
+// codeNote counts a process's events with a stack of a language other than
+// Java.
+func codeNote(p Process) string {
+	if p.CodeEvents == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d with a %s stack", p.CodeEvents, cmp.Or(p.Language, "native"))
 }
 
 // socketLine is "ID ROLE LOCAL -> REMOTE, service S, peer P; bytes;

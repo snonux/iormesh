@@ -2,6 +2,7 @@ package stacks
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -31,6 +32,7 @@ type image struct {
 // the maps.
 type snapshot struct {
 	maps   []mapping
+	exe    string // the executable's path, as maps names it
 	missed map[uint64]bool
 }
 
@@ -54,6 +56,39 @@ type mapsCache struct {
 	procRoot string
 	images   map[image]*snapshot
 	opened   map[string]bool // module keys already handed to the resolver
+	// unwinds are the unwind tables of the files opened since a stack copy
+	// first arrived (wantUnwind; unwind.go), by module key; nil for a file
+	// without one.
+	unwinds    map[string]*unwindTable
+	wantUnwind bool
+	// files are opened files no job has taken yet, and gone says that the
+	// process of the stack being unwound had exited.
+	files map[string]*os.File
+	gone  bool
+}
+
+// keep holds newly opened files for the next job.
+func (c *mapsCache) keep(files map[string]*os.File) {
+	if c.files == nil {
+		c.files = files
+		return
+	}
+	maps.Copy(c.files, files)
+}
+
+// takeFiles hands over the kept files.
+func (c *mapsCache) takeFiles() map[string]*os.File {
+	files := c.files
+	c.files = nil
+	return files
+}
+
+// exeOf is the path of img's executable, "" when its maps were never read.
+func (c *mapsCache) exeOf(img image) string {
+	if s := c.images[img]; s != nil {
+		return s.exe
+	}
+	return ""
 }
 
 // resolver turns addresses into frames against a snapshot and the ELF
@@ -62,10 +97,45 @@ type mapsCache struct {
 // files are parsed once per module key, from the file mapsCache opened.
 type resolver struct {
 	modules map[string]*module // nil = unreadable
+	open    int                // modules whose file is kept open for its lines
+	debug   int64              // bytes of debug information loaded
+}
+
+// maxOpen bounds the files kept open until their line information is needed;
+// a module beyond it has function names only.
+const maxOpen = 256
+
+// close closes the files nobody needed.
+func (r *resolver) close() {
+	for _, m := range r.modules {
+		if m != nil {
+			m.close()
+		}
+	}
+}
+
+// add parses newly opened files. A module keeps its file for later
+// (lookup); an unreadable one's is closed.
+func (r *resolver) add(files map[string]*os.File) {
+	for key, f := range files {
+		m := safeReadModule(f)
+		r.modules[key] = m
+		if m == nil {
+			_ = f.Close()
+			continue
+		}
+		if m.file = f; r.open >= maxOpen {
+			m.close()
+			m.src = &source{seen: map[uint64][]schema.CodeFrame{}}
+			continue
+		}
+		r.open++
+	}
 }
 
 func newMapsCache(procRoot string) *mapsCache {
-	return &mapsCache{procRoot: procRoot, images: map[image]*snapshot{}, opened: map[string]bool{}}
+	return &mapsCache{procRoot: procRoot, images: map[image]*snapshot{}, opened: map[string]bool{},
+		unwinds: map[string]*unwindTable{}}
 }
 
 func newResolver() *resolver {
@@ -99,7 +169,8 @@ func (c *mapsCache) snapshot(img image, ips []uint64) (maps []mapping, files map
 		snap.remember(ips)
 		return snap.maps, nil, false
 	}
-	snap = &snapshot{maps: maps, missed: map[uint64]bool{}}
+	exe, _ := os.Readlink(c.procPath(img.pid, "exe"))
+	snap = &snapshot{maps: maps, exe: exe, missed: map[uint64]bool{}}
 	snap.remember(ips)
 	c.images[img] = snap
 	return maps, files, false
@@ -223,6 +294,9 @@ func (c *mapsCache) openFiles(pid uint32, maps []mapping) map[string]*os.File {
 			continue
 		}
 		byMapping[m.ident()], m.mod = key, key
+		if _, ok := c.unwinds[key]; !ok && c.wantUnwind {
+			c.unwinds[key] = loadUnwind(f)
+		}
 		if c.opened[key] || files[key] != nil { // handed out, or opened by another maps line
 			_ = f.Close()
 			continue
@@ -281,12 +355,9 @@ func openMapped(dir string, m mapping) (*os.File, string, error) {
 }
 
 // frames symbolizes ips, innermost first, against the snapshot maps,
-// parsing files first (taking ownership: each is closed after parsing).
+// parsing files first (taking ownership).
 func (r *resolver) frames(maps []mapping, files map[string]*os.File, ips []uint64) []schema.StackFrame {
-	for key, f := range files {
-		r.modules[key] = safeReadModule(f)
-		_ = f.Close()
-	}
+	r.add(files)
 	frames := make([]schema.StackFrame, len(ips))
 	for i, ip := range ips {
 		frames[i] = schema.StackFrame{Addr: "0x" + strconv.FormatUint(ip, 16)}

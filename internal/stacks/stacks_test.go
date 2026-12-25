@@ -15,6 +15,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"git.buetow.org/iormesh/internal/langs"
 	"git.buetow.org/iormesh/internal/schema"
 )
 
@@ -304,7 +305,7 @@ func TestExitedProcessIsCounted(t *testing.T) {
 			}
 		}
 		var written []schema.Stack
-		tab := NewTable(func(uint32) ([]uint64, error) { return []uint64{0x401000}, nil }, root,
+		tab := testTable(func(uint32) ([]uint64, error) { return []uint64{0x401000}, nil }, root,
 			func(s schema.Stack) error { written = append(written, s); return nil })
 		if _, ok, err := tab.ID(fakePid, fakeInc, 1, fakeTag); !ok || err != nil {
 			t.Fatalf("%s: ID = %v, %v", c.name, ok, err)
@@ -320,11 +321,21 @@ func TestExitedProcessIsCounted(t *testing.T) {
 	}
 }
 
+// noLangs is a kernel side that is told nothing.
+type noLangs struct{}
+
+func (noLangs) SetLang(langs.Exe, langs.Words) error { return nil }
+func (noLangs) ForgetLang(langs.Exe) error           { return nil }
+
+func testTable(lookup Lookup, root string, write func(schema.Stack) error) *Table {
+	return NewTable(Config{Lookup: lookup, ProcRoot: root, Write: write, To: noLangs{}})
+}
+
 // exitedTable is a table over the fake /proc root whose kernel stacks are
 // stacks[kid], collecting what it writes.
 func exitedTable(root string, stacks map[uint32][]uint64) (*Table, *[]schema.Stack) {
 	written := &[]schema.Stack{}
-	return NewTable(func(kid uint32) ([]uint64, error) { return stacks[kid], nil }, root,
+	return testTable(func(kid uint32) ([]uint64, error) { return stacks[kid], nil }, root,
 		func(s schema.Stack) error { *written = append(*written, s); return nil }), written
 }
 
@@ -516,7 +527,7 @@ func TestTableIDs(t *testing.T) {
 		}
 		return []uint64{0x1000 + uint64(kid)}, nil
 	}
-	tab := NewTable(lookup, "/nonexistent", func(s schema.Stack) error { written = append(written, s); return nil })
+	tab := testTable(lookup, "/nonexistent", func(s schema.Stack) error { written = append(written, s); return nil })
 	steps := []struct {
 		pid  uint32
 		kid  int32
@@ -559,7 +570,7 @@ func TestTableIDs(t *testing.T) {
 func TestTableInlineIDs(t *testing.T) {
 	var written []schema.Stack
 	lookup := func(kid uint32) ([]uint64, error) { return []uint64{0x10, 0x20}, nil }
-	tab := NewTable(lookup, "/nonexistent", func(s schema.Stack) error { written = append(written, s); return nil })
+	tab := testTable(lookup, "/nonexistent", func(s schema.Stack) error { written = append(written, s); return nil })
 	ips := []uint64{0x10, 0x20}
 	steps := []struct {
 		ips  []uint64
@@ -592,7 +603,7 @@ func TestTableInlineIDs(t *testing.T) {
 // and from Close, so the trace ends instead of naming stacks it lacks.
 func TestTableWriteErrorEndsTrace(t *testing.T) {
 	boom := errors.New("disk full")
-	tab := NewTable(func(uint32) ([]uint64, error) { return []uint64{1}, nil }, "/nonexistent",
+	tab := testTable(func(uint32) ([]uint64, error) { return []uint64{1}, nil }, "/nonexistent",
 		func(schema.Stack) error { return boom })
 	if _, _, err := tab.ID(1, 1, 1, 1); err != nil {
 		t.Fatalf("first ID: %v", err)
