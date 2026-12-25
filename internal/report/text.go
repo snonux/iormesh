@@ -167,5 +167,5 @@ func codeNote(p Process) string {
 	if p.CodeEvents == 0 {
 		return ""
 	}
-	return fmt.Sprintf(", %d with a %s stack", p.CodeEvents, cmp.Or(p.Language, "native"))
+	return fmt.Sprintf(", %d with a %s stack", p.CodeEvents, termsafe.String(cmp.Or(p.Language, "native")))
 }
