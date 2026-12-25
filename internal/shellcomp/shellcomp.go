@@ -1,5 +1,5 @@
 // Package shellcomp completes the command lines of iormesh's binaries in
-// bash, zsh, fish and PowerShell (decision #87).
+// bash, zsh, fish and PowerShell (decision #88).
 //
 // The shells' side is cobra's: its generated scripts, and the hidden
 // __complete request they send the binary for each TAB. The binary's side

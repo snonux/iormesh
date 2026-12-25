@@ -96,7 +96,7 @@ MIT-licensed and pure Go, so `iormeshctl` stays cgo-free —
 check every package it links. A dependency bump is a deliberate
 change: move it with ior's, rerun those two tests.
 
-Shell completion (decision #87) adds `github.com/spf13/cobra`
+Shell completion (decision #88) adds `github.com/spf13/cobra`
 v1.10.2 (Apache-2.0) with `github.com/spf13/pflag` (BSD-3-Clause),
 both pure Go. Only `internal/shellcomp` imports it, for the shell
 scripts and their `__complete` request; the commands parse their

@@ -25,7 +25,7 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   `iormesheval` and `iormeshtrial`. It completes subcommands, flags,
   registered hosts and pods, projects and other known values; [how to
   turn it on](docs/guide/03-release.md#complete-commands-with-tab)
-  (decision #87).
+  (decision #88).
 
 ### Changed
 

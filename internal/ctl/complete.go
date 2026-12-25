@@ -14,7 +14,7 @@ import (
 	"git.buetow.org/iormesh/internal/shellcomp"
 )
 
-// Shell completion (decision #87): `iormeshctl completion SHELL` prints the
+// Shell completion (decision #88): `iormeshctl completion SHELL` prints the
 // script, and completions says what the script's requests are answered
 // with. A request reads files of the controller's home and contacts no
 // host, so TAB is quick and safe; what it cannot read it leaves out.

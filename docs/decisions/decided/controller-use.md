@@ -114,7 +114,7 @@ machines, registered, deployed, traced and read as an operator would.
   - *`/` still filters.* The rows left are the matches, so `n` and `N`
     walk those, around the ends as vi does.
 
-- **#87 The shells complete every command.** `iormeshctl completion
+- **#88 The shells complete every command.** `iormeshctl completion
   SHELL` prints a script for bash, zsh, fish or PowerShell, and so do
   `iormesh`, `iormesheval` and `iormeshtrial`. TAB completes subcommands,
   verbs, flags and the values that are known: registered hosts and pods,

@@ -90,7 +90,7 @@ func newFlagSet(o *Options) *flag.FlagSet {
 	return fs
 }
 
-// Completion describes the command line for the shells (decision #87).
+// Completion describes the command line for the shells (decision #88).
 func Completion() shellcomp.Command {
 	return shellcomp.Command{Name: "iormeshtrial",
 		Flags: func() *flag.FlagSet { return newFlagSet(&Options{}) },

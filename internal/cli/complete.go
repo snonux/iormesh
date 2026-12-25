@@ -12,7 +12,7 @@ import (
 	"git.buetow.org/iormesh/internal/tracepoints"
 )
 
-// Shell completion (decision #87): `iormesh completion SHELL` prints the
+// Shell completion (decision #88): `iormesh completion SHELL` prints the
 // script, and completions says what the script's requests are answered
 // with. Neither is in sudoAllowed: a shell completing `sudo iormesh …`
 // asks as its own user.
