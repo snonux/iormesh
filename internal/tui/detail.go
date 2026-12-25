@@ -44,6 +44,8 @@ func (m *Model) detail(s screen) string {
 	case scrProcesses:
 		_ = viewmodel.WriteProcess(&b, m.vm.Processes[i])
 		b.WriteString(m.partialNote(s))
+	case scrHosts:
+		m.hostDetail(&b)
 	}
 	return b.String()
 }
@@ -60,11 +62,32 @@ func (m *Model) partialNote(s screen) string {
 	return "\n" + l + "\n"
 }
 
+// noBuild is an explorer screen's text without a build.
+const noBuild = `There is no mesh to show yet.
+
+r collects the traces and builds it · 8 shows the hosts · a lists everything
+
+`
+
+// detailText is screen s's detail wrapped to w, as lines.
+func (m *Model) detailText(s screen, w int) []string {
+	if s == scrOutput && m.job() != nil {
+		return m.jobLines(w)
+	}
+	return wrapped(m.detail(s), w)
+}
+
 // emptyText says why a screen has nothing to select.
 func (m *Model) emptyText(s screen) string {
 	switch {
 	case m.panes[s].filter != "":
 		return "no row matches the filter (esc in / clears it)"
+	case s == scrHosts:
+		return m.hostsEmpty()
+	case s == scrOutput:
+		return "Nothing was run yet. a lists what can be done; what it prints shows here."
+	case m.missing != "":
+		return noBuild + m.missing
 	case (s == scrConversations || s == scrSequence) && len(m.vm.Conversations) == 0:
 		return "the build holds no conversations (no http events)"
 	case s == scrConversations && m.scope != (scope{}):
@@ -75,6 +98,9 @@ func (m *Model) emptyText(s screen) string {
 
 // healthText is the summary `build` prints, then `show health`.
 func (m *Model) healthText() string {
+	if m.missing != "" {
+		return noBuild + m.missing
+	}
 	var b strings.Builder
 	_ = viewmodel.WriteSummary(&b, m.vm)
 	b.WriteString("\n")

@@ -1,5 +1,5 @@
 iormesh · shop · 2025-11-20 00:53:20 – 00:53:20 UTC · 4 services · 3 edges · 1 conversations
- 1 services  2 edges  3 conversations  4 sequence  5 threads  6 processes  7 health
+ 1 services  2 edges  3 conversations  4 sequence  5 threads  6 processes  7 health  8 hosts  9 output
  #   ORDERING      STEP 0001 GET /checkout                      │step       11 of conversation 0001 (file)
  1   time-ordered  (untraced) -> java/http-1: GET /checkout [un…│what       rename /data/order-42.json.tmp -> /data/order-42.json
  2   causal        java/http-1 -> orders:8080/worker-3: GET /or…│on         orders:8080/worker-3  orders.example.org pid 20@1 tid 21
@@ -27,4 +27,4 @@ iormesh · shop · 2025-11-20 00:53:20 – 00:53:20 UTC · 4 services · 3 edges
                                                                 │
                                                                 │
                                                                 │
-jk move · l open · h back · tab pane · / filter · 1-7 screens · ? help · q quit
+jk move · l open · h back · a actions · r refresh · / filter · ? help · q quit

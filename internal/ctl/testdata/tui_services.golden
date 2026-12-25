@@ -1,5 +1,5 @@
 iormesh · shop · 2025-11-20 00:53:20 – 00:53:20 UTC · 4 services · 3 edges · 1 conversations
- 1 services  2 edges  3 conversations  4 sequence  5 threads  6 processes  7 health
+ 1 services 2 edges 3 conversations 4 sequence 5 threads 6 processes 7 health 8 hosts 9 output
  SERVICE         CONNS  REQS  TLS       │service    billing:8082  unnamed (no naming rule)
  billing:8082    1      1     plain     │endpoints  billing:8082
  inventory:8081  1      1     plain     │conns      1 (0 unresolved), TLS plain
@@ -27,4 +27,4 @@ iormesh · shop · 2025-11-20 00:53:20 – 00:53:20 UTC · 4 services · 3 edges
                                         │
                                         │
                                         │
-jk move · l open · h back · tab pane · / filter · 1-7 screens · ? help · q quit
+jk move · l open · h back · a actions · r refresh · / filter · ? help · q quit

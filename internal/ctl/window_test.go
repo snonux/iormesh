@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"git.buetow.org/iormesh/internal/schema"
+	"git.buetow.org/iormesh/internal/tui"
 	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
@@ -211,13 +212,18 @@ func TestBuildWindowRefusals(t *testing.T) {
 // build, both name the directory they looked for.
 func TestOpenAndTUIWindowed(t *testing.T) {
 	f := newBuildFixture(t)
-	for _, cmd := range []string{"open", "tui"} {
-		f.e.terminal = func() bool { return true }
-		if code := f.run(cmd, "-windowed"); code == exitOK ||
-			!strings.Contains(f.stderr.String(), "billing+shop~window") {
-			t.Errorf("%s -windowed before a windowed build: exit %d, %s", cmd, code, f.stderr)
-		}
+	if code := f.run("open", "-windowed"); code == exitOK ||
+		!strings.Contains(f.stderr.String(), "billing+shop~window") {
+		t.Errorf("open -windowed before a windowed build: exit %d, %s", code, f.stderr)
 	}
+	f.e.terminal = func() bool { return true }
+	f.e.tui = func(o tui.Options) error {
+		if o.Model != nil || !strings.Contains(o.Missing, "billing+shop~window") {
+			t.Errorf("tui -windowed before a windowed build: model %v, missing %q", o.Model != nil, o.Missing)
+		}
+		return nil
+	}
+	f.mustRun(t, "tui", "-windowed")
 	f.mustRun(t, "build")
 	from := windowT0.Add(5 * time.Minute).Format(time.RFC3339)
 	f.mustRun(t, "build", "-from", from)
@@ -234,7 +240,7 @@ func TestOpenAndTUIWindowed(t *testing.T) {
 		t.Errorf("the windowed site does not state its window %s .. (open)", from)
 	}
 	var got viewmodel.Model
-	f.e.tui = func(m viewmodel.Model) error { got = m; return nil }
+	f.e.tui = func(o tui.Options) error { got = *o.Model; return nil }
 	f.mustRun(t, "tui", "-windowed")
 	if got.Run.Window != from+" .. (open)" || got.Run.Segments != 4 {
 		t.Errorf("tui -windowed: window %q, %d segments; want %s .. (open), 4", got.Run.Window,

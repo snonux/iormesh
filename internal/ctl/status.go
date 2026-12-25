@@ -112,8 +112,7 @@ func statusCommand(args []string, e env) error {
 		_, err := fmt.Fprintln(e.stdout, "no hosts or pods registered")
 		return err
 	}
-	asked := make([][]statusRow, len(targets))
-	e.eachHost(len(targets), func(i int, e env) { asked[i] = targetStatus(e, targets[i], len(projects) == 0) })
+	asked := askTargets(e, targets, len(projects) == 0)
 	var rows []statusRow
 	failed := 0
 	for _, tr := range asked {
@@ -147,6 +146,14 @@ func diskErrors(rows []statusRow) error {
 	}
 	return fmt.Errorf("ERROR: disk limit reached, no trace is written for %s (docs/troubleshooting.md, "+
 		"\"Disk limit\")", strings.Join(full, ", "))
+}
+
+// askTargets asks every target, several at once, and returns each one's
+// rows; with unlisted also the sessions the registry does not have.
+func askTargets(e env, targets []collectTarget, unlisted bool) [][]statusRow {
+	asked := make([][]statusRow, len(targets))
+	e.eachHost(len(targets), func(i int, e env) { asked[i] = targetStatus(e, targets[i], unlisted) })
+	return asked
 }
 
 // targetStatus asks one target under its own deadline (env.onHost). A

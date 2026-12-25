@@ -178,7 +178,7 @@ M5 "Terminal UI"): `iormeshctl tui [-project NAME]... [-builds
 DIR]` reads the build's `model.json` through the loader `show`
 uses — no second reading of the data — and needs a terminal on
 stdin and stdout; without one it exits 1 and points at `show`.
-Seven screens, each a list and a detail pane (side by side from
+Seven screens show the build, each a list and a detail pane (side by side from
 100 columns, stacked below):
 
 | Key | Screen | List | Detail |
@@ -209,7 +209,8 @@ checks `Safe` left none). From the 20×6 minimum up a frame is
 exactly the terminal's size — each line cut to its width (ANSI-
 and wide-rune-aware) and padded, exactly its height in lines;
 below the minimum it is one line saying the terminal is too
-small. Frames are a pure function of model, size and keys. When
+small. Frames are a pure function of model, size, keys and the
+backend's answers. When
 `⏎` has nothing to open (a step whose thread has no story, a
 story whose conversation the model's cap dropped) the footer
 says why until the next key.
@@ -231,7 +232,11 @@ The keys are vi's (decision #84), with the usual ones beside them:
 | `/` | | filter the rows; `⏎` keeps the filter, `esc` clears it |
 | `n` `N` | | next, previous row the filter kept, around the ends |
 | `ctrl+w h` `ctrl+w l` | `tab` | focus the list, the detail (`k` and `j` too); `ctrl+w w` and `tab` the other one |
-| `1`–`7` | `s` | the screens; `s` the sequence |
+| `1`–`9` | `s` | the screens; `s` the sequence |
+| `a` | | what can be done: with the selected row first, then every command |
+| `r` | | collect and rebuild the mesh; on the hosts screen, ask the hosts again |
+| `:COMMAND` | | any `iormeshctl` command as the shell takes it; `tab` completes its name |
+| `e` `w` `x` | | on the output screen: change and run again, save the output, stop it |
 | `?` | `:help` | the keys |
 | `q` | `:q` `ctrl+c` | quit |
 
@@ -240,6 +245,50 @@ movement keys scroll its text and `:N` goes to its line N; `H`, `M`
 and `L` do nothing there. There are no counts (`5j`), because the
 digits pick screens. While a filter or a `:` line is typed, `⌫` or
 `ctrl+h` deletes a character, `ctrl+w` a word and `ctrl+u` the line.
+
+### The control center
+
+Every other `iormeshctl` command is run from the same screens
+(decision #89), so nobody has to know its flags:
+
+| Key | Screen | List | Detail |
+|-----|--------|------|--------|
+| `8` | hosts | the registered hosts and projects, what each tracer answers, segments to collect | the registry entry, the state and the step that comes next |
+| `9` | output | the commands run, newest first, and how each ended | the command line and what it printed |
+
+- **`a`, the actions menu.** What fits the selected row comes first,
+  its form filled in from the row: a host is started, collected
+  from or removed, a step's raw event read, a service named. On a
+  host, `⏎` opens the menu too, the next step on top. Then every
+  command, grouped as `iormeshctl help` groups them; `/` finds one.
+- **Forms.** One row per flag or argument, in plain words. `⏎` goes
+  on, opens a list to pick hosts or projects from, or on `Run` runs.
+  Rare flags are folded under "more options". The line under the
+  form is the command it amounts to, ready for a script. The
+  build's `-store`, `-db`, `-builds`, `-registry` and `-project` are
+  filled in from the flags the TUI shows it with.
+- **A yes first.** `rm` asks before it runs. `bootstrap`, `expand`
+  and `prune` list what they would do; `⏎` on that list goes ahead,
+  after a question. A command typed after `:` asks the same.
+- **One at a time.** Commands run in the background, one after the
+  other, and the screens stay usable; the title says what runs. `q`
+  asks before it stops a running one. A build is opened in place
+  when it is done, and the hosts are asked again after a command
+  that changes them.
+- **Without a build** the TUI opens on the hosts screen, which
+  names the steps to a first mesh.
+
+The hosts are contacted when their screen is open: first when it
+opens, then after each command that changes them and on `r`. `keygen`
+and `sign` take the key's password in a field that is never shown and
+never part of the command line.
+
+As built: `internal/tui` draws and holds the state (`control.go`,
+`menu.go`, `form.go`, `jobs.go`, `hosts.go`); it reaches the world
+only through `tui.Backend`, which `internal/ctl/tui.go` implements
+with the very functions the shell runs. The forms are the table in
+`internal/ctl/tuiforms.go`. `TestFormsCoverEveryFlag` fails when a
+subcommand or a flag has no place in it.
 
 ## Plain text
 
