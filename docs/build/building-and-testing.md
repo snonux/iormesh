@@ -96,6 +96,14 @@ MIT-licensed and pure Go, so `iormeshctl` stays cgo-free —
 check every package it links. A dependency bump is a deliberate
 change: move it with ior's, rerun those two tests.
 
+Shell completion (decision #87) adds `github.com/spf13/cobra`
+v1.10.2 (Apache-2.0) with `github.com/spf13/pflag` (BSD-3-Clause),
+both pure Go. Only `internal/shellcomp` imports it, for the shell
+scripts and their `__complete` request; the commands parse their
+flags with the `flag` package. A new flag that takes a value needs a
+line in `flagValues` (`complete.go` of `internal/ctl` or
+`internal/cli`), or `TestCompletionsCoverEveryCommandAndFlag` fails.
+
 Run Go commands through Mage: bare `go test ./...` or
 `go vet ./...` cannot build `internal`, which imports libbpfgo,
 because only Mage sets `CGO_CFLAGS`/`CGO_LDFLAGS`.

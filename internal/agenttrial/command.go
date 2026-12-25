@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"git.buetow.org/iormesh/internal/shellcomp"
 	"git.buetow.org/iormesh/internal/version"
 )
 
@@ -19,6 +20,9 @@ func Command(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if slices.Equal(args, []string{"-version"}) {
 		_, _ = fmt.Fprintln(stdout, version.Version)
 		return 0
+	}
+	if code, ok := shellcomp.Tool(Completion(), args, stdout, stderr); ok {
+		return code
 	}
 	o, err := ParseFlags(args, stderr)
 	if errors.Is(err, flag.ErrHelp) {

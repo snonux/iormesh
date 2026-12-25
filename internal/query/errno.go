@@ -88,6 +88,17 @@ func ParseErrno(s string) (string, error) {
 	return "", fmt.Errorf("%w: -errno %q: want a Linux errno name (ENOENT) or number", ErrInvalid, s)
 }
 
+// ErrnoNames returns the names -errno takes, in the numbers' order.
+func ErrnoNames() []string {
+	var out []string
+	for _, n := range linuxErrnos {
+		if n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // knownErrno reports whether name is one the tracer records.
 func knownErrno(name string) bool {
 	if slices.Contains(schema.RestartNames, name) {

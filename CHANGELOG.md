@@ -20,6 +20,12 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   `build` say when it is at work. With a
   [runbook](docs/skills/iormesh/references/sampling.md) for the agent
   (decision #86).
+- TAB completion for bash, zsh, fish and PowerShell: `iormeshctl
+  completion SHELL` prints the script, and so do `iormesh`,
+  `iormesheval` and `iormeshtrial`. It completes subcommands, flags,
+  registered hosts and pods, projects and other known values; [how to
+  turn it on](docs/guide/03-release.md#complete-commands-with-tab)
+  (decision #87).
 
 ### Changed
 

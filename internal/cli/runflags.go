@@ -285,8 +285,8 @@ func parseRunFlags(args []string, stderr io.Writer) (runConfig, error) {
 	linger := fs.Bool("linger", false,
 		"after the session ends (BPF freed, last segment published), wait for SIGTERM instead of exiting, "+
 			"so a pod's tracer container stays enterable for `iormesh ready`")
-	if err := fs.Parse(args); err != nil {
-		return runConfig{}, fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseArgs(fs, args); err != nil {
+		return runConfig{}, err
 	}
 	if fs.NArg() != 0 {
 		return runConfig{}, fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))

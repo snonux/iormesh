@@ -9,6 +9,7 @@
 //	iormesh upgrade [-allow-downgrade] FILE
 //	iormesh uninstall
 //	iormesh ready -project NAME [-state | -status | -remove -- FILE...]
+//	iormesh completion [-no-descriptions] bash|zsh|fish|powershell
 //	iormesh version
 //
 // run is the foreground tracer; its target spec (internal/target) is a
@@ -36,7 +37,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 
+	"git.buetow.org/iormesh/internal/shellcomp"
 	"git.buetow.org/iormesh/internal/version"
 )
 
@@ -86,7 +89,24 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	if err := sudoCommandGate(args[0]); err != nil {
 		return report(err, exitOK, stderr)
 	}
-	var code int
+	switch {
+	case slices.Contains([]string{"version", "-version", "--version"}, args[0]):
+		_, _ = fmt.Fprintln(stdout, "iormesh", version.Stamped()) // keeps version.Stamp linked in
+		return exitOK
+	case slices.Contains([]string{"help", "-h", "--help"}, args[0]):
+		usage(stdout)
+		return exitOK
+	case shellcomp.IsRequest(args[0]): // a completion script's, on every TAB
+		return report(shellcomp.Respond(completions(), args, stdout), exitOK, stderr)
+	}
+	code, err := dispatch(args, stdout, stderr)
+	return report(err, code, stderr)
+}
+
+// dispatch runs the subcommand args[0]; code is its own result when it ran
+// to completion. Apart from Main for complete.go, which asks each
+// subcommand for its flags through it.
+func dispatch(args []string, stdout, stderr io.Writer) (code int, err error) {
 	switch args[0] {
 	case "run":
 		err = runCommand(args[1:], stderr)
@@ -106,16 +126,12 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		err = upgradeCommand(args[1:], stdout, stderr)
 	case "ready":
 		err = readyCommand(args[1:], stdout, stderr)
-	case "version", "-version", "--version":
-		_, _ = fmt.Fprintln(stdout, "iormesh", version.Stamped()) // keeps version.Stamp linked in
-		return exitOK
-	case "help", "-h", "--help":
-		usage(stdout)
-		return exitOK
+	case shellcomp.CommandName:
+		err = completionCommand(args[1:], stdout, stderr)
 	default:
 		err = fmt.Errorf("%w: unknown subcommand %q", errUsage, args[0])
 	}
-	return report(err, code, stderr)
+	return code, err
 }
 
 // report maps an error to its exit code; code is the command's own result
@@ -158,6 +174,7 @@ func usage(w io.Writer) {
   iormesh upgrade [-allow-downgrade] FILE    (FILE.minisig next to it)
   iormesh uninstall
   iormesh ready -project NAME [-state | -status | -remove -- FILE...]   (k8s: segments as a tar, the attach state or the status JSON)
+  iormesh completion [-no-descriptions] bash|zsh|fish|powershell   (the script for TAB completion)
   iormesh version
 environment: IORMESH_HOME=DIR holds everything of the tracer (bin, etc, lib, traces, spool, run, staging);
              default: the home this binary is installed in, else /opt/iormesh. sudo drops the variable:

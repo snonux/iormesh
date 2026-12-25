@@ -15,6 +15,7 @@ import (
 	"git.buetow.org/iormesh/internal/project"
 	"git.buetow.org/iormesh/internal/schema"
 	"git.buetow.org/iormesh/internal/segment"
+	"git.buetow.org/iormesh/internal/shellcomp"
 )
 
 // statusReport is one project's line in `iormesh status` (-json prints
@@ -47,10 +48,22 @@ func addProjectFlags(fs *flag.FlagSet) projectFlags {
 	}
 }
 
-// parseFlags parses args into fs, which takes no positional arguments.
-func parseFlags(fs *flag.FlagSet, args []string) error {
+// parseArgs parses args into fs. A subcommand that is only asked for its
+// flags (flagSetOf in complete.go) ends here, having handed them over.
+func parseArgs(fs *flag.FlagSet, args []string) error {
+	if shellcomp.Probed(fs) {
+		return fmt.Errorf("%w: %w", errUsage, flag.ErrHelp)
+	}
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("%w: %w", errUsage, err)
+	}
+	return nil
+}
+
+// parseFlags parses args into fs, which takes no positional arguments.
+func parseFlags(fs *flag.FlagSet, args []string) error {
+	if err := parseArgs(fs, args); err != nil {
+		return err
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))
