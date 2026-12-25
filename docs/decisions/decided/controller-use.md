@@ -113,3 +113,25 @@ machines, registered, deployed, traced and read as an operator would.
     waits for a second key but `ctrl+w`.
   - *`/` still filters.* The rows left are the matches, so `n` and `N`
     walk those, around the ends as vi does.
+
+- **#89 The terminal UI runs every command.** It only showed a finished
+  build, so everything before one needed the shell and its flags. Now
+  `iormeshctl tui` is the control center: a hosts screen, an actions
+  menu, a form for every subcommand and a screen with their output
+  ([how it works](../../visualization/renderers.md#the-control-center)).
+  - *Forms, not flags.* A person picks hosts from a list and reads what
+    a field means and what leaving it empty does. The form shows the
+    command it runs, so the shell stays one copy away.
+  - *One implementation.* A form's values become a command line, and
+    ctl's own `run` runs it. A test holds the forms to every subcommand
+    and flag, both ways, so a new flag cannot be forgotten.
+  - *A question before what cannot be taken back.* `rm`, and going
+    ahead with what `bootstrap`, `expand` or `prune` listed, need a `y`;
+    `⏎` is no answer, being pressed too easily. In the shell the
+    command line itself is the decision, so nothing changes there.
+  - *One command at a time.* Most of them write the same files. The
+    others wait; the screens do not.
+  - *Hosts are contacted only while their screen is open*, so looking
+    at a mesh still contacts nobody.
+  - *It opens without a build*, where it exited 1 before: making the
+    first one is what a control center is for.

@@ -8,7 +8,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"git.buetow.org/iormesh/internal/termsafe"
 	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
@@ -17,7 +16,10 @@ import (
 // back, g/G jump, H/M/L pick a visible row, ctrl+d/u and ctrl+f/b page,
 // / filters the rows and n/N walk them, : takes a row number or q. tab
 // and ctrl+w move the focus between the list and the detail (which then
-// scrolls), 1–7 pick a screen (s the sequence), ? help, q quits.
+// scrolls), 1–9 pick a screen (s the sequence), ? help, q quits. a lists
+// what can be done and r refreshes (decision #89); the menu, the forms and
+// the footer's questions take the keys while they are open (menu.go,
+// form.go).
 
 // bigJump is "to the end": clamp cuts it to the last row or line.
 const bigJump = 1 << 30
@@ -33,7 +35,15 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	m.note = "" // a note answers the key before; the next key clears it
 	switch {
 	case key == "ctrl+c":
-		return tea.Quit
+		return m.quit()
+	case m.prompt != nil:
+		return m.promptKey(key, k.Text)
+	case m.page == pageMenu:
+		return m.menuKey(key, k.Text)
+	case m.page == pageForm:
+		return m.formKey(key, k.Text)
+	case m.page == pagePick:
+		m.pickKey(key)
 	case m.filtering:
 		m.filterKey(key, k.Text)
 	case m.commanding:
@@ -41,7 +51,7 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 	case m.help: // any key closes the help; q still quits
 		m.help = false
 		if key == "q" {
-			return tea.Quit
+			return m.quit()
 		}
 	case m.window:
 		m.windowKey(key)
@@ -55,7 +65,22 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 func (m *Model) screenKey(key string) tea.Cmd {
 	switch key {
 	case "q":
-		return tea.Quit
+		return m.quit()
+	case "a":
+		m.openMenu()
+	case "r":
+		return m.refresh()
+	case "x":
+		m.stopJob()
+	case "e", "w":
+		if m.cur != scrOutput {
+			break
+		}
+		if key == "e" {
+			m.editJob()
+		} else {
+			m.saveJob()
+		}
 	case "?":
 		m.help = true
 	case "tab":
@@ -63,11 +88,14 @@ func (m *Model) screenKey(key string) tea.Cmd {
 	case "ctrl+w":
 		m.window = true
 	case "enter", "l", "right":
-		m.open()
+		return m.open()
 	case "esc", "backspace", "h", "left":
 		m.goBack()
 	case "/":
 		m.filtering = m.cur != scrHealth
+		if m.cur == scrOutput {
+			m.detailFocus = false // it filters the list of runs
+		}
 	case ":":
 		m.commanding, m.command = true, ""
 	case "n":
@@ -75,11 +103,60 @@ func (m *Model) screenKey(key string) tea.Cmd {
 	case "N":
 		m.nextMatch(-1)
 	case "s":
-		m.sequenceKey()
-	case "1", "2", "3", "4", "5", "6", "7":
+		return m.sequenceKey()
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		m.switchTo(screen(key[0] - '1'))
 	default:
 		m.move(key)
+	}
+	return nil
+}
+
+// quit ends the program, after a question while a command still runs: it
+// would be stopped halfway. ctrl+c on that question means yes.
+func (m *Model) quit() tea.Cmd {
+	j := m.running()
+	if j == nil || m.prompt != nil && m.prompt.quits {
+		return tea.Quit
+	}
+	m.prompt = &prompt{label: j.title() + " is still running. Stop it and quit?", quits: true,
+		yes: func() tea.Cmd { return tea.Quit }}
+	return nil
+}
+
+// promptKey answers the footer's question: y or n, or a line and ⏎.
+func (m *Model) promptKey(key, text string) tea.Cmd {
+	p := m.prompt
+	if p.line == nil {
+		switch key {
+		case "y", "Y":
+			m.prompt = nil
+			return p.yes()
+		case "n", "N", "esc", "q", "h", "left":
+			m.prompt = nil
+		}
+		return nil // ⏎ is no answer: it is pressed too easily
+	}
+	switch key {
+	case "enter":
+		m.prompt = nil
+		return p.line(strings.TrimSpace(p.text))
+	case "esc":
+		m.prompt = nil
+	default:
+		p.text = editLine(p.text, key, text)
+	}
+	return nil
+}
+
+// refresh is r: the hosts screen asks the tracers again, any other opens
+// the form that collects and builds, ready to run.
+func (m *Model) refresh() tea.Cmd {
+	if m.cur == scrHosts {
+		return m.readHosts()
+	}
+	if c := m.find("refresh"); c != nil {
+		m.openForm(c, m.defaults(c))
 	}
 	return nil
 }
@@ -107,6 +184,8 @@ func (m *Model) commandKey(key, text string) tea.Cmd {
 		return m.runCommand(strings.TrimSpace(m.command))
 	case key == "esc", key == "backspace" && m.command == "":
 		m.commanding = false
+	case key == "tab":
+		m.command = m.complete(m.command)
 	default:
 		m.command = editLine(m.command, key, text)
 	}
@@ -114,13 +193,13 @@ func (m *Model) commandKey(key, text string) tea.Cmd {
 }
 
 // runCommand runs what was typed after the colon: a row number (a line
-// of the detail when it has the focus), $ for the last, or a way to
-// quit. Anything else is named in the footer.
+// of the detail when it has the focus), $ for the last, a way to quit, or
+// an iormeshctl subcommand as the shell takes it.
 func (m *Model) runCommand(c string) tea.Cmd {
 	switch c {
 	case "":
 	case "q", "q!", "qa", "qa!", "quit":
-		return tea.Quit
+		return m.quit()
 	case "h", "help":
 		m.help = true
 	case "$":
@@ -128,8 +207,7 @@ func (m *Model) runCommand(c string) tea.Cmd {
 	default:
 		n, err := strconv.Atoi(c)
 		if err != nil {
-			m.note = "not a command: :" + termsafe.String(c) + " (a row number, $, q or help)"
-			return nil
+			return m.runTyped(c)
 		}
 		m.moveTo(n - 1)
 	}
@@ -183,6 +261,7 @@ func (m *Model) position() int {
 // moveTo puts the focused pane at i, cut to its rows or lines by clamp.
 func (m *Model) moveTo(i int) {
 	if m.onDetail() {
+		m.follow = i >= bigJump
 		m.panes[m.cur].scroll = i
 		return
 	}
@@ -194,7 +273,7 @@ func (m *Model) moveTo(i int) {
 func (m *Model) selectRow(i int) {
 	p := &m.panes[m.cur]
 	if i != p.cursor {
-		p.cursor, p.scroll = i, 0
+		p.cursor, p.scroll, m.follow = i, 0, false
 	}
 }
 
@@ -261,12 +340,12 @@ func (m *Model) nextMatch(d int) {
 
 // sequenceKey: on the conversations screen s opens the selected one, as
 // ⏎ does; elsewhere it shows the sequence screen.
-func (m *Model) sequenceKey() {
+func (m *Model) sequenceKey() tea.Cmd {
 	if m.cur == scrConversations {
-		m.open()
-		return
+		return m.open()
 	}
 	m.switchTo(scrSequence)
+	return nil
 }
 
 // switchTo jumps to screen s from the tab keys: a fresh start, so the
@@ -288,7 +367,7 @@ func (m *Model) push(s screen) {
 // scope and conversation. With nothing to go back to, esc drops the
 // scope in place.
 func (m *Model) goBack() {
-	if m.detailFocus {
+	if m.detailFocus && (m.cur != scrOutput || len(m.back) == 0) { // a run's output is left at once
 		m.detailFocus = false
 		return
 	}
@@ -302,15 +381,28 @@ func (m *Model) goBack() {
 	m.back = m.back[:len(m.back)-1]
 	m.cur, m.scope, m.conv = p.screen, p.scope, p.conv
 	m.panes[p.screen] = p.pane
+	m.detailFocus = false
 }
 
 // open is ⏎: one step further down the walk mesh → conversation → step →
-// thread (and a thread back to a conversation).
-func (m *Model) open() {
-	i := m.selected(m.cur)
-	if i < 0 {
-		return
+// thread (and a thread back to a conversation). On a host it lists what
+// can be done with it, on a run it goes ahead with what that listed.
+func (m *Model) open() tea.Cmd {
+	switch m.cur {
+	case scrHosts:
+		m.openMenu()
+		return nil
+	case scrOutput:
+		return m.openJob()
 	}
+	if i := m.selected(m.cur); i >= 0 {
+		m.openRow(i)
+	}
+	return nil
+}
+
+// openRow opens the explorer's row i.
+func (m *Model) openRow(i int) {
 	switch m.cur {
 	case scrServices:
 		m.push(scrConversations)

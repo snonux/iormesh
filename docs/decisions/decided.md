@@ -29,7 +29,8 @@ Each part is its own file; open only the one you need.
   without a naming rule is named after the project that traces it,
   #81 an edge says why connections of it are unresolved, #82 a
   command works on eight hosts at once, #83 help comes in three
-  sizes, #84 the terminal UI's keys are vi's.
+  sizes, #84 the terminal UI's keys are vi's, #89 the terminal UI
+  runs every command.
 - [Sampling](decided/sampling.md) — #86 a busy session records
   plain reads and writes as exact sums past an event budget, and a
   merge stays bounded.

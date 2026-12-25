@@ -285,12 +285,21 @@ iormeshctl tui
 
 It needs a terminal on stdin and stdout; without one it exits 1
 and points at `show`. Keys: `1`–`7` the screens (services, edges,
-conversations, sequence, threads, processes, health), `j` `k` move,
+conversations, sequence, threads, processes, health), `8` the hosts,
+`9` what the commands printed, `j` `k` move,
 `l` open (a service or edge opens its conversations, a
 conversation its sequence, a step its thread's story), `h` back,
 `tab` into the detail pane, `/` filter, `?` help, `q` quit. The
 arrows, `⏎` and `esc` work too, as do vi's `gg`, `G`, `ctrl+d`, `n`
 and `:N` ([all keys](../visualization/renderers.md#keys)).
+
+The terminal UI also runs every other `iormeshctl` command, so you
+can do this whole guide from there. `a` lists what can be done, first
+with the selected row. Pick a line, fill in the form and press `⏎` on
+`Run`; under the form stands the same command for a shell. `r`
+collects and rebuilds the mesh. Whoever knows the command types it
+after a colon: `:deploy app1`. What removes or installs something asks
+first ([the control center](../visualization/renderers.md#the-control-center)).
 
 The example in a 120×28 terminal (tmux `capture-pane`; the colours
 are lost), the services screen with orders selected, blank rows

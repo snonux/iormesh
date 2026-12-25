@@ -42,7 +42,7 @@ Trace
 
 Look at the mesh
   show         as text: services, edges, sequences, threads, health
-  tui          explore it in the terminal
+  tui          explore it, and do all of this, in the terminal
   open         explore it in the browser
   query        cut single events out of the trace, as NDJSON
 
