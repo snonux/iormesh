@@ -130,7 +130,7 @@ func newPodFixture(t *testing.T, registry string) *podFixture {
 	writeFile(t, filepath.Join(f.dir, "empty.tar"), segmentTar(t, nil), 0o600)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	t.Setenv("FAKE_DIR", f.dir)
-	f.e = env{stdout: f.stdout, stderr: f.stderr,
+	f.e = env{stdout: f.stdout, stderr: f.stderr, statfs: roomyDisk,
 		registry:  func() (string, error) { return f.registry, nil },
 		traces:    func() (string, error) { return f.store, nil },
 		servicedb: func() (string, error) { return filepath.Join(f.share, "services.db"), nil }}

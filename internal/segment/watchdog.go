@@ -4,18 +4,23 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"os"
 	"path/filepath"
 
 	"golang.org/x/sys/unix"
 )
 
 // Watchdog defaults (decision #17: both a percentage and a free-bytes
-// floor). 90% is M4's -disk-limit default. The floor is four
+// floor). MaxUsedPercentCeiling is the hard stop no flag lifts (decision
+// #85): no iormesh process writes trace data to a partition this full, and
+// a Watchdog without a limit of its own, or with a higher one, has it. The
+// floor is four
 // segments at the size cap (decision #16's 64 MB): on a large partition
-// 10% is plenty, but on a small one 10% may be less than the last
+// 5% is plenty, but on a small one 5% may be less than the last
 // segment, the end event and the collector's next run need.
 const (
-	DefaultMaxUsedPercent = 90
+	MaxUsedPercentCeiling = 95
+	DefaultMaxUsedPercent = MaxUsedPercentCeiling
 	DefaultMinFreeBytes   = 4 * DefaultMaxBytes
 )
 
@@ -33,9 +38,10 @@ type Usage struct {
 }
 
 // Watchdog bounds tracing by disk (docs/milestones.md M4 "Disk watchdog"): it
-// reports ErrDiskLimit when the partition holding Dir is more than
-// MaxUsedPercent used or has less than MinFreeBytes available. Either
-// limit 0 is off.
+// reports ErrDiskLimit when the partition holding Dir is MaxUsedPercent
+// used or more, or has less than MinFreeBytes available. MaxUsedPercent
+// can only lower the ceiling (MaxUsedPercentCeiling): 0, or anything above
+// it, is the ceiling itself. MinFreeBytes 0 is off.
 type Watchdog struct {
 	Dir            string
 	MaxUsedPercent float64
@@ -64,16 +70,23 @@ func (w Watchdog) Check() error {
 	if err != nil {
 		return fmt.Errorf("disk watchdog: %w", err)
 	}
-	pct := u.UsedPercent()
-	if w.MaxUsedPercent > 0 && pct >= w.MaxUsedPercent {
-		return fmt.Errorf("%w: %s is %.1f%% used (limit %g%%)", ErrDiskLimit, w.Dir, pct,
-			w.MaxUsedPercent)
+	if pct, limit := u.UsedPercent(), w.percentLimit(); pct >= limit {
+		return fmt.Errorf("%w: the drive of %s is %.1f%% used (limit %g%%)", ErrDiskLimit, w.Dir, pct, limit)
 	}
 	if w.MinFreeBytes > 0 && u.Avail < w.MinFreeBytes {
 		return fmt.Errorf("%w: %s has %d bytes free (floor %d)", ErrDiskLimit, w.Dir, u.Avail,
 			w.MinFreeBytes)
 	}
 	return w.checkDirBytes()
+}
+
+// percentLimit is MaxUsedPercent held to the ceiling. Written as the
+// accepted range, so a NaN is the ceiling too, never "no limit".
+func (w Watchdog) percentLimit() float64 {
+	if w.MaxUsedPercent > 0 && w.MaxUsedPercent < MaxUsedPercentCeiling {
+		return w.MaxUsedPercent
+	}
+	return MaxUsedPercentCeiling
 }
 
 // checkDirBytes applies MaxDirBytes. The sum is a walk of the trace dir,
@@ -143,4 +156,21 @@ func Statfs(dir string) (Usage, error) {
 	}
 	bs := uint64(st.Bsize)
 	return Usage{Used: (st.Blocks - st.Bfree) * bs, Avail: st.Bavail * bs}, nil
+}
+
+// ExistingDir is dir, or its nearest parent that exists: where a Watchdog
+// looks for a directory yet to be created, which will be on that drive.
+func ExistingDir(dir string) (string, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	for {
+		_, err := os.Stat(dir)
+		parent := filepath.Dir(dir)
+		if err == nil || !errors.Is(err, fs.ErrNotExist) || parent == dir {
+			return dir, err
+		}
+		dir = parent
+	}
 }

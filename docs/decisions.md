@@ -28,7 +28,7 @@ then open only the part you need.
   own, by area.
   - [Storage, transport and the join
     key](decisions/decided/storage-transport.md) — #3, #4, #12, #39,
-    #16, #26, #43, #73, #77, #78, #79.
+    #16, #26, #43, #73, #77, #78, #79, #85.
   - [Test workload and overhead
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72, #74.
@@ -101,7 +101,8 @@ next free number is #87.
   provisional
 - **#16** [Trace-file
   segmentation](decisions/decided/storage-transport.md) — decided
-- **#17** [Disk-watchdog semantics](decisions/open.md) — open
+- **#17** [Disk-watchdog semantics](decisions/open.md) — open,
+  its percentage amended by #85
 - **#18** [K8s debug-container config in
   iormeshctl](decisions/provisional-m7.md) — provisional
 - **#19** [Runtime control](decisions/decided/runtime-java.md) — decided
@@ -237,6 +238,8 @@ next free number is #87.
   sizes](decisions/decided/controller-use.md) — decided
 - **#84** [The terminal UI's keys are
   vi's](decisions/decided/controller-use.md) — decided
+- **#85** [No trace is written to a drive that is 95% used, and
+  iormeshctl says so](decisions/decided/storage-transport.md) — decided
 - **#86** [A busy session records plain reads and writes as exact
   sums past an event budget, and a merge stays
   bounded](decisions/decided/sampling.md) — decided

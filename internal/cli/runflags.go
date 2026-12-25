@@ -91,7 +91,8 @@ type runConfig struct {
 	traceDir string
 	// diskLimit and diskMinFree are the disk watchdog's limits on the
 	// trace dir's partition (-disk-limit percent, -disk-min-free bytes;
-	// decision #17: both), each 0 for off.
+	// decision #17: both). 0 is the 95% ceiling for the percentage
+	// (decision #85) and off for the bytes.
 	diskLimit   float64
 	diskMinFree uint64
 	// diskMaxBytes caps the bytes under the trace dir itself

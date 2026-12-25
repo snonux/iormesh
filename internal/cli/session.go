@@ -50,6 +50,9 @@ type session struct {
 	// seg is the -trace-dir run's segment writer, ticked on the loop's
 	// ticker (nil without -trace-dir).
 	seg *segOutput
+	// out is -out's directory, "" without: its drive is held to the disk
+	// ceiling on the same ticker (tickDisks).
+	out string
 	// sample runs the sampling (sampling.go, decision #86); nil without.
 	sample *sampler
 	// follow is a -listen-port session's wait for a restarted owner
@@ -113,7 +116,7 @@ type session struct {
 }
 
 func newSession(tr tracer, c *correlate.Correlator, cfg runConfig) *session {
-	s := &session{tr: tr, c: c, spec: cfg.spec, live: map[uint32]uint64{}, log: io.Discard,
+	s := &session{tr: tr, c: c, spec: cfg.spec, out: cfg.out, live: map[uint32]uint64{}, log: io.Discard,
 		local: newLocalFollow(cfg), bounds: map[uint32]uint64{}, taken: map[uint32]uint64{},
 		noStart: map[uint32]bool{}, unsure: map[uint32]uint64{}, seeds: newSeeding()}
 	s.isSelf = s.tracerProcess

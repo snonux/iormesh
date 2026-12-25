@@ -12,10 +12,12 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
 	"git.buetow.org/iormesh/internal/ctlhome"
+	"git.buetow.org/iormesh/internal/segment"
 )
 
 // SSH is the Transport for plain Linux servers (decision #12). It wraps the
@@ -175,7 +177,7 @@ func (s SSH) Fetch(ctx context.Context, remoteDir, localDir string) error {
 	if err := os.MkdirAll(local, 0o700); err != nil {
 		return fmt.Errorf("fetch: %w", err)
 	}
-	args := slices.Concat(FetchFlags(), []string{"-e", s.rsyncShell(), "--",
+	args := slices.Concat(FetchFlags(), driveRate(local), []string{"-e", s.rsyncShell(), "--",
 		s.host + ":" + strings.TrimSuffix(remoteDir, "/") + "/", local + "/"})
 	_, err = s.exec(ctx, "rsync", args...)
 	// Chmod even after a failed rsync: a partial transfer is data too.
@@ -227,6 +229,29 @@ func FetchFlags() []string {
 	return []string{"-rt", rsyncTimeout, "--fsync", "--remove-source-files",
 		fmt.Sprintf("--max-size=%d", maxFetchSize),
 		"--exclude=.*", "--include=*.parquet", "--exclude=*"}
+}
+
+// fetchStatfs reads the local drive for driveRate; a variable so a test
+// need not depend on the drive it runs on.
+var fetchStatfs = segment.Statfs
+
+// maxDriveRate is the fetch rate in bytes a second from which on driveRate
+// sets no limit: no network this is for is faster.
+const maxDriveRate = 1 << 30
+
+// driveRate is the rsync flag that holds a fetch to 2% of dir's drive a
+// second, none for a drive that takes maxDriveRate. The caller stops a
+// fetch once the drive is 95% used (decision #85), but an rsync takes
+// some tenths of a second to end, in which a fast one filled the rest of a
+// 265 MB drive. At this rate eight hosts at once (decision #82) stay
+// well inside those 5%.
+func driveRate(dir string) []string {
+	u, err := fetchStatfs(dir)
+	rate := (u.Used + u.Avail) / 50
+	if err != nil || rate >= maxDriveRate {
+		return nil
+	}
+	return []string{fmt.Sprintf("--bwlimit=%d", max(rate>>10, 1))} // KiB a second
 }
 
 // maxFetchSize bounds one fetched file in bytes: 1 GiB, the pod path's
@@ -376,11 +401,17 @@ func controlBase() (string, error) {
 // the whole persist time. Once the command itself has exited its output
 // is complete, so ErrWaitDelay counts as success. It also bounds the
 // wait after a deadline kill.
+//
+// The command is asked to end (SIGTERM) and killed only when it has not
+// within WaitDelay: a killed rsync leaves the file it was receiving behind
+// as a temporary, which is the last thing a drive at its limit needs
+// (decision #85).
 func runLocal(ctx context.Context, name string, args ...string) ([]byte, error) {
 	var stdout, stderr bytes.Buffer
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = waitDelay
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	err := cmd.Run()
 	if errors.Is(err, exec.ErrWaitDelay) {
 		err = nil

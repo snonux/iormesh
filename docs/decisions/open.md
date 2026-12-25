@@ -482,3 +482,4 @@ Part of [Decisions](../decisions.md).
   5 s and before every rotation. The controller half surfaces
   it (task lf4): `build`'s summary and `show health` name a
   session that ended on `disk_limit`; nothing is redeployed.
+  #85 since made 95% the default and a ceiling no flag lifts.
