@@ -88,7 +88,7 @@ func ParseErrno(s string) (string, error) {
 	return "", fmt.Errorf("%w: -errno %q: want a Linux errno name (ENOENT) or number", ErrInvalid, s)
 }
 
-// ErrnoNames returns the names -errno takes, in the numbers' order.
+// ErrnoNames returns the names -errno takes,, by number.
 func ErrnoNames() []string {
 	var out []string
 	for _, n := range linuxErrnos {
