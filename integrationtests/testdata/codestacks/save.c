@@ -27,8 +27,8 @@ int main(int argc, char **argv) {
     printf("%d\n", getpid());
     fflush(stdout);
     while (access(startup, F_OK))
-        usleep(10000);
-    for (int i = 0; i < 20; i++, usleep(10000))
+        usleep(100000);
+    for (int i = 0; i < 50; i++, usleep(100000))
         if (handle(argv[argc - 1]))
             return 1;
     return 0;

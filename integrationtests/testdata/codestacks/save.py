@@ -16,7 +16,7 @@ def handle(store, path):
 
 print(os.getpid(), flush=True)
 while not os.path.exists(os.environ["IORMESH_WORKLOAD_STARTUP_FILE"]):
-    time.sleep(0.01)
+    time.sleep(0.1)
 for _ in range(20):
     handle(Store(), sys.argv[-1])
-    time.sleep(0.01)
+    time.sleep(0.1)

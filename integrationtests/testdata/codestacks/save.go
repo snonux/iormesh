@@ -32,10 +32,10 @@ func main() {
 		if _, err := os.Stat(startup); err == nil {
 			break
 		}
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
-	for range 20 {
+	for range 50 {
 		handle(store{}, os.Args[len(os.Args)-1])
-		time.Sleep(10 * time.Millisecond)
+		time.Sleep(100 * time.Millisecond)
 	}
 }

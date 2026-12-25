@@ -10,7 +10,7 @@ handle() {
 
 echo $$
 while [ ! -e "$IORMESH_WORKLOAD_STARTUP_FILE" ]; do
-  read -r -t 0.01 < <(:)
+  sleep 0.2
 done
 for _ in {1..20}; do
   handle "${@: -1}"
