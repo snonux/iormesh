@@ -160,7 +160,7 @@ func usage(w io.Writer) {
   iormesh run (-pid PID[,PID...] | -pattern GLOB | -listen-port N [-listen-grace 2m])
               -project NAME (in a pod default: its namespace)
               [-out DIR] [-trace-dir DIR (default HOME/traces, /opt/iormesh/traces, without -out)]
-              [-disk-limit 90] [-disk-min-free 256MiB] [-disk-max-bytes 0] [-ready-owner UID:GID]
+              [-disk-limit 95] [-disk-min-free 256MiB] [-disk-max-bytes 0] [-ready-owner UID:GID]
               [-duration 4h] [-ready FILE] [-trace-families ipc,signal,poll,zerocopy|all]
               [-no-trace-families file]
               [-cpuprofile FILE] [-aggregate=false] [-sample SHARE] [-sample-budget N]

@@ -102,7 +102,7 @@ func (w *Writer) openSegment(now time.Time) error {
 	if err != nil {
 		return w.fail(err)
 	}
-	w.events, w.start, w.rotateAt = s, now, now.Add(w.cfg.Interval)
+	w.events, w.start, w.rotateAt, w.checkedAt = s, now, now.Add(w.cfg.Interval), 0
 	return nil
 }
 

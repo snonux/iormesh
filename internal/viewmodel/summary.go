@@ -114,7 +114,7 @@ func normalEnd(r string) bool {
 func endNote(r string) string {
 	switch r {
 	case schema.EndDiskLimit:
-		return " (the disk watchdog stopped the tracer)"
+		return " (ERROR: the disk watchdog stopped the tracer)"
 	case schema.EndError:
 		return " (the tracer failed; the trace is incomplete)"
 	}

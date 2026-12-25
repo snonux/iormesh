@@ -245,7 +245,7 @@ func newShopFixture(t *testing.T, ended bool) *buildFixture {
 	if err := os.Mkdir(f.store, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	f.e = env{stdout: f.stdout, stderr: f.stderr,
+	f.e = env{stdout: f.stdout, stderr: f.stderr, statfs: roomyDisk,
 		traces:    func() (string, error) { return f.store, nil },
 		servicedb: func() (string, error) { return f.db, nil },
 		builds:    func() (string, error) { return f.builds, nil },

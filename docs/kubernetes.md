@@ -422,7 +422,8 @@ namespace of the collect.
   rollout (including reverting a patch), deletes whatever collect
   has not fetched yet.
 - **A sidecar at its cap waits for collect.** When the trace
-  volume reaches its byte cap, the session ends (`disk_limit`).
+  volume reaches its byte cap, or the node's drive is 95% used
+  (decision #85), the session ends (`disk_limit`).
   The sidecar then does not exit: it frees its BPF and waits,
   logging `BPF released, waiting for collect to drain it (or
   SIGTERM)`, until collect has drained the volume back under the

@@ -31,9 +31,27 @@ type statusReport struct {
 	Session *sessionState `json:"session,omitempty"`
 	// ReadySegments counts the published events segments in ready/ that
 	// await collection.
-	ReadySegments int    `json:"ready_segments"`
-	Error         string `json:"error,omitempty"`
+	ReadySegments int `json:"ready_segments"`
+	// DiskError says that the trace dir's drive is at the disk ceiling
+	// right now, so no session writes there and none can start (decision
+	// #85). It is asked anew by every status: a run refused at its start
+	// leaves no state.json to say so.
+	DiskError string `json:"disk_error,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
+
+// diskError is statusReport.DiskError for the trace dir. A drive that
+// cannot be asked (no trace dir yet) is no error here.
+func diskError(traceDir string) string {
+	if err := (segment.Watchdog{Dir: traceDir, Statfs: statusStatfs}).Check(); errors.Is(err, segment.ErrDiskLimit) {
+		return err.Error()
+	}
+	return ""
+}
+
+// statusStatfs reads the trace partition for diskError; nil is the real
+// statfs(2). A variable so tests need not fill a disk.
+var statusStatfs func(dir string) (segment.Usage, error)
 
 // projectFlags are the -project and -trace-dir flags stop and status
 // share: the unit's name and where its state.json is.
@@ -197,7 +215,7 @@ func (c control) statusProjects(ctx context.Context, label, traceDir string) ([]
 
 // statusOf builds one project's report.
 func (c control) statusOf(ctx context.Context, traceDir, label string) statusReport {
-	r := statusReport{Project: label, Unit: unitPrefix + label + unitSuffix}
+	r := statusReport{Project: label, Unit: unitPrefix + label + unitSuffix, DiskError: diskError(traceDir)}
 	u, err := showUnit(ctx, c.sys, r.Unit)
 	if err != nil {
 		r.Error = err.Error()
@@ -275,6 +293,9 @@ func (r statusReport) text() string {
 		}
 		if st.State == stateEnded {
 			fmt.Fprintf(&b, "  ended %s (%s)\n", st.EndedAt.Format(time.RFC3339), st.EndReason)
+			if st.EndDetail != "" {
+				fmt.Fprintf(&b, "  ERROR: tracing stopped: %s\n", st.EndDetail)
+			}
 		}
 		b.WriteString(r.stopLine())
 	}
@@ -282,6 +303,9 @@ func (r statusReport) text() string {
 		b.WriteString("  the tracer died without its end: the active minute was not published\n")
 	}
 	fmt.Fprintf(&b, "  ready/: %d segments to collect\n", r.ReadySegments)
+	if r.DiskError != "" {
+		fmt.Fprintf(&b, "  ERROR: no trace is written now: %s\n", r.DiskError)
+	}
 	if r.Error != "" {
 		fmt.Fprintf(&b, "  error: %s\n", r.Error)
 	}

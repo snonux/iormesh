@@ -1,7 +1,10 @@
 package segment
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -27,7 +30,10 @@ func TestWatchdogCheck(t *testing.T) {
 		"below both":      {Usage{Used: 50 * gib, Avail: 50 * gib}, 90, gib, false},
 		"at the percent":  {Usage{Used: 90 * gib, Avail: 10 * gib}, 90, gib, true},
 		"under the floor": {Usage{Used: 1 * gib, Avail: gib / 2}, 90, gib, true},
-		"percent off":     {Usage{Used: 99 * gib, Avail: 2 * gib}, 0, gib, false},
+		"percent 0":       {Usage{Used: 94 * gib, Avail: 6 * gib}, 0, gib, false},
+		"0 at ceiling":    {Usage{Used: 95 * gib, Avail: 5 * gib}, 0, gib, true},
+		"over ceiling":    {Usage{Used: 95 * gib, Avail: 5 * gib}, 100, 0, true},
+		"NaN at ceiling":  {Usage{Used: 95 * gib, Avail: 5 * gib}, math.NaN(), 0, true},
 		"floor off":       {Usage{Used: 1, Avail: 1}, 90, 0, false},
 		"empty fs":        {Usage{}, 90, 0, false},
 	} {
@@ -109,5 +115,41 @@ func TestStartupOverLimitFails(t *testing.T) {
 	// Failing fast means touching nothing: no directory was created.
 	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("project dir created before the check: %v", err)
+	}
+}
+
+// TestBurstChecksDisk: events that outgrow checkGrowth have the disk
+// checked at the next Tick, before the clock asks for it (decision #85).
+func TestBurstChecksDisk(t *testing.T) {
+	disk := &fakeDisk{u: Usage{Used: 50 * gib, Avail: 50 * gib}}
+	w, _ := newTestWriter(t, func(c *Config) { c.Watchdog = &Watchdog{Statfs: disk.statfs} })
+	disk.u = Usage{Used: 95 * gib, Avail: 5 * gib}
+	soon := t0.Add(time.Millisecond)
+	if err := w.Tick(soon); err != nil {
+		t.Fatalf("check before it was due: %v", err)
+	}
+	ev := richEvents()[1] // its exec, with a path that does not compress
+	for w.events.size() < checkGrowth {
+		b := make([]byte, 2048)
+		_, _ = rand.Read(b)
+		ev.Args.Path = ptr("/" + hex.EncodeToString(b))
+		if err := w.Event(&ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Tick(soon); !errors.Is(err, ErrDiskLimit) {
+		t.Fatalf("Tick after a burst = %v, want ErrDiskLimit", err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExistingDir(t *testing.T) {
+	dir := t.TempDir()
+	for _, d := range []string{dir, filepath.Join(dir, "a"), filepath.Join(dir, "a", "b")} {
+		if got, err := ExistingDir(d); err != nil || got != dir {
+			t.Errorf("ExistingDir(%s) = %q, %v; want %s", d, got, err, dir)
+		}
 	}
 }

@@ -33,7 +33,8 @@ import (
 //     skipped; any other failure is the project's failure (remoteTest);
 //  3. Fetch (federate.FetchFlags: rsync -rt --fsync
 //     --remove-source-files, the non-dot *.parquet files directly in
-//     ready/, none over 1 GiB) into <store>/<project>/<host>/; a server
+//     ready/, none over 1 GiB; stopped when the store's drive reaches the
+//     disk ceiling, disk.go) into <store>/<project>/<host>/; a server
 //     file is deleted only once fsynced here.
 //
 // Only ready/ is ever fetched. The tracer writes the active segment at
@@ -351,7 +352,9 @@ func (c collector) fetch(ctx context.Context, t federate.Transport, label, dir, 
 		return err
 	}
 	before := countFiles(local)
-	if err := t.Fetch(ctx, remote, local); err != nil {
+	if err := c.e.whileDiskRoom(ctx, local, func(ctx context.Context) error {
+		return t.Fetch(ctx, remote, local)
+	}); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(c.e.stdout, "%s: project %s: %d new files in %s\n", safe(label), safe(name),
