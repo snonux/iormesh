@@ -165,15 +165,15 @@
   }
 
   // hostsOfService are the host directories of a service's processes,
-  // looked up once for all.
+  // each once however many run there, looked up once for all.
   const serviceHosts = new Map();
   arr(M.processes).forEach(function (p) {
     for (const n of new Set([p.service].concat(arr(p.serves)))) {
-      if (!serviceHosts.has(n)) { serviceHosts.set(n, []); }
-      serviceHosts.get(n).push(p.host);
+      if (!serviceHosts.has(n)) { serviceHosts.set(n, new Set()); }
+      serviceHosts.get(n).add(p.host);
     }
   });
-  function hostsOfService(name) { return serviceHosts.get(name) || []; }
+  function hostsOfService(name) { return Array.from(serviceHosts.get(name) || []); }
 
   // serviceShown filters a mesh service. Under a host filter it is
   // shown when a process of it runs in that host directory, or one of
@@ -479,7 +479,7 @@
     const by = groupedBy();
     if (by === 'name') { return layout.family(name); }
     if (by !== 'host') { return ''; }
-    const hs = Array.from(new Set(hostsOfService(name)));
+    const hs = hostsOfService(name);
     return hs.length === 1 ? hs[0] : hs.length ? 'several hosts' : 'not traced';
   }
 
@@ -2535,6 +2535,14 @@
     }
     drawMore(); look('more boxes');
     want(mesh.was.boxes.length > n, 'no more boxes drawn');
+    // A service of many processes names each of its hosts once.
+    const hostsNamed = function (i) {
+      goTo(['mesh', 'svc', i], true);
+      const row = Array.from(document.querySelectorAll('#detail .kv tr')).find(function (r) { return r.firstChild.textContent === 'hosts'; });
+      return row ? row.lastChild.textContent : '';
+    };
+    want(hostsNamed(0) === 'node000', 'hosts of service 0: ' + hostsNamed(0));
+    want(hostsNamed(1) === 'node001, node002', 'hosts of service 1: ' + hostsNamed(1));
     const last = arr(M.threads).length - 1;
     goTo(['threads'], true);
     listState.threads.by = false; render(); goTo(['threads'], true);

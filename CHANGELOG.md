@@ -75,6 +75,11 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   opens at a readable size with the lifelines' names in sight, and
   the health numbers are tiles that turn amber when not 0.
 
+### Fixed
+
+- The local site names each host of a service once, not once per
+  process.
+
 ## [0.6.1] - 2026-12-25
 
 ### Added
