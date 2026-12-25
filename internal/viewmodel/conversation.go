@@ -80,9 +80,12 @@ const (
 // Conversation caps keep the model a summary (docs/visualization.md
 // "Bounded"): what is cut is counted.
 const (
-	// MaxConversations is how many conversations the model keeps, newest
-	// first; MoreConversations counts the rest.
+	// MaxConversations is how many of the newest conversations the
+	// model keeps, all of them; of the older ones it keeps at most
+	// MaxSampled (sample.go), and MoreConversations counts the rest.
 	MaxConversations = 100
+	// MaxSampled caps the older conversations kept as a sample.
+	MaxSampled = 400
 	// MaxSteps caps one conversation's steps; MoreSteps counts the rest.
 	MaxSteps = 200
 	// MaxFrames caps a step's Java stack, top first.
@@ -123,6 +126,9 @@ type Conversation struct {
 	Lifelines []Lifeline `json:"lifelines"`
 	Steps     []Step     `json:"steps"`
 	MoreSteps int        `json:"more_steps"`
+	// Sampled says why a conversation past the MaxConversations newest
+	// is in the model (Sample*); "" for one of the newest.
+	Sampled string `json:"sampled,omitempty"`
 }
 
 // Lifeline is one column of a sequence diagram: a thread of a service on

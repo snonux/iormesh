@@ -269,7 +269,10 @@ conversations; click an edge to follow a connection to its other
 side, across hosts; click a step for its Java stack and the
 `iormeshctl query -ref …` command that prints the raw event. Or
 leave the mouse alone: `j` and `k` select, `l` opens, `h` goes back,
-each control shows its key, and `?` lists them all. The
+each control shows its key, and `?` lists them all. Click what is
+selected once more to go into it, a service for instance, and follow
+the trail at the top back out. A large mesh starts as groups that
+open the same way, and a small `−` closes a call of a sequence. The
 URL hash is the view, so a link to one step can be shared with
 someone who has the same folder. The static export of the same
 conversation, lifelines left to right, file work as notes:

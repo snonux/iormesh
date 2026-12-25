@@ -48,7 +48,7 @@ func (r *Recorder) conversations(n namer) ([]Conversation, []ThreadStory) {
 		q := r.reqs[root]
 		e := emitter{r: r, n: n, seen: map[string]bool{}, lanes: map[Lifeline]int{}, book: book}
 		e.c = Conversation{ID: fmt.Sprintf("%04d", i+1), Start: wallTime(q.start),
-			Label: requestLabel(q), Steps: []Step{}, Services: []string{}, Lifelines: []Lifeline{}}
+			Label: requestLabel(q), Sampled: r.sample[root], Steps: []Step{}, Services: []string{}, Lifelines: []Lifeline{}}
 		if q.client {
 			e.c.Entry = n.process(r.project(q), q.th)
 			e.client(root, "")

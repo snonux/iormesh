@@ -187,7 +187,8 @@ func TestPageCSP(t *testing.T) {
 			t.Errorf("policy %q allows %q", policy, bad)
 		}
 	}
-	if bytes.Count(page, []byte("<script")) != 2 || bytes.Count(page, []byte("<style")) != 1 {
+	inert := bytes.Count(page, []byte(`<script type="application/json"`))
+	if inert != 4 || bytes.Count(page, []byte("<script")) != 1+inert || bytes.Count(page, []byte("<style")) != 1 {
 		t.Error("page has another script or style element the policy would have to allow")
 	}
 }
@@ -220,8 +221,8 @@ func TestNoNetwork(t *testing.T) {
 }
 
 // TestHostileEscaped: a model full of hostile strings stays inside its
-// data block — two script elements, one comment-free JSON block that
-// parses back to the model — and no raw character of it reaches the
+// data blocks — the script and four comment-free JSON blocks, the head
+// and a part of each list, that parse back to the model — and no raw character of it reaches the
 // HTML.
 func TestHostileEscaped(t *testing.T) {
 	m := sampleModel(hostile)
@@ -229,8 +230,12 @@ func TestHostileEscaped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := bytes.Count(page, []byte("</script>")); n != 2 {
-		t.Errorf("%d closing script tags, want 2", n)
+	if n := bytes.Count(page, []byte("</script>")); n != 5 {
+		t.Errorf("%d closing script tags, want 5", n)
+	}
+	if m, err := Model(page); err != nil || len(m.Conversations) != 2 || len(m.Threads) != 3 || len(m.Processes) != 1 {
+		t.Errorf("the parts read back: %d conversations, %d threads, %d processes (%v)",
+			len(m.Conversations), len(m.Threads), len(m.Processes), err)
 	}
 	for _, bad := range []string{"<img", "<!--", "\u2028", "\u2029", "\x1b", "alert(1)</script>"} {
 		if bytes.Contains(page, []byte(bad)) {

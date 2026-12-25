@@ -743,6 +743,9 @@ func writeExports(dir string, g schema.Graph, m viewmodel.Model) error {
 		return err
 	}
 	for _, c := range m.Conversations {
+		if c.Sampled != "" {
+			continue // the site's page and `show sequence` have it; its file would only fill the disk
+		}
 		if err := os.WriteFile(filepath.Join(tmp, c.ID+".svg"), render.Sequence(c), 0o600); err != nil {
 			return errors.Join(err, os.RemoveAll(tmp))
 		}

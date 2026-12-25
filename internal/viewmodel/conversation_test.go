@@ -245,7 +245,7 @@ func TestConversationCaps(t *testing.T) {
 		t.Errorf("cut %d, %d conversations, newest %v", r.cut, len(cs), cs[0].Start)
 	}
 	var evs, files []*schema.Event
-	for i := range uint64(MaxConversations + 1) {
+	for i := range uint64(MaxConversations + 1) { // the oldest is the sample's
 		evs = append(evs, httpEv("a", uint32(i+1), base+i*ms, base+i*ms+ms/2, "", false, 0))
 	}
 	for i := range uint64(MaxSteps + 5) { // distinct paths: a repeated call would fold
@@ -255,7 +255,7 @@ func TestConversationCaps(t *testing.T) {
 	}
 	r = record(nil, evs, files)
 	cs = convs(r)
-	if len(cs) != MaxConversations || r.more != 1 {
+	if len(cs) != MaxConversations+1 || r.more != 0 {
 		t.Fatalf("%d conversations, %d more", len(cs), r.more)
 	}
 	if c := cs[0]; len(c.Steps) != MaxSteps || c.MoreSteps != 7 {

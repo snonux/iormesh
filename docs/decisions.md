@@ -35,6 +35,8 @@ then open only the part you need.
   - [Using the controller](decisions/decided/controller-use.md) — #80,
     #81, #82, #83, #84, #87.
   - [Sampling](decisions/decided/sampling.md) — #86.
+  - [The local site on a large
+    run](decisions/decided/site-scale.md) — #89.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
     #60, #61, #62, #69, #70.
@@ -75,7 +77,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #87.
+next free number is #90.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -245,3 +247,6 @@ next free number is #87.
   bounded](decisions/decided/sampling.md) — decided
 - **#87** [The local site works by keys, and shows
   them](decisions/decided/controller-use.md) — decided
+- **#89** [The local site draws a bounded part of a run, and its
+  conversations are a sample of the whole
+  run](decisions/decided/site-scale.md) — decided
