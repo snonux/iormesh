@@ -19,7 +19,7 @@ import (
 func TestTUIRefusesWithoutTerminal(t *testing.T) {
 	f := newBuildFixture(t)
 	f.e.terminal = func() bool { return false }
-	f.e.tui = func(viewmodel.Model) error {
+	f.e.tui = func(tui.Options) error {
 		t.Fatal("the explorer ran without a terminal")
 		return nil
 	}
@@ -47,7 +47,7 @@ func TestTUIWalksTheMicroservicesMesh(t *testing.T) {
 	f := newMicroFixture(t, true)
 	var got viewmodel.Model
 	f.e.terminal = func() bool { return true }
-	f.e.tui = func(m viewmodel.Model) error { got = m; return nil }
+	f.e.tui = func(o tui.Options) error { got = *o.Model; return nil }
 	f.mustRun(t, "tui")
 	want, err := loadModel(f.e, buildFlags{})
 	if err != nil || !reflect.DeepEqual(got, want) {

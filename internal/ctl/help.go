@@ -7,6 +7,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"git.buetow.org/iormesh/internal/shellcomp"
 )
 
 // Help comes in three sizes (decision #83), so a mistyped flag is not
@@ -42,7 +44,7 @@ Trace
 
 Look at the mesh
   show         as text: services, edges, sequences, threads, health
-  tui          explore it in the terminal
+  tui          explore it, and do all of this, in the terminal
   open         explore it in the browser
   query        cut single events out of the trace, as NDJSON
 
@@ -51,6 +53,9 @@ Grow and tidy it
   services     list the services and name them
   routes       read a cluster's Ingress and Service routes
   prune        delete old segments from the store
+
+Your shell
+  completion   print the TAB completion of bash, zsh, fish or powershell
 
 Release files
   keygen, sign, verify   make a key, sign the builds, check them
@@ -85,7 +90,13 @@ func help(args []string, e env) int {
 // there and returns flag.ErrHelp in errUsage; for a mistake it prints
 // nothing, since the flag package would add every flag to its message:
 // exitCodeOf says what was wrong, with the synopsis.
+//
+// A command that is only asked for its flags (flagSetOf in complete.go)
+// ends here too, having handed them over.
 func parseFlags(fs *flag.FlagSet, args []string) error {
+	if shellcomp.Probed(fs) {
+		return fmt.Errorf("%w: %w", errUsage, flag.ErrHelp)
+	}
 	stderr := fs.Output()
 	fs.SetOutput(io.Discard)
 	err := fs.Parse(args)

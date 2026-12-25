@@ -12,6 +12,14 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Added
 
+- `iormeshctl tui` is the control center: every `iormeshctl` command
+  can be run from it. `a` lists what can be done, first with the
+  selected row, and opens a form in plain words that also shows the
+  shell command; `8` shows the hosts, their state and the next step;
+  `9` what the commands printed; `:` takes any command as typed in a
+  shell. Removing, installing and deleting ask first. Without a build
+  it opens on the hosts instead of failing, and it has `-registry`
+  (decision #89).
 - Sampling for busy servers. Above 2000 events per second (`iormesh
   run -sample-budget`) a session records plain reads and writes as
   exact sums and only a share of them one by one, so the mesh and all
@@ -32,6 +40,12 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 - The model keeps up to 400 conversations older than the newest 100,
   a sample over the whole run: failed, slow, and evenly spread
   (decision #90).
+- TAB completion for bash, zsh, fish and PowerShell: `iormeshctl
+  completion SHELL` prints the script, and so do `iormesh`,
+  `iormesheval` and `iormeshtrial`. It completes subcommands, flags,
+  registered hosts and pods, projects and other known values; [how to
+  turn it on](docs/guide/03-release.md#complete-commands-with-tab)
+  (decision #88).
 
 ### Changed
 

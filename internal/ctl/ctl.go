@@ -35,12 +35,14 @@
 // database forgetting them first (prune.go); show
 // prints the last build's view model as text (show.go, internal/viewmodel); open opens the newest
 // local site a build wrote (open.go, internal/site); tui explores the same
-// model in a terminal (tui.go, internal/tui); query cuts the merged
+// model in a terminal and runs every other subcommand from there (tui.go,
+// tuiforms.go, internal/tui); query cuts the merged
 // trace into a size-capped NDJSON slice (query.go, internal/query). expand
 // lists which unresolved peers the next expansion round would enroll and
 // why the others stay (expand.go, internal/expand, docs/milestones.md M6);
 // with -apply it enrolls them and runs deploy's steps on them
-// (expandapply.go). It is cgo-free (internal/buildgate checks it), so it
+// (expandapply.go). completion prints a shell's completion script, whose
+// requests complete.go answers. It is cgo-free (internal/buildgate checks it), so it
 // cross-compiles for the darwin and linux laptops it runs on.
 package ctl
 
@@ -59,10 +61,10 @@ import (
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/segment"
 	"git.buetow.org/iormesh/internal/servicedb"
+	"git.buetow.org/iormesh/internal/shellcomp"
 	"git.buetow.org/iormesh/internal/termsafe"
 	"git.buetow.org/iormesh/internal/tui"
 	"git.buetow.org/iormesh/internal/version"
-	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // Exit codes, as the tracer's (internal/cli) uses them.
@@ -105,7 +107,13 @@ type env struct {
 	// runs the explorer on it: tests fake both, so no test needs a TTY.
 	// A nil terminal is no terminal.
 	terminal func() bool
-	tui      func(viewmodel.Model) error
+	tui      func(tui.Options) error
+	// run runs a subcommand for the TUI (tuiBackend): it is ctl's run,
+	// handed in because the command table cannot refer to itself.
+	run func(args []string, e env) int
+	// password is the signing key's for keygen and sign, from the TUI's
+	// form; nil is $IORMESH_MINISIGN_PASSWORD, for sign else the terminal.
+	password func() (string, error)
 	// now is the clock build -last and prune -older-than count back
 	// from (window.go); nil is time.Now. Tests fix it.
 	now func() time.Time
@@ -161,7 +169,8 @@ func defaultEnv(stdout, stderr io.Writer) env {
 		servicedb: servicedb.DefaultPath, releaseKey: defaultKeyPath, deployed: defaultDeployedPath,
 		traces: defaultStorePath, builds: defaultBuildsPath, transport: sshTransport,
 		rsync: federate.CheckFetchRsync, hosts: hostsAtOnce,
-		opener: systemOpener, terminal: stdioIsTerminal, tui: tui.Run}
+		opener: systemOpener, terminal: stdioIsTerminal, run: run,
+		tui: func(o tui.Options) error { return tui.RunControl(o, stderr) }}
 }
 
 // defaultHostTimeout is the ceiling on the time one command (collect,
@@ -230,8 +239,8 @@ func interruptContext() (context.Context, context.CancelFunc) {
 
 // commands are the subcommands run dispatches to, by name: a table, not
 // a switch, so TestUsageNamesEverySubcommandAndFlag holds the usage text
-// to every subcommand there is (task vh4). version and help only print,
-// so run answers them itself.
+// to every subcommand there is (task vh4). version, help and the
+// completion scripts' requests only print, so run answers them itself.
 var commands = map[string]func([]string, env) error{
 	"add":        addCommand,
 	"rm":         rmCommand,
@@ -255,6 +264,8 @@ var commands = map[string]func([]string, env) error{
 	"verify":     verifyCommand,
 	"sign":       signCommand,
 	"keygen":     keygenCommand,
+
+	shellcomp.CommandName: completionCommand,
 }
 
 func run(args []string, e env) int {
@@ -268,6 +279,9 @@ func run(args []string, e env) int {
 		return exitOK
 	case "help", "-h", "--help":
 		return help(args[1:], e)
+	}
+	if shellcomp.IsRequest(args[0]) { // a completion script's, on every TAB
+		return exitCodeOf(shellcomp.Respond(completions(e), args, e.stdout), nil, e.stderr)
 	}
 	cmd, ok := commands[args[0]]
 	if !ok {

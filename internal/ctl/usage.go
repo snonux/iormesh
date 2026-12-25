@@ -39,7 +39,7 @@ const usageSynopsis = `usage:
   iormeshctl open [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
                   [-namespace NS] [-windowed]
   iormeshctl tui [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
-                 [-namespace NS] [-windowed]     (needs a terminal)
+                 [-namespace NS] [-windowed] [-registry FILE]     (needs a terminal)
   iormeshctl expand [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [-hops N] [-json]
                     [-apply [-dist DIR] [-key FILE]]
   iormeshctl query [-project NAME]... [-store DIR] [-db FILE] [-from T] [-to T]
@@ -57,6 +57,7 @@ const usageSynopsis = `usage:
   iormeshctl verify [-key FILE] FILE...      (FILE.minisig next to each)
   iormeshctl sign -key SECRET-KEY [-version V] DIR
   iormeshctl keygen -key SECRET-KEY [-pub PUBLIC-KEY]
+  iormeshctl completion [-no-descriptions] bash|zsh|fish|powershell
   iormeshctl version
 `
 
@@ -92,6 +93,11 @@ encrypted with $IORMESH_MINISIGN_PASSWORD (required, not empty), the
 public key at -pub (default the pinned key path), both new files 0600,
 missing directories 0700; it never replaces a file and never prints the
 password or the secret key.
+completion prints the script that completes subcommands, flags, projects,
+hosts and other values with TAB. fish: iormeshctl completion fish >
+~/.config/fish/completions/iormeshctl.fish; bash (needs the bash-completion
+package): source <(iormeshctl completion bash) in ~/.bashrc; zsh:
+source <(iormeshctl completion zsh) in ~/.zshrc, after compinit.
 status asks every target's tracer (sudo iormesh status, or
 iormesh ready -status in a pod) and prints one row per project; list
 prints the registry. ensure, per host (every registered host and pod

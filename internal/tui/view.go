@@ -51,6 +51,12 @@ func (m *Model) Render() string {
 	lines := make([]string, 0, m.height)
 	lines = append(lines, m.st.title.Render(fit(m.title(), m.width)), m.tabs())
 	switch {
+	case m.page == pageMenu:
+		lines = append(lines, m.menuLines()...)
+	case m.page == pageForm:
+		lines = append(lines, m.formLines()...)
+	case m.page == pagePick:
+		lines = append(lines, m.pickLines()...)
 	case m.help:
 		lines = append(lines, m.helpLines()...)
 	case m.cur == scrHealth:
@@ -64,8 +70,15 @@ func (m *Model) Render() string {
 // title names the run: projects, its time span, a windowed build's
 // window (task hk4), its size.
 func (m *Model) title() string {
+	t := ""
+	if j := m.running(); j != nil { // first, so a narrow terminal still shows it
+		t = "▶ " + termsafe.String(j.title()) + " " + j.tookText() + " · "
+	}
+	if m.missing != "" {
+		return t + "iormesh · no mesh yet"
+	}
 	r := m.vm.Run
-	t := "iormesh · " + dash(strings.Join(r.Projects, "+"))
+	t += "iormesh · " + dash(strings.Join(r.Projects, "+"))
 	if !r.First.IsZero() {
 		t += fmt.Sprintf(" · %s – %s UTC", r.First.Format(timeLayout), r.Last.Format("15:04:05"))
 	}
@@ -80,15 +93,18 @@ func (m *Model) title() string {
 }
 
 // tabs is the screen bar, the current screen highlighted; short names
-// when the full ones do not fit.
+// when the full ones do not fit, even without the blank after each.
 func (m *Model) tabs() string {
-	names := screenNames
-	if tabsWidth(names) > m.width {
+	names, format := screenNames, " %d %s "
+	switch w := tabsWidth(names); {
+	case w-int(numScreens) > m.width:
 		names = screenShort
+	case w > m.width:
+		format = " %d %s"
 	}
 	var b strings.Builder
 	for i, n := range names {
-		label := fmt.Sprintf(" %d %s ", i+1, n)
+		label := fmt.Sprintf(format, i+1, n)
 		if screen(i) == m.cur {
 			label = m.st.tab.Render(label)
 		}
@@ -111,18 +127,35 @@ func (m *Model) footer() string {
 	p := m.panes[m.cur]
 	var f string
 	switch {
+	case m.prompt != nil && m.prompt.line != nil:
+		f = m.prompt.label + ": " + termsafe.String(m.prompt.text) + "_   ⏎ ok · esc cancel"
+	case m.prompt != nil:
+		return m.st.title.Render(fit(termsafe.String(m.prompt.label)+" y yes · n no   "+termsafe.String(m.prompt.about), m.width))
+	case m.note != "":
+		return m.st.title.Render(fit(m.note+"   (any key goes on)", m.width))
+	case m.page == pageMenu && m.filtering:
+		f = "/" + termsafe.String(m.menuFilter) + "_   ⏎ choose · ↓ ↑ move · esc clear"
+	case m.page == pageMenu:
+		f = "jk move · ⏎ choose · / find · esc close"
+	case m.page != pageNone:
+		f = m.formFooter()
 	case m.filtering:
 		f = "/" + termsafe.String(p.filter) + "_   ⏎ keep · esc clear"
 	case m.commanding:
-		f = ":" + termsafe.String(m.command) + "_   ⏎ run · esc drop · a row number, $, q or help"
+		f = ":" + termsafe.String(m.command) + "_   ⏎ run · tab complete · esc drop · any iormeshctl command, or a row number"
 	case m.window:
 		f = "ctrl+w   h k list · l j detail · w the other"
 	case m.help:
 		f = "any key closes the help"
-	case m.note != "":
-		f = m.note + "   (any key goes on)"
+	case m.cur == scrOutput:
+		f = "jk scroll · tab runs · e again · w save · x stop · h back · a actions · ? help"
+		if j := m.job(); j != nil && j.appliable() {
+			f = "⏎ go ahead with it · " + f
+		}
+	case m.cur == scrHosts:
+		f = "jk move · ⏎ what to do · r check again · a actions · / filter · ? help · q quit"
 	default:
-		f = "jk move · l open · h back · tab pane · / filter · 1-7 screens · ? help · q quit"
+		f = "jk move · l open · h back · a actions · r refresh · / filter · ? help · q quit"
 		if p.filter != "" {
 			f = "filter " + termsafe.String(p.filter) + " · " + f
 		}
@@ -133,23 +166,27 @@ func (m *Model) footer() string {
 // helpLines is the key help, filling the body.
 func (m *Model) helpLines() []string {
 	help := []string{
+		"a             everything there is to do; first what fits the selected row",
+		"r             collect and rebuild the mesh; on hosts, ask them again",
+		":refresh ...  any iormeshctl command, as in a shell (tab completes)",
+		"1-9 s         services, edges, conversations, sequence (s), threads,",
+		"              processes, health, hosts, output",
 		"j k  ↓ ↑      move (scrolls the detail when it has the focus)",
 		"l  ⏎ →        open: service or edge -> its conversations -> sequence",
-		"              -> a step's thread story -> its newest conversation",
+		"              -> a step's thread story -> its newest conversation;",
+		"              a host -> what to do; a listed change -> go ahead",
 		"h  esc ⌫ ←    back; drops a conversations scope",
+		"tab           focus the list or the detail (scroll a long stack);",
+		"              ctrl+w h, ctrl+w l pick one, ctrl+w w the other",
+		"/             filter the rows (⏎ keep, esc clear);  n N next, previous",
+		"e w x         on output: change and run again, save it, stop it",
 		"gg G          first, last (home end);  :N row N, :$ last",
 		"H M L         first, middle, last row in view",
 		"ctrl+d ctrl+u half a page down, up (pgdn pgup)",
 		"ctrl+f ctrl+b a page down, up",
-		"/             filter the rows (⏎ keep, esc clear);  n N next, previous",
-		"tab           focus the list or the detail (scroll a long stack);",
-		"              ctrl+w h, ctrl+w l pick one, ctrl+w w the other",
-		"1-7 s         screens: services, edges, conversations, sequence (s),",
-		"              threads, processes, health",
 		"q :q ctrl+c   quit",
 		"",
-		"A step's detail holds its whole Java stack and the",
-		"`iormeshctl query -ref` that prints its raw event.",
+		"A step's detail holds its whole Java stack; a there reads its raw event.",
 	}
 	out := make([]string, 0, m.bodyHeight())
 	for i := range m.bodyHeight() {
@@ -167,7 +204,7 @@ func (m *Model) body() []string {
 	lw, lh, dw, dh := m.layout()
 	list, det := m.listLines(lw, lh), m.detailLines(m.cur, dw, dh)
 	out := make([]string, 0, m.bodyHeight())
-	if m.width >= sideBySide {
+	if m.sideBySide() {
 		for i := range list {
 			out = append(out, list[i]+m.st.faint.Render("│")+det[i])
 		}
@@ -178,10 +215,18 @@ func (m *Model) body() []string {
 	return append(out, det...)
 }
 
+// sideBySide reports whether list and detail share the rows. A command's
+// output is a table made for a whole line, so it always goes below.
+func (m *Model) sideBySide() bool { return m.width >= sideBySide && m.cur != scrOutput }
+
 // layout is the list's and the detail's width and height.
 func (m *Model) layout() (lw, lh, dw, dh int) {
 	h := m.bodyHeight()
-	if m.width >= sideBySide {
+	if m.cur == scrOutput { // the few runs above what the selected one printed
+		lh = max(2, min(h/3, 1+min(5, len(m.jobs))))
+		return m.width, lh, m.width, max(0, h-lh-1)
+	}
+	if m.sideBySide() {
 		lw = m.width * 2 / 5
 		return lw, h, m.width - lw - 1, h
 	}
@@ -235,7 +280,7 @@ func (m *Model) listLines(w, h int) []string {
 // detailLines is screen s's detail, wrapped to w, from its scroll, h
 // lines.
 func (m *Model) detailLines(s screen, w, h int) []string {
-	lines := wrapped(m.detail(s), w)
+	lines := m.detailText(s, w)
 	out := make([]string, 0, h)
 	for i := m.panes[s].scroll; i < len(lines) && len(out) < h; i++ {
 		out = append(out, fit(lines[i], w))
@@ -272,12 +317,18 @@ func (m *Model) clamp() {
 	if m.width < minWidth || m.height < minHeight {
 		return
 	}
+	if m.page == pageMenu {
+		m.menuTop = scrollTo(m.menuTop, m.menuAt, m.menuRows())
+	}
 	_, lh, dw, dh := m.layout()
 	if m.cur == scrHealth || m.help {
 		dw, dh = m.width, m.bodyHeight()
 	}
 	vis := max(1, lh-1) // the header takes a row
 	p.offset = max(0, min(p.offset, p.cursor), p.cursor-vis+1)
-	lines := len(wrapped(m.detail(m.cur), dw))
+	lines := len(m.detailText(m.cur, dw))
+	if m.cur == scrOutput && m.follow {
+		p.scroll = lines
+	}
 	p.scroll = max(0, min(p.scroll, lines-dh))
 }

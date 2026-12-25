@@ -15,15 +15,20 @@
 //   - terminal-safe: New runs the whole model through viewmodel.Safe
 //     once, so every service, thread, path or frame a server chose is
 //     printable before any screen sees it;
-//   - deterministic: a frame is a pure function of the model, the size
-//     and the keys pressed — no clock, no randomness — so tests compare
-//     frames.
+//   - deterministic: a frame is a pure function of the model, the size,
+//     the keys pressed and the backend's answers — no clock, no
+//     randomness — so tests compare frames.
+//
+// Around the explorer lies the control center (control.go, decision #89),
+// through which every other iormeshctl subcommand is run.
 //
 // It is cgo-free (Bubble Tea and Lip Gloss are pure Go), as iormeshctl
 // must be (internal/buildgate).
 package tui
 
 import (
+	"context"
+
 	tea "charm.land/bubbletea/v2"
 
 	"git.buetow.org/iormesh/internal/viewmodel"
@@ -35,7 +40,8 @@ type screen int
 // The screens mirror the site's (docs/visualization.md "Screens"): the
 // mesh as a service table (a graph does not fit a terminal), its edges,
 // the conversations, one conversation's sequence, the thread stories,
-// the processes, and the run's health.
+// the processes, and the run's health. The last two are the control
+// center's: the registered hosts and what the commands printed.
 const (
 	scrServices screen = iota
 	scrEdges
@@ -44,6 +50,8 @@ const (
 	scrThreads
 	scrProcesses
 	scrHealth
+	scrHosts
+	scrOutput
 	numScreens
 )
 
@@ -51,8 +59,8 @@ const (
 // fit the width.
 var (
 	screenNames = [numScreens]string{"services", "edges", "conversations", "sequence", "threads",
-		"processes", "health"}
-	screenShort = [numScreens]string{"svc", "edg", "conv", "seq", "thr", "proc", "hlth"}
+		"processes", "health", "hosts", "output"}
+	screenShort = [numScreens]string{"svc", "edg", "conv", "seq", "thr", "proc", "hlth", "host", "out"}
 )
 
 // pane is one screen's position: the selected row and the list's first
@@ -104,6 +112,34 @@ type Model struct {
 	// to open, so a key that does nothing never does so silently.
 	note string
 	st   styles
+	control
+}
+
+// control is the control center's part of the state.
+type control struct {
+	commands []Command
+	backend  Backend
+	ctx      context.Context
+	// showing are the flags the shown build was read with, missing says
+	// why there is none.
+	showing []string
+	missing string
+
+	page            page
+	menuAt, menuTop int
+	menuFilter      string
+	form            *form
+	prompt          *prompt
+	jobs            []*job
+	lastJob         int
+	follow          bool // the output pane stays at its end
+	hosts           []Host
+	hostsErr        string
+	hostsRead       bool
+	states          []HostState
+	statesErr       string
+	checking        bool
+	stale           bool // the tracers are to be asked, once their screen is open
 }
 
 // New returns the explorer over m, made terminal-safe once here.
@@ -111,18 +147,10 @@ func New(m viewmodel.Model) *Model {
 	return &Model{vm: viewmodel.Safe(m), st: newStyles()}
 }
 
-// Run runs the explorer on the process's terminal until the operator
-// quits. The caller checks that stdin and stdout are terminals first:
-// Bubble Tea would otherwise draw into a pipe.
-func Run(m viewmodel.Model) error {
-	_, err := tea.NewProgram(New(m)).Run()
-	return err
-}
+// Init reads the registry; the window size arrives as a message.
+func (m *Model) Init() tea.Cmd { return m.readHosts() }
 
-// Init asks for nothing: the window size arrives as a message.
-func (m *Model) Init() tea.Cmd { return nil }
-
-// Update applies a key or a resize; everything else is ignored.
+// Update applies a key, pasted text, a resize or an answer of the backend.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
@@ -130,6 +158,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		cmd = m.handleKey(msg)
+	case tea.PasteMsg:
+		m.paste(msg.Content)
+	default:
+		cmd = m.took(msg)
+	}
+	if m.stale && m.cur == scrHosts {
+		cmd = tea.Batch(cmd, m.checkHosts())
 	}
 	m.clamp()
 	return m, cmd

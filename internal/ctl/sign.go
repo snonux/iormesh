@@ -79,8 +79,11 @@ func checkSigned(e env, key minisign.PrivateKey, signed []string) error {
 
 // signPassword is $IORMESH_MINISIGN_PASSWORD, or read without echo from
 // the controlling terminal; the prompt goes to stderr and the password
-// nowhere.
+// nowhere. The TUI, which has the terminal, hands it in (env.password).
 func signPassword(e env) (string, error) {
+	if e.password != nil {
+		return e.password()
+	}
 	if p, ok := os.LookupEnv(signPasswordEnv); ok {
 		return p, nil
 	}

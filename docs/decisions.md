@@ -33,7 +33,7 @@ then open only the part you need.
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72, #74.
   - [Using the controller](decisions/decided/controller-use.md) — #80,
-    #81, #82, #83, #84, #87.
+    #81, #82, #83, #84, #87, #88, #89.
   - [Sampling](decisions/decided/sampling.md) — #86.
   - [The local site on a large
     run](decisions/decided/site-scale.md) — #90.
@@ -247,6 +247,10 @@ next free number is #91.
   bounded](decisions/decided/sampling.md) — decided
 - **#87** [The local site works by keys, and shows
   them](decisions/decided/controller-use.md) — decided
+- **#88** [The shells complete every
+  command](decisions/decided/controller-use.md) — decided
+- **#89** [The terminal UI runs every
+  command](decisions/decided/controller-use.md) — decided
 - **#90** [The local site draws a bounded part of a run, and its
   conversations are a sample of the whole
   run](decisions/decided/site-scale.md) — decided

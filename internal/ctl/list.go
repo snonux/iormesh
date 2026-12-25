@@ -53,7 +53,7 @@ func printRegistry(w io.Writer, r federate.Registry) error {
 		}
 	}
 	for _, pod := range r.Pods {
-		note := r.PodMode(pod) + " mode, container " + pod.Container
+		note := podNote(r, pod)
 		for _, p := range r.PodProjects(pod) {
 			_, _ = fmt.Fprintf(tw, "pod\t%s\t%s\t%s\t%s\t%s\n", safe(r.PodRef(pod)), safe(p.Name),
 				safe(tracesText(p.Target)), safe(flagsText(p.Flags)), safe(note))

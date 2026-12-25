@@ -254,6 +254,28 @@ release directory, or run them from a repository root whose
 archives and copy the arm64 tracer and its `.minisig` next to
 the amd64 files, so one directory holds both.
 
+### Complete commands with TAB
+
+`iormeshctl completion SHELL` prints a script that lets the shell
+complete subcommands, flags, registered hosts, projects and other
+known values. Turn it on once; it asks the installed iormeshctl
+each time, so it stays right after an upgrade:
+
+```sh
+# fish
+mkdir -p ~/.config/fish/completions
+iormeshctl completion fish > ~/.config/fish/completions/iormeshctl.fish
+# bash, with the bash-completion package installed
+echo 'source <(iormeshctl completion bash)' >> ~/.bashrc
+# zsh, after the line in ~/.zshrc that runs compinit
+echo 'source <(iormeshctl completion zsh)' >> ~/.zshrc
+```
+
+macOS's own bash 3.2 is too old for that line: use zsh there, or a
+newer bash. Flags come before the hosts, and are completed only
+there. `-no-descriptions` leaves out the text beside each word. The
+tracer has the same: `iormesh completion SHELL`, on a traced host.
+
 Reference: [build.md](../build/signing-releases.md#signing) (the key, what is
 signed, stale builds), [build.md](../build/signing-releases.md#releases) (release
 archives), [security.md](../security.md) (the checks on each
