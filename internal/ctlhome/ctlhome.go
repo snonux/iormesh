@@ -30,6 +30,8 @@ const (
 	Snapshot = "routes-discovered.json"
 	Store    = "store"
 	Builds   = "builds"
+	// Opened holds copies of the archived source files opened in an editor.
+	Opened = "opened"
 )
 
 // ErrOldFiles: a file is missing in the home but there in the directories

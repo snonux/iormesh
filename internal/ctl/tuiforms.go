@@ -155,13 +155,27 @@ func setUpForms() []tui.Command {
 		{Name: []string{"list"}, Group: groupSetUp, Title: "Print the registered hosts",
 			Help:   "The registry as a table: hosts, projects, what they trace. 8 shows the same, with their state.",
 			Fields: fields(registryField())},
+		{Name: []string{"find-source"}, Group: groupSetUp, Title: "Find the source code", Apply: "apply",
+			Help: "Looks through your checkouts for the source of the traced functions, and through this machine for " +
+				"that of the libraries they use. It lists what fits; build the mesh first.",
+			Fields: fields(
+				tui.Field{Label: "Look below", Kind: tui.Words, Default: "only finds libraries",
+					Help: "The directory your checkouts are in, such as ~/src. One or more."},
+				projectsField("Look only for the source of these."),
+				tui.Field{Flag: "apply", Label: "Write it down", Kind: tui.Bool,
+					Help: "Names what is certain right away instead of listing it first."},
+				tui.Field{Flag: "json", Label: "As JSON", Kind: tui.Bool, Advanced: true, Help: "For programs."},
+				storeField(), buildsField(), registryField())},
 		{Name: []string{"source"}, Group: groupSetUp, Title: "Say where the source code is",
 			Help: "Names the directories on this machine that hold a project's source, so that 0 can show the code " +
 				"of the traced functions and open it in your editor. Rebuild the mesh to see it.",
 			Fields: fields(
-				projectField("Whose source it is.", "lists what is named"),
+				tui.Field{Flag: "project", Label: "Projects", Kind: tui.Words, Source: tui.SourceProjects,
+					Help: "Whose source it is.", Default: "lists what is named"},
 				tui.Field{Label: "Directories", Kind: tui.Words, Default: "lists what is named",
 					Help: "Such as ~/src/shop, one or more."},
+				tui.Field{Flag: "library", Label: "They are libraries", Kind: tui.Bool,
+					Help: "The source of libraries the projects use, or source jars. Without a project, for all."},
 				tui.Field{Flag: "rm", Label: "Forget them", Kind: tui.Bool,
 					Help: "Takes these directories back, or all of the project's. No file is touched."},
 				registryField())},

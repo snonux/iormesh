@@ -126,17 +126,18 @@ func argValues(e env) map[string]shellcomp.Values {
 		})
 	}
 	return map[string]shellcomp.Values{
-		"add":       one(false), // a registered host takes another project
-		"rm":        one(true),
-		"bootstrap": shellcomp.Words(func(l shellcomp.Line) []string { return registered(e, l, false) }),
-		"collect":   targets,
-		"deploy":    targets,
-		"ensure":    targets,
-		"refresh":   targets,
-		"status":    targets,
-		"verify":    shellcomp.Files,
-		"source":    shellcomp.Dirs,
-		"sign":      shellcomp.Dirs,
+		"add":         one(false), // a registered host takes another project
+		"rm":          one(true),
+		"bootstrap":   shellcomp.Words(func(l shellcomp.Line) []string { return registered(e, l, false) }),
+		"collect":     targets,
+		"deploy":      targets,
+		"ensure":      targets,
+		"refresh":     targets,
+		"status":      targets,
+		"verify":      shellcomp.Files,
+		"source":      shellcomp.Dirs,
+		"find-source": shellcomp.Dirs,
+		"sign":        shellcomp.Dirs,
 
 		shellcomp.CommandName: shellcomp.ScriptCommand().Args,
 	}

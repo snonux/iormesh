@@ -122,8 +122,11 @@ func (m *Model) codeDetail(b *strings.Builder, i int) {
 			}
 			b.WriteString("\n")
 		}
+		if f.Library != "" {
+			fmt.Fprintf(b, "library    %s\n", f.Library)
+		}
 		if f.Source > 0 {
-			fmt.Fprintf(b, "source     %s   (e opens it in your editor)\n", m.vm.Sources[f.Source-1].Path)
+			fmt.Fprintf(b, "source     %s   (e opens it in your editor)\n", m.vm.Sources[f.Source-1].Place())
 		}
 	}
 	if !isStep {
@@ -161,7 +164,7 @@ func (m *Model) noSourceFor() string {
 	if len(m.vm.Sources) == 0 {
 		return strings.TrimPrefix(viewmodel.NoSource, "no source: ")
 	}
-	return "its file is not among the project's source directories (iormeshctl source)"
+	return viewmodel.NotNamed(viewmodel.Function{})
 }
 
 // showCode is c, and ⏎ on a process: the code screen for the selected
@@ -244,7 +247,7 @@ func (m *Model) edit(start bool) tea.Cmd {
 	if start && f.From > 0 {
 		line = f.From
 	}
-	cmd, err := m.backend.Edit(f.Project, m.vm.Sources[f.Source-1].Path, max(1, line))
+	cmd, err := m.backend.Edit(m.vm.Sources[f.Source-1], max(1, line))
 	if err != nil {
 		m.note = errLine(err)
 		return nil

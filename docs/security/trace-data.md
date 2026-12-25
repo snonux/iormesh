@@ -38,7 +38,8 @@ Part of [Security & scope](../security.md).
   (`MMSG_BYTES_PARTIAL`), never a guess.
 - **Source code never leaves a traced host.** The functions' source in
   the views is the operator's own copy, from the directories named with
-  `iormeshctl source` (decision #92). `build` copies the files it shows
+  `iormeshctl source` or found with `find-source` (decisions #92, #93),
+  libraries included. `build` copies the files it shows
   into `model.json` and the site, both 0600: a site handed on carries
   them.
 - **Metadata is not harmless — redaction covers it.** Command

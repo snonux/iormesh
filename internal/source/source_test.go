@@ -26,11 +26,20 @@ func write(t *testing.T, files ...string) string {
 
 func open(t *testing.T, dirs ...string) *Tree {
 	t.Helper()
-	tree, err := Open(dirs)
+	tree, err := Open(own(dirs...), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return tree
+}
+
+// own are dirs as a project's own source.
+func own(dirs ...string) []Root {
+	var out []Root
+	for _, d := range dirs {
+		out = append(out, Root{Path: d})
+	}
+	return out
 }
 
 const mainPy = "import os\n\n\ndef load(path):\n    return open(path)\n"
@@ -92,21 +101,21 @@ func TestOpenStaysInside(t *testing.T) {
 		if fs := tree.byName[name]; len(fs) > 0 {
 			t.Errorf("%s is indexed through a link: %v", name, fs)
 		}
-		if p := Locate([]string{dir}, name); p != "" {
+		if p := locate([]string{dir}, name); p != "" {
 			t.Errorf("%s is opened through a link: %s", name, p)
 		}
 	}
 	for _, name := range []string{"bin.py", "big.py", "gone.py"} {
-		if ls := tree.Lines(File{dir, name}); ls != nil {
+		if ls := tree.Lines(File{Root{Path: dir}, name}); ls != nil {
 			t.Errorf("%s has %d lines", name, len(ls))
 		}
 	}
 	for rel, want := range map[string]string{"real.py": filepath.Join(dir, "real.py"), "../real.py": "", "/etc/passwd": "", "gone.py": ""} {
-		if got := Locate([]string{"/nonexistent", dir}, rel); got != want {
-			t.Errorf("Locate(%q) = %q, want %q", rel, got, want)
+		if got := locate([]string{"/nonexistent", dir}, rel); got != want {
+			t.Errorf("locate(%q) = %q, want %q", rel, got, want)
 		}
 	}
-	if _, err := Open([]string{filepath.Join(dir, "gone")}); !errors.Is(err, os.ErrNotExist) {
+	if _, err := Open(own(filepath.Join(dir, "gone")), nil); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("a missing directory: %v", err)
 	}
 }
@@ -115,8 +124,17 @@ func TestLines(t *testing.T) {
 	dir := write(t, "crlf.c", "a\r\n\tb\r\n", "latin.py", "# caf\xe9")
 	tree := open(t, dir)
 	for name, want := range map[string]string{"crlf.c": "a|\tb", "latin.py": "# caf\uFFFD"} {
-		if got := strings.Join(tree.Lines(File{dir, name}), "|"); got != want {
+		if got := strings.Join(tree.Lines(File{Root{Path: dir}, name}), "|"); got != want {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
+}
+
+// locate is the path of rel in the first of dirs, "" when it is gone.
+func locate(dirs []string, rel string) string {
+	f, ok := Locate(own(dirs...), "", rel)
+	if !ok {
+		return ""
+	}
+	return f.Path()
 }

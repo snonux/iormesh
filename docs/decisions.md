@@ -39,7 +39,7 @@ then open only the part you need.
     run](decisions/decided/site-scale.md) — #90.
   - [Code in languages other than
     Java](decisions/decided/code-stacks.md) — #91.
-  - [Browsing the called code](decisions/decided/code-browser.md) — #92.
+  - [Browsing the called code](decisions/decided/code-browser.md) — #92, #93.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
     #60, #61, #62, #69, #70.
@@ -262,3 +262,5 @@ next free number is #93.
 - **#92** [The build has the call tree behind each process's I/O, and
   shows the functions' source from the operator's own
   copy](decisions/decided/code-browser.md) — decided
+- **#93** [Sources are found by the traced functions, and libraries have
+  places of their own](decisions/decided/code-browser.md) — decided

@@ -18,10 +18,72 @@ iormeshctl source -project shop ~/src/shop
 iormeshctl build
 ```
 
-`source` takes several directories, and more can be added later.
-`iormeshctl source` lists them, and `-rm` forgets them. Your files are
-only read. Check out the version that is deployed: where a function is
-not at the traced line, iormesh says that the copy is of another version.
+A project can have several directories, and a directory several projects
+(repeat `-project`). `iormeshctl source` lists them, and `-rm` forgets
+them. Your files are only read. Check out the version that is deployed:
+where a function is not at the traced line, iormesh says that the copy is
+of another version.
+
+## Let iormesh find the source
+
+Many projects, or not sure which checkout is the right one? Name the
+directory they are all in:
+
+```sh
+iormeshctl build
+iormeshctl find-source ~/src            # lists what fits
+iormeshctl find-source -apply ~/src     # writes down what is certain
+iormeshctl build
+```
+
+```text
+project billing: the source of 0 of 12 functions
+  source   /home/me/src/billing  12 functions, one of several alike: choose
+  source   /home/me/src/billing-fix  12 functions, one of several alike: choose
+
+project shop: the source of 61 of 64 functions
+  source   /home/me/src/shop  42 functions, found
+  source   /home/me/src/shop-2023  9 of the 40 functions of its files, another copy of the above
+  library  github.com/jackc/pgx/v5@v5.7.1  /home/me/go/pkg/mod/github.com/jackc/pgx/v5@v5.7.1  19 functions, found
+  missing  library github.com/redis/go-redis/v9@v9.7.0 (go)  3 functions; here is github.com/redis/go-redis/v9@v9.5.1
+```
+
+It takes the functions of the last build and counts, for every checkout
+below `~/src`, how many are there at the traced line. The name of a
+directory plays no part. Copies that fit equally well are yours to choose:
+name one with `iormeshctl source`. In the terminal UI it is "Find the
+source code" in the menu (`a`).
+
+An agent can do all of this for you, and settle what is left open: it has
+runbooks for [finding the source](skills/iormesh/references/find-source.md)
+and for [getting that of libraries](skills/iormesh/references/library-source.md).
+
+## Libraries
+
+`find-source` also looks for the libraries the programs use, without a
+directory too:
+
+| Language | Where |
+|---|---|
+| Go | the module cache, `vendor/` |
+| Rust | cargo's registry and git checkouts, `vendor/` |
+| Python | virtual environments below the directories you name, the user's and the system's packages |
+| Ruby | installed gems, those of rbenv and rvm |
+| Java | `-sources.jar` files in Maven's and Gradle's caches (`mvn dependency:sources` gets them) |
+| C, C++ | nowhere by itself: name the directory |
+
+Name others yourself, for one project or, without `-project`, for all. A
+source jar or a zip works like a directory:
+
+```sh
+iormeshctl source -library -project shop ~/libs/HikariCP-5.0.1-sources.jar
+iormeshctl source -library ~/go/pkg/mod
+```
+
+A library's function says which library and version it is of. iormesh
+never takes one library's file for another's. When only another version
+is there, it shows that one and says so where the function is not at the
+line.
 
 ## In the browser
 
@@ -71,6 +133,8 @@ on a step of a sequence. `0` returns to the code you had open.
 of the function. The terminal UI comes back when you leave the editor.
 `i` shows the language's own code, `l` scrolls the source.
 
+A file from a source jar opens as a read-only copy.
+
 The editor is `$EDITOR`, else `$VISUAL`, else `vi`. Options are fine:
 `EDITOR='code --wait'`. The line works with vi, vim, neovim, nano,
 emacs, micro, kakoune, helix, VS Code and its relatives, Sublime Text,
@@ -98,13 +162,18 @@ A function is named whole, without its package and class, or as
 - The tree has the 64 busiest stacks of a process and says how many it
   left out.
 - A file is found by the end of its path. When two in your directories
-  fit equally well (`a/util/io.py` and `b/util/io.py`), none is shown:
+  fit equally well (`x/util/io.py` in two of them), none is shown:
   name the project's own directory, not the one above it.
+- `find-source` knows the functions that did I/O, not the whole program.
+  A checkout of which one function was seen under a common file name is
+  only listed as `perhaps`.
+- A Java class does not name its jar. When two versions of a library fit
+  alike, `find-source` takes one and names the other.
 - Files over 1 MiB, and generated code that is not in your directories,
   have no source.
 - **The site holds the source files it shows.** Whoever gets the
   folder can read them. `iormeshctl source -rm -project shop` and a new
   `build` leave them out.
 
-Why it is built this way is decision #92 in
+Why it is built this way are decisions #92 and #93 in
 [code-browser](decisions/decided/code-browser.md).

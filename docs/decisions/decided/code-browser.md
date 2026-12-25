@@ -47,3 +47,40 @@ Part of [Decided](../decided.md). The narrated form is
     (`StackIds.MAX_FRAMES`), so a tree can begin in the middle of a
     framework. The walk is most of what a traced call costs: measured
     on JDK 21, 4 µs for 10 frames, 9 for 32 and 15 for 64.
+
+- **#93 Sources are found by the traced functions, not by names, and
+  libraries have places of their own.** The owner asked on 2026-12-25 for
+  several sources for several projects, for the libraries they use, and
+  for runbooks with which an LLM finds the sources from "a top level list
+  of directories with potential candidates".
+  - *The command measures, the agent judges.* `iormeshctl find-source`
+    counts for every checkout how many functions of the last build are in
+    it at the traced line. That is quick, the same every time, and tells
+    an old clone from the deployed one. Which of two equal copies is
+    meant, or how to get a library, is not in the trace: the runbooks
+    lead an agent through that
+    ([find-source](../../skills/iormesh/references/find-source.md),
+    [library-source](../../skills/iormesh/references/library-source.md)).
+  - *It lists; `-apply` writes down only what is certain*: the checkout
+    that fits best, by more than a file name and one function. Equal
+    copies are never picked from, and another copy of what was picked is
+    never added for the few functions that moved.
+  - *A checkout is a directory with a repository or a build file*, or
+    the one right below the directory named. The outer one is taken where
+    both fit alike.
+  - *A library is told by its place in the path*, as each language keeps
+    them: `x@v1.2.3`, `registry/src`, `site-packages`, `gems`, `vendor`.
+    Its files match only that library: every crate has a `src/lib.rs`.
+    Java's class paths do not name the jar, so what fits decides.
+  - *`libraries:` in the registry is apart from `source:`*, per project
+    or for all (`*`). A project's own file wins over a library's that
+    fits alike, and libraries take at most half of the 16 MiB of source
+    in a build.
+  - *The exact directory of a version is named, not the whole cache*:
+    each build walks what is named. A cache can be named by hand; a build
+    looks there only for the file names it has.
+  - *Archives are read, never unpacked.* A file of a source jar is read
+    into memory, at most 1 MiB. For an editor it is copied to `opened/`
+    in iormeshctl's directory, read-only, under a name of our own.
+  - *Nothing is downloaded by iormeshctl.* The runbook does it with the
+    language's own tool, after a yes, without building or installing.

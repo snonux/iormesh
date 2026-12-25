@@ -28,7 +28,8 @@ type Model struct {
     Conversations []Conversation // one per traced request chain
     Processes     []Process      // per host: threads, files, sockets,
                                  //   the call tree (Calls)
-    Functions     []Function     // of all call trees (#92)
+    Functions     []Function     // of all call trees (#92), each with
+                                 //   its library (#93)
     Sources       []SourceFile   // the operator's files they are in
 }
 

@@ -42,8 +42,8 @@ func (b *fakeBackend) States(context.Context) ([]HostState, error) {
 	b.asked++
 	return b.states, nil
 }
-func (b *fakeBackend) Edit(project, path string, line int) (*exec.Cmd, error) {
-	b.edited = append(b.edited, fmt.Sprintf("%s %s:%d", project, path, line))
+func (b *fakeBackend) Edit(file viewmodel.SourceFile, line int) (*exec.Cmd, error) {
+	b.edited = append(b.edited, fmt.Sprintf("%s %s:%d", file.Project, file.Path, line))
 	return exec.Command("true"), nil
 }
 func (b *fakeBackend) Run(ctx context.Context, args []string, _ string, stdout, stderr io.Writer) int {

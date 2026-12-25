@@ -29,6 +29,9 @@ const (
 	// maxSourceBytes caps the text of the source files in a model. A file
 	// past it is named, but has no lines.
 	maxSourceBytes = 16 << 20
+	// maxLibraryBytes is what of it libraries may take: the project's own
+	// code is what one goes to read first.
+	maxLibraryBytes = maxSourceBytes / 2
 )
 
 // Function is a function of a call stack, at the line it was at.
@@ -45,6 +48,9 @@ type Function struct {
 	Lang string `json:"lang,omitempty"`
 	// Runtime marks the language's own code.
 	Runtime bool `json:"runtime,omitempty"`
+	// Library is the library the function is of, as its language names it,
+	// "" for the program's own code and where the path does not say.
+	Library string `json:"library,omitempty"`
 	// Source is the function's file in Model.Sources, counted from 1; 0
 	// when none was found. From and To are its first and last line there,
 	// 0 when the file has no such function at Line: it is then likely
@@ -57,10 +63,21 @@ type Function struct {
 // SourceFile is a file of the operator's source.
 type SourceFile struct {
 	Project string `json:"project"`
-	// Path is below the source directory it was found in.
+	// Path is below the source directory it was found in. Dir is the end of
+	// that directory's path, "" when the project has only the one.
 	Path string `json:"path"`
+	Dir  string `json:"dir,omitempty"`
 	// Lines are the file's, none when it is too large to be shown.
 	Lines []string `json:"lines,omitempty"`
+}
+
+// Place is where the file is: its path, and the directory it is in where
+// there are several.
+func (s SourceFile) Place() string {
+	if s.Dir == "" {
+		return s.Path
+	}
+	return s.Path + "  in " + s.Dir
 }
 
 // Call is a node of a process's call tree. The tree is a list in reading
@@ -106,7 +123,10 @@ type coder struct {
 }
 
 // sourceKey names a source file of a project.
-type sourceKey struct{ Project, Path string }
+type sourceKey struct {
+	Project string
+	File    source.File
+}
 
 // code fills m's call trees from the rollup's stacks, in the order of
 // m.Processes, which is the rollup's, and the source of the steps' frames.
@@ -161,9 +181,12 @@ func (c *coder) function(project string, f *report.Frame, sourced bool) int {
 	out := Function{Text: f.Text, Project: project, Name: f.Function, File: f.File, Line: f.Line, Lang: f.Lang,
 		Runtime: f.Runtime}
 	t := c.trees[project]
-	if at, ok := t.Find(source.Query{Function: f.Function, Lang: f.Lang, File: f.File, Line: int(f.Line),
-		Runtime: f.Runtime}); ok {
+	q := source.Query{Function: f.Function, Lang: f.Lang, File: f.File, Line: int(f.Line), Runtime: f.Runtime}
+	if at, ok := t.Find(q); ok {
 		out.Source, out.From, out.To = c.file(project, t, at.File), at.From, at.To
+		out.Library = q.Library(at.File)
+	} else if l, ok := source.LibraryOf(f.File); ok && !f.Runtime {
+		out.Library = l.Name
 	}
 	if sourced && out.Source == 0 {
 		c.funcs[k] = -1 // looked for once
@@ -176,16 +199,20 @@ func (c *coder) function(project string, f *report.Frame, sourced bool) int {
 
 // file is the number of f in the model's sources.
 func (c *coder) file(project string, t *source.Tree, f source.File) int {
-	k := sourceKey{project, f.Rel}
+	k := sourceKey{project, f}
 	if i, ok := c.files[k]; ok {
 		return i
 	}
-	s := SourceFile{Project: project, Path: f.Rel}
+	s := SourceFile{Project: project, Path: f.Rel, Dir: t.In(f)}
 	lines, n := t.Lines(f), 0
 	for _, l := range lines {
 		n += len(l) + 1
 	}
-	if c.bytes+n <= maxSourceBytes {
+	limit := maxSourceBytes
+	if f.Root.Library {
+		limit = maxLibraryBytes
+	}
+	if c.bytes+n <= limit {
 		c.bytes += n
 		s.Lines = lines
 	}
@@ -347,11 +374,12 @@ func safeCode(m *Model) {
 	for i := range m.Functions {
 		f := &m.Functions[i]
 		f.Text, f.Project, f.Name, f.File, f.Lang = s(f.Text), s(f.Project), s(f.Name), s(f.File), s(f.Lang)
+		f.Library = s(f.Library)
 	}
 	m.Sources = slices.Clone(m.Sources)
 	for i := range m.Sources {
 		f := &m.Sources[i]
-		f.Project, f.Path, f.Lines = s(f.Project), s(f.Path), slices.Clone(f.Lines)
+		f.Project, f.Path, f.Dir, f.Lines = s(f.Project), s(f.Path), s(f.Dir), slices.Clone(f.Lines)
 		for j, l := range f.Lines {
 			f.Lines[j] = s(strings.ReplaceAll(l, "\t", "    "))
 		}

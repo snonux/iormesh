@@ -59,6 +59,15 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   and calls. `iormeshctl source -project P DIR` names where the source
   is on your machine. In the terminal UI `e` opens the function in
   `$EDITOR` at its line. [How to](docs/browse-code.md) (decision #92).
+- `iormeshctl find-source DIR` finds the source by itself: it looks
+  through the checkouts below `DIR` for those that hold the traced
+  functions of each project, and through this machine's Go, Rust,
+  Python, Ruby and Java caches for the libraries they use. `-apply`
+  writes down what is certain. `iormeshctl source` takes several projects
+  and, with `-library`, directories and source jars of libraries. The
+  views name the library and version of a function. Two
+  [runbooks](docs/skills/iormesh/references/find-source.md) let an agent
+  settle the rest (decision #93).
 
 ### Changed
 

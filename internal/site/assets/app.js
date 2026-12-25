@@ -1517,7 +1517,7 @@
   function didText(did, more) { return did.join(', ') + (more ? ', …' : ''); }
 
   const NOCODE = 'no call stacks: register the project with -java (Java) or -stacks (Go, Rust, C, C++, Python, Ruby, Bash) and deploy it';
-  const NOSOURCE = 'no source: name its directories on this machine with “iormeshctl source -project P DIR”, then build';
+  const NOSOURCE = 'no source: name its directories on this machine with “iormeshctl source -project P DIR”, or find it with “iormeshctl find-source DIR”, then build';
 
   function renderCode(view) {
     const ps = arr(M.processes), is = ps.map(function (p, i) { return i; }).filter(function (i) { return ps[i].n_calls > 0; })
@@ -1678,7 +1678,7 @@
 
   function functionHead(d, f, pairs) {
     add(d, [el('h2', '', f.name || f.text), kv([['at', f.file ? f.file + (f.line ? ':' + f.line : '') : ''],
-      ['language', f.lang ? f.lang + (f.runtime ? ', its own code' : '') : '']].concat(pairs))]);
+      ['language', f.lang ? f.lang + (f.runtime ? ', its own code' : '') : ''], ['library', f.library || '']].concat(pairs))]);
   }
 
   // methodBox is the query for the events a function made.
@@ -1693,11 +1693,16 @@
     const s = arr(M.sources)[f.source - 1];
     if (!f.source) {
       return !f.file ? 'the program does not say where this function’s source is' : !arr(M.sources).length ? NOSOURCE
-        : 'its file is not among the project’s source directories (iormeshctl source)';
+        : f.library ? 'the source of the library ' + f.library + ' is not named: “iormeshctl find-source” looks for it on this machine'
+          : 'its file is not among the project’s source directories (iormeshctl source, or find-source to look for it)';
     }
     if (!s || !arr(s.lines).length) { return 'the file is too large to show here'; }
     return f.from ? '' : 'this copy has no such function at that line: what ran was likely another version';
   }
+
+  // place is viewmodel.SourceFile.Place: a file's path, and its directory
+  // where the project has several.
+  function place(s) { return s.path + (s.dir ? '  in ' + s.dir : ''); }
 
   // sourceBox shows the function itself, and the way to its whole file.
   function sourceBox(d, k) {
@@ -1710,7 +1715,7 @@
     const from = f.from || near(f.line - 10), to = f.to || near(f.line + 10), long = to - from > 160;
     const a = long ? Math.max(from, f.line - 60) : from, b = long ? Math.min(to, f.line + 60) : to;
     add(d, [el('p', '', [button('whole file', function () { location.hash = route(['source', k]); }, 'e'), ' ',
-      el('span', 'muted', s.path + (long ? ' · lines ' + a + '–' + b + ' of the function’s ' + from + '–' + to : ''))]),
+      el('span', 'muted', place(s) + (long ? ' · lines ' + a + '–' + b + ' of the function’s ' + from + '–' + to : ''))]),
     sourceTable(s, f, a, b, function (n) { return n === f.line ? 'sel' : ''; })]);
   }
 
@@ -1780,7 +1785,7 @@
       add(d, [el('h3', '', 'also traced in this file'), longList(here.length, function (i) { return frameLink(F[here[i]], ['source', here[i]]); })]);
     }
     methodBox(d, f);
-    add(view, [el('h2', '', s ? s.path : f.text), note ? el('p', s ? 'warn' : 'empty', note) : null]);
+    add(view, [el('h2', '', s ? place(s) : f.text), note ? el('p', s ? 'warn' : 'empty', note) : null]);
     const n = s ? arr(s.lines).length : 0;
     if (!n) { return; }
     const traced = new Map();

@@ -277,7 +277,7 @@ open the same way, and a small `−` closes a call of a sequence. The
 URL hash is the view, so a link to one step can be shared with
 someone who has the same folder. The tab `Code` has the call tree
 behind each process's I/O, with the functions' source once
-`iormeshctl source` knows where it is ([browse the
+`iormeshctl find-source ~/src` has found it ([browse the
 code](../browse-code.md)). The static export of the same
 conversation, lifelines left to right, file work as notes:
 
