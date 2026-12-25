@@ -65,9 +65,8 @@ type job struct {
 	out  *jobOutput
 	done chan struct{}
 	// lines is the output so far, printable; tail its unfinished line.
-	lines   []string
-	tail    string
-	dropped bool
+	lines []string
+	tail  string
 	// wrapped is lines at width, kept because an output may be long.
 	wrapped []string
 	width   int
@@ -273,7 +272,6 @@ func (j *job) finish(full bool) {
 		j.lines, j.tail = append(j.lines, printableLine(j.tail)), ""
 	}
 	if full {
-		j.dropped = true
 		j.lines = append(j.lines, fmt.Sprintf("… output past %d MiB dropped", maxOutput>>20))
 	}
 }

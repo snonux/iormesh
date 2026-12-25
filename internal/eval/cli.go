@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"git.buetow.org/iormesh/internal/shellcomp"
 )
 
 // ErrOptIn is the refusal without a model command: the eval sends the
@@ -41,9 +43,21 @@ func (p *projectList) Set(v string) error { *p = append(*p, v); return nil }
 
 // ParseFlags parses cmd/iormesheval's flags.
 func ParseFlags(args []string, stderr io.Writer) (Options, error) {
-	fs := flag.NewFlagSet("iormesheval", flag.ContinueOnError)
-	fs.SetOutput(stderr)
 	var o Options
+	fs := newFlagSet(&o)
+	fs.SetOutput(stderr)
+	if err := fs.Parse(args); err != nil {
+		return Options{}, err
+	}
+	if fs.NArg() != 0 {
+		return Options{}, fmt.Errorf("iormesheval takes no arguments")
+	}
+	return o, o.validate()
+}
+
+// newFlagSet registers the flags into o.
+func newFlagSet(o *Options) *flag.FlagSet {
+	fs := flag.NewFlagSet("iormesheval", flag.ContinueOnError)
 	fs.StringVar(&o.Questions, "questions", "eval/questions/microservices.yaml", "question set")
 	fs.StringVar(&o.Store, "store", "", "collected trace store holding the scenario's trace (required)")
 	fs.Var(&o.Projects, "project", "project of the store to build (repeatable; default: all)")
@@ -56,13 +70,15 @@ func ParseFlags(args []string, stderr io.Writer) (Options, error) {
 	fs.IntVar(&o.MaxTurns, "max-turns", DefaultMaxTurns, "turns per question")
 	fs.Int64Var(&o.SliceBytes, "max-bytes", DefaultSliceBytes, "cap of one query slice")
 	fs.DurationVar(&o.Timeout, "timeout", DefaultModelTimeout, "bound of one model reply")
-	if err := fs.Parse(args); err != nil {
-		return Options{}, err
-	}
-	if fs.NArg() != 0 {
-		return Options{}, fmt.Errorf("iormesheval takes no arguments")
-	}
-	return o, o.validate()
+	return fs
+}
+
+// Completion describes the command line for the shells (decision #88).
+func Completion() shellcomp.Command {
+	return shellcomp.Command{Name: "iormesheval",
+		Flags: func() *flag.FlagSet { return newFlagSet(&Options{}) },
+		Values: map[string]shellcomp.Values{"questions": shellcomp.Files, "iormeshctl": shellcomp.Files,
+			"store": shellcomp.Dirs, "source": shellcomp.Dirs, "out": shellcomp.Dirs}}
 }
 
 // validate refuses what would make the run meaningless or unsafe:

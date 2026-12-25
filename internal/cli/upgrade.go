@@ -118,8 +118,8 @@ func upgradeCommand(args []string, stdout, stderr io.Writer) error {
 	flags.SetOutput(stderr)
 	allowDowngrade := flags.Bool("allow-downgrade", false,
 		"install an older signed build (root only, not through sudo)")
-	if err := flags.Parse(args); err != nil {
-		return fmt.Errorf("%w: %w", errUsage, err)
+	if err := parseArgs(flags, args); err != nil {
+		return err
 	}
 	if flags.NArg() != 1 {
 		return fmt.Errorf("%w: upgrade takes one staged file", errUsage)

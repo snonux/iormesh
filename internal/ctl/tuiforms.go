@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"git.buetow.org/iormesh/internal/k8s"
+	"git.buetow.org/iormesh/internal/shellcomp"
 	"git.buetow.org/iormesh/internal/tui"
 )
 
@@ -360,6 +361,12 @@ func releaseForms() []tui.Command {
 
 func helpForms() []tui.Command {
 	return []tui.Command{
+		{Name: []string{"completion"}, Group: groupHelp, Title: "Print a shell's TAB completion",
+			Help: "A script that completes iormeshctl's commands with TAB. Save the output where your shell looks for it.",
+			Fields: fields(
+				tui.Field{Label: "Shell", Kind: tui.Choice, Choices: shellcomp.Shells, Required: true, Help: "Your shell."},
+				tui.Field{Flag: "no-descriptions", Label: "Names only", Kind: tui.Bool,
+					Help: "Completes without the short explanations."})},
 		{Name: []string{"version"}, Group: groupHelp, Title: "Print this version", Help: "The version of this iormeshctl."},
 		{Name: []string{"help"}, Group: groupHelp, Title: "Explain a command and its flags",
 			Help: "What the shell command takes. ? explains the keys of these screens.",

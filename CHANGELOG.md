@@ -31,6 +31,12 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 - The local site works by keys: every control has one and shows it,
   a bar at the bottom names those of the moment, and `?` lists all.
   They are the terminal UI's where both do the same (decision #87).
+- TAB completion for bash, zsh, fish and PowerShell: `iormeshctl
+  completion SHELL` prints the script, and so do `iormesh`,
+  `iormesheval` and `iormeshtrial`. It completes subcommands, flags,
+  registered hosts and pods, projects and other known values; [how to
+  turn it on](docs/guide/03-release.md#complete-commands-with-tab)
+  (decision #88).
 
 ### Changed
 

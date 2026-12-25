@@ -33,7 +33,7 @@ then open only the part you need.
     budget](decisions/decided/workload-overhead.md) — #5, #25, #66,
     #72, #74.
   - [Using the controller](decisions/decided/controller-use.md) — #80,
-    #81, #82, #83, #84, #87, #89.
+    #81, #82, #83, #84, #87, #88, #89.
   - [Sampling](decisions/decided/sampling.md) — #86.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
@@ -245,5 +245,7 @@ next free number is #90.
   bounded](decisions/decided/sampling.md) — decided
 - **#87** [The local site works by keys, and shows
   them](decisions/decided/controller-use.md) — decided
+- **#88** [The shells complete every
+  command](decisions/decided/controller-use.md) — decided
 - **#89** [The terminal UI runs every
   command](decisions/decided/controller-use.md) — decided

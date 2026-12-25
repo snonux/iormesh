@@ -75,6 +75,8 @@ func (m *Model) stateWord(r hostRow) string {
 		return "not checked"
 	case r.st.State == "none":
 		return "not started"
+	case r.stuck():
+		return "ERROR: " + r.st.State
 	}
 	return r.st.State
 }
@@ -134,6 +136,8 @@ func (m *Model) nextCommand(r hostRow) string {
 		return "add"
 	case !r.known || m.checking:
 		return ""
+	case r.stuck():
+		return "collect"
 	case notInstalled(r):
 		return "bootstrap"
 	case r.st.State == "none":
@@ -145,6 +149,10 @@ func (m *Model) nextCommand(r hostRow) string {
 	}
 	return ""
 }
+
+// stuck reports a tracer that a full drive keeps from writing (decision
+// #85); status starts its remark with ERROR then.
+func (r hostRow) stuck() bool { return strings.HasPrefix(r.st.Remark, "ERROR") }
 
 // notInstalled reports an answer that says the tracer is not on the host:
 // sudo's, for a command that is not there.
@@ -164,6 +172,8 @@ func (m *Model) nextStep(r hostRow) string {
 			return "nothing traces here yet: start tracing"
 		}
 		return "tracing ended: start it again"
+	case "collect":
+		return "its drive is full: collect its traces, which frees them there, or make room"
 	case "refresh":
 		return "it is tracing: collect and rebuild the mesh to see it"
 	}

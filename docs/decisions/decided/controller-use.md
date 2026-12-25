@@ -113,6 +113,7 @@ machines, registered, deployed, traced and read as an operator would.
     waits for a second key but `ctrl+w`.
   - *`/` still filters.* The rows left are the matches, so `n` and `N`
     walk those, around the ends as vi does.
+
 - **#87 The local site works by keys, and shows them.** Everything a
   click does has a key, and the key is on the page: a cap on each
   control, a bar with the keys of the moment, and `?` for all of
@@ -126,6 +127,31 @@ machines, registered, deployed, traced and read as an operator would.
   - *The browser keeps its own keys*, `tab` and `ctrl+f` among them.
     `ctrl+w` would close the tab, so `w` alone moves between a view
     and its details. `ctrl+d` and `ctrl+u` are taken, as vi's.
+
+- **#88 The shells complete every command.** `iormeshctl completion
+  SHELL` prints a script for bash, zsh, fish or PowerShell, and so do
+  `iormesh`, `iormesheval` and `iormeshtrial`. TAB completes subcommands,
+  verbs, flags and the values that are known: registered hosts and pods,
+  projects, event kinds, errno names, files. Paul asked for it on
+  2026-12-25, with cobra or a library like it.
+  - *cobra for the shells, the flag package for the flags.* cobra's
+    generated scripts and its `__complete` request are the hard, shell
+    specific part. Its own flags are pflag's, `--project`, where
+    `-project` reads as seven one-letter flags: moving to them would
+    break every command line, timer, unit and registry entry there is.
+    So cobra sees one command, and `internal/shellcomp` answers for it.
+  - *Nothing is listed twice.* A command hands over the flag set it
+    parses with, and tests hold the rest to the command tables and to
+    every flag that takes a value.
+  - *TAB contacts no host.* It reads the registry, the names in the
+    store and, for the tracer, in the trace directory. What it cannot
+    read it leaves out, without a message in the prompt.
+  - *Not through sudo.* `completion` is no lifecycle subcommand
+    (decision #19); a shell completing `sudo iormesh …` asks as its own
+    user.
+  - *After the first host there are no flags to offer*, because the
+    flag package takes none there: `deploy app1 -restart` names a host
+    `-restart`.
 
 - **#89 The terminal UI runs every command.** It only showed a finished
   build, so everything before one needed the shell and its flags. Now
