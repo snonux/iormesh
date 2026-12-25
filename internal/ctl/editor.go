@@ -2,31 +2,66 @@ package ctl
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
 
+	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/source"
+	"git.buetow.org/iormesh/internal/viewmodel"
 )
 
 // The TUI's e (decision #92): the source of a traced function in the
 // editor $EDITOR names, at its line.
 
-// Edit finds path, a source file of a build, below project's source
+// Edit finds s, a source file of a build, below its project's source
 // directories as they are registered now.
-func (b *tuiBackend) Edit(project, path string, line int) (*exec.Cmd, error) {
+func (b *tuiBackend) Edit(s viewmodel.SourceFile, line int) (*exec.Cmd, error) {
 	r, err := loadRegistry(b.reg(), b.quiet())
 	if err != nil {
 		return nil, err
 	}
-	file := source.Locate(r.Source[project], path)
-	if file == "" {
-		return nil, fmt.Errorf("%s is no longer in a source directory of project %s", path, project)
+	at, ok := source.Locate(sourceRoots(r, s.Project), s.Dir, s.Path)
+	if !ok {
+		return nil, fmt.Errorf("%s is no longer in a source directory of project %s", s.Path, s.Project)
+	}
+	file, err := onDisk(at)
+	if err != nil {
+		return nil, err
 	}
 	return editorCommand(cmp.Or(os.Getenv("EDITOR"), os.Getenv("VISUAL"), "vi"), file, line), nil
+}
+
+// onDisk is the path of f for an editor. One in an archive is copied into
+// iormeshctl's own directory, read-only, so that nobody takes the copy for
+// the library's source and edits it.
+func onDisk(f source.File) (string, error) {
+	data, archived, err := f.Text()
+	if !archived || err != nil {
+		return f.Path(), err
+	}
+	home, err := ctlhome.Dir()
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(f.Path()))
+	dir := filepath.Join(home, ctlhome.Opened, hex.EncodeToString(sum[:8]))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return "", err
+	}
+	file := filepath.Join(dir, path.Base(f.Rel))
+	if err := os.Remove(file); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	return file, os.WriteFile(file, data, 0o400)
 }
 
 // editorCommand runs editor on a line of file. $EDITOR may hold options

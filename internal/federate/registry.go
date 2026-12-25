@@ -64,6 +64,9 @@ type Registry struct {
 	Pods    []Pod    `yaml:"pods,omitempty"`
 	// Source is where the projects' source code is here (registry_source.go).
 	Source map[string][]string `yaml:"source,omitempty"`
+	// Libraries is where the source of the libraries they use is, those
+	// under AllProjects for every project.
+	Libraries map[string][]string `yaml:"libraries,omitempty"`
 }
 
 // Server is one registered host and the independent sessions, one per

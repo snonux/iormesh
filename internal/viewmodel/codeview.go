@@ -40,7 +40,7 @@ func WriteCode(w io.Writer, m Model) error {
 const (
 	NoCode = "no call stacks: register the project with -java (Java) or -stacks (Go, Rust, C, C++, Python, " +
 		"Ruby, Bash) and deploy it"
-	NoSource = "no source: name its directories on this machine with `iormeshctl source -project P DIR`, then build"
+	NoSource = "no source: name its directories on this machine with `iormeshctl source -project P DIR`, or find it with `iormeshctl find-source DIR`, then build"
 )
 
 // CodeTitle names a process over its call tree.
@@ -88,13 +88,21 @@ func SourceNote(m Model, f Function) string {
 	case f.Source == 0 && len(m.Sources) == 0:
 		return NoSource
 	case f.Source == 0:
-		return "its file is not among the project's source directories (iormeshctl source)"
+		return NotNamed(f)
 	case len(m.Sources[f.Source-1].Lines) == 0:
 		return "the file is too large to show here"
 	case f.From == 0:
 		return "this copy has no such function at that line: what ran was likely another version"
 	}
 	return ""
+}
+
+// NotNamed says of a function whose file was not found where to name it.
+func NotNamed(f Function) string {
+	if f.Library != "" {
+		return "the source of the library " + f.Library + " is not named: `iormeshctl find-source` looks for it on this machine"
+	}
+	return "its file is not among the project's source directories (iormeshctl source, or find-source to look for it)"
 }
 
 // SourceLines are f's lines, numbered, the one it was at marked with >;
@@ -142,8 +150,11 @@ func WriteFunctions(w io.Writer, m Model, glob string) error {
 		for _, p := range m.Processes {
 			writeUses(&b, m, p, i)
 		}
+		if f.Library != "" {
+			fmt.Fprintf(&b, "  library  %s\n", f.Library)
+		}
 		if f.Source > 0 {
-			fmt.Fprintf(&b, "  source   %s\n", m.Sources[f.Source-1].Path)
+			fmt.Fprintf(&b, "  source   %s\n", m.Sources[f.Source-1].Place())
 		}
 		if note := SourceNote(m, f); note != "" {
 			fmt.Fprintf(&b, "  note     %s\n", note)

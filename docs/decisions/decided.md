@@ -44,7 +44,8 @@ Each part is its own file; open only the one you need.
   Bash programs.
 - [Browsing the called code](decided/code-browser.md) — #92 the call
   tree behind each process's I/O, with the functions' source from the
-  operator's own copy.
+  operator's own copy, #93 the source and that of libraries found by the
+  traced functions.
 - [Runtime control, explorer and the Java
   agent](decided/runtime-java.md) — #19 runtime control, #11
   explorer form factor, #2 Java agent attach strategy, #6 Java

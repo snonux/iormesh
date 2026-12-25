@@ -15,26 +15,33 @@ const maxName = 4096
 // definition of the name before the line the function was at, and from
 // there to the next line that is indented no deeper.
 func Extent(lines []string, q Query) (from, to int) {
+	from, to, _ = extent(lines, q)
+	return from, to
+}
+
+// extent is Extent; whole says that the code is a file's top level, which
+// every file has at every line.
+func extent(lines []string, q Query) (from, to int, whole bool) {
 	if q.Line == len(lines)+1 { // bash at the end of a script
 		q.Line--
 	}
 	if q.Line > len(lines) || len(lines) == 0 {
-		return 0, 0
+		return 0, 0, false
 	}
 	// The name is a traced program's and becomes part of a pattern.
 	if len(q.Function) > maxName {
-		return 0, 0
+		return 0, 0, false
 	}
 	name, whole := bareName(strings.ToValidUTF8(q.Function, "\uFFFD"), q.Lang)
 	if name != "" {
 		if from, to = named(lines, q, name); from > 0 {
-			return from, to
+			return from, to, false
 		}
 	}
 	if whole { // a script's top level
-		return 1, len(lines)
+		return 1, len(lines), true
 	}
-	return 0, 0
+	return 0, 0, false
 }
 
 // named is Extent for the function defined as name.

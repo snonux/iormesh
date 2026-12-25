@@ -172,7 +172,7 @@ func assertCode(t *testing.T, p codeProgram, st schema.Stack) {
 // (decision #92), and holds the line.
 func assertSource(t *testing.T, lang string, f schema.CodeFrame, line int) {
 	t.Helper()
-	tree, err := source.Open([]string{codeStacksDir})
+	tree, err := source.Open([]source.Root{{Path: codeStacksDir}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

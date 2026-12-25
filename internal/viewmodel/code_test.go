@@ -31,7 +31,7 @@ func codeModel(t *testing.T) Model {
 	if err := os.WriteFile(filepath.Join(dir, "store.py"), []byte(storePy), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	tree, err := source.Open([]string{dir})
+	tree, err := source.Open([]source.Root{{Path: dir}}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

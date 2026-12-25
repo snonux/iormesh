@@ -34,6 +34,7 @@ Set up a host
   deploy       upgrade the tracer and start the sessions
   list         print the registered hosts and projects
   source       say where a project's source code is on this machine
+  find-source  look for the projects' source code and their libraries'
   rm           stop, collect once more, uninstall and unregister
 
 Trace

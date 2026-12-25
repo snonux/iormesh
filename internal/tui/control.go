@@ -34,9 +34,9 @@ type Backend interface {
 	// Run runs a subcommand, as the shell would, until ctx ends, and
 	// returns its exit code. password answers a Secret field.
 	Run(ctx context.Context, args []string, password string, stdout, stderr io.Writer) int
-	// Edit is the operator's editor on a line of a source file: path is a
-	// viewmodel.SourceFile's, of project. It runs on the terminal.
-	Edit(project, path string, line int) (*exec.Cmd, error)
+	// Edit is the operator's editor on a line of a build's source file. It
+	// runs on the terminal.
+	Edit(file viewmodel.SourceFile, line int) (*exec.Cmd, error)
 }
 
 // Host is one registered target and project.

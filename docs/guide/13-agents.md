@@ -28,7 +28,11 @@ skill names each chapter's file, so the agent still finds it in
 your copy of `docs/guide/`.
 
 For a busy host it has a runbook to choose the sampling by workload:
-[references/sampling.md](../skills/iormesh/references/sampling.md).
+[references/sampling.md](../skills/iormesh/references/sampling.md). Two
+more find the source of the traced code below a directory of checkouts
+([find-source.md](../skills/iormesh/references/find-source.md)) and get
+that of its libraries
+([library-source.md](../skills/iormesh/references/library-source.md)).
 
 ## Who does what
 

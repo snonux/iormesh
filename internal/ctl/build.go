@@ -335,7 +335,7 @@ func build(ctx context.Context, e env, f buildFlags) (buildOutput, error) {
 	var badMaps []string
 	in.Containers, badMaps = containerMaps(paths.store, sel.segs)
 	in.Ignored = append(in.Ignored, badMaps...)
-	if in.Source, err = openSources(ctx, e, f.registry, sel.projects); err != nil {
+	if in.Source, err = openSources(ctx, e, f.registry, sel.projects, sourceNames(rep, methods)); err != nil {
 		return buildOutput{}, err
 	}
 	model := viewmodel.New(in)
