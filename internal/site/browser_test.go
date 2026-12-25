@@ -97,18 +97,22 @@ func hostFilterGot(dom string) string {
 }
 
 // selftestRoutes is how many routes app.js's selftest renders for m:
-// the five screens, five guarded deep links, then every service (in the
+// the six screens, seven guarded deep links, then every service (in the
 // mesh and on its own), edge,
-// routed edge, route flag, thread, process, conversation and step — so
+// routed edge, route flag, thread, process, call, function, conversation
+// and step — so
 // a screen the selftest skipped (the routed edges, task bf4) fails the
 // count.
 func selftestRoutes(m viewmodel.Model) int {
-	// The second 5: the out-of-range and hostile deep links the selftest
+	// The 7: the out-of-range and hostile deep links the selftest
 	// checks land on their "no such …" guard (mesh/route/999,
 	// mesh/flag/-1, mesh/route/__proto__, mesh/group/none*,
-	// mesh/bundle/g:a/__proto__).
-	n := 5 + 5 + 2*len(m.Services) + len(m.Edges) + len(m.Routes) + len(m.Health.RouteFlags) + len(m.Threads) +
-		len(m.Processes)
+	// mesh/bundle/g:a/__proto__, code/999, source/__proto__).
+	n := 6 + 7 + 2*len(m.Services) + len(m.Edges) + len(m.Routes) + len(m.Health.RouteFlags) + len(m.Threads) +
+		len(m.Processes) + len(m.Functions)
+	for _, p := range m.Processes {
+		n += len(p.Calls)
+	}
 	for _, c := range m.Conversations {
 		n += 1 + len(c.Steps)
 	}

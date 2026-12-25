@@ -42,6 +42,9 @@ Each part is its own file; open only the one you need.
 - [Code in languages other than Java](decided/code-stacks.md) — #91
   native stacks show the code of Go, Rust, C, C++, Python, Ruby and
   Bash programs.
+- [Browsing the called code](decided/code-browser.md) — #92 the call
+  tree behind each process's I/O, with the functions' source from the
+  operator's own copy.
 - [Runtime control, explorer and the Java
   agent](decided/runtime-java.md) — #19 runtime control, #11
   explorer form factor, #2 Java agent attach strategy, #6 Java

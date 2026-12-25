@@ -48,6 +48,7 @@ func scaleModel(n int) viewmodel.Model {
 		}
 		m.Processes = append(m.Processes, p)
 	}
+	scaleCode(&m)
 	// Like a database's: many processes of one service on one host, and
 	// a service on two hosts.
 	for i := range 200 {
@@ -76,6 +77,32 @@ func scaleModel(n int) viewmodel.Model {
 		m.Threads = append(m.Threads, s)
 	}
 	return m
+}
+
+// scaleCode gives every process a call tree over 2000 functions, the
+// first one a full one, and the functions a file of 20,000 lines.
+func scaleCode(m *viewmodel.Model) {
+	const functions, lines = 2000, 20_000
+	src := viewmodel.SourceFile{Project: "scale", Path: "shop/Big.java"}
+	for i := range lines {
+		src.Lines = append(src.Lines, fmt.Sprintf("  a += b%d;", i))
+	}
+	m.Sources = []viewmodel.SourceFile{src}
+	for i := range functions {
+		at := i*(lines/functions) + 1
+		m.Functions = append(m.Functions, viewmodel.Function{Text: fmt.Sprintf("shop.Big#f%d(Big.java:%d)", i, at+3), Project: "scale",
+			Name: fmt.Sprintf("shop.Big#f%d", i), File: "shop/Big.java", Line: uint32(at + 3), Lang: "java", Source: 1, From: at, To: at + 8})
+	}
+	for i := range m.Processes {
+		n := 40
+		if i == 0 {
+			n = viewmodel.MaxCalls
+		}
+		for k := range n {
+			m.Processes[i].Calls = append(m.Processes[i].Calls, viewmodel.Call{Function: (i*37 + k) % functions, Depth: k % 25,
+				Events: uint64(n - k), Bytes: 4096, Did: []string{fmt.Sprintf("read /srv/data-%d.log", k)}})
+		}
+	}
 }
 
 // scaleConversation gives c calls into other services, each with file

@@ -3,8 +3,10 @@ package report
 import (
 	"cmp"
 	"net/netip"
+	"slices"
 	"strconv"
 
+	"git.buetow.org/iormesh/internal/langs"
 	"git.buetow.org/iormesh/internal/normalize"
 	"git.buetow.org/iormesh/internal/schema"
 )
@@ -18,6 +20,9 @@ import (
 // the number of opens a long trace makes. Past it, events that would need
 // a new entry are counted in Report.Untracked.
 const maxTracked = 1 << 20
+
+// scripts are the languages an interpreter written in C runs.
+var scripts = []string{langs.Python, langs.Ruby, langs.Bash}
 
 // Open flags and fcntl commands as Linux defines them: the trace is
 // Linux's whatever machine builds the rollup (iormeshctl also runs on
@@ -48,6 +53,8 @@ type Collector struct {
 	procs map[procKey]*procAcc
 	// limit is maxTracked; tests lower it to reach the cap.
 	limit     int
+	stacks    int                  // distinct call stacks followed (stacks.go)
+	frames    map[methodKey]*Frame // the Java ones' frames
 	tracked   int
 	untracked uint64
 }
@@ -83,6 +90,10 @@ type procAcc struct {
 	threads []*threadAcc
 	thrIdx  map[uint32]int
 	methods map[string]*MethodStat
+	// stacks are the distinct call stacks; moreStacks counts the events
+	// of those past the caps.
+	stacks     map[stackKey]*stackAcc
+	moreStacks uint64
 }
 
 // fileAcc is one file of a process while the collector reads; changed
@@ -122,7 +133,8 @@ type callAcc struct {
 // NewCollector returns an empty collector; methods are the sessions'
 // method tables (keyed by Source.Session), nil without Java.
 func NewCollector(methods map[string]map[uint64]schema.Method) *Collector {
-	return &Collector{methods: methods, procs: map[procKey]*procAcc{}, limit: maxTracked}
+	return &Collector{methods: methods, procs: map[procKey]*procAcc{}, limit: maxTracked,
+		frames: map[methodKey]*Frame{}}
 }
 
 // Code is what the rollup takes from a native stack (schema.Stack, decision
@@ -130,6 +142,8 @@ func NewCollector(methods map[string]map[uint64]schema.Method) *Collector {
 // line)", "" when every frame is the language's.
 type Code struct {
 	Lang, Cause string
+	// Frames is the whole stack, innermost first.
+	Frames []*Frame
 }
 
 // WithCode names the I/O of programs other than Java from their stacks,
@@ -174,16 +188,21 @@ func (c *Collector) add(src Source, ev *schema.Event) bool {
 	} else if ev.StackID != nil {
 		if code, ok := c.code[src.Session][*ev.StackID]; ok {
 			p.p.CodeEvents++
-			// The last one counts: an interpreter's first calls, before
-			// it runs a line, are its own C code.
-			p.p.Language, method = cmp.Or(code.Lang, p.p.Language), code.Cause
+			// The last one counts, but C does not follow a script: an
+			// interpreter's calls before and after it runs are C code.
+			if !(code.Lang == langs.C && slices.Contains(scripts, p.p.Language)) {
+				p.p.Language = cmp.Or(code.Lang, p.p.Language)
+			}
+			method = code.Cause
 		}
 	}
+	c.stack(p, src, ev)
 	// Sampled sums hold many threads' calls and name none (decision #86).
 	ok := ev.Args.Unsampled != nil || c.thread(p, ev)
 	ok = c.method(p, method, ev.StreamBytes()) && ok
 	switch ev.Event {
 	case schema.KindExec:
+		p.p.Language = "" // another program
 		p.p.Argv = append([]string(nil), ev.Args.Argv...)
 	case schema.KindAttach:
 		if ev.Args.Pattern != nil {

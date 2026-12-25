@@ -89,6 +89,12 @@ type Process struct {
 	MoreThreads int          `json:"more_threads"`
 	Methods     []MethodStat `json:"methods"`
 	MoreMethods int          `json:"more_methods"`
+	// Stacks are the call stacks most of its events were made from
+	// (stacks.go), MoreStacks how many distinct ones more there were, and
+	// UnlistedStackEvents the events of those too many to tell apart.
+	Stacks              []Stack `json:"-"`
+	MoreStacks          int     `json:"-"`
+	UnlistedStackEvents uint64  `json:"-"`
 }
 
 // File is one path a process opened or changed, in the order it first

@@ -27,6 +27,7 @@ const usageSynopsis = `usage:
   iormeshctl status [-project NAME]... [-registry FILE] [K8S] [HOST|POD...]
   iormeshctl ensure [-project NAME]... [-registry FILE] [-store DIR] [HOST|POD...]
   iormeshctl list [-registry FILE]
+  iormeshctl source [-project NAME] [-rm] [-registry FILE] [DIR...]
   iormeshctl build [-project NAME]... [-store DIR] [-db FILE] [-builds DIR] [-routes FILE]
                    [-registry FILE] [-namespace NS] [-from T] [-to T] [-last DUR]
   iormeshctl prune -older-than DUR [-project NAME]... [-store DIR] [-db FILE] [-apply]
@@ -35,7 +36,8 @@ const usageSynopsis = `usage:
   iormeshctl show [VIEW] [-project NAME]... [-store DIR] [-db FILE] [-builds DIR] [-json] [-unresolved]
                   [-namespace NS] [-windowed]
       VIEW: summary (default) | services | edges | health | conversations
-            | sequence [ID] | thread [SERVICE/THREAD] | processes | report
+            | sequence [ID] | thread [SERVICE/THREAD] | processes
+            | code [FUNCTION] | report
   iormeshctl open [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
                   [-namespace NS] [-windowed]
   iormeshctl tui [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
@@ -76,6 +78,12 @@ the directory that holds everything of the tracer on that host (default
 Java agent: it adds the -spool and -agent a project needs, in that home.
 add -stacks records the function, file and line behind each call of Go,
 Rust, C, C++, Python, Ruby and Bash programs (it adds -native-stacks).
+source names the directories on this machine that hold a project's source
+code; without DIR it lists them, with -rm it forgets them. The next build
+finds the traced functions in it: show code prints the calls a process
+made its I/O from, show code FUNCTION (a glob) those functions with their
+callers and source, and open and tui show the same. The source is read
+here only, and copied into the build's model.json and site.
 open prints the newest site's
 path and opens it with xdg-open (open on macOS) when there is one.
 deploy only upgrades a tracer already installed on the host

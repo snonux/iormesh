@@ -224,6 +224,7 @@ How to read a step:
 | `show thread` | every thread lifeline with its step count |
 | `show thread orders/HTTP-Dispatcher` | that thread's story as one line, then entry by entry |
 | `show processes` | per process: threads, files (bytes read and written, renames), sockets with their peers |
+| `show code` | per process the calls behind its I/O; `show code FUNCTION` a function's callers and source ([browse the code](../browse-code.md)) |
 | `show report` | the summary, then the per-run rollup from `report.json` |
 
 The thread story, run for this guide (cut after its first
@@ -274,7 +275,10 @@ selected once more to go into it, a service for instance, and follow
 the trail at the top back out. A large mesh starts as groups that
 open the same way, and a small `−` closes a call of a sequence. The
 URL hash is the view, so a link to one step can be shared with
-someone who has the same folder. The static export of the same
+someone who has the same folder. The tab `Code` has the call tree
+behind each process's I/O, with the functions' source once
+`iormeshctl source` knows where it is ([browse the
+code](../browse-code.md)). The static export of the same
 conversation, lifelines left to right, file work as notes:
 
 ![sequence/0002.svg](../examples/site/sequence/0002.svg)
@@ -291,12 +295,16 @@ iormeshctl tui
 It needs a terminal on stdin and stdout; without one it exits 1
 and points at `show`. Keys: `1`–`7` the screens (services, edges,
 conversations, sequence, threads, processes, health), `8` the hosts,
-`9` what the commands printed, `j` `k` move,
+`9` what the commands printed, `0` the code, `j` `k` move,
 `l` open (a service or edge opens its conversations, a
 conversation its sequence, a step its thread's story), `h` back,
 `tab` into the detail pane, `/` filter, `?` help, `q` quit. The
 arrows, `⏎` and `esc` work too, as do vi's `gg`, `G`, `ctrl+d`, `n`
 and `:N` ([all keys](../visualization/renderers.md#keys)).
+
+`c` on a process or a step shows the functions behind it with their
+source, and there `e` opens one in the editor `$EDITOR` names
+([browse the code](../browse-code.md#in-the-terminal)).
 
 The terminal UI also runs every other `iormeshctl` command, so you
 can do this whole guide from there. `a` lists what can be done, first

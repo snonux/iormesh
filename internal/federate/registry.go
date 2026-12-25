@@ -62,6 +62,8 @@ type Registry struct {
 	Expand  *Expand  `yaml:"expand,omitempty"`
 	K8s     *K8s     `yaml:"k8s,omitempty"`
 	Pods    []Pod    `yaml:"pods,omitempty"`
+	// Source is where the projects' source code is here (registry_source.go).
+	Source map[string][]string `yaml:"source,omitempty"`
 }
 
 // Server is one registered host and the independent sessions, one per
@@ -205,6 +207,9 @@ func (r *Registry) Validate() error {
 		return err
 	}
 	if err := r.validateK8s(); err != nil {
+		return err
+	}
+	if err := r.validateSource(); err != nil {
 		return err
 	}
 	seen := map[string]bool{}

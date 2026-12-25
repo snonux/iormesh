@@ -30,14 +30,24 @@ func CausingMethod(e schema.Event, methods map[uint64]schema.Method) string {
 		if !ok {
 			return ""
 		}
-		if !isJDK(m.Class) {
+		if !IsJDK(m.Class) {
 			return m.Class + "#" + m.Method
 		}
 	}
 	return ""
 }
 
-func isJDK(class string) bool {
+// JavaPath is where the source of class lies below its source root, as
+// javac wants it: the package's directories and file. "" without a file.
+func JavaPath(class, file string) string {
+	if file == "" {
+		return ""
+	}
+	return strings.ReplaceAll(class[:strings.LastIndex(class, ".")+1], ".", "/") + file
+}
+
+// IsJDK reports whether class is the JDK's own.
+func IsJDK(class string) bool {
 	for _, p := range jdkPackages {
 		if strings.HasPrefix(class, p) {
 			return true

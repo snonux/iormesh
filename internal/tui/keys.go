@@ -16,7 +16,8 @@ import (
 // back, g/G jump, H/M/L pick a visible row, ctrl+d/u and ctrl+f/b page,
 // / filters the rows and n/N walk them, : takes a row number or q. tab
 // and ctrl+w move the focus between the list and the detail (which then
-// scrolls), 1–9 pick a screen (s the sequence), ? help, q quits. a lists
+// scrolls), 1–9 and 0 pick a screen (s the sequence), c shows the code
+// behind a process or a step, e and E open it in $EDITOR, ? help, q quits. a lists
 // what can be done and r refreshes (decision #89); the menu, the forms and
 // the footer's questions take the keys while they are open (menu.go,
 // form.go).
@@ -72,8 +73,11 @@ func (m *Model) screenKey(key string) tea.Cmd {
 		return m.refresh()
 	case "x":
 		m.stopJob()
-	case "e", "w":
-		if m.cur != scrOutput {
+	case "e", "E", "w":
+		if m.cur == scrCode && key != "w" {
+			return m.edit(key == "E")
+		}
+		if m.cur != scrOutput || key == "E" {
 			break
 		}
 		if key == "e" {
@@ -104,6 +108,14 @@ func (m *Model) screenKey(key string) tea.Cmd {
 		m.nextMatch(-1)
 	case "s":
 		return m.sequenceKey()
+	case "c":
+		m.showCode()
+	case "i":
+		if m.cur == scrCode {
+			m.toggleRuntime()
+		}
+	case "0":
+		m.switchTo(scrCode)
 	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		m.switchTo(screen(key[0] - '1'))
 	default:
@@ -358,7 +370,7 @@ func (m *Model) switchTo(s screen) {
 // remembers the current place, so the caller sets the new scope or
 // conversation only after it.
 func (m *Model) push(s screen) {
-	m.back = append(m.back, place{screen: m.cur, pane: m.panes[m.cur], scope: m.scope, conv: m.conv})
+	m.back = append(m.back, place{screen: m.cur, pane: m.panes[m.cur], scope: m.scope, conv: m.conv, code: m.code})
 	m.cur, m.detailFocus = s, false
 	m.panes[s] = pane{}
 }
@@ -379,7 +391,7 @@ func (m *Model) goBack() {
 	}
 	p := m.back[len(m.back)-1]
 	m.back = m.back[:len(m.back)-1]
-	m.cur, m.scope, m.conv = p.screen, p.scope, p.conv
+	m.cur, m.scope, m.conv, m.code = p.screen, p.scope, p.conv, p.code
 	m.panes[p.screen] = p.pane
 	m.detailFocus = false
 }
@@ -421,6 +433,10 @@ func (m *Model) openRow(i int) {
 		m.openThread(i)
 	case scrThreads:
 		m.openStory(i)
+	case scrProcesses:
+		m.showCode()
+	case scrCode:
+		m.detailFocus = true
 	}
 }
 

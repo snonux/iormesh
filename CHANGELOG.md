@@ -53,6 +53,12 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   name the functions that did the I/O, also of Java programs, and
   `query -method` and `-frames` take and print them. [What each language
   needs](docs/code-stacks.md) (decision #91).
+- The called code can be browsed. The local site (`6`), the terminal UI
+  (`c` on a process or a step) and `iormeshctl show code` have the call
+  tree behind each process's I/O, with every function's source, callers
+  and calls. `iormeshctl source -project P DIR` names where the source
+  is on your machine. In the terminal UI `e` opens the function in
+  `$EDITOR` at its line. [How to](docs/browse-code.md) (decision #92).
 
 ### Changed
 

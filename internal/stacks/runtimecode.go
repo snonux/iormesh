@@ -19,7 +19,9 @@ func scriptRuntime(lang, file string) bool {
 	if lang == langs.Ruby {
 		return strings.HasPrefix(file, "<internal:") || rubyLib.MatchString(file) && !strings.Contains(file, "/gems/")
 	}
-	if strings.HasPrefix(file, "<frozen ") {
+	// "__init__" is the file of the frame that CPython 3.12 and later put
+	// around a constructor.
+	if strings.HasPrefix(file, "<frozen ") || file == "__init__" {
 		return true
 	}
 	_, rest, ok := strings.Cut(file, "/python3.")

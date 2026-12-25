@@ -93,7 +93,14 @@ func sampleModel(s string) viewmodel.Model {
 		Processes: []viewmodel.Process{{Host: "h1" + s, FQDN: "h1.example.org" + s, PID: 10, Comm: "java" + s, Service: "gw" + s,
 			Threads: []viewmodel.ProcThread{{Name: "http-1" + s, TID: 11}},
 			Files:   []viewmodel.ProcFile{{Path: "/etc/" + s, Ops: []string{"open"}}},
-			Sockets: []viewmodel.ProcSocket{{ID: "c1" + s, FD: 7, Role: "client", Service: "orders" + s}}}},
+			Sockets: []viewmodel.ProcSocket{{ID: "c1" + s, FD: 7, Role: "client", Service: "orders" + s}},
+			Project: "shop",
+			Calls: []viewmodel.Call{{Function: 0, Events: 5, Bytes: 9}, {Function: 1, Depth: 1, Events: 5, Did: []string{"open /etc/" + s}},
+				{Function: 2, Depth: 1}, {Function: 3, Depth: 2, MoreDid: true, Did: []string{s}}}}},
+		Functions: sampleFunctions(s),
+		// One file with every string hostile, one too large to be shown.
+		Sources: []viewmodel.SourceFile{{Project: "shop", Path: "a/" + s, Lines: []string{"// " + s, "class B { " + s, "\tcall(\"" + s + "\");", "}"}},
+			{Project: "shop", Path: "gen.py"}},
 		// A rollup past its tracking cap: the selftest renders the
 		// processes screen's partial line (task 2i4).
 		Untracked: 84,
@@ -103,6 +110,19 @@ func sampleModel(s string) viewmodel.Model {
 // h3ID is host directory h3's host id, a machine id as on a normal
 // host: what scopes its loopback endpoints.
 const h3ID = "2c7b0e95f1d84a6b8e3f0a4d9c6b2e71"
+
+// sampleFunctions are the functions of sampleModel's process and steps:
+// one in its source, one whose copy is of another version, one of the
+// language's own, one in a file too large, one named as a prototype.
+func sampleFunctions(s string) []viewmodel.Function {
+	return []viewmodel.Function{
+		{Text: "a.B#c(B.java:2)", Project: "shop", Name: "a.B#c", File: "a/B.java", Line: 2, Lang: "java", Source: 1, From: 2, To: 4},
+		{Text: "a.B#c(B.java:1)" + s, Project: "shop", Name: "a.B#c" + s, File: "a/" + s, Line: 99, Lang: s, Source: 1},
+		{Text: s, Project: "shop", Name: s, Runtime: true},
+		{Text: "gen(gen.py:7)", Project: "shop", Name: "gen", File: "gen.py", Line: 7, Lang: "python", Source: 2},
+		{Text: "__proto__", Project: "constructor", Name: "__proto__", File: "x", Line: 1},
+	}
+}
 
 // sampleThreads are the stories of sampleModel's three lifelines: gw's
 // send (h1), the orders thread on h2 that received it — the entry
@@ -188,7 +208,7 @@ func TestPageCSP(t *testing.T) {
 		}
 	}
 	inert := bytes.Count(page, []byte(`<script type="application/json"`))
-	if inert != 4 || bytes.Count(page, []byte("<script")) != 1+inert || bytes.Count(page, []byte("<style")) != 1 {
+	if inert != 5 || bytes.Count(page, []byte("<script")) != 1+inert || bytes.Count(page, []byte("<style")) != 1 {
 		t.Error("page has another script or style element the policy would have to allow")
 	}
 }
@@ -221,7 +241,7 @@ func TestNoNetwork(t *testing.T) {
 }
 
 // TestHostileEscaped: a model full of hostile strings stays inside its
-// data blocks — the script and four comment-free JSON blocks, the head
+// data blocks — the script and five comment-free JSON blocks, the head
 // and a part of each list, that parse back to the model — and no raw character of it reaches the
 // HTML.
 func TestHostileEscaped(t *testing.T) {
@@ -230,10 +250,11 @@ func TestHostileEscaped(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := bytes.Count(page, []byte("</script>")); n != 5 {
-		t.Errorf("%d closing script tags, want 5", n)
+	if n := bytes.Count(page, []byte("</script>")); n != 6 {
+		t.Errorf("%d closing script tags, want 6", n)
 	}
-	if m, err := Model(page); err != nil || len(m.Conversations) != 2 || len(m.Threads) != 3 || len(m.Processes) != 1 {
+	if m, err := Model(page); err != nil || len(m.Conversations) != 2 || len(m.Threads) != 3 || len(m.Processes) != 1 ||
+		len(m.Sources) != 2 || len(m.Processes[0].Calls) != 4 {
 		t.Errorf("the parts read back: %d conversations, %d threads, %d processes (%v)",
 			len(m.Conversations), len(m.Threads), len(m.Processes), err)
 	}

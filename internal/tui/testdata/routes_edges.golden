@@ -1,5 +1,5 @@
 iormesh · shop · 2025-11-20 12:00:00 – 12:01:00 UTC · 3 services · 2 edges · 2 routed · 2 conversations                                                         
- 1 services  2 edges  3 conversations  4 sequence  5 threads  6 processes  7 health  8 hosts  9 output                                                          
+ 1 services  2 edges  3 conversations  4 sequence  5 threads  6 processes  7 health  8 hosts  9 output  0 code                                                  
  FROM         TO                       STATE               CONNS│routed     gateway -> shop.example.org -> traefik -> prod/backend -> prod/deployment/backend   
  gateway  ->  orders                   fused               3    │  client   gateway                                                                             
  orders   ->  "db\x1b[2J"              unresolved          1    │  fqdn     shop.example.org                                                                    
@@ -30,7 +30,7 @@ iormesh · shop · 2025-11-20 12:00:00 – 12:01:00 UTC · 3 services · 2 edges
 jk move · l open · h back · a actions · r refresh · / filter · ? help · q quit                                                                                  
 ----
 iormesh · shop · 2025-11-20 12:00:00 – 12:01:00 UTC · 3 services · 2 edges · 2 routed · 2 conversations                                                         
- 1 services  2 edges  3 conversations  4 sequence  5 threads  6 processes  7 health  8 hosts  9 output                                                          
+ 1 services  2 edges  3 conversations  4 sequence  5 threads  6 processes  7 health  8 hosts  9 output  0 code                                                  
  FROM         TO                       STATE               CONNS│route flag route_contradicted                                                                  
  gateway  ->  orders                   fused               3    │subject    shop.example.org                                                                    
  orders   ->  "db\x1b[2J"              unresolved          1    │detail     asked for it, reached prod/other                                                    

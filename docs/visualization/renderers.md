@@ -62,7 +62,7 @@ Design decisions:
   answer.
 - **Deep links.** The URL hash holds the view
   (`#/conv/0042/step/7`, `#/mesh/edge/3`, `#/svc/4`,
-  `#/thread/5`, `#/proc/2`, `#/health`), so a link to a specific step can be
+  `#/thread/5`, `#/proc/2`, `#/health`, `#/code/2/7`, `#/source/9`), so a link to a specific step can be
   pasted to a colleague who has the same folder. The filter is
   not in the hash.
 
@@ -86,6 +86,10 @@ Screens:
 5. **Health** — what the run could not see: ring-buffer drops,
    attach gaps, unattributed and carrier-flagged I/O, clock
    bounds per host pair, how each tracer session ended.
+6. **Code** — per process the tree of calls its I/O was made from,
+   each function with its source, its callers and what it called;
+   and a source file whole, its traced lines marked
+   ([browse-code.md](../browse-code.md), decision #92).
 
 Everywhere: a filter bar (service, host, thread, path, time
 range) and text search.
@@ -109,6 +113,7 @@ What can be closed, `z` opens and closes, and `Z` all of it:
 | mesh | a group of services |
 | conversation | a call, over the steps up to its answer; a run of three or more file steps. A conversation of more than 60 steps opens with its file runs closed. |
 | lists | a group of rows (conversations by request, threads by service, processes by host); `b` turns grouping off |
+| call tree | the calls below a function |
 | details, process and health screens | a section |
 
 Above the conversations, a timeline shows when they started. A click
@@ -154,8 +159,8 @@ the bottom names the keys that matter where the focus is, and `?`
 
 | Key | Also | Does |
 |-----|------|------|
-| `1`–`5` | | the screens, in the tabs' order |
-| `6` | | `graph.svg` |
+| `1`–`6` | | the screens, in the tabs' order |
+| `7` | | `graph.svg` |
 | `j` `k` | `↓` `↑` | next, previous: a service, then an edge, then a routed edge of the mesh; a step; a table's row |
 | `g` `G` | `home`, `end` | first, last |
 | `ctrl+d` `ctrl+u` | `pgdn`, `pgup` | ten down, up |
@@ -166,7 +171,11 @@ the bottom names the keys that matter where the focus is, and `?`
 | `n` `N` | | next, previous one the filter kept, around the ends |
 | `+` `-` `0` | `=` | zoom in, out, fit |
 | `shift+arrows` | | pan |
-| `e` | | go into what is selected |
+| `e` | | go into what is selected; from a process its call tree, from a function its whole file |
+| `i` | | call tree: show or hide the language's own code |
+| `p` | | call tree: the process |
+| `n` `N` | | source file: next, previous traced line |
+| `{` `}` | | source: more lines above, below |
 | `x` | | one level up |
 | `z` `Z` | | open or close what the cursor is on, all |
 | `b` | | how the mesh or the list is grouped |
@@ -233,7 +242,7 @@ M5 "Terminal UI"): `iormeshctl tui [-project NAME]... [-builds
 DIR]` reads the build's `model.json` through the loader `show`
 uses — no second reading of the data — and needs a terminal on
 stdin and stdout; without one it exits 1 and points at `show`.
-Seven screens show the build, each a list and a detail pane (side by side from
+Eight screens show the build, each a list and a detail pane (side by side from
 100 columns, stacked below):
 
 | Key | Screen | List | Detail |
@@ -245,6 +254,7 @@ Seven screens show the build, each a list and a detail pane (side by side from
 | `5` | threads | lifelines (a carrier's marked `virtual`) | `show thread`'s story |
 | `6` | processes | host, comm[pid], service, restarts | `show processes`' block |
 | `7` | health | — | the build summary, then `show health` |
+| `0` | code | the call tree of the process, or the stack of the step, it was opened from | the function's callers and source |
 
 `⏎` walks down: a service or an edge opens the conversations
 scoped to it, a conversation its sequence, a step its thread's
@@ -287,7 +297,9 @@ The keys are vi's (decision #84), with the usual ones beside them:
 | `/` | | filter the rows; `⏎` keeps the filter, `esc` clears it |
 | `n` `N` | | next, previous row the filter kept, around the ends |
 | `ctrl+w h` `ctrl+w l` | `tab` | focus the list, the detail (`k` and `j` too); `ctrl+w w` and `tab` the other one |
-| `1`–`9` | `s` | the screens; `s` the sequence |
+| `1`–`9` `0` | `s` | the screens; `s` the sequence |
+| `c` | | the code behind the process or the sequence step (`⏎` on a process too) |
+| `e` `E` `i` | | on the code screen: open the function in `$EDITOR` at its line, at its start; show or hide the language's own code |
 | `a` | | what can be done: with the selected row first, then every command |
 | `r` | | collect and rebuild the mesh; on the hosts screen, ask the hosts again |
 | `:COMMAND` | | any `iormeshctl` command as the shell takes it; `tab` completes its name |
@@ -357,6 +369,7 @@ iormeshctl show edges [--unresolved]
 iormeshctl show sequence [CONV-ID]    # the text diagram above
 iormeshctl show thread SERVICE/THREAD # one thread's story, one line
 iormeshctl show processes             # per host: threads, files, sockets
+iormeshctl show code [FUNCTION]       # call trees, or a function's source
 iormeshctl show health
 iormeshctl show report                # the summary, then the rollup
 ```
