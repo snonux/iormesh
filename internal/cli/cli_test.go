@@ -106,7 +106,7 @@ func TestParseSegmentFlags(t *testing.T) {
 		t.Fatalf("-out alone: trace dir %q, %v", cfg.traceDir, err)
 	}
 	cfg, err = parseRunFlags([]string{"-pid", "10", "-project", "p"}, &bytes.Buffer{})
-	if err != nil || cfg.traceDir != defaultTraceDir || cfg.diskLimit != 90 ||
+	if err != nil || cfg.traceDir != defaultTraceDir || cfg.diskLimit != 95 ||
 		cfg.diskMinFree != 256<<20 || cfg.readyOwner != nil {
 		t.Fatalf("defaults: %+v, %v", cfg, err)
 	}
@@ -165,6 +165,7 @@ func TestParseRunFlagsRejects(t *testing.T) {
 		"missing project":    {"-pid", "10", "-out", "o"},
 		"bad project":        {"-pid", "10", "-project", "../etc", "-out", "o"},
 		"disk limit over":    {"-pid", "10", "-project", "p", "-disk-limit", "101"},
+		"disk limit ceiling": {"-pid", "10", "-project", "p", "-disk-limit", "96"},
 		"disk limit neg":     {"-pid", "10", "-project", "p", "-disk-limit", "-1"},
 		"disk limit NaN":     {"-pid", "10", "-project", "p", "-disk-limit", "NaN"},
 		"min free unit":      {"-pid", "10", "-project", "p", "-disk-min-free", "1TB"},

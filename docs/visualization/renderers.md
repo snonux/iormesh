@@ -95,6 +95,36 @@ exports milestones.md M5 already requires; the interactive screens draw
 the same model with the same layout rules, so a screenshot and
 the export match.
 
+### Keys of the site
+
+Everything a click does has a key (decision #87), the terminal UI's
+where both do the same. A control shows its key on a cap, the bar at
+the bottom names the keys that matter where the focus is, and `?`
+(or the `keys` button) shows them all:
+
+| Key | Also | Does |
+|-----|------|------|
+| `1`–`5` | | the screens, in the tabs' order |
+| `6` | | `graph.svg` |
+| `j` `k` | `↓` `↑` | next, previous: a service, then an edge, then a routed edge of the mesh; a step; a table's row |
+| `g` `G` | `home`, `end` | first, last |
+| `ctrl+d` `ctrl+u` | `pgdn`, `pgup` | ten down, up |
+| `l` | `enter` `→` | open the row, or go into the details of what is selected |
+| `h` | `esc` `⌫` `←` | back: out of the details, then as the browser's back, never off the page |
+| `w` | | to the details and back |
+| `/` `o` `f` `t` | | the filter's text, host, from and to; `enter` keeps what was typed, `esc` clears it |
+| `n` `N` | | next, previous one the filter kept, around the ends |
+| `+` `-` `0` | `=` | zoom in, out, fit |
+| `shift+arrows` | | pan |
+| `v` | | the conversation's static SVG |
+| `y` `Y` | | copy the step's `query` command, the one for every call of a folded run |
+
+In the details `j` and `k` walk the links and buttons, `l` follows
+one, and `ctrl+d` and `ctrl+u` scroll. A mesh service or edge the
+filter dims is passed over. The URL follows a selection made by keys
+once they rest, and such steps leave no trail in the browser's
+history. A touch screen without a keyboard shows no caps.
+
 
 ## The terminal UI
 

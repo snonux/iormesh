@@ -56,8 +56,8 @@ func TestSystemdUnit(t *testing.T) {
 		t.Fatalf("start with another -trace-dir: %v: %s", err, out)
 	}
 	// The trace is a few KiB on the pinned dir's partition, which may be
-	// over the 90% default on a developer's host: the percentage limit is
-	// off, the free-bytes floor (256 MiB) still guards the partition.
+	// nearly full on a developer's host: only the 95% ceiling (decision
+	// #85) applies, and the free-bytes floor (256 MiB) still guards the partition.
 	out := iormesh(t, bin, "start", "-pid", strconv.Itoa(sleeper.Process.Pid), "-project", project,
 		"-duration", "10m", "-wait", "90s", "-disk-limit", "0")
 	if !strings.Contains(out, "started "+unit) {

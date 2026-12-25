@@ -340,7 +340,7 @@ func openOutputs(ctx context.Context, cfg runConfig, tr tracer, stderr io.Writer
 	}
 	o.session.Families = sessionFamilies(cfg.families)
 	o.pod = podOf(podEnv)
-	if o.seg, err = openSegments(cfg, o.session.FQDN, stderr); err != nil {
+	if o.seg, err = openSegments(cfg, o.session.FQDN); err != nil {
 		return o, err
 	}
 	if o.stacks, err = openStacks(cfg, tr, o.seg); err != nil {
@@ -786,7 +786,7 @@ func (s *session) poll() error {
 	if err := s.java.poll(); err != nil {
 		return err
 	}
-	return s.seg.tick()
+	return s.tickDisks()
 }
 
 // sweep has the tracer withdraw, every bpf.SweepAge, the words of take-ons

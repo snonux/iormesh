@@ -58,6 +58,7 @@ import (
 
 	"git.buetow.org/iormesh/internal/ctlhome"
 	"git.buetow.org/iormesh/internal/federate"
+	"git.buetow.org/iormesh/internal/segment"
 	"git.buetow.org/iormesh/internal/servicedb"
 	"git.buetow.org/iormesh/internal/termsafe"
 	"git.buetow.org/iormesh/internal/tui"
@@ -121,6 +122,10 @@ type env struct {
 	// hostTimeout bounds everything one command does on one host
 	// (onHost); zero is defaultHostTimeout. Tests shorten it.
 	hostTimeout time.Duration
+	// statfs reads a partition's use for the disk ceiling (disk.go); nil
+	// is the real statfs(2). Tests fake it, so none depends on how full
+	// the machine it runs on is.
+	statfs func(dir string) (segment.Usage, error)
 	// hosts is how many hosts a command works on at once (eachHost):
 	// hostsAtOnce in production; zero is one, as in most tests, whose
 	// fakes log one host's calls after the other's.

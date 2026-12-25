@@ -61,7 +61,8 @@ CGO_ENABLED=0 IORMESH_SITE_BROWSER=1 go test -run Browser ./internal/site/
 
 It writes a site of a model full of hostile strings, loads it in
 headless Chrome or Chromium from `file://` at `#/selftest` (the
-page renders every route in turn) and fails unless the DOM says
+page renders every route in turn, and checks that no screen shows
+one key on two controls) and fails unless the DOM says
 `selftest: ok` and the browser logged no console message — an
 exception, or a CSP refusal, which is how a request or an
 injected script would show. It passed with Chrome 144 on

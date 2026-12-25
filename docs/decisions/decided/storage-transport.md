@@ -492,3 +492,35 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
   binary's parent as its home — a build in `bin/` of a source tree
   would take that tree for one; a tmpfs unit or an fstab line for
   the spool — files outside the home.
+
+- **#85 No trace is written to a drive that is 95% used, and iormeshctl
+  says so.** The owner's rule: iormesh must never fill a drive. #17's
+  watchdog stopped at 90%, but `-disk-limit 0` or `100` turned it off, a
+  run with `-out` alone had none, nothing bounded the controller's
+  drive, and the stop read as one more end reason.
+  - *95% is a ceiling, not a default only.* `-disk-limit` can lower it;
+    0 means the ceiling and more than 95 is refused. The default moves
+    from 90 to 95. The free-bytes floor (256 MiB) stays beside it, and
+    may still be turned off.
+  - *Between two checks* (5 s) a burst could still fill a small drive,
+    so 4 MiB of new events ask for a check too. After the stop a run
+    writes only what it has buffered, a few MiB: the last segment has to
+    be whole to be of use.
+  - *Pods too.* Their `-disk-limit 0` left the node's fullness to the
+    kubelet. The node's drive is a drive: its tracers stop at 95% now,
+    and wait there as they do at their byte cap. The kubelet evicts at
+    90% by default, so a healthy node never gets there.
+  - *The controller.* `collect` fetches nothing at the ceiling and stops
+    a running fetch there; what it did not fetch stays on the server.
+    An rsync needs a moment to end, so one onto a drive under 50 GiB is
+    held to 2% of the drive a second. Without that, a fetch over a fast
+    link filled a 265 MB drive before it had stopped.
+    `build` does not start.
+  - *An ERROR, not a note.* `status` puts `ERROR:` and the numbers first
+    in the NOTE and exits 1, for a session the limit ended (state.json's
+    `end_detail`) and for a drive that is at the ceiling now
+    (`disk_error`): a run refused at its start leaves no state behind.
+  - *No switch for tests.* On a machine that is 95% used the integration
+    tests end as `disk_limit`. A switch would be the way around the rule.
+  Rejected: deleting the oldest segments to go on tracing, which loses
+  data nobody has seen.

@@ -56,7 +56,7 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   tracer continuously monitors the partition holding it
   (statfs on the configured dir — on a short check interval
   and before every segment rotation). When usage crosses the
-  limit (default 90%, `-disk-limit`), it stops tracing, flushes
+  limit (default 95%, `-disk-limit`), it stops tracing, flushes
   the current parquet segment, records the exit reason, and
   exits. Together with the 4h bound, tracing is bounded by
   disk too — it never fills the partition. A startup check
@@ -68,7 +68,9 @@ locally](../m4.md), in [Milestones](../../milestones.md).
   checked every 5 s from the run loop and before every
   rotation; a trip stops the trace with end reason
   `disk_limit`, publishes the last segment and exits 0; the
-  startup check runs before the BPF object loads.
+  startup check runs before the BPF object loads. Since
+  decision #85 the default is 95, which no flag lifts (0 is 95
+  too), and 4 MiB of new events also ask for a check.
 - **Three commands, two jobs**:
   - `iormeshctl collect` only collects: it syncs trace segments
     from the servers to the controller. It touches the network

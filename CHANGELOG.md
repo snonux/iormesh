@@ -28,9 +28,17 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   `build` say when it is at work. With a
   [runbook](docs/skills/iormesh/references/sampling.md) for the agent
   (decision #86).
+- The local site works by keys: every control has one and shows it,
+  a bar at the bottom names those of the moment, and `?` lists all.
+  They are the terminal UI's where both do the same (decision #87).
 
 ### Changed
 
+- iormesh writes no trace to a drive that is 95% used, and no flag
+  lifts that (decision #85). `-disk-limit` defaults to 95, was 90; 0 now
+  means 95, and more is refused. `run -out`, pods, `collect` and `build`
+  keep to it too. `iormeshctl status` shows an `ERROR` with the numbers
+  and exits 1 when the limit stopped a session or a drive is that full.
 - `iormeshctl build` is about 15 times faster (3.6 million events:
   89 s before, 6 s now), needs a bounded amount of memory per
   connection, and says how long a store of a GiB or more takes
