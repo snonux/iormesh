@@ -265,16 +265,26 @@ recorded):
 
 ![The site's sequence screen with a step's detail](../examples/site-sequence.png)
 
-Click a service for its endpoints, paths, edges and
-conversations; click an edge to follow a connection to its other
-side, across hosts; click a step for its Java stack and the
-`iormeshctl query -ref …` command that prints the raw event. Or
-leave the mouse alone: `j` and `k` select, `l` opens, `h` goes back,
-each control shows its key, and `?` lists them all. Click what is
-selected once more to go into it, a service for instance, and follow
-the trail at the top back out. A large mesh starts as groups that
-open the same way, and a small `−` closes a call of a sequence. The
-URL hash is the view, so a link to one step can be shared with
+Start with the arrows between apps. A loop means the app called
+itself. The list beside the drawing counts connections, including
+the unresolved ones. Check lost events and skipped probes above the
+drawing before reading a missing call as evidence.
+
+Select an arrow to see the TCP ports called, or an app to see who
+called each port. Follow a port to the hosts and addresses, then a
+service to its processes or an edge to its request steps. A step
+shows the Java stack and the `iormeshctl query -ref …` command for
+the raw event.
+
+**Unknown** collects calls from untraced clients and calls to
+destinations with no known owner. Select it for totals in each
+direction. Choose **View addresses** or press `b` to see the callers
+and one node per remote address. Select a line there for its ports.
+
+Use `j` and `k` to select, `l` to enter the panel or follow a link,
+`x` to go up and `?` for all keys. Keep pressing `b` to cycle through
+the service views and back to apps.
+The URL hash is the view, so a link to one step can be shared with
 someone who has the same folder. The tab `Code` has the call tree
 behind each process's I/O, with the functions' source once
 `iormeshctl source` knows where it is ([browse the

@@ -38,7 +38,7 @@ Each part is its own file; open only the one you need.
   merge stays bounded.
 - [The local site on a large run](decided/site-scale.md) — #90 the
   site draws a bounded part of a run, and its conversations are a
-  sample of the whole run.
+  sample of the whole run. #93 shows apps first, then TCP ports.
 - [Code in languages other than Java](decided/code-stacks.md) — #91
   native stacks show the code of Go, Rust, C, C++, Python, Ruby and
   Bash programs.

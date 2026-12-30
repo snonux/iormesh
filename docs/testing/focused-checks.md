@@ -50,12 +50,13 @@ test asks for its usage line.
 
 `mage test` covers the generated site without a browser
 (`internal/site`, `internal/ctl/open_test.go`: determinism, the
-CSP, no remote URL, hostile strings escaped, runs kept). The one
-browser check is opt-in, because a test run must not need a
-browser:
+CSP, no remote URL, hostile strings escaped, runs kept). A synthetic
+database also checks that the original edge counts survive grouping
+by app, including host-local calls and several ports under one rule.
+Enable the browser checks with
 
 ```sh
-CGO_ENABLED=0 IORMESH_SITE_BROWSER=1 go test -run Browser ./internal/site/
+IORMESH_SITE_BROWSER=1 mage test
 # or IORMESH_SITE_BROWSER=/path/to/chromium
 ```
 
@@ -67,8 +68,11 @@ one key on two controls) and fails unless the DOM says
 exception, or a CSP refusal, which is how a request or an
 injected script would show. A second one loads the site of a large
 generated model at `#/selftest/scale` and fails when a screen has more
-than 6,000 elements, or something not drawn cannot be found. The first passed with Chrome 144 on
-2026-11-20. Without Chrome, the same check by hand: build, run
+than 6,000 elements, or something not drawn cannot be found. A third
+follows the links from an app pair to each TCP port, checks the host
+and address details and checks that Unknown stays together until the
+switch to the address view. The first passed
+with Chrome 144 on 2026-11-20. To check by hand, build, run
 `iormeshctl open`, append `#/selftest` to the URL and see
 `selftest: ok N routes` with an empty console (Firefox included).
 

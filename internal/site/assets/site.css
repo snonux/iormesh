@@ -133,6 +133,7 @@ ol, ul { margin: 2px 0 8px; padding-left: 22px; }
 li { margin: 3px 0; }
 li::marker { color: var(--muted); }
 .muted { color: var(--muted); }
+.counts { margin: 2px 0 10px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .warn { color: var(--warn); }
 .more { color: var(--warn); font-style: italic; }
 .empty { color: var(--muted); font-style: italic; }
@@ -171,6 +172,7 @@ pre.cmd { background: var(--bg); border: 1px solid var(--line); border-radius: 6
 .node.sel rect.halo { stroke-width: 10; stroke-opacity: 0.3; }
 .node.dim, .edge.dim, .routed.dim { opacity: 0.2; }
 
+.edge text.volume { paint-order: stroke; stroke: var(--bg); stroke-width: 7px; stroke-linejoin: round; font-size: 13px; font-weight: bold; }
 .edge path { fill: none; stroke: var(--accent); }
 .edge path.halo { stroke-width: 9; stroke-opacity: 0.12; }
 .edge.unresolved path, .edge.mixed path { stroke: var(--warn); }

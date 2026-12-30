@@ -135,8 +135,8 @@ const layout = (function () {
   // place gives each box its corner. Columns keep the boxes' order (the
   // sorted model's); a crowded drawing orders a column by where its
   // clients are, for fewer crossings, and folds a tall one.
-  function place(bs, ls) {
-    const rank = bs.length > MANY ? steps(bs, ls) : ranks(bs, ls);
+  function place(bs, ls, apps) {
+    const rank = apps || bs.length > MANY ? steps(bs, ls) : ranks(bs, ls);
     let cols = [];
     bs.forEach(function (b) {
       const r = rank.get(b);
@@ -148,15 +148,21 @@ const layout = (function () {
     const rest = bs.find(function (b) { return b.kind === 'rest'; });
     if (rest) { cols.push([rest]); }
     const pos = new Map(), row = new Map();
+    // Centre short columns in a small app drawing. The gaps leave room
+    // for a self-call above a node and for arrows within one column.
+    const small = apps && bs.length <= 12;
+    const rows = small ? Math.max(0, ...cols.map(function (c) { return c.length; })) : 0;
+    const gap = small && ls.some(function (l) { return rank.get(l.from) === rank.get(l.to); }) ? 154 : 88;
+    const above = small && ls.some(function (l) { return rank.get(l.from) >= rank.get(l.to); }) ? 72 : 0;
     let x = 0;
     cols.forEach(function (col, r) {
       if (r > 0 && bs.length > MANY) { untangle(col, ls, row); }
       const tall = bs.length > MANY ? Math.max(TALL, Math.ceil(Math.sqrt(col.length * 2))) : col.length;
       col.forEach(function (b, i) {
         row.set(b, i % tall);
-        pos.set(b.key, { x: x + Math.floor(i / tall) * 220, y: (i % tall) * 60 });
+        pos.set(b.key, { x: x + Math.floor(i / tall) * 220, y: small ? above + (i + (rows - col.length) / 2) * gap : (i % tall) * 60 });
       });
-      x += 280 + (Math.ceil(col.length / tall) - 1) * 220;
+      x += (small ? 330 : 280) + (Math.ceil(col.length / tall) - 1) * 220;
     });
     return pos;
   }

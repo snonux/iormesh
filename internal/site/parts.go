@@ -36,10 +36,11 @@ type part struct {
 // the model's own, their items without the insides.
 type head struct {
 	viewmodel.Model
-	Conversations []headConversation `json:"conversations"`
-	Threads       []headThread       `json:"threads"`
-	Processes     []headProcess      `json:"processes"`
-	Sources       []headSource       `json:"sources,omitempty"`
+	Applications  []viewmodel.AppEdge `json:"applications,omitempty"`
+	Conversations []headConversation  `json:"conversations"`
+	Threads       []headThread        `json:"threads"`
+	Processes     []headProcess       `json:"processes"`
+	Sources       []headSource        `json:"sources,omitempty"`
 	// Parts are, per list, the index of each part's first item.
 	Parts map[string][]int `json:"parts"`
 }
@@ -120,6 +121,9 @@ type sourceInside struct {
 func split(m viewmodel.Model) (head, []*part) {
 	h := head{Model: m, Conversations: []headConversation{}, Threads: []headThread{},
 		Processes: []headProcess{}, Parts: map[string][]int{}}
+	if len(m.AppEdges) == 0 {
+		h.Applications = m.Applications()
+	}
 	var p partition
 	for _, c := range m.Conversations {
 		h.Conversations = append(h.Conversations, headConversation{Conversation: c, StepCount: len(c.Steps)})

@@ -39,9 +39,9 @@ This file is the index: each part below is its own file. Read the summaries,
 then open only the part you need.
 
 - [One view model, three renderers](visualization/view-model.md) — the shared
-  view model.
+  view model and its [app edges](visualization/view-model.md#app-edges).
 - [The local site, the terminal UI and plain text](visualization/renderers.md)
-  — the three renderers.
+  — the three renderers and how to follow apps down to ports and hosts.
   - [The local site](visualization/renderers.md#the-local-site)
   - [Going in and out](visualization/renderers.md#going-in-and-out)
   - [Large runs](visualization/renderers.md#large-runs)

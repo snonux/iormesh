@@ -36,7 +36,7 @@ then open only the part you need.
     #81, #82, #83, #84, #87, #88, #89.
   - [Sampling](decisions/decided/sampling.md) — #86.
   - [The local site on a large
-    run](decisions/decided/site-scale.md) — #90.
+    run](decisions/decided/site-scale.md) — #90 and #93.
   - [Code in languages other than
     Java](decisions/decided/code-stacks.md) — #91.
   - [Browsing the called code](decisions/decided/code-browser.md) — #92.
@@ -80,7 +80,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #93.
+next free number is #94.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -234,7 +234,8 @@ next free number is #93.
 - **#79** [One directory, `IORMESH_HOME`, holds
   everything](decisions/decided/storage-transport.md) — decided
 - **#80** [A server without a naming rule is named after the project
-  that traces it](decisions/decided/controller-use.md) — decided
+  that traces it](decisions/decided/controller-use.md) — decided,
+  amended by #93
 - **#81** [An edge says why connections of it are
   unresolved](decisions/decided/controller-use.md) — decided
 - **#82** [A command works on eight hosts at
@@ -262,3 +263,5 @@ next free number is #93.
 - **#92** [The build has the call tree behind each process's I/O, and
   shows the functions' source from the operator's own
   copy](decisions/decided/code-browser.md) — decided
+- **#93** [The local mesh opens on apps and unfolds by TCP
+  port](decisions/decided/site-scale.md) — decided

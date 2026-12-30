@@ -52,6 +52,8 @@ type Model struct {
 	Health   Health    `json:"health"`
 	Services []Service `json:"services"`
 	Edges    []Edge    `json:"edges"`
+	// AppEdges groups the same connections by program (decision #93).
+	AppEdges []AppEdge `json:"app_edges,omitempty"`
 	// Conversations are the newest MaxConversations request chains and
 	// a sample of the older ones (Conversation.Sampled), newest first;
 	// MoreConversations counts the older ones left out.

@@ -132,6 +132,41 @@
       "last": "2025-11-20T00:53:20.009Z"
     }
   ],
+  "app_edges": [
+    {
+      "from": "java",
+      "to": "billing",
+      "conns": 1,
+      "unresolved": 0,
+      "targets": [
+        {
+          "edge": 1,
+          "port": 8080,
+          "host": "hostB",
+          "address": "10.0.2.2:8080",
+          "conns": 1,
+          "unresolved": 0
+        }
+      ]
+    },
+    {
+      "from": "java",
+      "to": "203.0.113.9",
+      "external": true,
+      "conns": 1,
+      "unresolved": 1,
+      "targets": [
+        {
+          "edge": 0,
+          "port": 5432,
+          "address": "203.0.113.9:5432",
+          "conns": 1,
+          "unresolved": 1,
+          "why": "no session traces the server"
+        }
+      ]
+    }
+  ],
   "conversations": [
     {
       "id": "0001",

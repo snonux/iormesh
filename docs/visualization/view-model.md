@@ -25,6 +25,7 @@ type Model struct {
                                  //   bounds, how each session ended
     Services      []Service      // named or host:port, sorted
     Edges         []Edge         // service → service, with stats
+    AppEdges      []AppEdge      // program → program or external address
     Conversations []Conversation // one per traced request chain
     Processes     []Process      // per host: threads, files, sockets,
                                  //   the call tree (Calls)
@@ -83,3 +84,31 @@ Rules:
 - **Honest.** `unresolved`, `time-ordered`, `attribution: none`
   and `carrier` are fields of the model, so every surface has to
   show them — a renderer cannot quietly draw a guess.
+
+## App edges
+
+The interactive mesh uses `app_edges` (decision #93). Its counts cover
+the same database rows as `edges`, with the same project, host and time
+filters. The database read keeps the accepting program, server host and
+numeric address before several ports or hosts can become one service
+label. A connection contributes once, including a self-call. The model
+does not estimate counts from sampled conversations or process sockets.
+
+Each target in an app edge carries a destination port, host when known,
+address, connection and unresolved counts, the reason for an unresolved
+part (#81) and the index of the original service edge. Several targets
+may point to that same edge. Group the target counts by port, then by
+host and address. Adding the service edge's whole count for every target
+would count some connections twice.
+
+For a one-sided call, an unambiguous owner of the same address and
+port can supply the app name. A local address includes the host ID.
+For loopback, a unique owner on that host and port also covers a call
+seen only on the other IP family. The call remains unresolved.
+The site combines missing clients and unowned destinations into one
+**Unknown** node in the app view. Switching to addresses separates
+untraced callers and shows each unowned IP once across all its ports.
+
+Older builds keep their original site. Rebuild to get the full breakdown.
+When rendering an old model again, a served label can identify an app,
+but a port or address that cannot be recovered is shown as unknown.

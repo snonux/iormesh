@@ -32,3 +32,26 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
   - *Motion shows where things went*: boxes glide out of the group
     that opened, a screen gone into grows. It is off when the system
     asks for reduced motion.
+
+- **#93 The local mesh opens on apps and unfolds by TCP port.**
+  Amends #80 for the interactive site. Two programs on three hosts
+  can fill the drawing with dozens of addresses and ports. Start
+  with one node per traced program name and one line per ordered
+  pair, including a loop for calls to oneself. Count connections,
+  since even a call without HTTP has one. Keep #80's names across
+  projects and patterns, including the operator's naming rules.
+  - *Ownership comes from the accepting end.* A local address belongs
+    to its own host. Use a unique owner for a one-sided call, never a
+    port match on another machine. One Unknown node collects untraced
+    callers and unowned destinations, keeping both directions visible.
+    Only the address view separates callers and remote addresses.
+  - *Keep the evidence.* The shared view model retains the counts by
+    server host and address before service labels combine them. An
+    app or line opens by destination port, then host and address,
+    linking back to the original services, edges and process detail.
+    Keep unresolved counts and reasons (#81), lost events and skipped
+    probes visible. Opening one item leaves the rest folded (#90).
+  - *Keep the service view.* The site's other groupings, static graph,
+    terminal UI and plain text keep #80's endpoint labels. The service
+    database and stored builds need no migration. A summary lacking a
+    breakdown cannot be apportioned by guessing.

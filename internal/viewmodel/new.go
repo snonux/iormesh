@@ -27,6 +27,7 @@ type Input struct {
 	Ignored      []string
 	Endpoints    []servicedb.Endpoint
 	Interactions []servicedb.Interaction
+	Destinations []servicedb.Destination
 	// Names are the traced programs' service names (servicedb.DB.Names).
 	Names servicedb.Names
 	// Observations are this build's connections as servicedb.Observe saw
@@ -72,7 +73,9 @@ func New(in Input) Model {
 	}
 	m.Health.Ignored = slices.Sorted(slices.Values(in.Ignored))
 	m.Services = services(in.Endpoints, in.Interactions, in.Names)
-	m.Edges = edges(in.Interactions, newWhys(m.Health.Sessions, in.Endpoints))
+	why := newWhys(m.Health.Sessions, in.Endpoints)
+	m.Edges = edges(in.Interactions, why)
+	m.AppEdges = appEdges(in, why)
 	m.Conversations, m.Threads = []Conversation{}, []ThreadStory{}
 	n := newNamer(in.Merge.Graph, in.Observations, in.Endpoints, in.Names)
 	if r := in.Conversations; r != nil {

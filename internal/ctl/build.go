@@ -600,7 +600,7 @@ func importMesh(ctx context.Context, dbPath string, sources []federate.Source, i
 	if in.Names, err = d.Names(ctx, in.Endpoints); err != nil {
 		return err
 	}
-	in.Interactions, err = d.Interactions(ctx, filter)
+	in.Interactions, in.Destinations, err = d.Mesh(ctx, filter, in.Endpoints, in.Names)
 	return err
 }
 

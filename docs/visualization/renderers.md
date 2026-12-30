@@ -68,13 +68,18 @@ Design decisions:
 
 Screens:
 
-1. **Mesh** — the service graph: services as nodes, edges
-   weighted by request count, TLS marked, unresolved edges
-   dashed and ending in a host:port stub. Pan, zoom, click.
-   Going into a service shows it alone: its callers, its
-   processes and what it calls.
-2. **Edge panel** — click an edge: connections, requests,
-   bytes, latency, top HTTP paths, and its conversations.
+1. **Mesh** — the [app edges](view-model.md#app-edges) weighted by
+   connections. The list gives the exact counts, including how many
+   are unresolved on each line. Amber marks partial or complete loss
+   of the far end. The Health link sits beside the counts of lost
+   events and skipped probe runs. **Unknown** collects all untraced
+   callers and unowned destinations. Use **View addresses** there to
+   separate them. Press `r` for the separate route map edges.
+2. **Detail panel** — an app lists the TCP ports it serves and their
+   callers. A line lists the destination ports for that pair. Each
+   port shows matched and unresolved counts and opens on hosts and
+   addresses. Follow an original edge to its request hops, or a
+   service to its processes, sockets, paths and conversations.
 3. **Sequence** — one conversation as a sequence diagram:
    lifelines per service, arrows per request and response, each
    thread's file operations as notes on its lifeline.
@@ -94,23 +99,22 @@ Screens:
 Everywhere: a filter bar (service, host, thread, path, time
 range) and text search.
 
-The static `graph.svg` and `sequence/*.svg` are the deterministic
-exports milestones.md M5 already requires; the interactive screens draw
-the same model with the same layout rules, so a screenshot and
-the export match.
+The static `graph.svg` keeps service labels, as do the terminal UI and
+plain text. The interactive mesh starts with apps (decision #93).
+The `sequence/*.svg` files show the same steps as the sequence screen.
 
 ### Going in and out
 
 A click selects, a click on what is selected goes into it (`e`),
 and the trail above a screen leads back out (`x`). The levels are
-group → service → process, and conversation → step. The way back
+app or line → port → host and service, and conversation → step. The way back
 finds the drawing's zoom and the list's place as they were left.
 
 What can be closed, `z` opens and closes, and `Z` all of it:
 
 | Where | What closes |
 |-------|-------------|
-| mesh | a group of services |
+| mesh grouped by name or host | a group of services |
 | conversation | a call, over the steps up to its answer; a run of three or more file steps. A conversation of more than 60 steps opens with its file runs closed. |
 | lists | a group of rows (conversations by request, threads by service, processes by host); `b` turns grouping off |
 | call tree | the calls below a function |
@@ -132,10 +136,11 @@ What the page holds and draws does not grow with the run
   about 256 KiB, each parsed when something in it is shown or
   searched; 24 stay parsed. The page works while they still
   arrive, and the header says how far that is.
-- **The mesh is grouped** (`assets/layout.js`) when it has more than
-  40 services: by the first word of the name (`payment*`) or an
-  address's network, or by host (`b`). Of the boxes the 48 busiest
-  are drawn, and those the filter matches before them; one box
+- **The mesh starts by app** (`assets/apps.js`). The `b` key cycles
+  through addresses (when Unknown is present), service groups by
+  name prefix or network, groups by host, all services separately,
+  then apps again. The drawing keeps 48 boxes,
+  giving priority to the selection, matches and busy apps. One box
   stands for the others and draws 48 more. The 150 busiest lines
   are drawn. The screen says how many are not.
 - **Lists have only the rows near the window** in the page. The
@@ -179,6 +184,7 @@ the bottom names the keys that matter where the focus is, and `?`
 | `x` | | one level up |
 | `z` `Z` | | open or close what the cursor is on, all |
 | `b` | | how the mesh or the list is grouped |
+| `r` | | show or fold routed edges in the app mesh |
 | `[` `]` `}` `{` `a` | | conversations: earlier, later, closer, wider, all times |
 | `v` | | the conversation's static SVG |
 | `y` `Y` | | copy the step's `query` command, the one for every call of a folded run |

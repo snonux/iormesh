@@ -65,7 +65,7 @@ func browse(t *testing.T, m viewmodel.Model, hash string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, bin, "--headless=new", "--disable-gpu", "--no-first-run",
+	cmd := exec.CommandContext(ctx, bin, "--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run",
 		"--user-data-dir="+t.TempDir(), "--enable-logging=stderr", "--v=0", "--virtual-time-budget=5000",
 		"--dump-dom", "file://"+filepath.Join(dir, IndexName)+hash)
 	var stderr strings.Builder

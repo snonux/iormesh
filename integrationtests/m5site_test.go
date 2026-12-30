@@ -2,7 +2,6 @@ package integrationtests
 
 import (
 	"context"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,9 +22,6 @@ import (
 // browser's path.
 const siteBrowserEnv = "IORMESH_SITE_BROWSER"
 
-// modelBlock is the page's inert model block (internal/site page.go).
-var modelBlock = regexp.MustCompile(`(?s)<script type="application/json" id="model">(.*?)</script>`)
-
 // assertSiteWalk: the build's newest site embeds the very model show
 // and the TUI read, under a CSP that loads nothing; walked in that model,
 // orders is a named service whose conversation reaches the rename and its
@@ -42,10 +38,11 @@ func assertSiteWalk(t *testing.T, b *viewsBuild, c viewmodel.Conversation) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m := modelBlock.FindSubmatch(page)
-	var embedded viewmodel.Model
-	if m == nil || json.Unmarshal(m[1], &embedded) != nil {
-		t.Fatalf("%s holds no model block", index)
+	// The head holds the mesh. The remaining blocks include the
+	// conversation steps and their stacks (decision #90).
+	embedded, err := site.Model(page)
+	if err != nil {
+		t.Fatalf("%s: %v", index, err)
 	}
 	if !reflect.DeepEqual(embedded, b.model) {
 		t.Error("the site's model is not model.json's: two readings of one build")
@@ -132,7 +129,7 @@ func dumpDOM(t *testing.T, bin, url string) (string, []string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	args := []string{"--headless=new", "--disable-gpu", "--no-first-run",
+	args := []string{"--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run",
 		// No network from the browser process itself: only the page is under test.
 		"--disable-background-networking", "--disable-component-update", "--disable-sync",
 		"--no-default-browser-check", "--user-data-dir=" + t.TempDir(),

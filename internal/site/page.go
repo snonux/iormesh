@@ -28,17 +28,19 @@ import (
 // script with textContent and JSON.parse. The long lists' details are in
 // further blocks of the kind (parts.go), read when a screen needs them.
 
-// The script is three files, run as one: the store the model is read
-// through, the mesh's grouping and layout, and the page.
+// The script is four files, run as one: the store the model is read
+// through, the mesh grouping and layout, and the page.
 var (
 	//go:embed assets/store.js
 	storeJS string
 	//go:embed assets/layout.js
 	layoutJS string
+	//go:embed assets/apps.js
+	appsJS string
 	//go:embed assets/app.js
 	mainJS string
 
-	appJS = storeJS + layoutJS + mainJS
+	appJS = storeJS + layoutJS + appsJS + mainJS
 )
 
 //go:embed assets/site.css
