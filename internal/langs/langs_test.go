@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -91,8 +92,18 @@ func TestDescribeThisHost(t *testing.T) {
 		}
 		for _, p := range paths {
 			info := describe(t, p)
-			if info.Lang != c.lang || info.Words[wKind] != c.kind {
-				t.Errorf("%s: %s kind %d (%s), want %s kind %d", p, info.Lang, info.Words[wKind], info.Note, c.lang, c.kind)
+			want := c.kind
+			if c.lang == Python {
+				minor, err := strconv.Atoi(strings.TrimPrefix(filepath.Base(p), "python3."))
+				if err == nil && (minor < 9 || minor > 14) {
+					want = KindCopy
+					if info.Minor != minor || !strings.Contains(info.Note, "is not supported") {
+						t.Errorf("%s: want an unsupported version diagnostic, got %+v", p, info)
+					}
+				}
+			}
+			if info.Lang != c.lang || info.Words[wKind] != want {
+				t.Errorf("%s: %s kind %d (%s), want %s kind %d", p, info.Lang, info.Words[wKind], info.Note, c.lang, want)
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,9 +27,20 @@ type codeProgram struct {
 	// "the call". Without debug information (stripped) they have no line.
 	open, call string
 	noLines    bool
+	nativeOnly bool // unsupported interpreter versions show their native stack
 }
 
 func codePrograms(t *testing.T) []codeProgram {
+	// A new system interpreter may have a layout the stack walker
+	// does not yet know. Exercise its native fallback in that case.
+	var rubyNative bool
+	if ruby, err := exec.LookPath("ruby"); err == nil {
+		v, err := exec.Command(ruby, "-e", `print RUBY_VERSION.match?(/^3\.[0-3]\./)`).Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rubyNative = string(v) == "false"
+	}
 	programs := []codeProgram{
 		{name: "c", lang: "c", source: "save.c", build: []string{"cc", "-O2", "-g"}, open: "save_order", call: "handle"},
 		{name: "c without debug info", lang: "c", source: "save.c", build: []string{"cc", "-O2"},
@@ -41,7 +53,7 @@ func codePrograms(t *testing.T) []codeProgram {
 			open: "main.store.saveOrder", call: "main.handle"},
 		{name: "go stripped", lang: "go", source: "save.go", build: []string{"go", "build", "-ldflags=-s -w"},
 			open: "main.store.saveOrder", call: "main.handle"},
-		{name: "ruby", lang: "ruby", source: "save.rb", argv: []string{"ruby"}, open: "save_order", call: "handle"},
+		{name: "ruby", lang: "ruby", source: "save.rb", argv: []string{"ruby"}, nativeOnly: rubyNative, open: "save_order", call: "handle"},
 		{name: "bash", lang: "bash", source: "save.sh", argv: []string{"bash"}, open: "save_order", call: "handle"},
 	}
 	pythons, _ := filepath.Glob("/usr/bin/python3.[0-9]*")
@@ -53,13 +65,19 @@ func codePrograms(t *testing.T) []codeProgram {
 			continue
 		}
 		open := "Store.save_order"
-		if v, err := exec.Command(p, "-c", "import sys; print(sys.version_info[1] < 11)").Output(); err != nil {
+		v, err := exec.Command(p, "-c", "import sys; print(sys.version_info[1])").Output()
+		if err != nil {
 			t.Fatalf("%s: %v", p, err)
-		} else if strings.TrimSpace(string(v)) == "True" {
+		}
+		minor, err := strconv.Atoi(strings.TrimSpace(string(v)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if minor < 11 {
 			open = "save_order" // code objects have no qualified name yet
 		}
 		programs = append(programs, codeProgram{name: p, lang: "python", source: "save.py", argv: []string{p},
-			open: open, call: "handle"})
+			open: open, call: "handle", nativeOnly: minor < 9 || minor > 14})
 	}
 	return programs
 }
@@ -140,6 +158,14 @@ func TestCodeStacks(t *testing.T) {
 
 func assertCode(t *testing.T, p codeProgram, st schema.Stack) {
 	t.Helper()
+	if p.nativeOnly {
+		for _, f := range st.Code {
+			if strings.Contains(f.Module, p.lang) && f.Function != "" {
+				return
+			}
+		}
+		t.Fatalf("%s: expected native interpreter frames, got %+v", p.name, st)
+	}
 	var frames []string
 	at := -1
 	for i, f := range st.Code {
