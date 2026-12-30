@@ -10,6 +10,12 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ## [Unreleased]
 
+### Changed
+
+- `build` and `refresh` now look up peer names by default, including
+  from the TUI. Use `-resolve-dns=false` to skip reverse DNS and its
+  cache (decision #98).
+
 ## [0.8.0] - 2026-12-30
 
 ### Added

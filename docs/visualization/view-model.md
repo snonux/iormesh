@@ -123,9 +123,10 @@ but a port or address that cannot be recovered is shown as unknown.
 
 ## Reverse DNS labels
 
-With `-resolve-dns` on `build` or `refresh`, the controller asks its
-system resolver for names of remote services and socket peers (#97).
-The TUI offers **Look up DNS names** on both forms. The optional
+By default `build` and `refresh` ask the controller's system resolver
+for names of remote services and socket peers (#97, #98). Use
+`-resolve-dns=false` or clear **Look up DNS names** on either TUI form
+to skip both lookups and the cache for that run. The optional
 `dns_names` map in `model.json` holds the results for this build.
 The site and TUI show them on numeric endpoints. Press `D` to switch
 back to IPs. Two addresses with the same name stay separate. A DNS
@@ -136,8 +137,8 @@ The controller skips loopback, link-local and other scoped addresses.
 It tries the busiest peers first, one lookup at a time, with at least
 100 ms between attempts, 750 ms per lookup and ten seconds overall.
 It retries a transient failure once after 250 ms. A miss or timeout
-leaves the IP visible. Run another build with the flag to try more
-peers or refresh expired entries.
+leaves the IP visible. Run another build to try more peers or refresh
+expired entries.
 
 The private cache beside the service database defaults to
 `~/.iormesh/services.db.rdns.json`. It holds up to 8,192 addresses
@@ -145,4 +146,4 @@ across builds. Names last an hour, missing records five minutes and
 transient failures 30 seconds. A concurrent build can read the last
 snapshot while the first one updates it. To clear it after changing
 networks, remove the cache file between builds. Existing builds keep
-their saved names. Without the flag the controller ignores the cache.
+their saved names.

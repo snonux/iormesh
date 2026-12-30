@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -58,6 +59,8 @@ type Field struct {
 	Choices              []string
 	Source               Source
 	Required             bool
+	// DefaultOn marks a Bool whose flag needs an explicit false to disable.
+	DefaultOn bool
 	// Advanced fields are folded under "more options".
 	Advanced bool
 	// First puts an argument before the flags (show's view).
@@ -94,9 +97,22 @@ type Command struct {
 	Opens bool
 }
 
-// Values are a form's inputs by field key: a Bool is "true" or "", Words
-// are kept as typed.
+// Values are a form's inputs by field key. A Bool is empty at its
+// default, "true" or "false" for an override. Words are kept as typed.
 type Values map[string]string
+
+func (v Values) enabled(f Field) bool {
+	s := v[f.key()]
+	return s == "true" || s == "" && f.DefaultOn
+}
+
+func (v Values) setBool(f Field, on bool) {
+	if on == f.DefaultOn {
+		delete(v, f.key())
+	} else {
+		v[f.key()] = strconv.FormatBool(on)
+	}
+}
 
 // field returns the field with key k.
 func (c *Command) field(k string) (Field, bool) {
@@ -127,8 +143,12 @@ func (c *Command) Args(v Values) ([]string, error) {
 		case f.Flag == "":
 			last = append(last, words...)
 		case f.Kind == Bool:
-			if len(words) > 0 {
-				args = append(args, "-"+f.Flag)
+			if v.enabled(f) != f.DefaultOn {
+				arg := "-" + f.Flag
+				if f.DefaultOn {
+					arg += "=false"
+				}
+				args = append(args, arg)
 			}
 		default:
 			for _, w := range words {
@@ -189,12 +209,14 @@ func (c *Command) Parse(args []string) (Values, error) {
 			return nil, fmt.Errorf("%s has no flag -%s", strings.Join(c.Name, " "), name)
 		}
 		if f.Kind == Bool {
-			switch val {
-			case "", "true", "1", "t", "T", "TRUE", "True":
-				v[name] = "true"
-			default:
-				delete(v, name)
+			if !has {
+				val = "true"
 			}
+			on, err := strconv.ParseBool(val)
+			if err != nil {
+				return nil, fmt.Errorf("-%s needs a boolean value", name)
+			}
+			v.setBool(f, on)
 			continue
 		}
 		if !has {

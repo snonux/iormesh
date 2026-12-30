@@ -536,7 +536,13 @@ func TestRefresh(t *testing.T) {
 				return nil
 			}}, nil
 	}
+	f.e.lookupAddr = func(context.Context, string) ([]string, error) {
+		return []string{"peer.example."}, nil
+	}
 	out := f.mustRun(t, "refresh")
+	if !strings.Contains(f.output(t, modelFileName), "peer.example") {
+		t.Fatal("refresh skipped DNS by default")
+	}
 	if !strings.Contains(out, "built      billing+shop: 2 hosts, 2 sessions") ||
 		!strings.Contains(out, "tcp 1 fused") {
 		t.Fatalf("refresh printed:\n%s", out)

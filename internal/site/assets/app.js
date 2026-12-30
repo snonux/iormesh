@@ -2733,7 +2733,7 @@
       [['d'], 'show or hide the details pane'], [['m'], 'toggle full screen, escape restores the layout']]],
     ['Mesh', [[['c'], 'direct connections for the selected node or pair, then return to the whole mesh'],
       [['z'], 'expand or collapse a branch at the selected node'], [['b'], 'group by app, address, name, host, or not at all'],
-      [['D'], 'switch between DNS names and IP addresses (build -resolve-dns)'],
+      [['D'], 'switch between DNS names and IP addresses when names are available'],
       [['r'], 'show or fold routed edges in the app mesh']]],
     ['Move', [[['j', 'k'], 'next, previous: service, edge, step or row'], [['g', 'G'], 'first, last'],
       [['ctrl+d', 'ctrl+u'], PAGE + ' down, up (in the details: scroll)'],

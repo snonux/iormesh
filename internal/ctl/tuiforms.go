@@ -48,7 +48,7 @@ func buildsField() tui.Field {
 }
 
 func dnsField() tui.Field {
-	return tui.Field{Flag: "resolve-dns", Label: "Look up DNS names", Kind: tui.Bool,
+	return tui.Field{Flag: "resolve-dns", Label: "Look up DNS names", Kind: tui.Bool, DefaultOn: true,
 		Help: "Send peer IPs to the local resolver. Cache names beside the database for the site and TUI."}
 }
 
@@ -202,7 +202,7 @@ func traceForms() []tui.Command {
 				projectsField("Collect only these."),
 				storeField(), dbField(), registryField()), k8sFields()...)},
 		{Name: []string{"build"}, Group: groupTrace, Title: "Only rebuild the mesh, or a part of it", Build: true,
-			Help: "Builds the mesh from what is collected, contacting nobody. " +
+			Help: "Builds the mesh from collected traces and looks up peer names by default. " +
 				"With a time window it builds only that part, beside the full one.",
 			Fields: fields(projectsField("Build only these."),
 				tui.Field{Flag: "last", Label: "Only the last", Default: "everything",

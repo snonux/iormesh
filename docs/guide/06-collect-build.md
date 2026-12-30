@@ -43,12 +43,14 @@ iormeshctl build                 # every project in the store
 iormeshctl build -project shop   # only these (repeatable)
 ```
 
-By default `build` stays offline. To show DNS names for remote IPs,
-run `iormeshctl build -resolve-dns` or `iormeshctl refresh -resolve-dns`.
-The controller sends peer IPs to its resolver. Open the new build
-with `iormeshctl open` or `iormeshctl tui`. Press `D` on the mesh or
-in the TUI to check the IPs. See [Reverse DNS
-labels](../visualization/view-model.md#reverse-dns-labels) for caching.
+By default `build` and `refresh` send peer IPs to the controller's
+resolver to look up hostnames. Open the build with `iormeshctl open`
+or `iormeshctl tui`. Press `D` on the mesh or in the TUI to see the IPs.
+
+For an offline build, run `iormeshctl build -resolve-dns=false`.
+The same flag on `refresh` skips [reverse DNS and its
+cache](../visualization/view-model.md#reverse-dns-labels) while still
+collecting traces from the hosts.
 
 The summary comes first, then the paths written. Here is a test
 golden from a two-host fixture with the

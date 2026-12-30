@@ -23,8 +23,8 @@ import (
 )
 
 func addDNSFlag(fs *flag.FlagSet, f *buildFlags) {
-	fs.BoolVar(&f.resolveDNS, "resolve-dns", false,
-		"ask the local resolver for peer names for the site and TUI (cached beside -db)")
+	fs.BoolVar(&f.resolveDNS, "resolve-dns", true,
+		"send peer IPs to the local resolver for display names (cached beside -db, -resolve-dns=false skips both)")
 }
 
 // Reverse DNS is a display hint only (#97). Query each distinct remote
@@ -213,7 +213,7 @@ func (r reverseDNS) resolve(ctx context.Context, db string, peers []string) (map
 func resolvePeers(ctx context.Context, e env, db string, endpoints []servicedb.Endpoint, processes []viewmodel.Process) map[string]string {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	r := reverseDNS{net.DefaultResolver.LookupAddr, 100 * time.Millisecond, 250 * time.Millisecond}
+	r := reverseDNS{e.lookupAddr, 100 * time.Millisecond, 250 * time.Millisecond}
 	peers := dnsPeers(endpoints, processes)
 	names, err := r.resolve(ctx, db, peers)
 	if err != nil {

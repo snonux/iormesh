@@ -242,12 +242,12 @@ Each component at a glance; the sections below describe them.
     `stop`, `status`, `uninstall`), run with the SSH user's
     sudo, which must need no password; iormesh installs no
     sudoers rule (decision #78).
-  - Three commands: `collect` only syncs segments, `build` only
-    builds from what was collected (offline and repeatable by default),
-    `refresh` does both.
+  - `collect` syncs segments, `build` builds from what was collected,
+    and `refresh` does both. The build looks up peer names by default.
+    Use `-resolve-dns=false` for an offline, repeatable build.
   - Collects the trace segments over rsync — streaming,
     unprivileged, deleting each synced segment on the server —
-    and builds the mesh from them offline: both ends of a connection fuse into
+    and merges them offline. Both ends of a connection fuse into
     one cross-host edge (NAT-tolerant join key), and clock
     offsets between hosts are bounded from the traffic itself.
   - Additively maintains a service-interaction database of

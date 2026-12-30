@@ -225,7 +225,7 @@ matches its exact case. Escape closes help.
 | `{` `}` | | source: more lines above, below |
 | `x` | | one level up |
 | `z` `Z` | | open or close what the cursor is on, all |
-| `D` | | switch between DNS names and IPs on a mesh built with `-resolve-dns` |
+| `D` | | switch between DNS names and IPs when names are available |
 | `b` | | how the mesh or the list is grouped |
 | `r` | | show or fold routed edges in the app mesh |
 | `[` `]` `}` `{` `a` | | conversations: earlier, later, closer, wider, all times |

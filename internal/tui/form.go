@@ -157,11 +157,7 @@ func (f *form) change(r formRow, d int) {
 		f.more = !f.more
 	case r.kind == rowRun:
 	case r.field.Kind == Bool:
-		if f.values[k] == "" {
-			f.values[k] = "true"
-		} else {
-			delete(f.values, k)
-		}
+		f.values.setBool(r.field, !f.values.enabled(r.field))
 	case r.field.Kind == Choice:
 		cs := r.field.options()
 		f.values[k] = cs[(slices.Index(cs, f.values[k])+d+len(cs))%len(cs)]
@@ -372,7 +368,7 @@ func (m *Model) fieldText(fd Field, on bool) string {
 	v := m.form.values[fd.key()]
 	switch fd.Kind {
 	case Bool:
-		if v != "" {
+		if m.form.values.enabled(fd) {
 			return "[x]"
 		}
 		return "[ ]"

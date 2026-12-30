@@ -122,8 +122,10 @@ the last one was killed (a non-zero exit), never one that exited 0
 stops, syncs off and uninstalls before it unregisters, and refuses to
 uninstall over traces it could not sync unless -force. build (and
 refresh, which is collect then build) merges every project in the store
-without -project, never contacts a server, and exits 1 when it had to
-leave a damaged segment out. show, open and tui read a build and
+without -project and exits 1 when it had to leave a damaged segment
+out. Both commands ask the local resolver for peer names by default.
+Use -resolve-dns=false to skip lookups and ignore the DNS cache.
+show, open and tui read a build and
 never the segments: -project picks the build of exactly those projects
 (default: of every project in the store, which -store names), as build
 -project wrote it; -db is accepted and unused. build -namespace NS

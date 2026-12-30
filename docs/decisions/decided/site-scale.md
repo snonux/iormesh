@@ -103,7 +103,7 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
 - **#97 Optional reverse DNS labels for both interactive views.**
   An operator may recognize a peer by its hostname alone. A lookup
   discloses an address to the resolver and may change between builds.
-  Keep builds offline by default. With `-resolve-dns`, build and
+  Originally opt-in (default changed by #98). With DNS, build and
   refresh ask the controller's resolver for unscoped unicast peers
   and save display names in the model. Both viewers stay offline.
   - A name can be stale or shared. Preserve addresses, ports, trace
@@ -113,3 +113,11 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
     requests, retry transient failures with backoff and cap total
     waiting time. Prefer busy peers. A failed lookup or cache write
     must leave a usable mesh.
+
+- **#98 Look up peer names by default.** Amends #97 at the owner's
+  request. Operators should see familiar hostnames after an ordinary
+  build or refresh, including from the TUI. Keep the cache, rate limit,
+  retry budget and IP fallback. Explain that the controller's resolver
+  can receive peer addresses. With `-resolve-dns=false`, skip lookups
+  and ignore cached names so the build stays offline and repeatable.
+  The viewers still read only the saved model.

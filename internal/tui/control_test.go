@@ -420,3 +420,23 @@ func TestControlProgram(t *testing.T) {
 	tm.Send(keyMsg("q"))
 	tm.WaitFinished(t, teatest.WithFinalTimeout(5*time.Second))
 }
+
+func TestDefaultOnSwitch(t *testing.T) {
+	fd := Field{Flag: "resolve-dns", Kind: Bool, DefaultOn: true}
+	c := Command{Name: []string{"build"}, Fields: []Field{fd}}
+	m := &Model{}
+	m.form = &form{values: Values{}}
+	for _, tc := range []struct{ mark, line string }{
+		{"[x]", "build"}, {"[ ]", "build -resolve-dns=false"}, {"[x]", "build"},
+	} {
+		args, err := c.Args(m.form.values)
+		if err != nil || strings.Join(args, " ") != tc.line || m.fieldText(fd, false) != tc.mark {
+			t.Fatalf("want %s %s, got %s %v, %v", tc.mark, tc.line, m.fieldText(fd, false), args, err)
+		}
+		m.form.values, err = c.Parse(args[1:])
+		if err != nil || m.fieldText(fd, false) != tc.mark {
+			t.Fatalf("parsing %v: %v, %v", args, m.form.values, err)
+		}
+		m.form.change(formRow{field: fd}, 1)
+	}
+}

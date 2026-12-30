@@ -111,21 +111,36 @@ func writeAnswers(t *testing.T, db string, cache map[string]dnsAnswer) {
 
 func TestBuildDNS(t *testing.T) {
 	f := newBuildFixture(t)
-	f.mustRun(t, "build")
+	calls := 0
+	f.e.lookupAddr = func(_ context.Context, ip string) ([]string, error) {
+		calls++
+		if ip == "203.0.113.9" {
+			return []string{"db.example."}, nil
+		}
+		return nil, &net.DNSError{IsNotFound: true}
+	}
+	f.mustRun(t, "build", "-resolve-dns=false")
 	model := f.output(t, modelFileName)
-	until := time.Now().Add(time.Minute)
-	writeAnswers(t, f.db, map[string]dnsAnswer{
-		"203.0.113.9": {"db.example", until}, "10.0.2.2": {"billing.example", until}, "10.0.1.1": {"shop.example", until},
-	})
-	f.mustRun(t, "build", "-resolve-dns")
+	if calls != 0 {
+		t.Fatal("offline build made DNS lookups")
+	}
+	f.mustRun(t, "build")
+	if calls == 0 {
+		t.Fatal("default build skipped DNS")
+	}
 	got := f.output(t, modelFileName)
 	if !strings.Contains(got, "db.example") || !strings.Contains(got, `"to": "203.0.113.9:5432"`) ||
 		!strings.Contains(f.output(t, "sites/latest/index.html"), "db.example:5432") {
 		t.Fatalf("missing hint or changed edge: %s", f.stderr)
 	}
-	f.mustRun(t, "build")
-	if f.output(t, modelFileName) != model {
-		t.Fatal("default build changed with a warm DNS cache")
+	calls = 0
+	f.mustRun(t, "build", "-resolve-dns")
+	if calls != 0 || f.output(t, modelFileName) != got {
+		t.Fatal("explicit DNS did not reuse the default build's cache")
+	}
+	f.mustRun(t, "build", "-resolve-dns=false")
+	if calls != 0 || f.output(t, modelFileName) != model {
+		t.Fatal("offline build changed with a warm DNS cache")
 	}
 }
 

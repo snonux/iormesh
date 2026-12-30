@@ -501,10 +501,10 @@ Choose **View addresses**. **Unidentified destinations** ranks IPs by
 connections across all callers and ports. Select the busiest IP and
 then a port to see the hosts and original service edges. For example,
 three calls to port 80 and two to 443 put that IP at five calls.
-Check each port separately. For a hostname hint, rebuild with
-[`-resolve-dns`](visualization/view-model.md#reverse-dns-labels)
-if you can share peer IPs with the controller's resolver. A reverse
-lookup alone cannot establish who served the connection.
+Check each port separately. The controller looks up [peer
+names](visualization/view-model.md#reverse-dns-labels) by default.
+Press `D` to see the IPs. A reverse lookup alone cannot establish
+who served the connection.
 
 - **Local or link-local**. Check the host under the port. Verify the
   listener in that host's deployment configuration. Check [local

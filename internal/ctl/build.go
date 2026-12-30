@@ -67,7 +67,7 @@ import (
 //     sites/ per run, kept, and sites/latest pointing at it — what
 //     `iormeshctl open` opens), and the summary is printed.
 //
-// Unless -resolve-dns is set, build stays offline. Its output is a function
+// With -resolve-dns=false, build stays offline. Its output is a function
 // of the store, the database and the source directories the registry names
 // (source.go), so a rerun over the same segments
 // writes the same bytes (the import is idempotent, the merge sorted, the
@@ -341,7 +341,7 @@ func build(ctx context.Context, e env, f buildFlags) (buildOutput, error) {
 		return buildOutput{}, err
 	}
 	model := viewmodel.New(in)
-	if f.resolveDNS {
+	if f.resolveDNS && e.lookupAddr != nil {
 		model.DNSNames = resolvePeers(ctx, e, paths.db, in.Endpoints, model.Processes)
 		if err := ctx.Err(); err != nil {
 			return buildOutput{}, err

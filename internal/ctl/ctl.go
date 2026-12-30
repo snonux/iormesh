@@ -30,8 +30,8 @@
 // source, which build shows beside the traced functions (source.go).
 // ensure restarts the sessions that ended on their own and collects, for
 // tracing over days from a timer (ensure.go).
-// build merges the collected segments offline into the merged graph
-// export, the service database and the view model, and refresh is
+// build merges the collected segments into the merged graph
+// export, the service database and the view model with peer names. Refresh is
 // collect then build (build.go; a time window, window.go); prune deletes
 // old segments from the store on the operator's word, the service
 // database forgetting them first (prune.go); show
@@ -54,6 +54,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/signal"
 	"syscall"
@@ -95,6 +96,9 @@ type env struct {
 	traces func() (string, error)
 	// builds is the default build output directory; -builds overrides it.
 	builds func() (string, error)
+	// lookupAddr is the controller's resolver. Tests supply a fake or
+	// leave it nil to keep synthetic peer addresses off the network.
+	lookupAddr func(context.Context, string) ([]string, error)
 	// opener hands a site's index.html to the desktop's browser
 	// (open.go); nil in tests, which then see the no-opener path.
 	opener func(path string) error
@@ -171,7 +175,7 @@ func defaultEnv(stdout, stderr io.Writer) env {
 		servicedb: servicedb.DefaultPath, releaseKey: defaultKeyPath, deployed: defaultDeployedPath,
 		traces: defaultStorePath, builds: defaultBuildsPath, transport: sshTransport,
 		rsync: federate.CheckFetchRsync, hosts: hostsAtOnce,
-		opener: systemOpener, terminal: stdioIsTerminal, run: run,
+		lookupAddr: net.DefaultResolver.LookupAddr, opener: systemOpener, terminal: stdioIsTerminal, run: run,
 		tui: func(o tui.Options) error { return tui.RunControl(o, stderr) }}
 }
 
