@@ -70,3 +70,32 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
     only in the address view. Keep the app view folded. The page
     can explain what to check, but never probes, deploys or writes
     a rule. No DNS or port guess identifies a program.
+
+- **#95 Make room for a view and scale lines by connection count.**
+  In the site, let the operator show or hide filters and either pane,
+  keeping at least one populated pane. Full screen gives the current
+  view the available space. Keep the controls to restore the layout
+  within reach, including on touch screens and by key (#87). Resizing
+  the drawing must still let the operator fit it to its new space.
+  - The help dialog searches shortcuts, section names and actions
+    as the operator types, accepting letters in order with gaps.
+    This keeps the growing list of keys (#87) usable.
+  - The old line width hit its ceiling at 15 connections. Scale the
+    width above a visible minimum with the square root of the count
+    relative to the busiest line in the drawing. This keeps small
+    edges visible and large ones distinct. Keep exact counts and the
+    marks of unresolved connections. The service edges have no
+    complete byte totals from which to compute throughput.
+
+- **#96 Walk the mesh one hop at a time.** On busy runs, selecting
+  one service should let the operator remove unrelated traffic from
+  the drawing. Start on its incoming and outgoing edges or on just
+  the direct links between the two ends of a selected line. Keep
+  each direction, self-calls and the app view's Unknown node (#93).
+  - Open another node to add its incident edges. Closing a branch
+    drops only what can no longer be reached from the starting
+    selection through open nodes. Shared paths and cycles must work.
+  - Apply this to apps, addresses and individual services before
+    layout limits (#90). Omit inferred routes while walking. Keep
+    detail available, the full run's quality counts visible, and
+    one action to return to the whole mesh.

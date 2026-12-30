@@ -326,6 +326,78 @@
 
   function input(ph, size) { const i = el('input'); i.placeholder = ph; i.size = size; return i; }
 
+  // ---- pane controls (#95) -----------------------------------------
+
+  // Hold on to both DOM trees so collapsing a pane preserves selection,
+  // scroll position and filters. Never leave a screen with no content.
+  const panes = { only: '', filters: true, saved: null, controls: {} };
+  function updatePanes() {
+    const view = document.getElementById('view'), detail = document.getElementById('detail');
+    const both = !!(view.firstChild && detail.firstChild);
+    if (!both && panes.only === 'detail') { panes.only = ''; }
+    for (const id of ['view', 'detail', 'filters']) {
+      const control = panes.controls[id], panel = document.getElementById(id);
+      control.hidden = id !== 'filters' && !both;
+      panel.hidden = id === 'filters' ? !panes.filters : both && !!panes.only && panes.only !== id;
+      control.setAttribute('aria-expanded', String(!panel.hidden));
+      control.title = (panel.hidden ? 'Show ' : 'Hide ') + (id === 'detail' ? 'details' : id);
+    }
+    panes.controls.filters.classList.toggle('active', Object.values(filter).some(Boolean));
+    const full = !!panes.saved;
+    document.body.classList.toggle('full', full);
+    panes.full.setAttribute('aria-pressed', String(full));
+    panes.full.firstChild.textContent = full ? 'Exit full screen' : 'Full screen';
+  }
+
+  function togglePane(id) {
+    if (id === 'filters') { panes.filters = !panes.filters; }
+    else if (document.getElementById(id).hidden) { panes.only = ''; }
+    else { panes.only = id === 'view' ? 'detail' : 'view'; }
+    updatePanes();
+    if (panes.only === 'detail' && id === 'view') { enterDetail(); }
+    if (lister) { lister.draw(); }
+    keyBar();
+  }
+
+  function restorePanes() {
+    if (!panes.saved) { return; }
+    panes.filters = panes.saved.filters; panes.only = panes.saved.only; panes.saved = null;
+    updatePanes();
+  }
+
+  function fullScreen() {
+    if (panes.saved) {
+      restorePanes();
+      if (document.fullscreenElement) { document.exitFullscreen().catch(function () {}); }
+      return;
+    }
+    panes.saved = { filters: panes.filters, only: panes.only };
+    panes.filters = false;
+    panes.only = panes.only === 'detail' ? 'detail' : 'view';
+    updatePanes();
+    // In a browser that denies full screen the layout still fills the tab.
+    if (document.fullscreenEnabled && !document.fullscreenElement && !patient) {
+      document.documentElement.requestFullscreen().catch(function () {});
+    }
+  }
+
+  function paneControls() {
+    const group = el('div', 'panes');
+    group.setAttribute('role', 'group'); group.setAttribute('aria-label', 'Layout');
+    for (const [id, label, key] of [['filters', 'Filters', 'F'], ['view', 'View', 'V'], ['detail', 'Details', 'd']]) {
+      const b = button(label, function () { togglePane(id); }, key);
+      b.setAttribute('aria-controls', id);
+      panes.controls[id] = b;
+      group.appendChild(b);
+    }
+    panes.full = button('Full screen', fullScreen, 'm');
+    group.appendChild(panes.full);
+    document.addEventListener('fullscreenchange', function () {
+      if (!document.fullscreenElement) { restorePanes(); }
+    });
+    return group;
+  }
+
   // ---- pan and zoom ------------------------------------------------
 
   // lastView is the pan and zoom of the drawing last shown and its key:
@@ -334,6 +406,16 @@
   // views keeps the pan and zoom of the drawings seen before, so the
   // way out of one leads back to where it was left.
   const views = new Map();
+  // Fit again on a real change of viewport, including the completion
+  // of a browser's asynchronous transition to full screen.
+  const sizeObserver = new ResizeObserver(function () {
+    const v = lastView, root = v.root;
+    if (!root || !root.isConnected || !root.clientWidth || !root.clientHeight) { return; }
+    if (v.width !== root.clientWidth || v.height !== root.clientHeight) {
+      v.width = root.clientWidth; v.height = root.clientHeight;
+      v.pz.reset();
+    }
+  });
 
   // panZoom makes svg pannable (drag) and zoomable (wheel, buttons);
   // g carries the transform. Clicks after a drag are swallowed, so a
@@ -395,7 +477,7 @@
         const ny = sy < (pin ? 80 : 24) || sy > h - 24 ? h / 2 - y * v.k : v.y;
         if (nx !== v.x || ny !== v.y) { to(nx, ny, v.k); }
       },
-      reset: function () { to(fit.x, fit.y, fit.k); },
+      reset: function () { const v = fit(); to(v.x, v.y, v.k); },
       st: st
     };
   }
@@ -427,24 +509,28 @@
     const bar = el('div', 'toolbar');
     add(bar, [button('zoom in', function () { pz.zoom(1.25); }, '+'), button('zoom out', function () { pz.zoom(0.8); }, '-'),
       button('fit', function () { pz.reset(); }, '0'),
-      el('span', 'muted', ['drag or ', cap('shift'), cap('arrows'), ' to pan, wheel to zoom'])].concat(opt.tools || []));
+      el('span', 'muted pan-note', 'Drag to pan · scroll to zoom')].concat(opt.tools || []));
     parent.appendChild(bar); parent.appendChild(root);
-    const vw = root.clientWidth || 900, vh = root.clientHeight || 600;
-    // Centred, with a margin of 24; a small drawing grows to 1.5 at most.
-    const place = function (k) {
+    const fit = function (min) {
+      const vw = root.clientWidth || 900, vh = root.clientHeight || 600;
+      const wide = (vw - 48) / Math.max(w, 1), high = (vh - 48) / Math.max(h, 1);
+      const k = Math.max(0.1, Math.min(1.5, wide, Math.max(min || 0, high)));
       return { k: k, x: Math.max(24, (vw - w * k) / 2), y: Math.max(24, Math.min(opt.centre ? vh : 60, (vh - h * k) / 2)) };
     };
-    const wide = (vw - 48) / Math.max(w, 1), high = (vh - 48) / Math.max(h, 1);
-    const fit = place(Math.max(0.1, Math.min(1.5, wide, high)));
-    if (lastView.st) { views.set(lastView.key, lastView.st); }
-    const kept = views.get(key) || null;
-    const start = kept || place(Math.max(fit.k, Math.min(opt.min || 0, wide)));
+    if (lastView.st) { views.set(lastView.key, { st: lastView.st, width: lastView.width, height: lastView.height }); }
+    const previous = views.get(key);
+    // Selecting a node can add a breadcrumb or another toolbar row.
+    // Keep the user's zoom through those changes within a drawing.
+    const kept = previous && previous.width === root.clientWidth && (lastView.key === key || previous.height === root.clientHeight);
+    const start = kept ? previous.st : fit(opt.min);
+    const vh = root.clientHeight || 600;
     if (opt.focus !== undefined && (fresh || !kept)) {
       const y = start.y + opt.focus * start.k;
       if (y < 80 || y > vh - 40) { start.y = vh / 2 - opt.focus * start.k; }
     }
     const pz = panZoom(root, g, start, fit, opt.pin);
-    lastView = { key: key, st: pz.st, pz: pz };
+    lastView = { key: key, st: pz.st, pz: pz, root: root, width: root.clientWidth, height: root.clientHeight };
+    sizeObserver.observe(root);
     return g;
   }
 
@@ -472,13 +558,14 @@
       return !filter.host && hit([n.label]);
     };
     for (const n of current.names) { n.match = matches(n); }
-    const bs = layout.boxes(current.names, function () { return ''; }, mesh.open, mesh.limit, function (b) {
+    const bs = layout.boxes(inScope(current.names), function () { return ''; }, mesh.open, mesh.limit, function (b) {
+      if (mesh.walk && mesh.walk.roots.includes(b.name)) { return 4; }
       if (want.has(b.name)) { return 3; }
       const n = apps.nodes.get(b.name);
       if (n.unknown || n.services.has('(untraced)')) { return 2; }
       return n.match && !n.external ? 1 : 0;
     });
-    const ls = layout.links(bs, current.edges);
+    const ls = layout.links(bs, current.edges, mesh.walk && mesh.walk.scope.visible);
     const pos = layout.place(bs, ls.all, true);
     // Leave room for the returning arrow above a program, even in
     // the first row or when two programs in a column call themselves.
@@ -595,7 +682,48 @@
 
   // mesh is how the mesh is drawn: by app, address, service name, host or
   // ungrouped, which groups are open, and how many boxes.
-  const mesh = { by: 'app', serviceDetail: false, open: new Set(), limit: layout.LIMIT, refit: false, was: null };
+  const mesh = { by: 'app', walk: null, serviceDetail: false, open: new Set(), limit: layout.LIMIT, refit: false, was: null };
+
+  // A walk belongs to one graph. The drawing is a subset, while
+  // links and detail panels still refer to the original model.
+  function startWalk(roots, selection) {
+    const open = new Set(roots.length === 1 ? roots : []);
+    const edges = !selection && byApp() ? appView().edges : arr(M.edges);
+    mesh.walk = { roots: roots, edges: edges, open: open, scope: layout.walk(edges, roots, open) };
+    redrawMesh(selection || here().slice(1));
+  }
+
+  function branch(name) {
+    const w = mesh.walk;
+    if (!w || !w.scope.nodes.has(name)) { return; }
+    if (!w.open.delete(name)) {
+      if (!w.scope.more.has(name)) { return; }
+      w.open.add(name);
+    }
+    w.scope = layout.walk(w.edges, w.roots, w.open);
+    for (const n of w.open) { if (!w.scope.nodes.has(n)) { w.open.delete(n); } }
+    const i = serviceIndex(name);
+    redrawMesh(byApp() ? ['app', name] : i >= 0 ? ['svc', i] : []);
+  }
+
+  function branchControl(g, b, p) {
+    const w = mesh.walk;
+    if (!w || b.kind !== 'svc') { return; }
+    const open = w.open.has(b.name);
+    if (!open && !w.scope.more.has(b.name)) { return; }
+    const label = (open ? 'Collapse ' : 'Expand ') + (byApp() ? appLabel(b.name) : b.name);
+    const turn = svg('g', { role: 'button', tabindex: 0, 'aria-expanded': open, 'aria-label': label }, 'branch');
+    const t = svg('title', {}); t.textContent = clean(label) + ' (z)';
+    add(turn, [svg('circle', { cx: p.x + 184, cy: p.y + 18, r: 12 }),
+      stext(p.x + 184, p.y + 23, open ? '−' : '+', 'middle'), t]);
+    turn.addEventListener('click', function (ev) { ev.stopPropagation(); branch(b.name); });
+    turn.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'z') { ev.preventDefault(); branch(b.name); }
+    });
+    g.appendChild(turn);
+  }
+
+  function inScope(ns) { return mesh.walk ? ns.filter(function (n) { return mesh.walk.scope.nodes.has(n.name); }) : ns; }
 
   // names are the mesh's: the services, then what only an edge names,
   // each with the connections of its edges.
@@ -613,6 +741,7 @@
   // one host its processes run on.
   function groupOf(name) {
     const by = groupedBy();
+    if (mesh.walk) { return ''; }
     if (by === 'name') { return layout.family(name); }
     if (by !== 'host') { return ''; }
     const hs = hostsOfService(name);
@@ -634,10 +763,11 @@
     if (byApp()) { return drawApps(sel); }
     names.forEach(function (n) { n.match = lit(n.name); });
     const want = selNames(sel);
-    const bs = layout.boxes(names, groupOf, mesh.open, mesh.limit, function (b) {
+    const bs = layout.boxes(inScope(names), groupOf, mesh.open, mesh.limit, function (b) {
+      if (mesh.walk && mesh.walk.roots.includes(b.name)) { return 2; }
       return b.members.some(function (m) { return want.indexOf(m) >= 0; }) || (sel && sel.key === b.key) ? 1 : 0;
     });
-    const ls = layout.links(bs, arr(M.edges));
+    const ls = layout.links(bs, arr(M.edges), mesh.walk && mesh.walk.scope.visible);
     return { boxes: bs, links: ls.links, all: ls.all, cut: ls.cut, inner: ls.inner, pos: layout.place(bs, ls.all) };
   }
 
@@ -704,25 +834,44 @@
       for (const r of rs) { w = Math.max(w, routedHops(r).length * HOPSTEP + 400); }
       h = top + 30 + Math.min(rs.length, ROUTES + 1) * 44;
     }
-    const grouped = !byApp() && groupedBy() !== 'off';
+    const grouped = !mesh.walk && !byApp() && groupedBy() !== 'off';
     const current = byApp() ? appView() : null;
-    const heading = current ? current.names.length + ' nodes, ' + current.edges.length + ' edges'
+    const walk = mesh.walk;
+    const heading = walk ? walk.scope.nodes.size + ' nodes, ' + walk.scope.visible.size + ' edges in focus'
+      : current ? current.names.length + ' nodes, ' + current.edges.length + ' edges'
       : names.length + ' services, ' + arr(M.edges).length + ' edges';
     add(view, el('h2', '', 'Mesh — ' + heading +
       (rs.length ? ', ' + rs.length + ' routed' : '')));
-    if (current) {
-      const health = M.health || {}, missing = current.edges.reduce(function (n, e) { return n + e.unresolved; }, 0);
-      add(view, el('p', 'quality', [link(['health'], 'Health'), ' · ',
+    if (current || walk) {
+      const health = M.health || {}, missing = (current ? current.edges : arr(M.edges)).reduce(function (n, e) { return n + e.unresolved; }, 0);
+      add(view, el('p', 'quality', [link(['health'], walk ? 'Whole run' : 'Health'), ' · ',
         el('span', health.lost ? 'warn' : '', (health.lost || 0) + ' lost events'), ' · ',
         el('span', health.skipped_runs ? 'warn' : '', (health.skipped_runs || 0) + ' skipped probe runs'), ' · ',
         el('span', missing ? 'warn' : '', missing + ' unresolved connections')]));
     }
-    add(view, el('p', 'muted', (current ? 'Select an app or line for TCP ports · amber: unresolved in part or in full' : 'solid: fused · dashed: unresolved · click a box or a line, click a box again to go into it') +
+    add(view, el('p', 'muted', 'Wider lines mean more connections · ' +
+      (walk ? 'Use + or − on a node to explore · details include hidden links' :
+        current ? 'select for TCP ports · amber indicates unresolved calls' : 'solid: fused · dashed: unresolved') +
       (rs.length ? ' · purple dashed: routed, completed from the route map (not traced)' : '')));
     if (lay.cut) { add(view, el('p', 'more', lay.cut + ' quieter lines are not drawn')); }
     flagNote(view);
-    const tools = [button('group by: ' + groupedBy(), nextGrouping, 'b')];
-    if (current && arr(M.routes).length) {
+    const roots = selNames(sel);
+    const direct = button(walk ? 'Whole mesh' : 'Direct connections', function () {
+      if (mesh.walk) {
+        const raw = mesh.walk.edges === M.edges;
+        mesh.walk = null;
+        if (raw && ['app', 'address'].includes(mesh.by)) { mesh.by = 'off'; }
+        redrawMesh([]);
+      } else { startWalk(roots); }
+    }, 'c');
+    direct.disabled = !walk && !roots.length;
+    direct.title = walk ? 'Return to the whole mesh' : 'Select a node or a line, then show its direct connections';
+    const tools = [direct];
+    if (!walk) { tools.push(button('group by: ' + groupedBy(), nextGrouping, 'b')); }
+    if (walk && roots.length === 1 && (walk.open.has(roots[0]) || walk.scope.more.has(roots[0]))) {
+      tools.push(button(walk.open.has(roots[0]) ? 'Collapse' : 'Expand', function () { branch(roots[0]); }, 'z'));
+    }
+    if (!walk && current && arr(M.routes).length) {
       tools.push(button(rs.length ? 'fold routes' : 'routes (' + M.routes.length + ')', function () {
         redrawMesh(rs.length ? [] : ['routes']);
       }, 'r'));
@@ -737,22 +886,24 @@
     }
     const g = canvas(view, w, h, current ? (rs.length ? 'apps-routes' : 'apps') : 'mesh', { tools: tools, centre: small });
     const plain = lay.links.length > 100;
+    const peak = lay.links.reduce(function (max, l) { return Math.max(max, l.conns); }, 0);
     // Among many lines those of the selected box stand out.
     const about = plain && sel ? lay.boxes.find(function (b) { return boxSelected(b, sel); }) : null;
     const wires = svg('g', {}, plain ? 'crowd' : '');
     lay.links.forEach(function (l) {
       const e = (current ? current.edges : arr(M.edges))[l.edges[0]], one = l.edges.length === 1;
       wires.appendChild(meshEdge({
-        a: lay.pos.get(l.from.key), b: lay.pos.get(l.to.key), state: l.state, conns: l.conns, plain: plain,
+        a: lay.pos.get(l.from.key), b: lay.pos.get(l.to.key), state: l.state, conns: l.conns, peak: peak, plain: plain,
         small: small, label: small && lay.links.length <= 12, dim: !lineShown(l), sel: linkSelected(l, sel),
         near: about && (l.from === about || l.to === about),
         title: current ? pairLabel(e) + ' · ' + connections(e.conns) + ' · ' + e.unresolved + ' unresolved'
-          : one ? e.from + ' → ' + e.to + ' (' + e.state + ')' : l.edges.length + ' edges, ' + l.conns + ' connections',
+          : one ? e.from + ' → ' + e.to + ' · ' + connections(e.conns) + ' (' + e.state + ')' : l.edges.length + ' edges, ' + l.conns + ' connections',
         to: linkRoute(l) }));
     });
     g.appendChild(wires);
     const boxes = lay.boxes.map(function (b) {
       const n = meshBox(b, lay.pos.get(b.key), boxSelected(b, sel));
+      branchControl(n, b, lay.pos.get(b.key));
       g.appendChild(n);
       return n;
     });
@@ -867,6 +1018,7 @@
   }
 
   function showRoutes(sel) {
+    if (mesh.walk) { return false; }
     return !byApp() || (sel && (sel.kind === 'routes' || sel.kind === 'route'));
   }
 
@@ -971,8 +1123,8 @@
     }
     g.appendChild(svg('rect', { x: p.x, y: p.y, width: w, height: 36, rx: 6 }, 'halo'));
     g.appendChild(svg('rect', { x: p.x, y: p.y, width: w, height: 36, rx: 6 }));
-    g.appendChild(stext(p.x + 8, p.y + 15, short(title, Math.floor(w / 7))));
-    g.appendChild(stext(p.x + 8, p.y + 29, note, 'start', 'label'));
+    g.appendChild(stext(p.x + 8, p.y + 15, short(title, Math.floor(w / 7) - (mesh.walk ? 5 : 0))));
+    g.appendChild(stext(p.x + 8, p.y + 29, mesh.walk ? short(note, 22) : note, 'start', 'label'));
     const t = svg('title', {}); t.textContent = clean(title); g.appendChild(t);
     g.addEventListener('click', function () {
       if (selected) { enter(); } else if (to) { location.hash = route(to); }
@@ -1004,8 +1156,8 @@
     }
     const state = ['fused', 'unresolved', 'mixed'].indexOf(w.state) >= 0 ? w.state : 'other';
     const g = svg('g', {}, 'edge ' + state + (w.dim ? ' dim' : '') + (w.sel ? ' sel' : '') + (w.near ? ' near' : ''));
-    const width = 1 + Math.min(4, Math.log2((w.conns || 0) + 1) / (w.plain ? 3 : 1));
-    if (!w.plain || w.sel) { g.appendChild(svg('path', { d: d }, 'halo')); }
+    const width = layout.lineWidth(w.conns, w.peak, w.plain);
+    if (!w.plain || w.sel) { g.appendChild(svg('path', { d: d, 'stroke-width': width + 5 }, 'halo')); }
     g.appendChild(svg('path', { d: d, 'stroke-width': width.toFixed(1), 'marker-end': 'url(#arrow)' }, 'wire'));
     g.appendChild(svg('path', { d: d }, 'pulse'));
     const hit = svg('path', { d: d }, 'hit');
@@ -1101,18 +1253,24 @@
       el('p', 'muted', 'left: who calls it · right: whom it calls · click a box, click it again to go into it')]);
     const rows = Math.max(1, Math.min(nb.ins.length, around.n + 1), Math.min(nb.outs.length, around.n + 1));
     const inner = 50 + Math.min(ps.length, INSIDE + 1) * 44, h = Math.max(rows * 60, inner);
-    const g = canvas(view, 2 * X + W - 80, h, 'svc/' + i, {});
+    const direct = button('Direct connections', function () {
+      const e = kind === 'edge' && arr(M.edges)[k];
+      if (e) { startWalk([e.from, e.to], ['edge', k]); } else { startWalk([s.name], ['svc', i]); }
+    }, 'c');
+    const g = canvas(view, 2 * X + W - 80, h, 'svc/' + i, { tools: [direct] });
     const mid = { x: X - 40, y: (h - inner) / 2, w: W };
     // The lines meet the frame at the height of its title.
     const port = { x: mid.x, y: mid.y, w: W };
     const wires = svg('g', {}); g.appendChild(wires);
+    const visible = nb.ins.slice(0, around.n).concat(nb.outs.slice(0, around.n));
+    const peak = visible.reduce(function (max, k) { return Math.max(max, M.edges[k].conns); }, 0);
     const side = function (es, x, end) {
       const n = Math.min(es.length, around.n), y0 = (h - Math.min(es.length, around.n + 1) * 60) / 2;
       for (let r = 0; r < n; r++) {
         const e = arr(M.edges)[es[r]], at = { x: x, y: y0 + r * 60 }, name = e[end], j = serviceIndex(name);
         const chosen = kind === 'edge' && k === es[r], to = ['svc', i, 'edge', es[r]];
-        wires.appendChild(meshEdge({ a: end === 'from' ? at : port, b: end === 'from' ? port : at, state: e.state, conns: e.conns,
-          dim: !lit(name), sel: chosen, title: e.from + ' → ' + e.to + ' (' + e.state + ')', to: to }));
+        wires.appendChild(meshEdge({ a: end === 'from' ? at : port, b: end === 'from' ? port : at, state: e.state, conns: e.conns, peak: peak,
+          dim: !lit(name), sel: chosen, title: e.from + ' → ' + e.to + ' · ' + connections(e.conns) + ' (' + e.state + ')', to: to }));
         const peer = box(at, 200, 'node svc' + (j < 0 ? ' client' : '') + (lit(name) ? '' : ' dim'), name,
           num(e.conns) + ' conns · ' + e.state, chosen, to, function () { if (j >= 0) { location.hash = route(['svc', j]); } });
         g.appendChild(peer);
@@ -1185,7 +1343,7 @@
   // across hosts").
   function edgeList(pred) {
     const is = [];
-    arr(M.edges).forEach(function (e, i) { if (pred(e)) { is.push(i); } });
+    arr(M.edges).forEach(function (e, i) { if (pred(e, i)) { is.push(i); } });
     return longList(is.length, function (k) { return edgeItem(is[k]); });
   }
 
@@ -2437,6 +2595,7 @@
     if (at[0] === 'conv') { foldAtStep(convByID(at[1]), Number(at[3])); return; }
     if (at[0] === 'code' && picker) { const row = a.closest('tr[data-call]'); if (row) { toggleCall(Number(at[1]), Number(row.dataset.call)); } return; }
     if (at[0] === 'mesh') {
+      if (mesh.walk && (at[1] === 'app' || at[1] === 'svc')) { branch(selNames(meshSel(at))[0]); return; }
       const s = at[1] === 'svc' ? arr(M.services)[Number(at[2])] : null, g = at[1] === 'group' ? at[2] : s ? groupOf(s.name) : '';
       if (at[1] === 'rest') { drawMore(); } else if (g) { toggleGroup(g); }
       return;
@@ -2451,7 +2610,7 @@
     if (lister) { lister.foldAll(); return; }
     if (at[0] === 'conv') { foldSteps(convByID(at[1])); return; }
     if (at[0] === 'code' && at[1]) { foldCalls(Number(at[1])); return; }
-    if (byApp()) { return; }
+    if (byApp() || mesh.walk) { return; }
     if (mesh.open.size) { mesh.open.clear(); } else { names.forEach(function (n) { const g = groupOf(n.name); if (g) { mesh.open.add(g); } }); }
     redrawMesh([]);
   }
@@ -2553,14 +2712,19 @@
   // overview is what ? shows: every key, by what it is for.
   const overview = [
     ['Screens', tabs.map(function (t, i) { return [[String(i + 1)], t[1]]; })
-      .concat([[[String(tabs.length + 1)], 'graph.svg, the static overview'], [['?'], 'this overview']])],
+      .concat([[[String(tabs.length + 1)], 'graph.svg, the static overview'], [['?'], 'open this help and search shortcuts by typing']])],
+    ['Layout', [[['F'], 'show or hide filters'], [['V'], 'show or hide the main view'],
+      [['d'], 'show or hide the details pane'], [['m'], 'toggle full screen, escape restores the layout']]],
+    ['Mesh', [[['c'], 'direct connections for the selected node or pair, then return to the whole mesh'],
+      [['z'], 'expand or collapse a branch at the selected node'], [['b'], 'group by app, address, name, host, or not at all'],
+      [['r'], 'show or fold routed edges in the app mesh']]],
     ['Move', [[['j', 'k'], 'next, previous: service, edge, step or row'], [['g', 'G'], 'first, last'],
       [['ctrl+d', 'ctrl+u'], PAGE + ' down, up (in the details: scroll)'],
       [['l', 'enter'], 'open the row; go into the details; follow a link'], [['h', 'esc'], 'back to where you came from'],
       [['w'], 'switch between the view and its details'], [['↓', '↑', '→', '←'], 'the same as j k l h']]],
     ['Go in, go out', [[['e'], 'go into what is selected: a service, a neighbour, a process'], [['x'], 'one level up'],
       [['z'], 'open or close: a group, a call, a section'], [['Z'], 'open or close all of them'],
-      [['b'], 'group by app, address, name, host, or not at all'], [['r'], 'show or fold routed edges in the app mesh']]],
+      [['b'], 'toggle list grouping']]],
     ['Filter', [[['/'], 'service, thread, pid, path, method, frame'], [['o'], 'host'], [['f', 't'], 'from, to (time)'],
       [['n', 'N'], 'next, previous match; in a source file: traced line'], [['enter'], 'in a field: keep it'], [['esc'], 'in a field: clear it']]],
     ['Time (conversations)', [[['[', ']'], 'earlier, later'], [['}', '{'], 'closer, wider'], [['a'], 'all times']]],
@@ -2590,6 +2754,9 @@
   function pressKey(key) {
     for (const n of document.querySelectorAll('[data-key]')) {
       if (n.dataset.key !== key) { continue; }
+      if (n.hidden || n.disabled) { return false; }
+      if (n.closest('#filters') && !panes.filters) { togglePane('filters'); }
+      if (n.closest('#detail') && document.getElementById('detail').hidden) { togglePane('detail'); }
       if (n.tagName === 'INPUT') { n.focus(); n.select(); return true; }
       if (n.tagName === 'SELECT') {
         n.focus();
@@ -2603,22 +2770,69 @@
     return false;
   }
 
+  // Match each word as a subsequence, so "drct cn" finds direct
+  // connections. A shortcut also matches its exact, case-sensitive key.
+  function helpMatch(query, group, keys, action) {
+    const words = (group + ' ' + action).toLowerCase().split(/\s+/);
+    const compact = words.join('');
+    return query.trim().split(/\s+/).every(function (word) {
+      if (keys.includes(word)) { return true; }
+      const part = word.toLowerCase();
+      if (compact.includes(part)) { return true; }
+      return words.some(function (candidate) {
+        let at = 0;
+        for (const c of part) {
+          at = candidate.indexOf(c, at);
+          if (at < 0) { return false; }
+          at++;
+        }
+        return true;
+      });
+    });
+  }
+
   function buildHelp() {
-    const d = el('dialog');
+    const d = el('dialog'), search = input('Search shortcuts', 36);
     d.setAttribute('aria-label', 'Keyboard shortcuts');
-    add(d, [el('h2', '', 'Keyboard shortcuts'), el('div', 'groups', overview.map(function (g) {
+    search.type = 'search'; search.setAttribute('aria-label', 'Search shortcuts and actions');
+    const status = el('span', 'muted');
+    status.setAttribute('role', 'status');
+    const groups = el('div', '', overview.map(function (g) {
       return el('section', '', [el('h3', '', g[0]), el('table', '', g[1].map(function (k) {
-        // Read out here, unlike a cap that repeats its control's key.
         const caps = k[0].map(function (c) { const n = cap(c); n.removeAttribute('aria-hidden'); return n; });
         return el('tr', '', [el('td', '', caps), el('td', '', k[1])]);
       }))]);
-    })), add(button('close', function () { d.close(); }), cap('esc'))]);
+    }));
+    const filterHelp = function () {
+      let count = 0;
+      const key = search.value.trim();
+      const exact = key.length === 1 && overview.some(function (g) { return g[1].some(function (k) { return k[0].includes(key); }); });
+      overview.forEach(function (g, i) {
+        const section = groups.children[i], before = count;
+        section.querySelectorAll('tr').forEach(function (row, j) {
+          const k = g[1][j];
+          row.hidden = exact ? !k[0].includes(key) : !helpMatch(key, g[0], k[0], k[1]);
+          if (!row.hidden) { count++; }
+        });
+        section.hidden = before === count;
+      });
+      status.textContent = count ? count + (count === 1 ? ' shortcut' : ' shortcuts') : 'No matches';
+      groups.parentNode.scrollTop = 0;
+    };
+    search.addEventListener('input', filterHelp);
+    d.addEventListener('close', function () { search.value = ''; filterHelp(); });
+    add(d, [el('div', 'help-head', [el('h2', '', 'Keyboard shortcuts'),
+      add(button('close', function () { d.close(); }), cap('esc'))]),
+      el('div', 'help-search', [search, status]), el('div', 'groups', groups)]);
     d.addEventListener('click', function (ev) { if (ev.target === d) { d.close(); } });
     document.body.appendChild(d);
+    filterHelp();
     return d;
   }
 
-  function openHelp() { if (!help.open) { help.showModal(); } }
+  function openHelp() {
+    if (!help.open) { help.showModal(); help.querySelector('input').focus(); }
+  }
 
   function buildKeyBar() {
     const b = el('footer');
@@ -2642,7 +2856,8 @@
       ks = [[['j', 'k'], here()[0] === 'conv' ? 'next, previous step' : byApp() && here()[0] !== 'svc' ? 'next, previous app or edge' : 'next, previous service or edge'],
         [['l'], 'into the details'], [['h'], 'back']];
       if (document.querySelector('#detail [data-key="e"]')) { ks.push([['e'], 'go into it']); }
-      if (here()[0] === 'conv' || (here()[0] !== 'svc' && !byApp() && groupedBy() !== 'off')) { ks.push([['z', 'Z'], 'open or close it, all']); }
+      if (here()[0] === 'mesh' && mesh.walk) { ks.push([['z'], 'expand or collapse'], [['c'], 'whole mesh']); }
+      else if (here()[0] === 'conv' || (here()[0] !== 'svc' && !byApp() && groupedBy() !== 'off')) { ks.push([['z', 'Z'], 'open or close it, all']); }
     } else {
       ks = [[['j', 'k'], 'next, previous row'], [['l'], 'open'], [['h'], 'back']];
       if (picker) { ks = [[['j', 'k'], 'next, previous function'], [['l'], 'into its details'], [['e'], 'whole file'], [['z', 'Z'], 'open or close it, all'], [['i'], 'language’s own code'], [['h'], 'back']]; }
@@ -2816,13 +3031,18 @@
   function enterDetail() {
     const d = document.getElementById('detail');
     if (!d.firstChild) { return; }
+    if (d.hidden) { togglePane('detail'); }
     const l = d.querySelector('a, button');
     d.tabIndex = -1;
     (l || d).focus();
   }
 
   // leaveDetail gives the keys back to the view, to the row they were on.
-  function leaveDetail() { document.activeElement.blur(); placeCursor(); }
+  function leaveDetail() {
+    document.activeElement.blur();
+    if (document.getElementById('view').hidden) { togglePane('view'); }
+    placeCursor();
+  }
 
   // open is l: follow the link the focus is on, open the row, or go into
   // the details of what is selected in a drawing.
@@ -2886,8 +3106,8 @@
     if (ev.defaultPrevented || ev.isComposing) { return; }
     byKey = true;
     const n = ev.target;
-    if (help.open) { // esc and enter are the dialog's own
-      if (ev.key === '?' || ev.key === 'q') { ev.preventDefault(); help.close(); }
+    if (help.open) {
+      if (ev.key === 'Escape' || ev.key === '?' || (ev.key === 'q' && n.tagName !== 'INPUT')) { ev.preventDefault(); help.close(); }
       return;
     }
     if (n.matches('input, select')) { fieldKey(ev, n); return; }
@@ -2901,6 +3121,7 @@
       return true;
     }
     if (ev.ctrlKey || ev.altKey || ev.metaKey) { return false; }
+    if (ev.key === 'Escape' && panes.saved) { fullScreen(); return true; }
     if (ev.shiftKey && PAN[ev.key]) {
       if (!onCanvas()) { return false; }
       lastView.pz.pan(PAN[ev.key][0], PAN[ev.key][1]);
@@ -2981,6 +3202,7 @@
     const view = document.getElementById('view'), d = document.getElementById('detail');
     // Reading or restoring scrollTop forces a layout. The selftest
     // renders thousands of routes in succession without scrolling.
+    sizeObserver.disconnect();
     const scrolled = patient ? 0 : view.scrollTop;
     if (lister) { lister.stop(); lister = null; }
     picker = null;
@@ -2988,11 +3210,20 @@
     store.missed();
     const top = ['mesh', 'svc', 'convs', 'conv', 'threads', 'thread', 'procs', 'proc', 'health', 'code', 'source'].indexOf(parts[0]) >= 0 ? parts[0] : 'mesh';
     const at = top === parts[0] ? parts : ['mesh'];
-    mesh.serviceDetail = top === 'mesh' && ['svc', 'edge'].includes(at[1]);
+    mesh.serviceDetail = top === 'mesh' && (['svc', 'edge'].includes(at[1]) ||
+      (mesh.walk && mesh.walk.edges === M.edges && (!at[1] || at[1] === 'rest')));
     if (top === 'mesh' && ['app', 'pair', 'addresses'].includes(at[1])) {
       const item = (at[1] === 'app' ? apps.nodes : apps.lines).get(at[2]);
       const by = apps.addresses && (at[1] === 'addresses' || (item && item.expanded)) ? 'address' : 'app';
       if (mesh.by !== by) { mesh.by = by; mesh.open.clear(); mesh.refit = true; }
+    }
+    if (mesh.walk) {
+      const w = mesh.walk, sel = meshSel(at);
+      if (top !== 'mesh' || w.edges !== (byApp() ? appView().edges : M.edges) ||
+          (sel && !['app', 'svc', 'pair', 'edge', 'rest'].includes(sel.kind)) ||
+          selNames(sel).some(function (n) { return !w.scope.nodes.has(n); })) {
+        mesh.walk = null; mesh.refit = true;
+      }
     }
     const screen = top + '/' + (['svc', 'conv', 'thread', 'proc', 'source'].indexOf(top) >= 0 || (top === 'code' && at[1]) ? at[1] : '');
     const way = trail(at), deep = (screen.slice(-1) === '/' ? 1 : way.length);
@@ -3016,6 +3247,7 @@
       default: renderHealth(view);
     }
     foldable(d);
+    updatePanes();
     if (top === 'proc' || top === 'health') { foldable(view); }
     if (fresh) { zoomScreen(view, deep - shown.depth); }
     if (!patient && top === 'code' && at[1]) { view.scrollTop = fresh ? 0 : scrolled; }
@@ -3042,6 +3274,12 @@
     if (kind === 'edge') { edgeDetail(d, i); return; }
     if (kind === 'route') { routeDetail(d, i); return; }
     if (kind === 'flag') { flagDetail(d, i); return; }
+    if (mesh.walk) {
+      const w = mesh.walk;
+      if (byApp()) { appList(d, 'Direct connections', w.edges.filter(function (e, i) { return w.scope.visible.has(i); })); }
+      else { add(d, [el('h2', '', 'Direct connections'), edgeList(function (e, i) { return w.scope.visible.has(i); })]); }
+      return;
+    }
     if (byApp() && kind !== 'routes') {
       if (groupedBy() === 'address' && apps.peers.length) {
         add(d, [el('h2', '', 'Unidentified destinations'), el('p', 'muted', 'All callers and ports combined'),
@@ -3099,6 +3337,7 @@
       const a = link([t[0]], t[1]); a.dataset.tab = t[0]; nav.appendChild(hint(a, String(i + 1)));
     });
     const g = el('a', '', 'graph.svg'); g.href = 'graph.svg'; nav.appendChild(hint(g, String(tabs.length + 1)));
+    nav.appendChild(paneControls());
     nav.appendChild(button('keys', openHelp, '?'));
   }
 
@@ -3248,6 +3487,27 @@
   function checkKeys(failed) {
     const press = function (key) { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true, cancelable: true })); };
     goTo(['mesh']);
+    const view = document.getElementById('view'), detail = document.getElementById('detail');
+    press('F'); press('m');
+    if (!panes.saved || !detail.hidden || view.hidden) { failed.push('full screen did not maximize the mesh'); }
+    press('Escape');
+    if (panes.saved || detail.hidden || panes.filters) { failed.push('full screen did not restore the layout'); }
+    press('F'); press('d');
+    if (!detail.hidden) { failed.push('d did not hide details'); }
+    press('w');
+    if (detail.hidden || !inDetail()) { failed.push('w did not open hidden details'); }
+    leaveDetail(); press('V');
+    if (!view.hidden || detail.hidden) { failed.push('V did not maximize details'); }
+    press('V'); leaveDetail();
+    const counts = [1, 100, 1000, 10000].map(function (n) { return layout.lineWidth(n, 10000, false); });
+    if (counts.some(function (w, i) { return !w || (i && w <= counts[i - 1]); })) { failed.push('line widths do not increase'); }
+    const graph = ['ab', 'ac', 'bd', 'cd', 'de', 'ed', 'ff'].map(function (e) { return { from: e[0], to: e[1] }; });
+    const check = function (open, expected) {
+      const w = layout.walk(graph, ['a'], new Set(open));
+      if (Array.from(w.visible).sort().join('') !== expected) { failed.push('wrong branches for ' + open); }
+    };
+    check('a', '01'); check('ab', '012'); check('abcd', '012345');
+    check('acd', '012345'); check('ad', '01');
     if (canvasItems().length) {
       press('j');
       if (!document.querySelector('#view .sel')) { failed.push('key j selected nothing in the mesh'); }
@@ -3266,9 +3526,29 @@
       press('l'); press('j');
       if (!document.activeElement.matches('#detail a')) { failed.push('no port link by keys'); }
       leaveDetail();
+      press('c');
+      if (!mesh.walk || mesh.was.boxes.length !== new Set([pair.from, pair.to]).size) { failed.push('c did not isolate the pair'); }
+      goTo(['mesh', 'app', pair.from]);
+      const canExpand = mesh.walk && mesh.walk.scope.more.has(pair.from);
+      if (canExpand) {
+        press('z');
+        if (!mesh.walk.open.has(pair.from)) { failed.push('z did not expand the node'); }
+        press('z');
+        if (mesh.walk.open.size) { failed.push('z did not collapse the node'); }
+      }
+      press('c');
+      if (mesh.walk) { failed.push('c did not return to the whole mesh'); }
+    }
+    if (arr(M.services).length) {
+      goTo(['svc', 0]); press('c');
+      if (!mesh.walk || byApp() || mesh.walk.roots[0] !== M.services[0].name) { failed.push('c from service'); }
+      press('c');
     }
     press('?');
     if (!help.open) { failed.push('key ? did not open the overview'); }
+    const search = help.querySelector('input');
+    search.value = 'drct cnn'; search.dispatchEvent(new Event('input'));
+    if (!help.innerText.includes('direct connections') || help.querySelectorAll('tr:not([hidden])').length !== 1) { failed.push('help search'); }
     help.close();
     goTo(['selftest'], true);
   }

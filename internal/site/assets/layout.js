@@ -61,11 +61,12 @@ const layout = (function () {
   // group are no line. Not drawn, but counted in cut, are those past
   // WIRES and, as they would hide the others, those of "rest". all is
   // every line, for the layout.
-  function links(bs, edges) {
+  function links(bs, edges, visible) {
     const at = new Map(), out = new Map();
     let inner = 0;
     bs.forEach(function (b) { b.members.forEach(function (m) { at.set(m, b); }); });
     edges.forEach(function (e, i) {
+      if (visible && !visible.has(i)) { return; }
       const a = at.get(e.from), b = at.get(e.to);
       if (a === b && a.kind !== 'svc') { inner++; return; }
       const id = JSON.stringify([a.key, b.key]);
@@ -81,6 +82,40 @@ const layout = (function () {
       ls = ls.filter(function (l) { return kept.has(l); });
     }
     return { links: ls, all: all, cut: all.length - ls.length, inner: inner };
+  }
+
+  // Follow incident edges in either direction. A line starts with
+  // only its two endpoints and the direct links between them (#96).
+  // Recompute reachability when folding, so a second open path keeps
+  // a shared branch visible. Edge indices stay those of the model.
+  function walk(edges, roots, open) {
+    const incident = new Map(), nodes = new Set(roots), visible = new Set(), more = new Set();
+    edges.forEach(function (e, i) {
+      for (const n of [e.from, e.to]) {
+        if (!incident.has(n)) { incident.set(n, []); }
+        incident.get(n).push(i);
+      }
+      if (roots.length === 2 && ((e.from === roots[0] && e.to === roots[1]) ||
+          (e.to === roots[0] && e.from === roots[1]))) { visible.add(i); }
+    });
+    // Set iteration visits newly added neighbours once, even in a cycle.
+    for (const n of nodes) {
+      if (!open.has(n)) { continue; }
+      for (const i of incident.get(n) || []) {
+        visible.add(i);
+        nodes.add(edges[i].from); nodes.add(edges[i].to);
+      }
+    }
+    for (const n of nodes) {
+      if ((incident.get(n) || []).some(function (i) { return !visible.has(i); })) { more.add(n); }
+    }
+    return { nodes: nodes, visible: visible, more: more };
+  }
+
+  // The maximum is local to the drawing. Keep a single quiet line
+  // thin, and reserve room for the arrow and its click target (#95).
+  function lineWidth(count, peak, crowded) {
+    return 1.25 + (crowded ? 3 : 7) * Math.sqrt((count || 0) / Math.max(12, peak));
   }
 
   // ranks puts each box one column right of the farthest of its
@@ -177,5 +212,5 @@ const layout = (function () {
     col.sort(function (a, b) { return mean(sum.get(a)) - mean(sum.get(b)) || sum.get(a).i - sum.get(b).i; });
   }
 
-  return { MANY: MANY, LIMIT: LIMIT, family: family, boxes: boxes, links: links, place: place };
+  return { walk: walk, lineWidth: lineWidth, MANY: MANY, LIMIT: LIMIT, family: family, boxes: boxes, links: links, place: place };
 })();

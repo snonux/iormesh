@@ -66,7 +66,9 @@ page renders every route in turn, and checks that no screen shows
 one key on two controls) and fails unless the DOM says
 `selftest: ok` and the browser logged no console message — an
 exception, or a CSP refusal, which is how a request or an
-injected script would show. A second one loads the site of a large
+injected script would show. The selftest checks pane visibility,
+full screen layout, shortcut search, line widths and direct connections
+including cycles and shared branches. A second one loads a large
 generated model at `#/selftest/scale` and fails when a screen has more
 than 6,000 elements, or something not drawn cannot be found. A third
 follows the links from an app pair to each TCP port, checks the host

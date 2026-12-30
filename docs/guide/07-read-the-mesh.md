@@ -266,9 +266,10 @@ recorded):
 ![The site's sequence screen with a step's detail](../examples/site-sequence.png)
 
 Start with the arrows between apps. A loop means the app called
-itself. The list beside the drawing counts connections, including
-the unresolved ones. Check lost events and skipped probes above the
-drawing before reading a missing call as evidence.
+itself. Wider arrows mean more connections. The list beside the
+drawing counts connections, including the unresolved ones. Check
+lost events and skipped probes above the drawing before reading
+a missing call as evidence.
 
 Select an arrow to see the TCP ports called, or an app to see who
 called each port. Follow a port to the hosts and addresses, then a
@@ -282,6 +283,14 @@ direction. Choose **View addresses** or press `b` to see the callers
 and one node per remote address. Select a line there for its ports.
 For a large Unknown node, [rank the peers and check trace
 coverage](../troubleshooting.md#too-many-calls-involving-unknown).
+
+On a busy mesh, press `m` for full screen. Select a line and press
+`c` for just that pair, or select an app and press `c` for its
+immediate neighbours. Click **+** on a neighbour to follow its calls
+one hop further. Click **−** to fold it again. With the keyboard,
+select the node and press `z`. Press `c` for the whole mesh and `m`
+to restore the layout. Press `?` and type `drct cnn` to find the
+shortcut again.
 
 Use `j` and `k` to select, `l` to enter the panel or follow a link,
 `x` to go up and `?` for all keys. Keep pressing `b` to cycle through

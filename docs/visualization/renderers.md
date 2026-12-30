@@ -106,6 +106,36 @@ The static `graph.svg` keeps service labels, as do the terminal UI and
 plain text. The interactive mesh starts with apps (decision #93).
 The `sequence/*.svg` files show the same steps as the sequence screen.
 
+### Full screen and direct connections
+
+The layout controls work on every tab (decision #95). Hide the
+filters without clearing them. A highlighted Filters button indicates
+an active filter. Where there are two panes, hide either to enlarge
+the other. Full screen gives the view the window, or the details
+if those were already enlarged. When the browser denies full screen
+the site fills the tab. The same button restores the previous layout.
+Use **fit** after zooming or panning to centre the drawing again.
+
+Select a node or line and choose **Direct connections** (#96).
+
+- A node starts with all its callers and callees. A line starts
+  with just its two endpoints and the direct calls between them in
+  either direction. A self-call stays a loop. For a group of
+  services, select a member first.
+- **+** on a node adds one hop in both directions. **−** folds
+  that branch. A node reached by another open path stays visible.
+  Select a line for its usual details. **Whole mesh** ends the walk.
+- The heading counts the nodes and edges in focus. Health counts
+  still cover the run. Node totals and details can include other
+  connections. The drawing limits below still apply. The route map
+  returns with the whole mesh. Unknown stays combined in app view.
+- Width shows connection count, including unresolved connections.
+  The scale uses the square root of the count relative to the
+  busiest visible line, with a minimum scale of 12 connections so
+  a lone call stays thin. Crowded drawings use a narrower range.
+  Compare exact counts across views. Width does not measure bytes
+  per second.
+
 ### Going in and out
 
 A click selects, a click on what is selected goes into it (`e`),
@@ -163,12 +193,21 @@ drawing, under 5,000 elements on any screen.
 Everything a click does has a key (decision #87), the terminal UI's
 where both do the same. A control shows its key on a cap, the bar at
 the bottom names the keys that matter where the focus is, and `?`
-(or the `keys` button) shows them all:
+(or the `keys` button) shows them all. Start typing to filter help by
+section, action or key. Abbreviate words by leaving out letters, as
+in `drct cnn` for direct connections. A single shortcut such as `F`
+matches its exact case. Escape closes help.
 
 | Key | Also | Does |
 |-----|------|------|
 | `1`–`6` | | the screens, in the tabs' order |
 | `7` | | `graph.svg` |
+| `m` | | toggle full screen, `esc` also exits |
+| `F` | | hide or show filters |
+| `V` | | hide or show the main view alongside details |
+| `d` | | hide or show details |
+| `c` | | direct connections of a selected node or pair, then whole mesh |
+| `z` | | in direct connections, expand or collapse the selected node |
 | `j` `k` | `↓` `↑` | next, previous: a service, then an edge, then a routed edge of the mesh; a step; a table's row |
 | `g` `G` | `home`, `end` | first, last |
 | `ctrl+d` `ctrl+u` | `pgdn`, `pgup` | ten down, up |

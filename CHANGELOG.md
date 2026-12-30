@@ -12,6 +12,11 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Added
 
+- Maximize any site tab, hide individual panes, and search keyboard
+  shortcuts by typing in help. Wider mesh lines show more connections.
+  Select a node or line for **Direct connections**, then expand
+  or collapse individual branches (decisions #95 and #96).
+
 - The address view ranks unidentified destinations by connections.
   Verified remote peers can be named with existing service rules.
   The mesh marks rule-only names and keeps unresolved counts (#94).

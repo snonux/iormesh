@@ -45,6 +45,8 @@ then open only the part you need.
   and how to investigate
   [Unknown](troubleshooting.md#too-many-calls-involving-unknown).
   - [The local site](visualization/renderers.md#the-local-site)
+  - [Full screen and direct
+    connections](visualization/renderers.md#full-screen-and-direct-connections)
   - [Going in and out](visualization/renderers.md#going-in-and-out)
   - [Large runs](visualization/renderers.md#large-runs)
     - [Keys of the site](visualization/renderers.md#keys-of-the-site)
