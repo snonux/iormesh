@@ -52,6 +52,8 @@ type Model struct {
 	Health   Health    `json:"health"`
 	Services []Service `json:"services"`
 	Edges    []Edge    `json:"edges"`
+	// DNSNames maps peer IPs to optional reverse DNS display hints (#97).
+	DNSNames map[string]string `json:"dns_names,omitempty"`
 	// AppEdges groups the same connections by program (decision #93).
 	AppEdges []AppEdge `json:"app_edges,omitempty"`
 	// Conversations are the newest MaxConversations request chains and

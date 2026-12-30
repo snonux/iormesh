@@ -243,7 +243,7 @@ Each component at a glance; the sections below describe them.
     sudo, which must need no password; iormesh installs no
     sudoers rule (decision #78).
   - Three commands: `collect` only syncs segments, `build` only
-    builds from what was collected (offline, repeatable),
+    builds from what was collected (offline and repeatable by default),
     `refresh` does both.
   - Collects the trace segments over rsync — streaming,
     unprivileged, deleting each synced segment on the server —

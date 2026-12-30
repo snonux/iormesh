@@ -29,6 +29,13 @@ func safeModel(m Model) Model {
 	m.Run.Window = s(m.Run.Window) // build's own text, but read back from a file
 	h := &m.Health
 	safeHealth(h)
+	if m.DNSNames != nil {
+		names := make(map[string]string, len(m.DNSNames))
+		for ip, name := range m.DNSNames {
+			names[s(ip)] = s(name)
+		}
+		m.DNSNames = names
+	}
 	m.Services = slices.Clone(m.Services)
 	for i := range m.Services {
 		x := &m.Services[i]

@@ -2,6 +2,11 @@
 
 Part of [Security & scope](../security.md).
 
+- **Optional reverse DNS.** With `-resolve-dns`, the controller may
+  disclose peer IPs, including private addresses, to its configured
+  resolver. Treat the [local cache and the saved
+  names](../visualization/view-model.md#reverse-dns-labels) as trace
+  metadata. Verify ownership separately before naming a service.
 - **Bounded by design.** Sessions end after 4h by default
   (enforced twice — by the tracer and by its systemd unit) and
   stop before the trace partition fills.

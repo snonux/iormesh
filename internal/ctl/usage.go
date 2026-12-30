@@ -29,10 +29,10 @@ const usageSynopsis = `usage:
   iormeshctl list [-registry FILE]
   iormeshctl source [-project NAME] [-rm] [-registry FILE] [DIR...]
   iormeshctl build [-project NAME]... [-store DIR] [-db FILE] [-builds DIR] [-routes FILE]
-                   [-registry FILE] [-namespace NS] [-from T] [-to T] [-last DUR]
+                   [-registry FILE] [-namespace NS] [-from T] [-to T] [-last DUR] [-resolve-dns]
   iormeshctl prune -older-than DUR [-project NAME]... [-store DIR] [-db FILE] [-apply]
   iormeshctl refresh [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [-builds DIR]
-                     [-routes FILE] [K8S] [HOST|POD...]
+                     [-routes FILE] [-resolve-dns] [K8S] [HOST|POD...]
   iormeshctl show [VIEW] [-project NAME]... [-store DIR] [-db FILE] [-builds DIR] [-json] [-unresolved]
                   [-namespace NS] [-windowed]
       VIEW: summary (default) | services | edges | health | conversations

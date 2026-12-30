@@ -39,7 +39,8 @@ This file is the index: each part below is its own file. Read the summaries,
 then open only the part you need.
 
 - [One view model, three renderers](visualization/view-model.md) — the shared
-  view model and its [app edges](visualization/view-model.md#app-edges).
+  view model, its [app edges](visualization/view-model.md#app-edges)
+  and [reverse DNS labels](visualization/view-model.md#reverse-dns-labels).
 - [The local site, the terminal UI and plain text](visualization/renderers.md)
   — the three renderers, how to follow apps down to ports and hosts,
   and how to investigate

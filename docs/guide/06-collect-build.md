@@ -43,8 +43,15 @@ iormeshctl build                 # every project in the store
 iormeshctl build -project shop   # only these (repeatable)
 ```
 
-`build` never contacts a server. It prints the summary, then the
-paths it wrote. A test golden from a two-host fixture with the
+By default `build` stays offline. To show DNS names for remote IPs,
+run `iormeshctl build -resolve-dns` or `iormeshctl refresh -resolve-dns`.
+The controller sends peer IPs to its resolver. Open the new build
+with `iormeshctl open` or `iormeshctl tui`. Press `D` on the mesh or
+in the TUI to check the IPs. See [Reverse DNS
+labels](../visualization/view-model.md#reverse-dns-labels) for caching.
+
+The summary comes first, then the paths written. Here is a test
+golden from a two-host fixture with the
 projects `billing` and `shop`
 (`internal/ctl/testdata/build_summary.golden`):
 

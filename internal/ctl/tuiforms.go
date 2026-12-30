@@ -47,6 +47,11 @@ func buildsField() tui.Field {
 		Default: "~/.iormesh/builds", Advanced: true}
 }
 
+func dnsField() tui.Field {
+	return tui.Field{Flag: "resolve-dns", Label: "Look up DNS names", Kind: tui.Bool,
+		Help: "Send peer IPs to the local resolver. Cache names beside the database for the site and TUI."}
+}
+
 func routesField() tui.Field {
 	return tui.Field{Flag: "routes", Label: "Route map", Help: "A file that says which Ingress leads where.",
 		Default: "routes.yaml beside the registry", Advanced: true}
@@ -190,7 +195,7 @@ func traceForms() []tui.Command {
 				"The one to run again and again.",
 			Fields: with(fields(targetsField("Collect only from these; the mesh is built from all there is.", "every host"),
 				projectsField("Collect and build only these."),
-				storeField(), dbField(), buildsField(), routesField(), registryField()), k8sFields()...)},
+				storeField(), dbField(), buildsField(), routesField(), registryField(), dnsField()), k8sFields()...)},
 		{Name: []string{"collect"}, Group: groupTrace, Title: "Only collect the traces", Hosts: true,
 			Help: "Fetches what the hosts traced, without building the mesh.",
 			Fields: with(fields(targetsField("Collect only from these.", "every host"),
@@ -207,7 +212,7 @@ func traceForms() []tui.Command {
 				tui.Field{Flag: "to", Label: "To", Default: "the end", Help: "A time in UTC, as above."},
 				tui.Field{Flag: "namespace", Label: "Only this namespace", Default: "everything", Advanced: true,
 					Help: "Only the pods of this Kubernetes namespace."},
-				storeField(), dbField(), buildsField(), routesField(), registryField())},
+				storeField(), dbField(), buildsField(), routesField(), registryField(), dnsField())},
 		{Name: []string{"ensure"}, Group: groupTrace, Title: "Restart what stopped by itself, and collect", Hosts: true,
 			Help: "Starts tracing again where it ended by itself (a reboot, a crash, its time was up), " +
 				"never where you stopped it, then collects. Made to run from a timer.",

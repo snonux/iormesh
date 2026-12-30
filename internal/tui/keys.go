@@ -67,6 +67,8 @@ func (m *Model) screenKey(key string) tea.Cmd {
 	switch key {
 	case "q":
 		return m.quit()
+	case "D":
+		m.numeric = !m.numeric
 	case "a":
 		m.openMenu()
 	case "r":

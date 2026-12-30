@@ -38,7 +38,7 @@ only from the laptop, and only to hosts you listed.
 | **session** | One run of the tracer for one project, on the host a transient systemd unit `iormesh-<project>.service`. It ends after its `-duration` (4h by default, 7 days at most). |
 | **segment** | A minute of trace as one parquet file. The tracer writes to `/opt/iormesh/traces/<project>/` and moves a finished minute into `ready/`. |
 | **store** | Where `collect` puts segments on the laptop: `~/.iormesh/store/<project>/<host>/`. It only grows until you prune it. |
-| **build** | The merge of the store into one graph, a view model, a rollup and a local site, under `~/.iormesh/builds/`. It never contacts a server. |
+| **build** | The merge of the store into one graph, a view model, a rollup and a local site, under `~/.iormesh/builds/`. It runs offline by default. |
 | **edge** | Who talks to whom. **Fused** when both ends were traced and joined into one cross-host edge; **unresolved** when only one end was. |
 | **conversation** | One request entering the mesh and everything it caused, in order: requests, responses, and each serving thread's file work. |
 | **ref** | A handle on one raw event, printed on every step; `iormeshctl query -ref REF` prints that event. |

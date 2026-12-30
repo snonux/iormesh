@@ -16,7 +16,7 @@ then open only the part you need.
 - [The Java agent](security/java-agent.md) — the untrusted spool, live and late
   attach.
 - [Trace data](security/trace-data.md) — bounded sessions, metadata only,
-  redaction, the trace directory, sensitive traces, prune.
+  redaction, the trace directory, sensitive traces, reverse DNS, prune.
 - [Following local peers](security/following.md) — what a local user
   can make a following session (`iormesh run`'s default on a host,
   and a deployed one where root allows it) do, and the limit on each.

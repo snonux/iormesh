@@ -99,3 +99,17 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
     layout limits (#90). Omit inferred routes while walking. Keep
     detail available, the full run's quality counts visible, and
     one action to return to the whole mesh.
+
+- **#97 Optional reverse DNS labels for both interactive views.**
+  An operator may recognize a peer by its hostname alone. A lookup
+  discloses an address to the resolver and may change between builds.
+  Keep builds offline by default. With `-resolve-dns`, build and
+  refresh ask the controller's resolver for unscoped unicast peers
+  and save display names in the model. Both viewers stay offline.
+  - A name can be stale or shared. Preserve addresses, ports, trace
+    evidence, service names, identity and counts (#93, #94). Let the
+    operator switch back to numeric addresses in either viewer.
+  - Cache positive and negative answers locally across builds. Pace
+    requests, retry transient failures with backoff and cap total
+    waiting time. Prefer busy peers. A failed lookup or cache write
+    must leave a usable mesh.

@@ -67,7 +67,7 @@ import (
 //     sites/ per run, kept, and sites/latest pointing at it — what
 //     `iormeshctl open` opens), and the summary is printed.
 //
-// Build never contacts a server, and everything it writes is a function
+// Unless -resolve-dns is set, build stays offline. Its output is a function
 // of the store, the database and the source directories the registry names
 // (source.go), so a rerun over the same segments
 // writes the same bytes (the import is idempotent, the merge sorted, the
@@ -134,6 +134,7 @@ type buildFlags struct {
 	namespace         string
 	window            windowSpec
 	windowed          bool
+	resolveDNS        bool
 }
 
 // addNamespaceFlag registers -namespace, build's narrowing to one
@@ -199,6 +200,7 @@ func buildCommand(args []string, e env) error {
 	var f buildFlags
 	addBuildFlags(fs, &f)
 	addRoutesFlag(fs, &f)
+	addDNSFlag(fs, &f)
 	addNamespaceFlag(fs, &f, "build only the sessions of pods in this Kubernetes namespace, into "+
 		"<projects>@<namespace> (default: every session)")
 	var w windowFlags
@@ -339,6 +341,12 @@ func build(ctx context.Context, e env, f buildFlags) (buildOutput, error) {
 		return buildOutput{}, err
 	}
 	model := viewmodel.New(in)
+	if f.resolveDNS {
+		model.DNSNames = resolvePeers(ctx, e, paths.db, in.Endpoints, model.Processes)
+		if err := ctx.Err(); err != nil {
+			return buildOutput{}, err
+		}
+	}
 	if sel.window != nil { // the site and the TUI say which window they show
 		model.Run.Window = windowText(sel.window)
 	}

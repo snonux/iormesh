@@ -96,6 +96,21 @@ func (m *Model) selected(s screen) int {
 	return l.idx[c]
 }
 
+// Keep original keys for navigation, including peers sharing a name.
+func (m *Model) peer(label string) string {
+	if name := m.dnsLabels[label]; !m.numeric && name != "" {
+		return name
+	}
+	return label
+}
+
+func (m *Model) peerDetail(label string) string {
+	if name := m.peer(label); name != label {
+		return name + " (" + label + ")"
+	}
+	return label
+}
+
 func (m *Model) serviceRows() ([]string, [][]string, []int) {
 	cells := make([][]string, 0, len(m.vm.Services))
 	idx := make([]int, 0, len(m.vm.Services))
@@ -104,7 +119,7 @@ func (m *Model) serviceRows() ([]string, [][]string, []int) {
 		if s.Unresolved > 0 {
 			mark = "unresolved"
 		}
-		cells = append(cells, []string{s.Name, fmt.Sprint(s.Conns), fmt.Sprint(s.Requests), dash(s.TLS), mark})
+		cells = append(cells, []string{m.peer(s.Name), fmt.Sprint(s.Conns), fmt.Sprint(s.Requests), dash(s.TLS), mark})
 		idx = append(idx, i)
 	}
 	return []string{"SERVICE", "CONNS", "REQS", "TLS", ""}, cells, idx
@@ -116,7 +131,7 @@ func (m *Model) edgeRows() ([]string, [][]string, []int) {
 	cells := make([][]string, 0, len(m.vm.Edges))
 	idx := make([]int, 0, len(m.vm.Edges))
 	for i, e := range m.vm.Edges {
-		cells = append(cells, []string{e.From, "->", e.To, e.State, fmt.Sprint(e.Conns)})
+		cells = append(cells, []string{m.peer(e.From), "->", m.peer(e.To), e.State, fmt.Sprint(e.Conns)})
 		idx = append(idx, i)
 	}
 	cells, idx = m.routeRows(cells, idx)

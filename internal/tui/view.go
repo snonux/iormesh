@@ -174,6 +174,7 @@ func (m *Model) helpLines() []string {
 		"a             everything there is to do; first what fits the selected row",
 		"r             collect and rebuild the mesh; on hosts, ask them again",
 		":refresh ...  any iormeshctl command, as in a shell (tab completes)",
+		"D             switch between DNS names and IPs (build -resolve-dns)",
 		"1-9 0 s       services, edges, conversations, sequence (s), threads,",
 		"              processes, health, hosts, output, code",
 		"c             the code behind a process or a step: calls and source;",

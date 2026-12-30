@@ -180,6 +180,30 @@ func TestBrowserApps(t *testing.T) {
 	check(screen("#/mesh/app/1"), "Ports served and callers", "TCP 7001", "TCP 7002", "Unknown", "11 connections")
 }
 
+func TestBrowserDNS(t *testing.T) {
+	m := appModel(t)
+	m.DNSNames = map[string]string{"192.0.2.1": "shared.example", "192.0.2.2": "shared.example"}
+	screen := func(hash string) string {
+		t.Helper()
+		_, body, _ := strings.Cut(browse(t, m, hash), "<main>")
+		body, _, _ = strings.Cut(body, "</main>")
+		return body
+	}
+	if body := screen("#/mesh"); strings.Contains(body, "shared.example") || !strings.Contains(body, "web → Unknown") {
+		t.Error("DNS name unfolded Unknown")
+	}
+	body := screen("#/mesh/addresses")
+	for _, want := range []string{"6 nodes, 8 edges", "web → shared.example", "shared.example</a> (192.0.2.1)", "shared.example</a> (192.0.2.2)", `data-key="D"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in address view", want)
+		}
+	}
+	_, body, _ = strings.Cut(browse(t, m, "#/selftest"), `<pre id="selftest">`)
+	if !strings.HasPrefix(body, fmt.Sprintf("selftest: ok %d routes</pre>", selftestRoutes(m))) {
+		t.Errorf("key selftest failed: %.900s", body)
+	}
+}
+
 func TestAppRule(t *testing.T) {
 	m := appModel(t, servicedb.Rule{HostGlob: "192.0.2.1", Port: 443, Service: "payments"},
 		servicedb.Rule{HostGlob: "127.0.0.1", Port: 4318, Service: "collector"})

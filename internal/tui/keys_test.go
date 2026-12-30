@@ -182,3 +182,33 @@ func TestEditLine(t *testing.T) {
 		}
 	}
 }
+
+func TestDNSLabels(t *testing.T) {
+	const ip = "[2001:db8::1]:443"
+	m := New(viewmodel.Model{
+		DNSNames:  map[string]string{"2001:db8::1": "web.example", "192.0.2.1": "web.example"},
+		Services:  []viewmodel.Service{{Name: ip, Endpoints: []string{ip}}, {Name: "named", Named: true, Endpoints: []string{"192.0.2.1:443"}}},
+		Edges:     []viewmodel.Edge{{From: "named", To: ip, Conns: 2}},
+		Processes: []viewmodel.Process{{Sockets: []viewmodel.ProcSocket{{Remote: "192.0.2.1:12345"}}}},
+	})
+	for _, screen := range []screen{scrServices, scrEdges} {
+		if !strings.Contains(m.listing(screen).rows[0], "web.example:443") || !strings.Contains(m.detail(screen), ip) {
+			t.Fatal(m.listing(screen), m.detail(screen))
+		}
+	}
+	if !strings.Contains(m.detail(scrProcesses), "web.example:12345 (192.0.2.1:12345)") ||
+		m.vm.Processes[0].Sockets[0].Remote != "192.0.2.1:12345" {
+		t.Fatal("socket display changed the recorded address or missed the hint")
+	}
+	if !strings.Contains(m.listing(scrServices).rows[1], "named") {
+		t.Fatal("overrode a service name")
+	}
+	press(m, "D")
+	if !strings.Contains(m.listing(scrEdges).rows[0], ip) {
+		t.Fatal("D did not restore the address")
+	}
+	press(m, "D")
+	if m.peer(ip) != "web.example:443" || m.vm.Edges[0].To != ip {
+		t.Fatal("lost the original edge")
+	}
+}

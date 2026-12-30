@@ -28,6 +28,7 @@ func refreshCommand(args []string, e env) error {
 	var f buildFlags
 	addBuildFlags(fs, &f)
 	addRoutesFlag(fs, &f)
+	addDNSFlag(fs, &f)
 	kf := addK8sFlags(fs, false)
 	if err := parseFlags(fs, args); err != nil {
 		return err

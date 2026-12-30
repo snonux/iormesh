@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"git.buetow.org/iormesh/internal/viewmodel"
@@ -42,7 +43,15 @@ func (m *Model) detail(s screen) string {
 		_ = viewmodel.WriteThreads(&b, []viewmodel.ThreadStory{m.vm.Threads[i]})
 		b.WriteString("\n⏎ opens its newest step's conversation\n")
 	case scrProcesses:
-		_ = viewmodel.WriteProcess(&b, m.vm.Processes[i])
+		p := m.vm.Processes[i]
+		if !m.numeric && len(m.dnsLabels) > 0 {
+			p.Sockets = slices.Clone(p.Sockets)
+			for i := range p.Sockets {
+				s := &p.Sockets[i]
+				s.Local, s.Remote, s.Service = m.peerDetail(s.Local), m.peerDetail(s.Remote), m.peer(s.Service)
+			}
+		}
+		_ = viewmodel.WriteProcess(&b, p)
 		b.WriteString(m.partialNote(s))
 		if len(m.vm.Processes[i].Calls) > 0 {
 			b.WriteString("\n⏎ opens its call tree and the source\n")
@@ -125,8 +134,12 @@ func (m *Model) serviceDetail(b *strings.Builder, s viewmodel.Service) {
 	case s.ByProject:
 		named = "named after its project"
 	}
-	fmt.Fprintf(b, "service    %s  %s\n", s.Name, named)
-	fmt.Fprintf(b, "endpoints  %s\n", dash(strings.Join(s.Endpoints, ", ")))
+	fmt.Fprintf(b, "service    %s  %s\n", m.peer(s.Name), named)
+	endpoints := make([]string, len(s.Endpoints))
+	for i, addr := range s.Endpoints {
+		endpoints[i] = m.peerDetail(addr)
+	}
+	fmt.Fprintf(b, "endpoints  %s\n", dash(strings.Join(endpoints, ", ")))
 	fmt.Fprintf(b, "conns      %d (%d unresolved), TLS %s\n", s.Conns, s.Unresolved, dash(s.TLS))
 	fmt.Fprintf(b, "requests   %d\n", s.Requests)
 	for _, p := range s.TopPaths {
@@ -137,10 +150,10 @@ func (m *Model) serviceDetail(b *strings.Builder, s viewmodel.Service) {
 	}
 	for _, e := range m.vm.Edges {
 		if e.From == s.Name {
-			fmt.Fprintf(b, "calls      %s (%s, %d conns)\n", e.To, e.State, e.Conns)
+			fmt.Fprintf(b, "calls      %s (%s, %d conns)\n", m.peerDetail(e.To), e.State, e.Conns)
 		}
 		if e.To == s.Name {
-			fmt.Fprintf(b, "called by  %s (%s, %d conns)\n", e.From, e.State, e.Conns)
+			fmt.Fprintf(b, "called by  %s (%s, %d conns)\n", m.peerDetail(e.From), e.State, e.Conns)
 		}
 	}
 	m.servicesRoutes(b, s.Name)
@@ -150,7 +163,7 @@ func (m *Model) serviceDetail(b *strings.Builder, s viewmodel.Service) {
 // edgeDetail is one edge: its state and counts, then the newest
 // conversations with a request along it.
 func (m *Model) edgeDetail(b *strings.Builder, e viewmodel.Edge) {
-	fmt.Fprintf(b, "edge       %s -> %s\n", e.From, e.To)
+	fmt.Fprintf(b, "edge       %s -> %s\n", m.peerDetail(e.From), m.peerDetail(e.To))
 	fmt.Fprintf(b, "state      %s: %d conns, %d unresolved\n", e.State, e.Conns, e.Unresolved)
 	if e.Why != "" {
 		fmt.Fprintf(b, "why        %s\n", e.Why)

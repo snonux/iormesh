@@ -12,6 +12,10 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Added
 
+- `build -resolve-dns` and `refresh -resolve-dns` add reverse DNS names
+  to the site and TUI. Press `D` to see the IPs. The controller caches
+  answers locally and retries transient failures (decision #97).
+
 - Maximize any site tab, hide individual panes, and search keyboard
   shortcuts by typing in help. Wider mesh lines show more connections.
   Select a node or line for **Direct connections**, then expand

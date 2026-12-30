@@ -94,6 +94,8 @@ type place struct {
 // Model is the explorer's state.
 type Model struct {
 	vm            viewmodel.Model
+	dnsLabels     map[string]string
+	numeric       bool
 	width, height int
 	cur           screen
 	panes         [numScreens]pane
@@ -161,6 +163,7 @@ func New(m viewmodel.Model) *Model {
 // show takes vm as the build on screen, made terminal-safe.
 func (m *Model) show(vm viewmodel.Model) {
 	m.vm = viewmodel.Safe(vm)
+	m.dnsLabels = m.vm.DNSLabels()
 	m.functions = viewmodel.FunctionIndex(m.vm)
 	m.code = codeAt{proc: slices.IndexFunc(m.vm.Processes, func(p viewmodel.Process) bool { return len(p.Calls) > 0 }), step: -1}
 }

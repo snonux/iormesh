@@ -501,7 +501,10 @@ Choose **View addresses**. **Unidentified destinations** ranks IPs by
 connections across all callers and ports. Select the busiest IP and
 then a port to see the hosts and original service edges. For example,
 three calls to port 80 and two to 443 put that IP at five calls.
-Check each port separately.
+Check each port separately. For a hostname hint, rebuild with
+[`-resolve-dns`](visualization/view-model.md#reverse-dns-labels)
+if you can share peer IPs with the controller's resolver. A reverse
+lookup alone cannot establish who served the connection.
 
 - **Local or link-local**. Check the host under the port. Verify the
   listener in that host's deployment configuration. Check [local
@@ -528,8 +531,8 @@ database, including to history when rebuilt. Two calls now go to
 **payments**, marked **named by rule**. The three on port 80 stay
 under Unknown. All five can still be unresolved. To undo, find the
 ID with `services rules`, run `iormeshctl services unname ID` and
-rebuild. The app view's rule fallback and ranking require a build
-newer than 0.7.0.
+rebuild. The app view's rule fallback and ranking require
+0.8.0 or later.
 
 ### Unknown to app
 

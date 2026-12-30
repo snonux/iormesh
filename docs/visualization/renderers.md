@@ -225,6 +225,7 @@ matches its exact case. Escape closes help.
 | `{` `}` | | source: more lines above, below |
 | `x` | | one level up |
 | `z` `Z` | | open or close what the cursor is on, all |
+| `D` | | switch between DNS names and IPs on a mesh built with `-resolve-dns` |
 | `b` | | how the mesh or the list is grouped |
 | `r` | | show or fold routed edges in the app mesh |
 | `[` `]` `}` `{` `a` | | conversations: earlier, later, closer, wider, all times |
@@ -349,6 +350,7 @@ The keys are vi's (decision #84), with the usual ones beside them:
 | `c` | | the code behind the process or the sequence step (`⏎` on a process too) |
 | `e` `E` `i` | | on the code screen: open the function in `$EDITOR` at its line, at its start; show or hide the language's own code |
 | `a` | | what can be done: with the selected row first, then every command |
+| `D` | | switch between DNS names and IPs in services and edges |
 | `r` | | collect and rebuild the mesh; on the hosts screen, ask the hosts again |
 | `:COMMAND` | | any `iormeshctl` command as the shell takes it; `tab` completes its name |
 | `e` `w` `x` | | on the output screen: change and run again, save the output, stop it |

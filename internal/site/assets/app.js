@@ -19,6 +19,17 @@
   // go in slices (bigList, slowList), and leave them alone where the
   // head's fields and counts (n_steps, n_entries, …) will do.
   const M = store.model;
+  // DNS names are presentation hints. Every key, filter and route can
+  // still use the recorded address, even for peers sharing a name.
+  const dnsNames = new Map(Object.entries(M.dns_names || {}));
+  const dnsLabels = new Map(Object.entries(M.dns_labels || {}));
+  let numeric = false;
+  function peerLabel(name) { return numeric ? name : dnsLabels.get(name) || name; }
+  function peerDetail(name) { return peerLabel(name) === name ? name : peerLabel(name) + ' (' + name + ')'; }
+  function edgeLabel(e) { return peerLabel(e.from) + ' → ' + peerLabel(e.to); }
+  function dnsButton() {
+    return button(numeric ? 'Show DNS names' : 'Show IPs', function () { numeric = !numeric; render(); }, 'D');
+  }
   const filter = { host: '', text: '', from: '', to: '' };
   const fields = {};         // the filter's inputs
   let litNow = new Map();    // what the filter says of the mesh's names (lit)
@@ -181,7 +192,7 @@
   function serviceShown(s) {
     if (filter.host && hostsOfService(s.name).indexOf(filter.host) < 0 &&
       !arr(s.endpoints).some(endpointOn)) { return false; }
-    return hit([s.name].concat(arr(s.endpoints), arr(s.top_paths).map(function (p) { return p.method + ' ' + p.path; })));
+    return hit([s.name].concat(arr(s.endpoints), arr(s.endpoints).map(peerLabel), arr(s.top_paths).map(function (p) { return p.method + ' ' + p.path; })));
   }
 
   // endpointOn says whether endpoint label e — host:port, ip:port or
@@ -546,7 +557,10 @@
   const apps = appGraph(M);
   function byApp() { return ['app', 'address'].includes(groupedBy()); }
   function appView() { return groupedBy() === 'address' ? apps.addresses : apps.programs; }
-  function appLabel(id) { return apps.nodes.get(id).label; }
+  function appLabel(id) {
+    const n = apps.nodes.get(id);
+    return n.external && !numeric ? dnsNames.get(n.label) || n.label : n.label;
+  }
   function pairLabel(e) { return appLabel(e.from) + ' → ' + appLabel(e.to); }
   function connections(n) { return n + (n === 1 ? ' connection' : ' connections'); }
   function portLabel(n) { return n ? 'TCP ' + n : 'port unknown'; }
@@ -555,7 +569,7 @@
     const current = appView(), want = new Set(selNames(sel));
     const matches = function (n) {
       for (const s of n.services) { if (lit(s)) { return true; } }
-      return !filter.host && hit([n.label]);
+      return !filter.host && hit([n.label, appLabel(n.name)]);
     };
     for (const n of current.names) { n.match = matches(n); }
     const bs = layout.boxes(inScope(current.names), function () { return ''; }, mesh.open, mesh.limit, function (b) {
@@ -579,7 +593,7 @@
     const n = apps.nodes.get(b.name);
     const cls = 'node ' + (n.incoming ? 'svc' : 'client') + (b.match ? '' : ' dim');
     const note = num(n.incoming) + ' in · ' + num(n.outgoing) + ' out';
-    return box(p, 200, cls, n.label, note, selected, boxRoute(b), enterDetail);
+    return box(p, 200, cls, appLabel(n.name), note, selected, boxRoute(b), enterDetail);
   }
 
   function appList(d, title, edges) {
@@ -596,7 +610,8 @@
     const line = parts[1] === 'pair' && apps.lines.get(parts[2]);
     if (!node && !line) { return add(d, el('p', 'empty', 'no such app or line')); }
     const es = node ? appView().edges.filter(function (e) { return e.to === node.name; }) : [line];
-    const title = node ? node.label : pairLabel(line);
+    const title = node ? appLabel(node.name) : pairLabel(line);
+    if (node && title !== node.label) { add(d, el('p', 'muted', 'Reverse DNS for ' + node.label)); }
     if (node ? node.unknown : line.from === 'unknown' || line.to === 'unknown') {
       add(d, [el('h2', '', title), link(['mesh', 'addresses'], 'View addresses')]);
       if (node) {
@@ -667,12 +682,12 @@
     add(d, longList(hosts.length, function (i) {
       const r = hosts[i], host = hostNames.get(r.host) || r.host;
       const edges = Array.from(r.edges);
-      return [el('b', '', (host ? host + ' · ' : '') + (r.address.split('@')[0] || 'address unknown')),
+      return [el('b', '', (host ? host + ' · ' : '') + (peerDetail(r.address.split('@')[0]) || 'address unknown')),
         el('div', 'counts', connections(r.conns) + ' · ' + r.unresolved + ' unresolved'),
         el('div', 'warn', Array.from(r.reasons).join(' · ')),
         longList(edges.length, function (k) {
           const e = arr(M.edges)[edges[k]], si = serviceIndex(e.to);
-          return [link(['mesh', 'edge', edges[k]], e.from + ' → ' + e.to), si < 0 ? null : ' · ',
+          return [link(['mesh', 'edge', edges[k]], edgeLabel(e)), si < 0 ? null : ' · ',
             si < 0 ? null : link(['svc', si], 'service & processes')];
         })];
     }));
@@ -711,7 +726,7 @@
     if (!w || b.kind !== 'svc') { return; }
     const open = w.open.has(b.name);
     if (!open && !w.scope.more.has(b.name)) { return; }
-    const label = (open ? 'Collapse ' : 'Expand ') + (byApp() ? appLabel(b.name) : b.name);
+    const label = (open ? 'Collapse ' : 'Expand ') + (byApp() ? appLabel(b.name) : peerLabel(b.name));
     const turn = svg('g', { role: 'button', tabindex: 0, 'aria-expanded': open, 'aria-label': label }, 'branch');
     const t = svg('title', {}); t.textContent = clean(label) + ' (z)';
     add(turn, [svg('circle', { cx: p.x + 184, cy: p.y + 18, r: 12 }),
@@ -867,6 +882,7 @@
     direct.disabled = !walk && !roots.length;
     direct.title = walk ? 'Return to the whole mesh' : 'Select a node or a line, then show its direct connections';
     const tools = [direct];
+    if (dnsNames.size) { tools.push(dnsButton()); }
     if (!walk) { tools.push(button('group by: ' + groupedBy(), nextGrouping, 'b')); }
     if (walk && roots.length === 1 && (walk.open.has(roots[0]) || walk.scope.more.has(roots[0]))) {
       tools.push(button(walk.open.has(roots[0]) ? 'Collapse' : 'Expand', function () { branch(roots[0]); }, 'z'));
@@ -897,7 +913,7 @@
         small: small, label: small && lay.links.length <= 12, dim: !lineShown(l), sel: linkSelected(l, sel),
         near: about && (l.from === about || l.to === about),
         title: current ? pairLabel(e) + ' · ' + connections(e.conns) + ' · ' + e.unresolved + ' unresolved'
-          : one ? e.from + ' → ' + e.to + ' · ' + connections(e.conns) + ' (' + e.state + ')' : l.edges.length + ' edges, ' + l.conns + ' connections',
+          : one ? edgeLabel(e) + ' · ' + connections(e.conns) + ' (' + e.state + ')' : l.edges.length + ' edges, ' + l.conns + ' connections',
         to: linkRoute(l) }));
     });
     g.appendChild(wires);
@@ -1106,7 +1122,7 @@
     let cls = 'node ' + b.kind + (b.kind === 'svc' && !(s && arr(s.endpoints).length > 0) ? ' client' : '');
     if (!b.match) { cls += ' dim'; }
     const n = b.members.length;
-    let title = b.name, note = s ? num(s.requests) + ' req · ' + num(s.conns) + ' conns' : '';
+    let title = peerLabel(b.name), note = s ? num(s.requests) + ' req · ' + num(s.conns) + ' conns' : '';
     if (b.kind === 'group') { title = '▸ ' + b.name; note = n + ' services · ' + num(b.weight) + ' conns'; }
     if (b.kind === 'rest') { title = '+ ' + b.boxes + ' quieter boxes'; note = n + (byApp() ? ' nodes · ' : ' services · ') + num(b.weight) + ' conns'; }
     if (b.kind !== 'svc' && b.match < n) { note = b.match + ' of ' + n + ' match the filter'; }
@@ -1189,7 +1205,7 @@
     button(mesh.open.has(g) ? 'close the group' : 'open the group', function () { toggleGroup(g); }, 'z')]);
     add(d, [el('h3', '', 'services, the busiest first'), longList(ms.length, function (k) {
       const i = serviceIndex(ms[k].name);
-      return [i >= 0 ? link(['mesh', 'svc', i], ms[k].name) : ms[k].name, ' ' + num(ms[k].weight) + ' conns'];
+      return [i >= 0 ? link(['mesh', 'svc', i], peerLabel(ms[k].name)) : ms[k].name, ' ' + num(ms[k].weight) + ' conns'];
     })]);
     add(d, [el('h3', '', 'edges out of and into the group'), edgeList(function (e) { return isIn.has(e.from) !== isIn.has(e.to); })]);
   }
@@ -1202,7 +1218,7 @@
     add(d, [el('h3', '', byApp() ? 'nodes' : 'services'), longList(r.members.length, function (k) {
       if (byApp()) { return link(['mesh', 'app', r.members[k]], appLabel(r.members[k])); }
       const i = serviceIndex(r.members[k]);
-      return i >= 0 ? link(['mesh', 'svc', i], r.members[k]) : r.members[k];
+      return i >= 0 ? link(['mesh', 'svc', i], peerLabel(r.members[k])) : r.members[k];
     })]);
   }
 
@@ -1249,7 +1265,7 @@
     if (!s) { return add(view, el('p', 'empty', 'no such service')); }
     if (around.i !== i) { around = { i: i, n: AROUND }; }
     const nb = neighbours(i), ps = procsOf(s.name), W = 280, X = 340;
-    add(view, [el('h2', '', s.name + ' — ' + nb.ins.length + ' in, ' + nb.outs.length + ' out, ' + ps.length + ' processes'),
+    add(view, [el('h2', '', peerLabel(s.name) + ' — ' + nb.ins.length + ' in, ' + nb.outs.length + ' out, ' + ps.length + ' processes'),
       el('p', 'muted', 'left: who calls it · right: whom it calls · click a box, click it again to go into it')]);
     const rows = Math.max(1, Math.min(nb.ins.length, around.n + 1), Math.min(nb.outs.length, around.n + 1));
     const inner = 50 + Math.min(ps.length, INSIDE + 1) * 44, h = Math.max(rows * 60, inner);
@@ -1257,7 +1273,7 @@
       const e = kind === 'edge' && arr(M.edges)[k];
       if (e) { startWalk([e.from, e.to], ['edge', k]); } else { startWalk([s.name], ['svc', i]); }
     }, 'c');
-    const g = canvas(view, 2 * X + W - 80, h, 'svc/' + i, { tools: [direct] });
+    const g = canvas(view, 2 * X + W - 80, h, 'svc/' + i, { tools: dnsNames.size ? [direct, dnsButton()] : [direct] });
     const mid = { x: X - 40, y: (h - inner) / 2, w: W };
     // The lines meet the frame at the height of its title.
     const port = { x: mid.x, y: mid.y, w: W };
@@ -1270,8 +1286,8 @@
         const e = arr(M.edges)[es[r]], at = { x: x, y: y0 + r * 60 }, name = e[end], j = serviceIndex(name);
         const chosen = kind === 'edge' && k === es[r], to = ['svc', i, 'edge', es[r]];
         wires.appendChild(meshEdge({ a: end === 'from' ? at : port, b: end === 'from' ? port : at, state: e.state, conns: e.conns, peak: peak,
-          dim: !lit(name), sel: chosen, title: e.from + ' → ' + e.to + ' · ' + connections(e.conns) + ' (' + e.state + ')', to: to }));
-        const peer = box(at, 200, 'node svc' + (j < 0 ? ' client' : '') + (lit(name) ? '' : ' dim'), name,
+          dim: !lit(name), sel: chosen, title: edgeLabel(e) + ' · ' + connections(e.conns) + ' (' + e.state + ')', to: to }));
+        const peer = box(at, 200, 'node svc' + (j < 0 ? ' client' : '') + (lit(name) ? '' : ' dim'), peerLabel(name),
           num(e.conns) + ' conns · ' + e.state, chosen, to, function () { if (j >= 0) { location.hash = route(['svc', j]); } });
         g.appendChild(peer);
         if (!still() && fresh) { glide(peer, end === 'from' ? 60 : -60, 0, true); }
@@ -1283,7 +1299,7 @@
     };
     side(nb.ins, 0, 'from'); side(nb.outs, 2 * X + W - 280, 'to');
     g.appendChild(svg('rect', { x: mid.x, y: mid.y, width: W, height: inner, rx: 10 }, 'frame'));
-    g.appendChild(stext(mid.x + 12, mid.y + 18, short(s.name, 36)));
+    g.appendChild(stext(mid.x + 12, mid.y + 18, short(peerLabel(s.name), 36)));
     g.appendChild(stext(mid.x + 12, mid.y + 34, num(s.requests) + ' req · ' + num(s.conns) + ' conns' + (s.tls ? ' · ' + s.tls : ''), 'start', 'label'));
     ps.slice(0, INSIDE).forEach(function (pi, r) {
       const p = arr(M.processes)[pi];
@@ -1320,10 +1336,10 @@
   function serviceDetail(d, i) {
     const s = arr(M.services)[i];
     if (!s) { return add(d, el('p', 'empty', 'no such service')); }
-    add(d, [el('h2', '', s.name), kv([['named', s.named ? 'yes (naming rule)' : s.by_project ? 'after its project' : 'no'], ['TLS', s.tls || 'unknown'],
+    add(d, [el('h2', '', peerLabel(s.name)), kv([['named', s.named ? 'yes (naming rule)' : s.by_project ? 'after its project' : 'no'], ['TLS', s.tls || 'unknown'],
       ['connections', String(s.conns)], ['unresolved', String(s.unresolved)], ['requests', String(s.requests)],
       ['hosts', hostsOfService(s.name).join(', ')]])]);
-    add(d, [el('h3', '', 'endpoints'), list(arr(s.endpoints).map(function (e) { return e; }))]);
+    add(d, [el('h3', '', 'endpoints'), list(arr(s.endpoints).map(peerDetail))]);
     add(d, [el('h3', '', 'top paths'), table(['method', 'path', 'count'], arr(s.top_paths).map(function (p) {
       return { cells: [p.method, p.path, String(p.count)] };
     })), more(s.more_paths, 'paths')]);
@@ -1335,7 +1351,7 @@
   // edgeItem is the entry of edge i in a list.
   function edgeItem(i) {
     const e = arr(M.edges)[i];
-    return [link(['mesh', 'edge', i], e.from + ' → ' + e.to), ' ', stateTag(e.state)];
+    return [link(['mesh', 'edge', i], edgeLabel(e)), ' ', stateTag(e.state)];
   }
 
   // edgeList links each matching edge; following one walks the
@@ -1351,10 +1367,10 @@
     const e = arr(M.edges)[i];
     if (!e) { return add(d, el('p', 'empty', 'no such edge')); }
     const fi = serviceIndex(e.from), ti = serviceIndex(e.to);
-    add(d, [el('h2', '', e.from + ' → ' + e.to), kv([['state', stateTag(e.state)], ['connections', String(e.conns)],
+    add(d, [el('h2', '', edgeLabel(e)), kv([['state', stateTag(e.state)], ['connections', String(e.conns)],
       ['unresolved', String(e.unresolved)], ['first', e.first], ['last', e.last]])]);
-    add(d, el('p', '', ['follow: ', fi >= 0 ? link(['mesh', 'svc', fi], 'client ' + e.from) : 'client ' + e.from,
-      ' → ', ti >= 0 ? link(['mesh', 'svc', ti], 'server ' + e.to) : 'server ' + e.to]));
+    add(d, el('p', '', ['follow: ', fi >= 0 ? link(['mesh', 'svc', fi], 'client ' + peerDetail(e.from)) : 'client ' + peerDetail(e.from),
+      ' → ', ti >= 0 ? link(['mesh', 'svc', ti], 'server ' + peerDetail(e.to)) : 'server ' + peerDetail(e.to)]));
     if (e.state !== 'fused') {
       add(d, el('p', 'warn', e.unresolved + ' of ' + e.conns + ' connections are unresolved: ' + (e.why || 'the far end was not traced (iormeshctl expand)')));
     }
@@ -1775,8 +1791,8 @@
 
   function socketRow(s) {
     const si = serviceIndex(s.service);
-    return { cells: [s.id, s.fd >= 0 ? String(s.fd) : '-', s.role, (s.local || '-') + ' → ' + (s.remote || '-'),
-      si >= 0 ? link(['mesh', 'svc', si], s.service) : (s.service || '-'),
+    return { cells: [s.id, s.fd >= 0 ? String(s.fd) : '-', s.role, peerDetail(s.local || '-') + ' → ' + peerDetail(s.remote || '-'),
+      si >= 0 ? link(['mesh', 'svc', si], peerLabel(s.service)) : peerLabel(s.service || '-'),
       s.peer_state === 'traced' ? arr(s.peers).join(', ') : 'untraced', String(s.sent_bytes), String(s.recv_bytes),
       String(s.requests)] };
   }
@@ -2538,13 +2554,13 @@
     const tab = { conv: 'convs', thread: 'threads', proc: 'procs', svc: 'mesh', source: 'code' }[parts[0]] || parts[0];
     const t = tabs.find(function (x) { return x[0] === tab; });
     out.push([[tab], t ? t[1] : 'Mesh']);
-    const svcName = function (i) { const s = arr(M.services)[i]; return s ? s.name : '?'; };
-    const edgeName = function (i) { const e = arr(M.edges)[i]; return e ? e.from + ' → ' + e.to : '?'; };
+    const svcName = function (i) { const s = arr(M.services)[i]; return s ? peerLabel(s.name) : '?'; };
+    const edgeName = function (i) { const e = arr(M.edges)[i]; return e ? edgeLabel(e) : '?'; };
     if (parts[0] === 'mesh' && parts[1]) {
       const k = Number(parts[2]);
       if (parts[1] === 'app' || parts[1] === 'pair') {
         const node = apps.nodes.get(parts[2]), line = apps.lines.get(parts[2]);
-        out.push([parts.slice(0, 3), (parts[1] === 'app' ? node && node.label : line && pairLabel(line)) || '?']);
+        out.push([parts.slice(0, 3), (parts[1] === 'app' ? node && appLabel(node.name) : line && pairLabel(line)) || '?']);
         if (parts[3] === 'port') { out.push([parts, portLabel(Number(parts[4]))]); }
         return out;
       }
@@ -2717,6 +2733,7 @@
       [['d'], 'show or hide the details pane'], [['m'], 'toggle full screen, escape restores the layout']]],
     ['Mesh', [[['c'], 'direct connections for the selected node or pair, then return to the whole mesh'],
       [['z'], 'expand or collapse a branch at the selected node'], [['b'], 'group by app, address, name, host, or not at all'],
+      [['D'], 'switch between DNS names and IP addresses (build -resolve-dns)'],
       [['r'], 'show or fold routed edges in the app mesh']]],
     ['Move', [[['j', 'k'], 'next, previous: service, edge, step or row'], [['g', 'G'], 'first, last'],
       [['ctrl+d', 'ctrl+u'], PAGE + ' down, up (in the details: scroll)'],
@@ -3285,7 +3302,7 @@
         add(d, [el('h2', '', 'Unidentified destinations'), el('p', 'muted', 'All callers and ports combined'),
           longList(apps.peers.length, function (i) {
             const n = apps.peers[i];
-            return [link(['mesh', 'app', n.name], n.label), ' · ' + connections(n.incoming)];
+            return [link(['mesh', 'app', n.name], appLabel(n.name)), appLabel(n.name) === n.label ? '' : ' (' + n.label + ')', ' · ' + connections(n.incoming)];
           })]);
       }
       appList(d, groupedBy() === 'address' ? 'Connections by address' : 'Connections by app', appView().edges);
@@ -3488,6 +3505,12 @@
     const press = function (key) { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true, cancelable: true })); };
     goTo(['mesh']);
     const view = document.getElementById('view'), detail = document.getElementById('detail');
+    if (dnsNames.size) {
+      press('D');
+      if (!numeric) { failed.push('D did not restore IP addresses'); }
+      press('D');
+      if (numeric) { failed.push('D did not restore DNS names'); }
+    }
     press('F'); press('m');
     if (!panes.saved || !detail.hidden || view.hidden) { failed.push('full screen did not maximize the mesh'); }
     press('Escape');

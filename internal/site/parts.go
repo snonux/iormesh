@@ -36,6 +36,7 @@ type part struct {
 // the model's own, their items without the insides.
 type head struct {
 	viewmodel.Model
+	DNSLabels     map[string]string   `json:"dns_labels,omitempty"`
 	Applications  []viewmodel.AppEdge `json:"applications,omitempty"`
 	Conversations []headConversation  `json:"conversations"`
 	Threads       []headThread        `json:"threads"`
@@ -119,7 +120,7 @@ type sourceInside struct {
 
 // split is m as the head and the parts.
 func split(m viewmodel.Model) (head, []*part) {
-	h := head{Model: m, Conversations: []headConversation{}, Threads: []headThread{},
+	h := head{Model: m, DNSLabels: m.DNSLabels(), Conversations: []headConversation{}, Threads: []headThread{},
 		Processes: []headProcess{}, Parts: map[string][]int{}}
 	if len(m.AppEdges) == 0 {
 		h.Applications = m.Applications()
