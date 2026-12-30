@@ -10,7 +10,15 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
 ### Added
+
+- The local mesh opens on apps. Select a line for connection counts
+  by TCP port or an app for its callers on each port. Follow a port
+  to the hosts, addresses and original service details. One Unknown
+  node collects untraced callers and destinations until you switch
+  to the address view (decision #93).
 
 - `iormeshctl tui` is the control center: every `iormeshctl` command
   can be run from it. `a` lists what can be done, first with the
