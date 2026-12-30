@@ -10,6 +10,8 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-30
+
 ### Added
 
 - `build -resolve-dns` and `refresh -resolve-dns` add reverse DNS names
