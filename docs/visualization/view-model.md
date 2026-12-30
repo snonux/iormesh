@@ -109,6 +109,13 @@ The site combines missing clients and unowned destinations into one
 **Unknown** node in the app view. Switching to addresses separates
 untraced callers and shows each unowned IP once across all its ports.
 
+A target with `by_rule: true` has only a configured name for its
+remote destination (#94). This fallback uses the service rule that
+matched the endpoint. It leaves the original counts and reason intact.
+It cannot settle conflicting observations or identify a host-scoped
+address or a missing client. See [Too many calls involving
+Unknown](../troubleshooting.md#too-many-calls-involving-unknown).
+
 Older builds keep their original site. Rebuild to get the full breakdown.
 When rendering an old model again, a served label can identify an app,
 but a port or address that cannot be recovered is shown as unknown.

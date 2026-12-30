@@ -7,6 +7,10 @@ them and deploys a tracer bound to the process listening on the
 observed port. The tracers never do this themselves: every hop is
 your SSH key, from the laptop.
 
+If you start from **Unknown** in the app view, first [check
+trace coverage](../troubleshooting.md#too-many-calls-involving-unknown).
+Only some missing names call for another deployment.
+
 ## Write the allowlist
 
 The allowlist lives in the registry, beside the hosts. Without an

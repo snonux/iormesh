@@ -33,7 +33,7 @@ works through the guide with you.
 | 7 | [Read the mesh](07-read-the-mesh.md) | `show` and its views, the local site, the TUI, on a real trace |
 | 8 | [Java code flow and query](08-java-query.md) | The Java agent, stacks on every step, `query` and refs |
 | 9 | [Tracing for days](09-tracing-for-days.md) | `ensure` from a timer, windowed builds, `prune`, `rm` |
-| 10 | [Grow the mesh](10-expand.md) | `expand`: follow unresolved edges to untraced peers |
+| 10 | [Grow the mesh](10-expand.md) | Investigate Unknown and use `expand` to follow unresolved edges |
 | 11 | [Kubernetes](11-kubernetes.md) | Pods as hosts, debug or sidecar, the path through the runbook |
 | 12 | [When things go wrong](12-troubleshooting.md) | Reading errors, where the logs are, the lookup table |
 | 13 | [For agents working with a human](13-agents.md) | Who does what, checkpoints, safe commands, trace data stays local |

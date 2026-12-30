@@ -39,6 +39,7 @@ Each part is its own file; open only the one you need.
 - [The local site on a large run](decided/site-scale.md) — #90 the
   site draws a bounded part of a run, and its conversations are a
   sample of the whole run. #93 shows apps first, then TCP ports.
+  #94 lets a rule identify an untraced remote destination.
 - [Code in languages other than Java](decided/code-stacks.md) — #91
   native stacks show the code of Go, Rust, C, C++, Python, Ruby and
   Bash programs.

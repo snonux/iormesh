@@ -499,7 +499,8 @@
     add(d, [el('h2', '', title), longList(edges.length, function (i) {
       const e = edges[i];
       return [link(['mesh', 'pair', e.id], pairLabel(e)), el('div', 'counts', [
-        connections(e.conns) + ' · ', el('span', e.unresolved ? 'warn' : 'muted', e.unresolved + ' unresolved')])];
+        connections(e.conns) + ' · ', el('span', e.unresolved ? 'warn' : 'muted', e.unresolved + ' unresolved'),
+        e.byRule ? ' · ' + e.byRule + ' named by rule' : ''])];
     })]);
   }
 
@@ -512,6 +513,12 @@
     if (node ? node.unknown : line.from === 'unknown' || line.to === 'unknown') {
       add(d, [el('h2', '', title), link(['mesh', 'addresses'], 'View addresses')]);
       if (node) {
+        if (node.incoming) {
+          add(d, el('p', '', 'For calls to Unknown, check the busiest destinations in the address view. Run iormeshctl expand to list possible peers.'));
+        }
+        if (node.outgoing) {
+          add(d, el('p', '', 'For calls from Unknown, check client sessions and build both projects together. Naming a server cannot identify a caller.'));
+        }
         appList(d, 'Calls in', es);
         return appList(d, 'Calls out', appView().edges.filter(function (e) { return e.from === node.name; }));
       }
@@ -566,6 +573,7 @@
       if (!rows.has(key)) { rows.set(key, { host: t.host, address: t.address, conns: 0, unresolved: 0, edges: new Set(), reasons: new Set() }); }
       const r = rows.get(key);
       r.conns += t.conns; r.unresolved += t.unresolved; r.edges.add(t.edge);
+      if (t.by_rule) { r.reasons.add('destination named by rule'); }
       if (t.why) { r.reasons.add(t.why); }
     }
     const hosts = Array.from(rows.values()).sort(function (a, b) { return b.conns - a.conns; });
@@ -3034,7 +3042,17 @@
     if (kind === 'edge') { edgeDetail(d, i); return; }
     if (kind === 'route') { routeDetail(d, i); return; }
     if (kind === 'flag') { flagDetail(d, i); return; }
-    if (byApp() && kind !== 'routes') { appList(d, groupedBy() === 'address' ? 'Connections by address' : 'Connections by app', appView().edges); return; }
+    if (byApp() && kind !== 'routes') {
+      if (groupedBy() === 'address' && apps.peers.length) {
+        add(d, [el('h2', '', 'Unidentified destinations'), el('p', 'muted', 'All callers and ports combined'),
+          longList(apps.peers.length, function (i) {
+            const n = apps.peers[i];
+            return [link(['mesh', 'app', n.name], n.label), ' · ' + connections(n.incoming)];
+          })]);
+      }
+      appList(d, groupedBy() === 'address' ? 'Connections by address' : 'Connections by app', appView().edges);
+      return;
+    }
     if (!byApp()) { add(d, [el('h2', '', 'Edges'), edgeList(function () { return true; })]); }
     if (arr(M.routes).length) { add(d, [el('h2', '', 'Routed edges'), routedList()]); }
     const fs = arr((M.health || {}).route_flags);

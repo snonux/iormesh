@@ -27,7 +27,7 @@ function appGraph(model) {
       const key = a.name + '/' + b.name;
       if (!pairs.has(key)) {
         const line = { id: String(lines.size), from: a.name, to: b.name, expanded: expanded,
-          conns: 0, unresolved: 0, targets: [] };
+          conns: 0, unresolved: 0, byRule: 0, targets: [] };
         pairs.set(key, line);
         lines.set(line.id, line);
       }
@@ -35,6 +35,7 @@ function appGraph(model) {
       line.conns += edge.conns; line.unresolved += edge.unresolved;
       for (const t of edge.targets) {
         b.services.add(model.edges[t.edge].to);
+        if (t.by_rule) { line.byRule += t.conns; }
         line.targets.push(t);
       }
       line.state = !line.unresolved ? 'fused' : line.conns === line.unresolved ? 'unresolved' : 'mixed';
@@ -43,7 +44,10 @@ function appGraph(model) {
       edges: Array.from(pairs.values()).sort(function (a, b) { return b.conns - a.conns; }) };
   }
   const programs = graph(false);
-  return { nodes: nodes, lines: lines, programs: programs, addresses: nodes.has('unknown') ? graph(true) : null };
+  const addresses = nodes.has('unknown') ? graph(true) : null;
+  const peers = addresses ? addresses.names.filter(function (n) { return n.external; }) : [];
+  peers.sort(function (a, b) { return b.incoming - a.incoming || a.label.localeCompare(b.label); });
+  return { nodes: nodes, lines: lines, programs: programs, addresses: addresses, peers: peers };
 }
 
 // Group only the selection. For a node these are all its incoming
@@ -59,6 +63,7 @@ function appPorts(edges) {
       p.conns += t.conns; p.unresolved += t.unresolved;
       p.callers.set(e.from, (p.callers.get(e.from) || 0) + t.conns);
       p.targets.push(t);
+      if (t.by_rule) { p.reasons.add('destination named by rule'); }
       if (t.why) { p.reasons.add(t.why); }
     }
   }

@@ -51,3 +51,31 @@ func TestRecordedApps(t *testing.T) {
 		t.Errorf("recorded model: %+v", got)
 	}
 }
+
+func TestRuleDoesNotOverrideEvidence(t *testing.T) {
+	for _, conflict := range []bool{false, true} {
+		in := Input{Endpoints: []servicedb.Endpoint{
+			{IP: "192.0.2.10", Port: 80},
+			{IP: "192.0.2.10", Port: 80, Hostname: "alias", Service: "configured"},
+		}}
+		add := func(i int, from, host, server string) {
+			e := servicedb.Interaction{From: from, To: in.Endpoints[i].Label(), Conns: 1}
+			in.Interactions = append(in.Interactions, e)
+			in.Destinations = append(in.Destinations, servicedb.Destination{Interaction: e, Endpoint: i, Host: host, Server: server})
+		}
+		add(0, "a", "ha", "first")
+		if conflict {
+			add(0, "b", "hb", "second")
+		}
+		add(1, "z", "", "")
+		edges := New(in).AppEdges
+		last := edges[len(edges)-1]
+		want := "first"
+		if conflict {
+			want = "192.0.2.10"
+		}
+		if last.To != want || last.External != conflict || last.Targets[0].ByRule {
+			t.Errorf("conflict %t: got %+v", conflict, last)
+		}
+	}
+}

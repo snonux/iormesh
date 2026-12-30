@@ -458,6 +458,95 @@ The summary's figures:
   long-lived parent (a traced ancestor in the same namespace
   saves the lookup).
 
+## Too many calls involving Unknown
+
+**Unknown** means a missing app name. **Unresolved** means the two
+ends of a connection could not be matched. A name can help you read
+the map while the connection stays unresolved (decisions #81, #93,
+#94). Track both counts.
+
+### Start with the busiest direction
+
+Select **Unknown**. Its **Calls in** are calls *to* unknown servers.
+Its **Calls out** are calls *from* unknown clients. Start with the
+largest line. To compare builds, use the same projects and time
+range. Record the counts before changing any rules. With `jq` and
+the `model.json` path printed by `build` (0.7.0 or later):
+
+```sh
+jq '[.app_edges[]?] | {
+  total: (map(.conns) | add // 0),
+  unknown: (map(select(.external or .from == "(untraced)") | .conns)
+            | add // 0),
+  unresolved: (map(.unresolved) | add // 0)
+}' /path/to/model.json
+```
+
+Check the same build first. Repeat its `-project` flags and add
+`-windowed` to both `show` commands if you opened a window.
+
+```sh
+iormeshctl show health
+iormeshctl show edges -unresolved
+```
+
+If the reason says a session started late or was down, compare a
+window while both sessions ran. Check lost events and skipped runs
+before assuming a missing peer. For pending connections, collect
+again after a minute. Include both projects in the same build.
+
+### App to Unknown
+
+Choose **View addresses**. **Unidentified destinations** ranks IPs by
+connections across all callers and ports. Select the busiest IP and
+then a port to see the hosts and original service edges. For example,
+three calls to port 80 and two to 443 put that IP at five calls.
+Check each port separately.
+
+- **Local or link-local**. Check the host under the port. Verify the
+  listener in that host's deployment configuration. Check [local
+  following](guide/04-register-bootstrap.md#choosing-the-target) or
+  trace the listener there. A shared loopback rule cannot establish
+  which host's process accepted a call.
+- **Remote service you operate**. Run `iormeshctl expand` for the
+  local plan and skip reasons. It uses the store and may cover more
+  than the window. Verify ownership and scope before following
+  [chapter 10](guide/10-expand.md). A proxy, VIP or NAT address can
+  hide multiple backends. Leave ambiguous peers under Unknown.
+- **Verified external service**. Check the endpoint against the
+  service owner's configuration. If only the name is missing, use a
+  narrow rule. For example, after verifying the HTTPS endpoint:
+
+```sh
+iormeshctl services rules
+iormeshctl services name -port 443 '192.0.2.1' payments
+iormeshctl build
+```
+
+Use the original database and build flags. A rule applies across the
+database, including to history when rebuilt. Two calls now go to
+**payments**, marked **named by rule**. The three on port 80 stay
+under Unknown. All five can still be unresolved. To undo, find the
+ID with `services rules`, run `iormeshctl services unname ID` and
+rebuild. The app view's rule fallback and ranking require a build
+newer than 0.7.0.
+
+### Unknown to app
+
+Select the receiving app and its busiest port with an Unknown caller.
+Check the client deployments expected to use it and their session
+times. A server observation alone cannot identify the client process.
+Trace the known client alongside the server. An `inbound` skip in
+`expand` is expected. Leave outside clients anonymous.
+
+After changing coverage, let fresh traffic flow, collect and build
+again. Compare similarly busy
+[windows](guide/09-tracing-for-days.md#build-a-window) with both
+ends running. Check the unknown and unresolved shares of total
+connections. For persistent gaps, see [Unresolved
+edges](#unresolved-edges-and-missing-clock-bounds). Historical
+one-sided calls may remain.
+
 ## Unresolved edges and missing clock bounds
 
 | Where | What you see and what to do |

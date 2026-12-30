@@ -36,7 +36,7 @@ then open only the part you need.
     #81, #82, #83, #84, #87, #88, #89.
   - [Sampling](decisions/decided/sampling.md) — #86.
   - [The local site on a large
-    run](decisions/decided/site-scale.md) — #90 and #93.
+    run](decisions/decided/site-scale.md) — #90, #93 and #94.
   - [Code in languages other than
     Java](decisions/decided/code-stacks.md) — #91.
   - [Browsing the called code](decisions/decided/code-browser.md) — #92.
@@ -80,7 +80,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #94.
+next free number is #95.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -265,3 +265,5 @@ next free number is #94.
   copy](decisions/decided/code-browser.md) — decided
 - **#93** [The local mesh opens on apps and unfolds by TCP
   port](decisions/decided/site-scale.md) — decided
+- **#94** [A naming rule can label an untraced remote destination
+  in the app view](decisions/decided/site-scale.md) — decided

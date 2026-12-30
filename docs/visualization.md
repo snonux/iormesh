@@ -41,7 +41,9 @@ then open only the part you need.
 - [One view model, three renderers](visualization/view-model.md) — the shared
   view model and its [app edges](visualization/view-model.md#app-edges).
 - [The local site, the terminal UI and plain text](visualization/renderers.md)
-  — the three renderers and how to follow apps down to ports and hosts.
+  — the three renderers, how to follow apps down to ports and hosts,
+  and how to investigate
+  [Unknown](troubleshooting.md#too-many-calls-involving-unknown).
   - [The local site](visualization/renderers.md#the-local-site)
   - [Going in and out](visualization/renderers.md#going-in-and-out)
   - [Large runs](visualization/renderers.md#large-runs)

@@ -74,7 +74,10 @@ Screens:
    of the far end. The Health link sits beside the counts of lost
    events and skipped probe runs. **Unknown** collects all untraced
    callers and unowned destinations. Use **View addresses** there to
-   separate them. Press `r` for the separate route map edges.
+   separate them. The address view ranks unidentified destinations
+   by connections across callers and ports. A line says how many
+   connections have only a rule for the destination name (#94).
+   Press `r` for the separate route map edges.
 2. **Detail panel** — an app lists the TCP ports it serves and their
    callers. A line lists the destination ports for that pair. Each
    port shows matched and unresolved counts and opens on hosts and

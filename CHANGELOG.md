@@ -10,6 +10,14 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ## [Unreleased]
 
+### Added
+
+- The address view ranks unidentified destinations by connections.
+  Verified remote peers can be named with existing service rules.
+  The mesh marks rule-only names and keeps unresolved counts (#94).
+  See [Too many calls involving
+  Unknown](docs/troubleshooting.md#too-many-calls-involving-unknown).
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

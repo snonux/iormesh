@@ -55,3 +55,18 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
     terminal UI and plain text keep #80's endpoint labels. The service
     database and stored builds need no migration. A summary lacking a
     breakdown cannot be apportioned by guessing.
+
+- **#94 A naming rule can label an untraced remote destination in
+  the app view.** Extends #93. An operator may know which managed
+  service an address reaches and have no way to trace it. Use the
+  existing service rule for such a destination. Mark the connections
+  named this way and keep their unresolved counts and reasons (#81).
+  A label supplies no evidence that the two ends were matched.
+  - A traced owner takes precedence. Leave conflicting observations
+    alone. A rule has no host ID, so it cannot identify an unowned
+    loopback or link-local address on one particular host. Naming
+    a listener cannot identify its clients either.
+  - Rank unowned addresses by connections across callers and ports
+    only in the address view. Keep the app view folded. The page
+    can explain what to check, but never probes, deploys or writes
+    a rule. No DNS or port guess identifies a program.

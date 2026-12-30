@@ -22,7 +22,8 @@ type AppEdge struct {
 
 // AppTarget keeps the share of a service edge (index into Model.Edges)
 // that reached one port and host. Host is the server's trace host ID,
-// or the scope of a local address. Port zero means unknown.
+// or the scope of a local address. Port zero means unknown. ByRule
+// marks an untraced destination identified only by a naming rule.
 type AppTarget struct {
 	Edge       int    `json:"edge"`
 	Port       uint16 `json:"port"`
@@ -31,6 +32,7 @@ type AppTarget struct {
 	Conns      int64  `json:"conns"`
 	Unresolved int64  `json:"unresolved"`
 	Why        string `json:"why,omitempty"`
+	ByRule     bool   `json:"by_rule,omitempty"`
 }
 
 type appPair struct {
@@ -97,13 +99,20 @@ func appEdges(in Input, why whys) []AppEdge {
 	for _, d := range in.Destinations {
 		ep := in.Endpoints[d.Endpoint]
 		addr := addresses[d.Endpoint]
-		owner := cmp.Or(d.Server, owned[addr])
+		observed, seen := owned[addr]
+		owner := cmp.Or(d.Server, observed)
+		// A rule cannot tell one host's loopback from another's,
+		// or settle conflicting observations of the same address.
+		byRule := owner == "" && !seen && ep.Host == "" && ep.Service != ""
+		if byRule {
+			owner = ep.Service
+		}
 		if owner == "" && ep.Host != "" {
 			if ip, err := netip.ParseAddr(ep.IP); err == nil && ip.Unmap().IsLoopback() {
 				owner = local[hostPort(ep.Host, ep.Port)]
 			}
 		}
-		g.add(d.From, owner, ep.IP, AppTarget{Edge: idx[[2]string{d.From, d.To}], Port: ep.Port,
+		g.add(d.From, owner, ep.IP, AppTarget{Edge: idx[[2]string{d.From, d.To}], Port: ep.Port, ByRule: byRule,
 			Host: cmp.Or(d.Host, ep.Host), Address: addr, Conns: d.Conns, Unresolved: d.Unresolved, Why: why.of(d.Interaction)})
 	}
 	return g.sorted()

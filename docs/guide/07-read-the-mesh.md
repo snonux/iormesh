@@ -280,6 +280,8 @@ the raw event.
 destinations with no known owner. Select it for totals in each
 direction. Choose **View addresses** or press `b` to see the callers
 and one node per remote address. Select a line there for its ports.
+For a large Unknown node, [rank the peers and check trace
+coverage](../troubleshooting.md#too-many-calls-involving-unknown).
 
 Use `j` and `k` to select, `l` to enter the panel or follow a link,
 `x` to go up and `?` for all keys. Keep pressing `b` to cycle through

@@ -14,7 +14,7 @@ import (
 
 // appModel goes through the real database. Both ports behind one
 // service rule must survive, even when the rollup has no processes.
-func appModel(t *testing.T) viewmodel.Model {
+func appModel(t *testing.T, rules ...servicedb.Rule) viewmodel.Model {
 	t.Helper()
 	ctx := t.Context()
 	db, err := servicedb.Open(ctx, filepath.Join(t.TempDir(), "services.db"))
@@ -62,6 +62,11 @@ func appModel(t *testing.T) viewmodel.Model {
 	}
 	for _, port := range []uint16{7001, 7002} {
 		if _, err := db.AddRule(ctx, servicedb.Rule{HostGlob: "10.1.*", Port: port, Service: "store-api"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, r := range rules {
+		if _, err := db.AddRule(ctx, r); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -161,7 +166,7 @@ func TestBrowserApps(t *testing.T) {
 	check(screen(follow(line, "TCP 7001")), "10.1.0.1:7001", "127.0.0.1:7001", "store-api", "service &amp; processes")
 	check(screen(follow(line, "TCP 7002")), "[::1]:7002", "10.1.0.2:7002")
 	unknown := screen("#/mesh/app/unknown")
-	check(unknown, "Calls in", "Calls out", "6 connections", "View addresses")
+	check(unknown, "Calls in", "Calls out", "6 connections", "View addresses", "iormeshctl expand", "check client sessions")
 	bundle := screen(follow(body, "web → Unknown"))
 	check(bundle, "6 connections", "6 unresolved", "no session traces the server")
 	for _, panel := range []string{unknown, bundle} {
@@ -170,7 +175,45 @@ func TestBrowserApps(t *testing.T) {
 		}
 	}
 	peers := screen(follow(unknown, "View addresses"))
-	check(peers, "6 nodes, 8 edges", "192.0.2.1", "192.0.2.2", "untraced callers", "11 unresolved connections")
+	check(peers, "Unidentified destinations", "192.0.2.1</a> · 5 connections", "6 nodes, 8 edges", "192.0.2.1", "192.0.2.2", "untraced callers", "11 unresolved connections")
 	check(screen(follow(peers, "web → 192.0.2.1")), "5 connections", "TCP 80", "TCP 443", "no session traces the server")
 	check(screen("#/mesh/app/1"), "Ports served and callers", "TCP 7001", "TCP 7002", "Unknown", "11 connections")
+}
+
+func TestAppRule(t *testing.T) {
+	m := appModel(t, servicedb.Rule{HostGlob: "192.0.2.1", Port: 443, Service: "payments"},
+		servicedb.Rule{HostGlob: "127.0.0.1", Port: 4318, Service: "collector"})
+	var named, otherPort, local, callers, total int64
+	for _, e := range m.AppEdges {
+		total += e.Unresolved
+		if e.From == servicedb.Untraced {
+			callers += e.Conns
+		}
+		for _, d := range e.Targets {
+			switch {
+			case d.ByRule:
+				if e.To != "payments" || e.External || d.Port != 443 || d.Unresolved != d.Conns || d.Why == "" {
+					t.Errorf("rule changed evidence: %+v", e)
+				}
+				named += d.Conns
+			case e.To == "192.0.2.1" && e.External && d.Port == 80:
+				otherPort += d.Conns
+			case e.To == "127.0.0.1" && e.External && d.Host == "ha":
+				local += d.Conns
+			}
+		}
+	}
+	if named != 2 || otherPort != 3 || local != 1 || callers != 3 || total != 11 {
+		t.Errorf("named %d, other port %d, local %d, unknown clients %d, unresolved %d", named, otherPort, local, callers, total)
+	}
+	t.Run("browser", func(t *testing.T) {
+		dom := browse(t, m, "#/mesh")
+		_, body, _ := strings.Cut(dom, "<main>")
+		body, _, _ = strings.Cut(body, "</main>")
+		for _, want := range []string{"web → payments", "2 named by rule", "11 unresolved connections", "web → Unknown"} {
+			if !strings.Contains(body, want) {
+				t.Errorf("missing %q", want)
+			}
+		}
+	})
 }
