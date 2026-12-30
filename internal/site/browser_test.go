@@ -2,6 +2,9 @@ package site
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -54,6 +57,33 @@ func TestBrowserScale(t *testing.T) {
 	}
 }
 
+// TestBrowserLive checks that the live CSP allows the controller poll and
+// that it updates a real page, without accessing a registry or SSH.
+func TestBrowserLive(t *testing.T) {
+	bin := browser(t)
+	page, err := LivePage(sampleModel(hostile), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /private/{$}", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write(page)
+	})
+	mux.HandleFunc("GET /private/state", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"Revision":3,"States":[{"State":"running"},{"Failed":true}]}`)
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	dom := browseURL(t, bin, srv.URL+"/private/#/health")
+	for _, want := range []string{"1 / 2 running · 1 error", `href="3/graph.svg"`, `data-key="H"`} {
+		if !strings.Contains(dom, want) {
+			t.Errorf("live page missing %q", want)
+		}
+	}
+}
+
 // browse loads m's site at the given hash and returns the DOM; any
 // console message fails the test.
 func browse(t *testing.T, m viewmodel.Model, hash string) string {
@@ -63,11 +93,16 @@ func browse(t *testing.T, m viewmodel.Model, hash string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return browseURL(t, bin, "file://"+filepath.Join(dir, IndexName)+hash)
+}
+
+func browseURL(t *testing.T, bin, url string) string {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, "--headless=new", "--disable-gpu", "--disable-extensions", "--no-first-run",
 		"--user-data-dir="+t.TempDir(), "--enable-logging=stderr", "--v=0", "--virtual-time-budget=5000",
-		"--dump-dom", "file://"+filepath.Join(dir, IndexName)+hash)
+		"--dump-dom", url)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

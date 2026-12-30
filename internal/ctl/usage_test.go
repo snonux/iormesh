@@ -11,7 +11,7 @@ import (
 // discover.
 func helpInvocations() [][]string {
 	var out [][]string
-	for _, name := range []string{"add", "rm", "collect", "deploy", "bootstrap", "build", "refresh", "open", "tui",
+	for _, name := range []string{"add", "rm", "collect", "deploy", "bootstrap", "build", "refresh", "open", "live", "tui",
 		"expand", "query", "verify", "sign", "keygen", "status", "list", "ensure", "prune"} {
 		out = append(out, []string{name})
 	}

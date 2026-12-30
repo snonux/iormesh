@@ -1,7 +1,7 @@
 // Adapted from ior internal/buildgate/buildgate_test.go @ b21afc50328c.
 // Changes: kept the module, lint-config, argv and no-nolint gates; dropped
 // the Magefile AST, World, ioworkload-exclusion and planted-defect tests;
-// the fixture also pins the unused linter (task hj4).
+// also pin the unused linter (task hj4) and live controller race checks.
 
 package buildgate
 
@@ -382,6 +382,8 @@ func TestRaceArgvRunsTheChosenSet(t *testing.T) {
 		[]string{"go", "list", "./..."})
 	assertArgvAllowed(t, "TestRace", gatecmd.TestRace([]string{"p/a", "p/b"}),
 		[]string{"go", "test", "-race", "-count=1", "-failfast", "-timeout=15m", "p/a", "p/b"})
+	assertArgvAllowed(t, "TestLiveRace", gatecmd.TestLiveRace(),
+		[]string{"go", "test", "-race", "-count=1", "-failfast", "-timeout=15m", "-run", "^TestLive", "./internal/ctl"})
 	assertArgvAllowed(t, "RaceExcluded", gatecmd.RaceExcluded(),
 		[]string{"git.buetow.org/iormesh/internal/ctl", "git.buetow.org/iormesh/internal/generate"})
 

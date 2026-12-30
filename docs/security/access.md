@@ -93,6 +93,20 @@ Part of [Security & scope](../security.md).
   files — and `latest` is followed only to a folder directly
   beside it ([visualization.md](../visualization.md) "The local
   site").
+- **Treat the live URL as a credential.** While `iormeshctl live` runs,
+  anyone able to reach the controller's loopback port with that URL
+  can read trace and status data, trigger collection and deploy signed
+  tracers to registered hosts in scope. Use a trusted controller and
+  browser. Keep the URL out of shared logs, screenshots and messages.
+  Stop the command to invalidate the URL.
+  The controller binds to `127.0.0.1` on a temporary port, checks the
+  HTTP host and requires same-origin JSON requests with a custom
+  header for actions. Only the live page permits connections to its
+  own origin. Responses forbid caching and framing. The browser
+  cannot supply paths or arbitrary command flags. A deploy requires
+  a registered host and project matching the last check and the
+  current registry. The normal signed deploy checks still apply.
+  See [Live controller](../visualization/renderers.md#live-controller).
 - **The controller's rsync must be 3.4.0 or newer, or a
   patched distribution build** (decisions.md #39). The
   receiving rsync parses what the server sends, and older ones

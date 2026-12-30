@@ -39,6 +39,7 @@ then open only the part you need.
   - [Beyond single-host](testing/golden-and-ci.md#beyond-single-host)
   - [Race detector gate (task
     ij4)](testing/golden-and-ci.md#race-detector-gate-task-ij4)
+    including the live controller
   - [Docs size gate (task
     sm4)](testing/golden-and-ci.md#docs-size-gate-task-sm4)
   - [CI](testing/golden-and-ci.md#ci)
@@ -205,7 +206,7 @@ then open only the part you need.
   - [Command-line help (task
     vh4)](testing/focused-checks.md#command-line-help-task-vh4)
   - [Local site (task nb4)](testing/focused-checks.md#local-site-task-nb4)
-    including app counts, direct connections and browser checks
+    including app counts, direct connections and live browser checks
   - [LLM introspection eval (task
     qb4)](testing/focused-checks.md#llm-introspection-eval-task-qb4)
     - [First runs with real models (task 9k4,

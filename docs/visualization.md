@@ -51,6 +51,8 @@ then open only the part you need.
   - [Going in and out](visualization/renderers.md#going-in-and-out)
   - [Large runs](visualization/renderers.md#large-runs)
     - [Keys of the site](visualization/renderers.md#keys-of-the-site)
+  - [Live controller](visualization/renderers.md#live-controller)
+    for minute updates, tracer status and deployment
   - [The terminal UI](visualization/renderers.md#the-terminal-ui)
   - [Plain text](visualization/renderers.md#plain-text)
 - [Builds and build order](visualization/builds.md) — namespace and windowed

@@ -239,6 +239,11 @@ func lookForms() []tui.Command {
 		{Name: []string{"open"}, Group: groupLook, Title: "Open the mesh in the browser",
 			Help:   "Opens the graphical site of the last build, or prints where it is.",
 			Fields: readFields()},
+		{Name: []string{"live"}, Group: groupLook, Title: "Watch the mesh in the browser",
+			Help: "Check hosts, collect and build every minute. Stop with x on the output screen. Keep the URL private.",
+			Fields: fields(projectsField("Only check and refresh these projects."), dnsField(),
+				tui.Field{Flag: "no-open", Kind: tui.Bool, Label: "Print URL only", Help: "Do not open the browser."},
+				registryField(), storeField(), dbField(), buildsField(), routesField(), distField(), pinnedKeyField())},
 		{Name: []string{"show"}, Group: groupLook, Title: "Print a view as text",
 			Help: "The mesh as plain text or JSON, to read, search or save in a file.",
 			Fields: with(fields(

@@ -18,24 +18,11 @@ import "slices"
 //     2060 s on a busy host on 2026-12-11 (task yw4; its peak memory
 //     was 0.45 GiB then, with the sign and keygen tests that run
 //     scrypt skipped under -race, where they alone took 6.4 GiB). Its
-//     code has no go statement of its own, and no test calls t.Parallel.
-//     Goroutines
-//     come only from the standard library: signal.NotifyContext and
-//     context.AfterFunc in interruptContext (ctl.go), and os/exec
-//     copying a command's output (check.go, open.go), all of it
-//     synchronised there. In its tests, time.AfterFunc cancels a
-//     context (TestCollectInterrupted), and two watchdog helpers start
-//     one each, runBounded (collect_test.go, task bi4) and
-//     runPodBounded (interrupt_test.go, task pi4): each sends the exit
-//     code through a channel, and the test reads the command's output
-//     only after that. The packages it drives (segment, federate, k8s)
-//     are race-checked by their own tests.
+//     live controller runs a listener and jobs concurrently, so run
+//     those tests separately under the detector (decision #99).
 //
-// Every package that starts goroutines itself (acceptance, bpf, cli,
-// stacks) stays in, which is what -race is for. A deny-list rather than a
-// list of included packages, so a new package is race-checked from its
-// first commit; one that turns out slow is added here with its measured
-// cost, and docs/testing.md updated.
+// New packages are race-checked from their first commit. Record the
+// measured cost in docs/testing.md before excluding a slow package.
 func RaceExcluded() []string {
 	return []string{"git.buetow.org/iormesh/internal/ctl", "git.buetow.org/iormesh/internal/generate"}
 }
@@ -71,4 +58,10 @@ func ListPackages() []string {
 // the 90 of TestAll.
 func TestRace(pkgs []string) []string {
 	return append([]string{"go", "test", "-race", "-count=1", "-failfast", "-timeout=15m"}, pkgs...)
+}
+
+// TestLiveRace covers controller concurrency without running its slow
+// subprocess tests under the detector.
+func TestLiveRace() []string {
+	return append(TestRace(nil), "-run", "^TestLive", "./internal/ctl")
 }

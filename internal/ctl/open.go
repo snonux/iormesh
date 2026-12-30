@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"git.buetow.org/iormesh/internal/site"
 )
@@ -75,9 +76,8 @@ func latestSite(e env, f buildFlags) (string, error) {
 	return index, nil
 }
 
-// systemOpener starts the desktop's opener on path (xdg-open on Linux
-// and the BSDs, open on macOS) without waiting for the browser; the
-// path is absolute, so it cannot read as an option.
+// systemOpener starts the desktop's opener on a saved site or a live URL
+// without waiting for the browser. Use absolute paths to avoid options.
 func systemOpener(path string) error {
 	name := "xdg-open"
 	if runtime.GOOS == "darwin" {
@@ -87,11 +87,14 @@ func systemOpener(path string) error {
 	if err != nil {
 		return errNoOpener
 	}
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return err
+	if !strings.HasPrefix(path, "http://127.0.0.1:") {
+		abs, err := filepath.Abs(path)
+		if err != nil {
+			return err
+		}
+		path = abs
 	}
-	cmd := exec.Command(bin, abs)
+	cmd := exec.Command(bin, path)
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("open: %s: %w", name, err)
 	}

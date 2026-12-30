@@ -30,7 +30,7 @@ works through the guide with you.
 | 4 | [Register hosts and bootstrap them](04-register-bootstrap.md) | `add`, `list`, `-pattern` and `-listen-port`, the one-time `bootstrap` |
 | 5 | [Deploy and check status](05-deploy-status.md) | `deploy`, `status`, the session unit on the host |
 | 6 | [Collect and build](06-collect-build.md) | `collect`, `build`, `refresh`, the store, naming services |
-| 7 | [Read the mesh](07-read-the-mesh.md) | `show`, full screen, direct connections and the TUI |
+| 7 | [Read the mesh](07-read-the-mesh.md) | `show`, `live` and the TUI |
 | 8 | [Java code flow and query](08-java-query.md) | The Java agent, stacks on every step, `query` and refs |
 | 9 | [Tracing for days](09-tracing-for-days.md) | `ensure` from a timer, windowed builds, `prune`, `rm` |
 | 10 | [Grow the mesh](10-expand.md) | Investigate Unknown and use `expand` to follow unresolved edges |

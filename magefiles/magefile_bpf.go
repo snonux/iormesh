@@ -2,7 +2,7 @@
 
 // Adapted from ior Magefile.go @ b21afc50328c.
 // Changes: only the build, BPF, generate, test, vet, lint, fmt and clean
-// targets, plus TestRace (task ij4) (no TUI, demo, bench, parquet or docker
+// targets, plus TestRace with live checks (no TUI, demo, bench or docker
 // targets; the integration targets are in magefile_integration.go);
 // IOR_FORCE_GENERATE renamed to IORMESH_FORCE_GENERATE; Build compiles every
 // package instead of a binary, since cmd/iormesh lands in M1 step 10, and
@@ -101,7 +101,7 @@ func Test() error {
 
 // TestRace runs the suite under the race detector (task ij4): every package
 // `go list ./...` names except gatecmd.RaceExcluded, the two whose -race
-// cost dwarfs what they could find (docs/testing.md, "Race detector gate").
+// cost is high, plus the live controller tests ("Race detector gate").
 // $IORMESH_RACE_PKGS (space-separated) replaces the package set, to race-check
 // one package while working on it. It builds what Test builds, for the same
 // reason.
@@ -115,6 +115,9 @@ func TestRace() error {
 			return err
 		}
 		pkgs = gatecmd.RacePackages(strings.Fields(listed))
+		if err := run(gatecmd.TestLiveRace()); err != nil {
+			return err
+		}
 	}
 	return run(gatecmd.TestRace(pkgs))
 }

@@ -38,6 +38,10 @@
 
   // ---- data access -------------------------------------------------
 
+  function diagram(path) {
+    return typeof liveRevision === 'number' ? liveRevision + '/' + path : path;
+  }
+
   function arr(x) { return Array.isArray(x) ? x : []; }
 
   // clean makes invisible or reordering characters visible, as the
@@ -488,6 +492,10 @@
         const ny = sy < (pin ? 80 : 24) || sy > h - 24 ? h / 2 - y * v.k : v.y;
         if (nx !== v.x || ny !== v.y) { to(nx, ny, v.k); }
       },
+      atFit: function () {
+        const v = fit();
+        return !st.drag && !goal && st.k === v.k && st.x === v.x && st.y === v.y;
+      },
       reset: function () { const v = fit(); to(v.x, v.y, v.k); },
       st: st
     };
@@ -682,7 +690,8 @@
     add(d, longList(hosts.length, function (i) {
       const r = hosts[i], host = hostNames.get(r.host) || r.host;
       const edges = Array.from(r.edges);
-      return [el('b', '', (host ? host + ' · ' : '') + (peerDetail(r.address.split('@')[0]) || 'address unknown')),
+      return [live && host ? live.host(host) : null,
+        el('b', '', (host ? (live ? ' · ' : host + ' · ') : '') + (peerDetail(r.address.split('@')[0]) || 'address unknown')),
         el('div', 'counts', connections(r.conns) + ' · ' + r.unresolved + ' unresolved'),
         el('div', 'warn', Array.from(r.reasons).join(' · ')),
         longList(edges.length, function (k) {
@@ -1536,7 +1545,7 @@
     add(view, el('h2', '', 'Conversation ' + c.id + ' — ' + c.label + ' (' + c.hops + ' hops)'));
     const exp = el('p', 'muted', ['solid: causal · dashed: time-ordered · dotted: unordered · ']);
     if (/^[0-9]+$/.test(c.id) && !c.sampled) {
-      const a = el('a', '', 'static SVG'); a.href = 'sequence/' + c.id + '.svg'; exp.appendChild(hint(a, 'v'));
+      const a = el('a', '', 'static SVG'); a.href = diagram('sequence/' + c.id + '.svg'); exp.appendChild(hint(a, 'v'));
     }
     if (c.sampled) { add(exp, sampleNote(c)); }
     add(view, exp);
@@ -1806,7 +1815,7 @@
         'fused / unresolved conns'])])]);
     add(view, [el('h3', '', 'sessions'), table(['project', 'host', 'fqdn', 'id', 'segments', 'events', 'first', 'last', 'end'],
       arr(h.sessions).map(function (s) {
-        return { cells: [s.project, s.host, s.fqdn, s.id, String(s.segments), String(s.events), s.first, s.last,
+        return { cells: [s.project, live ? live.host(s.host, s.project) : s.host, s.fqdn, s.id, String(s.segments), String(s.events), s.first, s.last,
           s.end || 'no end recorded (running, or cut short)'] };
       }))]);
     add(view, [el('h3', '', 'clock bounds'), table(['host A', 'host B', 'windows', 'empty', 'one-sided', 'width'],
@@ -3353,7 +3362,7 @@
     tabs.forEach(function (t, i) {
       const a = link([t[0]], t[1]); a.dataset.tab = t[0]; nav.appendChild(hint(a, String(i + 1)));
     });
-    const g = el('a', '', 'graph.svg'); g.href = 'graph.svg'; nav.appendChild(hint(g, String(tabs.length + 1)));
+    const g = el('a', '', 'graph.svg'); g.href = diagram('graph.svg'); nav.appendChild(hint(g, String(tabs.length + 1)));
     nav.appendChild(paneControls());
     nav.appendChild(button('keys', openHelp, '?'));
   }
@@ -3615,6 +3624,13 @@
 
   buildHeader();
   buildFilters();
+  const live = typeof startLive === 'function' ? startLive({ el, add, button, overview, clean,
+    idle: function () { return mesh.by === 'app' && !mesh.walk && !mesh.open.size && mesh.limit === layout.LIMIT &&
+      (!lastView.pz || lastView.pz.atFit()) && !numeric && panes.filters &&
+      !filter.text && !filter.host && !filter.from && !filter.to &&
+      !panes.saved && !panes.only && !document.querySelector('dialog[open]') &&
+      !document.activeElement.matches('input, select') && here().length <= 1 && (here()[0] || 'mesh') === 'mesh'; }
+  }) : null;
   const help = buildHelp(), bar = buildKeyBar();
   startKeys();
   render();

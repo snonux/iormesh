@@ -140,18 +140,22 @@ func (b *tuiBackend) Hosts() ([]tui.Host, error) {
 
 // States asks every registered target, as status does.
 func (b *tuiBackend) States(ctx context.Context) ([]tui.HostState, error) {
+	return b.states(ctx, nil, true)
+}
+
+func (b *tuiBackend) states(ctx context.Context, projects []string, unlisted bool) ([]tui.HostState, error) {
 	e := b.quiet()
 	e.ctx = ctx
 	r, err := loadRegistry(b.reg(), e)
 	if err != nil {
 		return nil, err
 	}
-	targets, err := collectTargets(r, nil, nil, &k8sFlags{})
+	targets, err := collectTargets(r, nil, projects, &k8sFlags{})
 	if err != nil {
 		return nil, err
 	}
 	var out []tui.HostState
-	for i, rows := range askTargets(e, targets, true) {
+	for i, rows := range askTargets(e, targets, unlisted) {
 		for _, row := range rows {
 			state, reason, endsBy, ver, ready := row.cells()
 			out = append(out, tui.HostState{Entry: targets[i].host, Target: row.target, Project: row.project,

@@ -307,6 +307,31 @@ conversation, lifelines left to right, file work as notes:
 Reference: [visualization.md](../visualization/renderers.md#the-local-site)
 (screens, the filter bar, deep links, the CSP).
 
+## Watch a project and start a tracer
+
+To watch a registered project while it runs, start the controller on
+your laptop. Point `-dist` at the signed tracer builds.
+
+```sh
+iormeshctl live -project shop -dist ./dist
+```
+
+The browser opens a private URL. Keep it private because it allows
+deployment. The controller checks tracer status, moves finished
+segments into your store and rebuilds the mesh every minute.
+
+Press `H` and select the next host, even if it has no traces yet.
+Check the project, process pattern and flags. On a host you have
+already bootstrapped, choose **Deploy tracer** and confirm. Check the
+new status and **Command output**. The first connections appear after
+the tracer finishes a segment and the controller collects it.
+
+Press `P` to pause the schedule or `R` to refresh now. Stop the
+controller with Ctrl+C in the terminal. Tracers keep running under
+their own limits. See
+[Live controller](../visualization/renderers.md#live-controller)
+for the other controls.
+
 ## The terminal UI: `tui`
 
 ```sh

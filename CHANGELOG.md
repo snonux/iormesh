@@ -10,6 +10,12 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ## [Unreleased]
 
+### Added
+
+- `iormeshctl live` opens a private browser view that checks tracers
+  and refreshes the mesh every minute. Review a registered host and
+  project to deploy a signed tracer from the view (decision #99).
+
 ### Changed
 
 - `build` and `refresh` now look up peer names by default, including

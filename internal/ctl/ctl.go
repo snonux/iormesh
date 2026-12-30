@@ -36,7 +36,8 @@
 // old segments from the store on the operator's word, the service
 // database forgetting them first (prune.go); show
 // prints the last build's view model as text (show.go, internal/viewmodel); open opens the newest
-// local site a build wrote (open.go, internal/site); tui explores the same
+// local site a build wrote (open.go, internal/site). Live watches the mesh
+// and deploys registered hosts (live.go, live_http.go). Tui explores the same
 // model in a terminal and runs every other subcommand from there (tui.go,
 // tuiforms.go, internal/tui); query cuts the merged
 // trace into a size-capped NDJSON slice (query.go, internal/query). expand
@@ -261,6 +262,7 @@ var commands = map[string]func([]string, env) error{
 	"refresh":    refreshCommand,
 	"show":       showCommand,
 	"open":       openCommand,
+	"live":       liveCommand,
 	"expand":     expandCommand,
 	"query":      queryCommand,
 	"prune":      pruneCommand,

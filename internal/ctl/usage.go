@@ -40,6 +40,8 @@ const usageSynopsis = `usage:
             | code [FUNCTION] | report
   iormeshctl open [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
                   [-namespace NS] [-windowed]
+  iormeshctl live [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [-builds DIR]
+                  [-routes FILE] [-resolve-dns] [-dist DIR] [-key FILE] [-no-open]
   iormeshctl tui [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
                  [-namespace NS] [-windowed] [-registry FILE]     (needs a terminal)
   iormeshctl expand [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [-hops N] [-json]
@@ -125,6 +127,9 @@ refresh, which is collect then build) merges every project in the store
 without -project and exits 1 when it had to leave a damaged segment
 out. Both commands ask the local resolver for peer names by default.
 Use -resolve-dns=false to skip lookups and ignore the DNS cache.
+live runs status and refresh on startup and every minute until Ctrl-C.
+Its private local URL allows deployment to registered hosts. Keep it
+private. Use -no-open to print the URL without opening the browser.
 show, open and tui read a build and
 never the segments: -project picks the build of exactly those projects
 (default: of every project in the store, which -store names), as build

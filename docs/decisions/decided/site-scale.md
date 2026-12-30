@@ -121,3 +121,23 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
   can receive peer addresses. With `-resolve-dns=false`, skip lookups
   and ignore cached names so the build stays offline and repeatable.
   The viewers still read only the saved model.
+
+- **#99 A live browser view runs on the controller.** The site of a
+  saved build is a snapshot. Running tracers and pending segments need
+  fresh answers. Offer `iormeshctl live` for the duration of a working
+  session. Keep `open` and every saved page offline (#11).
+  - Share the TUI's status checks and command implementations (#89).
+    Ask for status and refresh the mesh every minute. Show the last
+    check, failures and activity. Serialize jobs and keep the last
+    usable view while a job runs. Let the operator pause updates.
+  - Let the operator review a registered host's project and confirm
+    deployment of the signed tracer. Limit the browser to the chosen
+    projects. Keep registration, first install and pod deployment in
+    the existing tools. A trace label never authorizes an action.
+  - Listen only on controller loopback with an unpredictable URL
+    for this process. Check the host and the origin of actions.
+    Accept only fixed operations, never shell commands, paths or
+    arbitrary flags. No new listener or privilege on traced hosts.
+  - Include the live controller tests in the race gate. The listener,
+    background jobs and browser tabs share state, while running all
+    controller tests under the detector remains expensive.

@@ -239,6 +239,57 @@ once they rest, and such steps leave no trail in the browser's
 history. A touch screen without a keyboard shows no caps.
 
 
+## Live controller
+
+`iormeshctl live` opens the explorer on a private loopback URL
+(decision #99). Use `-no-open` to print the URL without launching the
+browser. Keep the command running. Closing a tab leaves the controller
+active. Ctrl+C ends the live view and its schedule. A saved build
+opened with `iormeshctl open` remains offline.
+
+On startup and every minute the controller asks for tracer status,
+then runs `refresh`. This **moves finished segments** from the targets
+to the local store and rebuilds the mesh, including reverse DNS unless
+you pass `-resolve-dns=false`. Repeat `-project NAME` to restrict the
+checks, collection, build and deployment choices. The default checks
+the whole registry and builds all projects in the store.
+
+The bar shows the current operation, running sessions, errors, time of
+the last check and next scheduled check. Tabs poll the same controller
+every few seconds. Jobs run one at a time. A tick during a job is
+skipped. A failed collection can still produce a partial build from the
+store. If no replacement is available the last mesh stays visible.
+**Disconnected** means the browser has lost contact with the controller.
+Host states are observations as of the displayed check.
+
+| Key | Action |
+|-----|--------|
+| `H` | Open Hosts, filter by host or project and inspect command output |
+| `I` | In Hosts, review deployment after leaving the filter with Enter |
+| Escape | Close Hosts |
+| `P` | Pause or resume automatic checks and collection across all tabs |
+| `R` | Check and refresh now, even while paused |
+| `U` | Open the new mesh at its overview when an update is waiting |
+
+The idle overview updates automatically. When exploring a connection,
+filtering, zooming or using full screen, choose **New mesh** when ready.
+A static diagram link from an older tab expires when a new build takes
+its place. The original build folder still has its diagrams.
+
+Select a host in the port details or in Health, or open **Hosts** to
+find a registration that has never reported. Inspect each project's
+tracer state, version, ready segments at check time and any end reason.
+The host must already be registered and bootstrapped. Use the CLI for
+`add`, `bootstrap` and pod deployments.
+
+**Deploy tracer** asks for confirmation and runs the normal
+`deploy -project NAME HOST` with the signed builds in `-dist` (default
+`./dist`) and the pinned public key (override with `-key`). Deployment
+can check identities across the registry, upgrade the host's tracer
+and restart the selected session if its build or settings changed.
+The controller checks status again after deployment. See
+[Access and trust boundaries](../security/access.md) before use.
+
 ## The terminal UI
 
 `iormeshctl tui` — Bubble Tea, with the same libraries and
