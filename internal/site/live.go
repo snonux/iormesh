@@ -15,7 +15,7 @@ func WriteLiveData(w http.ResponseWriter, page []byte) {
 	_, rest, ok := bytes.Cut(page, []byte(`<script type="application/json" id="model">`))
 	head, rest, end := bytes.Cut(rest, []byte("</script>"))
 	if !ok || !end || !json.Valid(head) {
-		http.Error(w, "build data unavailable", 422)
+		http.Error(w, "build data unavailable", http.StatusUnprocessableEntity)
 		return
 	}
 	parts := map[string]string{}
@@ -27,7 +27,7 @@ func WriteLiveData(w http.ResponseWriter, page []byte) {
 		id, tail, found := bytes.Cut(tail, []byte(`">`))
 		block, next, closed := bytes.Cut(tail, []byte("</script>"))
 		if !found || !closed || !partID.Match(id) || !json.Valid(block) {
-			http.Error(w, "build part unavailable", 422)
+			http.Error(w, "build part unavailable", http.StatusUnprocessableEntity)
 			return
 		}
 		parts[string(id)] = string(block)

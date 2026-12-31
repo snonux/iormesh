@@ -142,9 +142,10 @@ type statesMsg struct {
 
 // modelMsg is a build read again.
 type modelMsg struct {
-	vm   viewmodel.Model
-	args []string
-	err  error
+	revision uint64
+	vm       viewmodel.Model
+	args     []string
+	err      error
 	// opened marks a build the operator chose: it is shown, and a
 	// failure is worth a note.
 	opened bool
@@ -180,10 +181,10 @@ func (m *Model) loadBuild(args []string, opened bool) tea.Cmd {
 	if m.backend == nil {
 		return nil
 	}
-	b := m.backend
+	b, revision := m.backend, m.liveState.Revision
 	return func() tea.Msg {
 		vm, err := b.Load(args)
-		return modelMsg{vm: vm, args: args, err: err, opened: opened}
+		return modelMsg{vm: vm, args: args, err: err, opened: opened, revision: revision}
 	}
 }
 
@@ -211,7 +212,7 @@ func (m *Model) took(msg tea.Msg) tea.Cmd {
 		}
 	case modelMsg:
 		m.tookModel(msg)
-		if msg.opened && msg.err == nil { // it may name another registry
+		if m.live == nil && msg.opened && msg.err == nil { // only offline views can change registry
 			return m.readHosts()
 		}
 	case editedMsg:
@@ -228,6 +229,11 @@ func (m *Model) took(msg tea.Msg) tea.Cmd {
 // nothing in the new one, so every place in it is forgotten; the current
 // screen stays, but for a build the operator asked to see.
 func (m *Model) tookModel(msg modelMsg) {
+	// A slow disk read can finish after the next live revision. Only
+	// acknowledge the revision that was requested and actually loaded.
+	if m.live != nil && msg.revision != m.liveState.Revision {
+		return
+	}
 	if msg.err != nil {
 		if m.missing != "" {
 			m.missing = errLine(msg.err)
@@ -237,6 +243,7 @@ func (m *Model) tookModel(msg modelMsg) {
 		}
 		return
 	}
+	m.pendingMesh = false
 	if m.live != nil && !msg.opened && m.cur == scrServices {
 		if i := m.selected(scrServices); i >= 0 {
 			defer m.restoreService(m.vm.Services[i].Name)

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"git.buetow.org/iormesh/internal/tui"
 )
 
 func TestLiveForms(t *testing.T) {
@@ -76,5 +78,59 @@ func TestLiveForms(t *testing.T) {
 	}
 	if s, _, _ := l.snapshot(); len(s.Activity) != 1 {
 		t.Fatal("draft ran a command")
+	}
+}
+
+func TestLiveFormRouting(t *testing.T) {
+	l := &liveController{}
+	l.cfg.projects = projectList{"shop"}
+	l.cfg.resolveDNS = true
+	l.state.Hosts = []tui.Host{{Target: "app1", Project: "shop"}}
+	for _, tc := range []struct {
+		name, mode string
+		values     tui.Values
+	}{
+		{"help", "read", tui.Values{"Command": "services name"}},
+		{"query", "read", tui.Values{"project": "shop", "host": "app*"}},
+		{"show", "read", tui.Values{"project": "shop", "View": "edges", "json": "true"}},
+		{"services edges", "read", tui.Values{"project": "shop"}},
+		{"services list", "draft", tui.Values{"project": "other"}},
+		{"prune", "read", tui.Values{"project": "shop", "older-than": "1h"}},
+		{"status", "check", tui.Values{"project": "shop"}},
+		{"build", "build", tui.Values{"project": "shop"}},
+		{"refresh", "refresh", tui.Values{"project": "shop"}},
+		{"build", "draft", tui.Values{"project": "shop", "last": "3h"}},
+		{"refresh", "draft", tui.Values{"project": "shop", "resolve-dns": "false"}},
+		{"deploy", "deploy", tui.Values{"project": "shop", "Hosts": "app1"}},
+		{"deploy", "draft", tui.Values{"project": "shop", "Hosts": "app1", "restart": "true"}},
+		{"collect", "collect", tui.Values{"project": "shop", "Hosts": "app1"}},
+		{"collect", "draft", tui.Values{"project": "shop", "Hosts": "app2"}},
+		{"tui", "shell", tui.Values{"web": "true"}},
+	} {
+		raw, err := json.Marshal(formRequest{Mode: "preview", Name: tc.name, Values: tc.values})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := liveResponse(t, l, liveRequest("forms", string(raw)), 200)
+		var plan struct{ Mode, Line string }
+		if json.Unmarshal([]byte(body), &plan) != nil || plan.Mode != tc.mode || !strings.HasPrefix(plan.Line, "iormeshctl "+tc.name) {
+			t.Errorf("%s want %s got %s", raw, tc.mode, body)
+		}
+	}
+}
+
+func TestLiveTerminalScope(t *testing.T) {
+	f := newBuildFixture(t)
+	f.mustRun(t, "build", "-project", "shop")
+	b := sharedTerminal{tuiBackend: &tuiBackend{e: f.e}, live: &liveController{}}
+	b.live.cfg.projects = projectList{"shop"}
+	m, err := b.Load([]string{"-project", "shop"})
+	if err != nil || len(m.Services) == 0 {
+		t.Fatal(m.Run, err)
+	}
+	for _, args := range [][]string{{"-project", "other"}, {"-project", "shop", "-store", "elsewhere"}, {"-project", "shop", "-windowed"}, {"-project", "shop", "-registry", "another"}} {
+		if _, err := b.Load(args); err == nil || !strings.Contains(err.Error(), "separate TUI") {
+			t.Fatal(args, err)
+		}
 	}
 }

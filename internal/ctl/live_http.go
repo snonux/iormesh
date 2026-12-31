@@ -103,7 +103,7 @@ func (l *liveController) schedule(ctx context.Context) {
 			l.state.Next = time.Now().Add(time.Duration(l.state.Interval) * time.Second).UnixMilli()
 			l.signal()
 			l.mu.Unlock()
-			_ = l.start(ctx, liveAction{Action: "refresh"}, true)
+			_ = l.start(ctx, liveAction{Action: "refresh"}, "Timer")
 		}
 	}
 }
@@ -239,10 +239,7 @@ func (l *liveController) perform(ctx context.Context, a liveAction, source strin
 	switch a.Action {
 	case "pause", "resume", "interval", "sync", "independent", "focus", "send":
 	default:
-		if source == "Terminal" {
-			return l.enqueue(liveTask{ctx: ctx, action: a, title: "Refresh mesh", source: source})
-		}
-		return l.start(ctx, a, false)
+		return l.start(ctx, a, source)
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()

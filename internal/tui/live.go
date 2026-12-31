@@ -71,10 +71,9 @@ func (m *Model) tookLive(msg liveMsg) tea.Cmd {
 	}
 	var load tea.Cmd
 	if s.Revision != prev.Revision && (prev.Interval != 0 || m.missing != "") {
+		m.pendingMesh = true
 		if m.cur == scrServices || m.cur == scrHosts || m.cur == scrOutput {
 			load = m.loadBuild(m.showing, false)
-		} else {
-			m.pendingMesh = true
 		}
 	}
 	return tea.Batch(m.watchLive(msg.next), load)
@@ -131,7 +130,6 @@ func (m *Model) liveKey(key string) tea.Cmd {
 		}
 		return m.liveAction("sync")
 	case "U":
-		m.pendingMesh = false
 		m.livePanel = false
 		return m.loadBuild(m.showing, true)
 	case "j", "down":

@@ -98,5 +98,7 @@ func systemOpener(path string) error {
 	if err := cmd.Start(); err != nil {
 		return fmt.Errorf("open: %s: %w", name, err)
 	}
-	return cmd.Process.Release()
+	// Long-running controllers must reap each short-lived desktop launcher.
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

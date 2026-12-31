@@ -25,7 +25,7 @@ func TestRunQueryPasteIsInert(t *testing.T) {
 	for _, p := range []string{
 		"/data/up/x';echo>PWNED;'x\x01",
 		"/data/up/$(echo>PWNED)x\x01",
-		"/data/up/`echo>PWNED`‮x\xff\x7f",
+		"/data/up/`echo>PWNED`\u202ex\xff\x7f",
 	} {
 		line := sequenceRunLine(t, runQuery("h1.example", 21, p, base, base+5*ms))
 		if strings.IndexFunc(line, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
@@ -95,7 +95,7 @@ func TestGlobPrintable(t *testing.T) {
 	for _, tc := range []struct{ in, printable, literal string }{
 		{"a\x1bb", "a?b", "a?b"},
 		{"a\u009bb", "a?b", "a?b"},
-		{"a‮b", "a?b", "a?b"},
+		{"a\u202eb", "a?b", "a?b"},
 		{"a\xffb", "a?b", "a?b"},
 		{"[prod]/*x*", "[prod]/*x*", `\[prod\]/\*x\*`},
 		{"plain/path", "plain/path", "plain/path"},

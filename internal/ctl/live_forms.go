@@ -95,79 +95,106 @@ func (l *liveController) prepareForm(r formRequest) (webForm, []string, error) {
 	return webForm{}, nil, errors.New("unknown command")
 }
 
-// A change to a local path, the project set or an advanced host option
-// always goes to local review. Never pass user-supplied flags as arguments.
+// Direct operations with fixed arguments must account for every supplied
+// field. New options default to review until their behavior is implemented.
 func (l *liveController) routeForm(r formRequest, f webForm, args []string) string {
-	v := r.Values
 	if r.Name == "live" || r.Name == "tui" {
 		return "shell"
 	}
-	if v["project"] != f.Defaults["project"] {
-		if !(strings.HasPrefix(r.Name, "services ") || r.Name == "deploy" || r.Name == "collect") || v["project"] == "" || len(l.cfg.projects) > 0 && !slices.Contains(l.cfg.projects, v["project"]) {
-			return "draft"
-		}
-	}
-	for k, p := range l.formPaths(r.Name) {
-		if v[k] != "" && v[k] != p {
-			return "draft"
-		}
+	if !l.formScope(r, f) {
+		return "draft"
 	}
 	switch r.Name {
-	case "version", "completion", "query":
-		return "read"
-	case "help":
-		if len(args) == 1 || len(args) == 2 && args[1] == "all" {
-			return "read"
-		}
-		for _, c := range tuiCommands() {
-			if slices.Equal(c.Name, args[1:]) && c.Name[0] != "help" {
-				return "read"
-			}
-		}
-		return "shell"
-	case "show":
-		if !strings.HasPrefix(strings.TrimSpace(v["Which one"]), "-") && v["namespace"] == "" && v["windowed"] == "" {
-			return "read"
-		}
-	case "list", "services rules":
-		if len(l.cfg.projects) == 0 {
-			return "read"
-		}
-	case "services list", "services edges":
-		if len(l.cfg.projects) == 0 || slices.Contains(l.cfg.projects, v["project"]) {
-			return "read"
-		}
-	case "prune":
-		if v["apply"] == "" {
-			return "read"
-		}
 	case "status", "refresh", "build":
-		for _, k := range []string{"Hosts", "context", "namespace", "last", "from", "to"} {
-			if v[k] != "" {
-				return "draft"
+		if l.fixedOptions(r, f) {
+			if r.Name == "status" {
+				return "check"
 			}
+			return r.Name
 		}
-		if v["resolve-dns"] != f.Defaults["resolve-dns"] {
-			return "draft"
-		}
-		if r.Name == "status" {
-			return "check"
-		}
-		return r.Name
 	case "deploy", "collect":
-		for _, k := range []string{"all", "restart", "context", "namespace", "image", "at-once", "attach-timeout", "selinux-type", "selinux-level"} {
-			if v[k] != "" {
-				return "draft"
-			}
+		if l.fixedOptions(r, f, "Hosts", "project") && l.formHost(r.Values) {
+			return r.Name
 		}
-		s, _, _ := l.snapshot()
-		for _, h := range s.Hosts {
-			if !h.Pod && h.Target == v["Hosts"] && h.Project == v["project"] && viewmodel.ShellWord(h.Target) == h.Target {
-				return r.Name
-			}
+	case "help":
+		if !helpTopic(args[1:]) {
+			return "shell"
+		}
+		return "read"
+	default:
+		if l.readForm(r) {
+			return "read"
 		}
 	}
 	return "draft"
+}
+
+func (l *liveController) formScope(r formRequest, f webForm) bool {
+	for k, path := range l.formPaths(r.Name) {
+		if v := r.Values[k]; v != "" && v != path {
+			return false
+		}
+	}
+	project := r.Values["project"]
+	if project == f.Defaults["project"] {
+		return true
+	}
+	switch r.Name {
+	case "services list", "services edges", "deploy", "collect":
+		return project != "" && (len(l.cfg.projects) == 0 || slices.Contains(l.cfg.projects, project))
+	}
+	return false
+}
+
+func (l *liveController) fixedOptions(r formRequest, f webForm, allowed ...string) bool {
+	paths := l.formPaths(r.Name)
+	for k, v := range r.Values {
+		if _, path := paths[k]; !path && !slices.Contains(allowed, k) && v != f.Defaults[k] {
+			return false
+		}
+	}
+	for k, v := range f.Defaults {
+		if !slices.Contains(allowed, k) && r.Values[k] != v {
+			return false
+		}
+	}
+	return true
+}
+
+func (l *liveController) formHost(v tui.Values) bool {
+	s, _, _ := l.snapshot()
+	return slices.ContainsFunc(s.Hosts, func(h tui.Host) bool {
+		return !h.Pod && h.Target == v["Hosts"] && h.Project == v["project"] && viewmodel.ShellWord(h.Target) == h.Target
+	})
+}
+
+func helpTopic(words []string) bool {
+	if len(words) == 0 || slices.Equal(words, []string{"all"}) {
+		return true
+	}
+	for _, c := range tuiCommands() {
+		if c.Name[0] != "help" && slices.Equal(c.Name, words) {
+			return true
+		}
+	}
+	return false
+}
+
+func (l *liveController) readForm(r formRequest) bool {
+	v := r.Values
+	switch r.Name {
+	case "version", "completion", "query":
+		return true
+	case "show":
+		return !strings.HasPrefix(strings.TrimSpace(v["Which one"]), "-") && v["namespace"] == "" && v["windowed"] == ""
+	case "list", "services rules":
+		return len(l.cfg.projects) == 0
+	case "services list", "services edges":
+		return len(l.cfg.projects) == 0 || slices.Contains(l.cfg.projects, v["project"])
+	case "prune":
+		return v["apply"] == ""
+	}
+	return false
 }
 
 func (l *liveController) formHandler(ctx context.Context, w http.ResponseWriter, r *http.Request) {
@@ -180,12 +207,12 @@ func (l *liveController) formHandler(ctx context.Context, w http.ResponseWriter,
 	d.DisallowUnknownFields()
 	req := formRequest{}
 	if d.Decode(&req) != nil || d.Decode(new(any)) != io.EOF || req.Values == nil {
-		http.Error(w, "invalid form", 400)
+		http.Error(w, "invalid form", http.StatusBadRequest)
 		return
 	}
 	f, args, err := l.prepareForm(req)
 	if err != nil {
-		http.Error(w, errText(err), 400)
+		http.Error(w, errText(err), http.StatusBadRequest)
 		return
 	}
 	mode := l.routeForm(req, f, args)
@@ -194,7 +221,7 @@ func (l *liveController) formHandler(ctx context.Context, w http.ResponseWriter,
 		return
 	}
 	if req.Mode != mode || mode == "shell" {
-		http.Error(w, "review this command again", 409)
+		http.Error(w, "review this command again", http.StatusConflict)
 		return
 	}
 	switch mode {
@@ -203,10 +230,10 @@ func (l *liveController) formHandler(ctx context.Context, w http.ResponseWriter,
 	case "read":
 		err = l.enqueue(liveTask{ctx: ctx, source: "Web", title: req.Name, readArgs: args, action: liveAction{Action: "read", Target: req.Name}})
 	default:
-		err = l.start(ctx, liveAction{Action: mode, Checked: req.Checked, Target: req.Values["Hosts"], Project: req.Values["project"]}, false)
+		err = l.start(ctx, liveAction{Action: mode, Checked: req.Checked, Target: req.Values["Hosts"], Project: req.Values["project"]}, "Web")
 	}
 	if err != nil {
-		http.Error(w, errText(err), 409)
+		http.Error(w, errText(err), http.StatusConflict)
 		return
 	}
 	w.WriteHeader(http.StatusAccepted)

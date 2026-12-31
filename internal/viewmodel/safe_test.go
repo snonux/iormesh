@@ -11,7 +11,7 @@ import (
 // injected is what a compromised server would plant in every string it
 // controls: a CSI that clears the screen, a C1 CSI, a bidi override and
 // three bytes that are not UTF-8 (a raw 0x9B is the 8-bit CSI).
-const injected = "x\x1b[2J\u009b‮\x9b2J\x90\xff"
+const injected = "x\x1b[2J\u009b\u202e\x9b2J\x90\xff"
 
 // maxDepth bounds the reflection walk; the model is a tree a few levels
 // deep, so this only stops a recursive type added by mistake.

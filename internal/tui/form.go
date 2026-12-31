@@ -21,13 +21,13 @@ import (
 
 // form is the open form.
 type form struct {
-	normal, web bool
-	cmd         *Command
-	values      Values
-	at          int
-	more        bool
-	caret       int
-	top         int
+	normal, web, vi bool
+	cmd             *Command
+	values          Values
+	at              int
+	more            bool
+	caret           int
+	top             int
 	// menu marks a form opened from the menu, where esc returns to.
 	menu bool
 	// options, picked and pickAt are the list ⏎ opens on a field.
@@ -114,8 +114,8 @@ func (f *form) move(d int) {
 func (m *Model) formKey(key, text string) tea.Cmd {
 	f := m.form
 	r := f.row()
-	if key == "ctrl+n" || key == "esc" && f.web && !f.normal {
-		f.normal = true
+	if key == "ctrl+n" || key == "esc" && (f.web || f.vi) && !f.normal {
+		f.normal, f.vi = true, true
 		return nil
 	}
 	if f.normal {
@@ -514,7 +514,7 @@ func (m *Model) formFooter() string {
 	if m.form.normal {
 		return "NORMAL · jk move · g/G ends · i edit · l open · ⏎ choose · h cancel"
 	}
-	if m.form.web {
+	if m.form.web || m.form.vi {
 		return "INSERT · esc normal · ⏎ next · ctrl+r run"
 	}
 	r := m.form.row()
@@ -572,7 +572,7 @@ func (m *Model) paste(text string) {
 	case m.prompt != nil && m.prompt.line != nil:
 		m.prompt.text += text
 	case m.prompt != nil:
-	case m.page == pageForm && m.form.row().typing():
+	case m.page == pageForm && !m.form.normal && m.form.row().typing():
 		k := m.form.row().field.key()
 		m.form.values[k], m.form.caret = editAt(m.form.values[k], m.form.caret, "", text)
 	case m.page != pageNone:

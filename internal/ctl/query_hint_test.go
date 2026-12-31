@@ -32,7 +32,7 @@ func TestQueryFileBaseHintPasteIsInert(t *testing.T) {
 		{"/var/x\x01y/billing.crt", "*billing.crt*", ""},
 		{"/var/$(echo>PWNED)/billing.crt", "*billing.crt*", ""},
 		{"/var/x\u009by/billing.crt", "*billing.crt*", ""},
-		{"/var/x‮y/billing.crt", "*billing.crt*", ""},
+		{"/var/x\u202ey/billing.crt", "*billing.crt*", ""},
 		{"/a//b/billing.crt", "*billing.crt*", "try -file '/a//b/*billing.crt*'"},
 		{"/a/./b/billing.crt", "*billing.crt*", ""},
 		{"a/../b/billing.crt", "*billing.crt*", "try -file 'a/../b/*billing.crt*'"},

@@ -1,5 +1,5 @@
 // Adapted from ior internal/generate/typesgo.go @ b21afc50328c.
-// Changes: direct-load decoders (task am4); reject unparsed members (task em4).
+// Changes: direct loads (am4), reject unparsed members (em4), input errors.
 
 package generate
 
@@ -45,14 +45,14 @@ func ParseCTypesInput(r io.Reader) ([]CStruct, []CConstant, error) {
 	scanner := bufio.NewScanner(r)
 	for lineNo := 1; scanner.Scan(); lineNo++ {
 		if err := p.parseLine(strings.TrimSpace(scanner.Text())); err != nil {
-			return nil, nil, fmt.Errorf("C types input line %d: %w", lineNo, err)
+			return nil, nil, fmt.Errorf("invalid C types input line %d: %w", lineNo, err)
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, nil, fmt.Errorf("scanning C input: %w", err)
 	}
 	if p.current != nil {
-		return nil, nil, fmt.Errorf("C types input: struct %s has no closing \"};\"", p.current.Name)
+		return nil, nil, fmt.Errorf("invalid C types input: struct %s has no closing \"};\"", p.current.Name)
 	}
 	return p.structs, p.constants, nil
 }

@@ -269,9 +269,9 @@ func TestAddJava(t *testing.T) {
 	}
 }
 
-// slowStart is start's error for a unit still loading its probes when its
+// errSlowStart is start's error for a unit still loading its probes when its
 // two minutes were over, as the tracer words it.
-var slowStart = errors.New("exit status 1: iormesh: iormesh-shop.service has not attached after 2m0s; " +
+var errSlowStart = errors.New("exit status 1: iormesh: iormesh-shop.service has not attached after 2m0s; " +
 	"it keeps running (iormesh status, journalctl -u iormesh-shop.service)")
 
 // TestDeploySlowAttach: a session start gave up waiting for is a success
@@ -287,10 +287,10 @@ func TestDeploySlowAttach(t *testing.T) {
 		answers []string
 		code    int
 	}{
-		{slowStart, []string{report("active/running", ""), report("active/running", "ended"),
+		{errSlowStart, []string{report("active/running", ""), report("active/running", "ended"),
 			report("active/running", "running")}, exitOK},
-		{slowStart, []string{report("active/running", ""), report("failed/failed", "ended")}, exitError},
-		{slowStart, []string{`[]`}, exitError},
+		{errSlowStart, []string{report("active/running", ""), report("failed/failed", "ended")}, exitError},
+		{errSlowStart, []string{`[]`}, exitError},
 		{errors.New("exit status 1: boom"), nil, exitError},
 	} {
 		f := newDeployFixture(t)

@@ -96,6 +96,9 @@ func (m *Model) screenKey(key string) tea.Cmd {
 		case "O":
 			return m.liveAction("send")
 		case "r":
+			if m.cur == scrHosts {
+				return m.liveAction("check")
+			}
 			return m.liveAction("refresh")
 		}
 	}

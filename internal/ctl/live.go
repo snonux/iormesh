@@ -179,11 +179,8 @@ type liveAction struct {
 var errLiveBusy = errors.New("another operation is running")
 
 // Commands are prepared from fixed operations and the scoped registry.
-func (l *liveController) start(ctx context.Context, a liveAction, automatic bool) error {
-	task := liveTask{ctx: ctx, action: a, source: "Web"}
-	if automatic {
-		task.source = "Timer"
-	}
+func (l *liveController) start(ctx context.Context, a liveAction, source string) error {
+	task := liveTask{ctx: ctx, action: a, source: source}
 	switch a.Action {
 	case "refresh", "build", "check":
 		task.title = map[string]string{"refresh": "Refresh mesh", "build": "Rebuild mesh", "check": "Check tracers"}[a.Action]
@@ -559,7 +556,7 @@ func (l *liveController) tick(ctx context.Context, next time.Time) {
 	l.signal()
 	l.mu.Unlock()
 	// A busy minute is skipped, never queued behind a slow host.
-	_ = l.start(ctx, liveAction{Action: "refresh"}, true)
+	_ = l.start(ctx, liveAction{Action: "refresh"}, "Timer")
 }
 
 func (l *liveController) snapshot() (liveSnapshot, []byte, string) {

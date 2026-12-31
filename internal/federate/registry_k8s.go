@@ -273,7 +273,7 @@ func (r *Registry) validatePod(p Pod) error {
 func checkPodTarget(where string, p Pod, ns string) error {
 	switch {
 	case (p.Pod == "") == (p.Selector == ""):
-		return fmt.Errorf("%w: %s: want exactly one of pod: and selector:", ErrInvalid, where)
+		return fmt.Errorf("%w: %s: want exactly one of the pod and selector fields", ErrInvalid, where)
 	case p.Pod != "" && !k8sname.Pod(p.Pod):
 		return fmt.Errorf("%w: %s: pod name %q", ErrInvalid, where, p.Pod)
 	case p.Selector != "" && !k8sname.Selector(p.Selector):
