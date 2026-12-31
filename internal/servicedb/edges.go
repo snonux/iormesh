@@ -45,6 +45,7 @@ type Destination struct {
 	Interaction
 	Endpoint     int
 	Server, Host string
+	CallerIP     string // only for an untraced client
 }
 
 // Mesh reads the service edges and their breakdown from the same
@@ -57,7 +58,7 @@ func (d *DB) Mesh(ctx context.Context, f Filter, eps []Endpoint, names Names) ([
 	var dests []Destination
 	var missing bool
 	agg := map[[2]string]*Interaction{}
-	err := d.clientRows(ctx, f, func(c client, k epKey, server End, in Interaction) {
+	err := d.clientRows(ctx, f, func(c client, k epKey, server End, callerIP string, in Interaction) {
 		i, ok := index[k]
 		if !ok {
 			missing = true
@@ -68,7 +69,7 @@ func (d *DB) Mesh(ctx context.Context, f Filter, eps []Endpoint, names Names) ([
 		if server.Host != "" {
 			owner = cmp.Or(names[Program{server.Project, server.App}], eps[i].Service, server.App, server.Comm)
 		}
-		dests = append(dests, Destination{Interaction: in, Endpoint: i, Host: server.Host, Server: owner})
+		dests = append(dests, Destination{Interaction: in, Endpoint: i, Host: server.Host, Server: owner, CallerIP: callerIP})
 		key := [2]string{in.From, in.To}
 		cur := agg[key]
 		if cur == nil {
@@ -96,19 +97,19 @@ func (d *DB) Mesh(ctx context.Context, f Filter, eps []Endpoint, names Names) ([
 	return out, dests, nil
 }
 
-// clientRows aggregates the connections per (client, endpoint, server) — the
-// endpoint keyed as endpointRows keys it, a local IP's scoping host
-// included — and calls fn for each, in order.
-func (d *DB) clientRows(ctx context.Context, f Filter, fn func(client, epKey, End, Interaction)) error {
+// clientRows groups by client, endpoint and server. An untraced client
+// keeps its caller IP. As in endpointRows, a local endpoint includes its
+// scoping host. Call fn once per group in a stable order.
+func (d *DB) clientRows(ctx context.Context, f Filter, fn func(client, epKey, End, string, Interaction)) error {
 	rows, err := d.db.QueryContext(ctx, `SELECT
 		client_host, client_project, client_app, client_comm,
 		hostname, ip, port, `+endpointHostSQL+`,
-		server_host, server_project, server_app, server_comm,
+		server_host, server_project, server_app, server_comm, caller_ip,
 		COUNT(*), SUM(state = 'unresolved'), MIN(first_seen), MAX(last_seen),
 		MAX(CASE WHEN state = 'unresolved' THEN first_seen ELSE 0 END)
 		FROM conn WHERE role <> 'unknown' AND ip <> '' AND `+projectClause+`
-		GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12
-		ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12`, f.args()...)
+		GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13
+		ORDER BY 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13`, f.args()...)
 	if err != nil {
 		return fmt.Errorf("servicedb: %w", err)
 	}
@@ -116,17 +117,18 @@ func (d *DB) clientRows(ctx context.Context, f Filter, fn func(client, epKey, En
 	for rows.Next() {
 		var c client
 		var server End
+		var callerIP string
 		var k epKey
 		var port, first, last, unresolved int64
 		var in Interaction
 		if err := rows.Scan(&c.host, &c.project, &c.app, &c.comm, &k.hostname, &k.ip, &port, &k.host,
-			&server.Host, &server.Project, &server.App, &server.Comm, &in.Conns, &in.Unresolved,
+			&server.Host, &server.Project, &server.App, &server.Comm, &callerIP, &in.Conns, &in.Unresolved,
 			&first, &last, &unresolved); err != nil {
 			return fmt.Errorf("servicedb: %w", err)
 		}
 		k.port, in.First, in.Last = uint16(port), uint64(first), uint64(last)
 		in.LastUnresolved = uint64(unresolved)
-		fn(c, k, server, in)
+		fn(c, k, server, callerIP, in)
 	}
 	return rows.Err()
 }

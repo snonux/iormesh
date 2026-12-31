@@ -6,6 +6,10 @@ this file says what is on disk. The Go form — and the authority
 when this file lags — is the
 cgo-free package `internal/schema`.
 
+For the derived [app edges](visualization/view-model.md#app-edges),
+the controller takes the caller IP from the existing peer address
+on a server-only connection (#103). The trace format is unchanged.
+
 Version 1 is frozen: spikes S1 (Java ↔ syscall join) and S2 (cross-host
 join) settled their fields, M2's acceptance (2026-11-19) the rest of the
 traced surface, and M3's acceptance (2026-11-20) the Java, OTEL, `http`

@@ -51,6 +51,10 @@ cannot cancel a submitted job or revert a shared controller change.
 - Press `H` in the browser. Note the check time, state, version and
   ready count. `J` asks again without collecting. A stale browser or
   an old build cannot establish what is running.
+- In the app mesh, note the busiest unknown destinations and the
+  called ports on incoming lines. Use `p` to expand, `s` for one
+  **Unknown**, and `b` for individual IPs. Check **local** details
+  for the host. A DNS label leaves the call unresolved.
 - Press `E` for observed destinations. Filter by caller, IP, name
   or port. DNS is a hint. Check the registry and the service owner's
   evidence before proposing a name. Workspace labels are local to

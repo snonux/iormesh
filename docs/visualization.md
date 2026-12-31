@@ -43,7 +43,7 @@ then open only the part you need.
   and [reverse DNS labels](visualization/view-model.md#reverse-dns-labels).
 - [The local site, the terminal UI and plain text](visualization/renderers.md)
   — the three renderers, how to follow apps down to ports and hosts,
-  and how to investigate
+  how to group busy peers and how to investigate
   [Unknown](troubleshooting.md#too-many-calls-involving-unknown).
   - [The local site](visualization/renderers.md#the-local-site)
   - [Full screen and direct

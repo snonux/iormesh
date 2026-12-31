@@ -47,7 +47,7 @@ func TestObserve(t *testing.T) {
 			Sources: []SourceSpan{{"hA", wall0 + 50, wall0 + 560}}},
 		{Host: "hB", ConnID: "b2", Role: RoleServer, State: schema.StateUnresolved,
 			Reason: federate.ReasonNoMatch, Project: "inv", Server: with(inventory, "b2"),
-			Endpoint: ap("10.0.0.2:8443"), TLS: -1, First: wall0 + 70, Last: wall0 + 70,
+			Endpoint: ap("10.0.0.2:8443"), CallerIP: netip.MustParseAddr("10.9.9.9"), TLS: -1, First: wall0 + 70, Last: wall0 + 70,
 			Sources: []SourceSpan{{"hB", wall0 + 70, wall0 + 70}}},
 		{Host: "hB", ConnID: "b3", Role: RoleUnknown, State: schema.StateUnresolved,
 			Reason: federate.ReasonNoRole, Project: "inv", Client: with(inventory, "b3"),

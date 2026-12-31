@@ -12,7 +12,7 @@ trace coverage](../troubleshooting.md#too-many-calls-involving-unknown).
 Only some missing names call for another deployment.
 
 In the [live browser](07-read-the-mesh.md#watch-a-project-and-start-a-tracer),
-select **Unknown** and **Investigate observed peers**. Search by
+press `E` for **Discover peers**. Search by
 caller or port and inspect the busiest addresses. Classify known
 external dependencies or save a workspace label. The panel uses
 recorded destinations and the registry. Opening it does not contact

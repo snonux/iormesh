@@ -34,7 +34,8 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
     asks for reduced motion.
 
 - **#93 The local mesh opens on apps and unfolds by TCP port.**
-  Amends #80 for the interactive site. Two programs on three hosts
+  Amends #80 for the interactive site. See #103 for the updated
+  grouping and caller storage. Two programs on three hosts
   can fill the drawing with dozens of addresses and ports. Start
   with one node per traced program name and one line per ordered
   pair, including a loop for calls to oneself. Count connections,
@@ -185,3 +186,19 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
     clicks. Never save credentials, command arguments or trace data in
     the history. Shared controller settings and saved records stay put.
     Only restore a build's numeric selections against that build.
+
+- **#103 Show busy unknown peers in the app mesh.** Amend #93. A
+  single Unknown hides which peer matters, but drawing every address
+  swamps the apps. Show the busiest destinations up to 90% of their
+  connections or ten groups, whichever comes first. Offer a remainder,
+  all destinations and the original combined view. Count by destination
+  and called port. Use hostnames when available. Group at least five
+  unnamed IPs sharing a port in the summary, and show loopback as
+  local to the hosts listed in details. Names and grouping do not
+  resolve an edge. Keep observed owners and #94 rules ahead of hints.
+  - For untraced callers keep the accepting side's peer IP alone in
+    service database version 5 and the derived model. Never group by a
+    client port. Show callers by host and label lines with destination
+    ports. Older records without a caller address stay unattributed.
+    The trace schema and the terminal's service-level tables stay as
+    they are. Preserve exact connection totals and #102 navigation.

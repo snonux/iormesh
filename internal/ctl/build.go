@@ -342,7 +342,7 @@ func build(ctx context.Context, e env, f buildFlags) (buildOutput, error) {
 	}
 	model := viewmodel.New(in)
 	if f.resolveDNS && e.lookupAddr != nil {
-		model.DNSNames = resolvePeers(ctx, e, paths.db, in.Endpoints, model.Processes)
+		model.DNSNames = resolvePeers(ctx, e, paths.db, in.Endpoints, in.Destinations, model.Processes)
 		if err := ctx.Err(); err != nil {
 			return buildOutput{}, err
 		}

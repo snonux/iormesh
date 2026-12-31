@@ -58,6 +58,7 @@ func safeModel(m Model) Model {
 		for j := range e.Targets {
 			t := &e.Targets[j]
 			t.Host, t.Address, t.Why = s(t.Host), s(t.Address), s(t.Why)
+			t.CallerIP, t.Hostname = s(t.CallerIP), s(t.Hostname)
 		}
 	}
 	m.Conversations = slices.Clone(m.Conversations)

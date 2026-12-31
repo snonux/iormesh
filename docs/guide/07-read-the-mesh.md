@@ -277,12 +277,13 @@ service to its processes or an edge to its request steps. A step
 shows the Java stack and the `iormeshctl query -ref …` command for
 the raw event.
 
-**Unknown** collects calls from untraced clients and calls to
-destinations with no known owner. Select it for totals in each
-direction. Choose **View addresses** or press `b` to see the callers
-and one node per remote address. Select a line there for its ports.
-For a large Unknown node, [rank the peers and check trace
-coverage](../troubleshooting.md#too-many-calls-involving-unknown).
+Start with the busiest unknown destinations. Select **local:2003**
+to see which hosts used that loopback port. An incoming caller's
+line shows the port it called. Press `p` to expand grouped addresses
+and **other unknown**, or `s` for one **Unknown** with totals in both
+directions. Press `b` for one destination per IP across ports.
+[Check trace coverage](../troubleshooting.md#too-many-calls-involving-unknown)
+before deciding which service to name.
 
 On a busy mesh, press `m` for full screen. Select a line and press
 `c` for just that pair, or select an app and press `c` for its

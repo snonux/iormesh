@@ -23,10 +23,13 @@ func TestDNSPeers(t *testing.T) {
 		{IP: "2001:db8::1", Conns: 5}, {IP: "10.1.1.1", Conns: 3},
 		{IP: "127.0.0.1"}, {IP: "::1"}, {IP: "0.0.0.0"}, {IP: "fe80::1"},
 		{IP: "169.254.1.1"}, {IP: "224.1.1.1"}, {IP: "bad"}, {IP: "192.0.2.2", Host: "a"},
+	}, []servicedb.Destination{
+		{CallerIP: "192.0.2.4", Interaction: servicedb.Interaction{Conns: 7}},
+		{CallerIP: "127.0.0.1"}, {CallerIP: "fe80::1"}, {CallerIP: ""},
 	}, []viewmodel.Process{{Sockets: []viewmodel.ProcSocket{
 		{Remote: "192.0.2.3:4321"}, {Remote: "10.1.1.1:8080"}, {Remote: "[::1]:80"},
 	}}})
-	if !slices.Equal(got, []string{"2001:db8::1", "192.0.2.1", "10.1.1.1", "192.0.2.3"}) {
+	if !slices.Equal(got, []string{"192.0.2.4", "2001:db8::1", "192.0.2.1", "10.1.1.1", "192.0.2.3"}) {
 		t.Fatal(got)
 	}
 }

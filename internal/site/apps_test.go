@@ -37,6 +37,7 @@ func appModel(t *testing.T, rules ...servicedb.Rule) viewmodel.Model {
 				First: 1, Last: 2, State: schema.StateFused, MergedID: "m" + id}
 			if from == "" {
 				o.Role, o.Project = servicedb.RoleServer, to
+				o.CallerIP = netip.MustParseAddr("198.51.100.8")
 			}
 			if from == "" || to == "" {
 				o.State, o.Reason, o.MergedID = schema.StateUnresolved, "no_match", ""
@@ -145,12 +146,10 @@ func TestBrowserApps(t *testing.T) {
 		}
 	}
 	body := screen("#/mesh")
-	check(body, "3 nodes, 7 edges", "web → store", "store → store",
-		"Unknown → store", "Unknown → web", "web → Unknown", "store → Unknown",
+	check(body, "7 nodes, 9 edges", "web → store", "store → store",
+		"198.51.100.8 → store · TCP 7001", "198.51.100.8 → web · TCP 7001", ">TCP 7001</text>",
+		"web → 192.0.2.1:80", "web → 192.0.2.1:443", "web → 192.0.2.2:443", "store → local:4318",
 		"7 lost events", "9 skipped probe runs", "11 unresolved connections", "12 connections", "1 unresolved")
-	if strings.Contains(body, "untraced callers") || strings.Contains(body, "TCP 7001") || strings.Contains(body, "192.0.2.") {
-		t.Error("endpoint shown on opening")
-	}
 	// Follow the links as drawn, without depending on the order of IDs.
 	follow := func(body, label string) string {
 		t.Helper()
@@ -162,12 +161,12 @@ func TestBrowserApps(t *testing.T) {
 		return before[i+6:]
 	}
 	line := screen(follow(body, "web → store"))
-	check(line, "TCP 7001", "TCP 7002", "5 matched", "1 unresolved", "6 matched", "3 nodes")
+	check(line, "TCP 7001", "TCP 7002", "5 matched", "1 unresolved", "6 matched", "7 nodes")
 	check(screen(follow(line, "TCP 7001")), "10.1.0.1:7001", "127.0.0.1:7001", "store-api", "service &amp; processes")
 	check(screen(follow(line, "TCP 7002")), "[::1]:7002", "10.1.0.2:7002")
 	unknown := screen("#/mesh/app/unknown")
-	check(unknown, "Calls in", "Calls out", "6 connections", "View addresses", "iormeshctl expand", "check client sessions")
-	bundle := screen(follow(body, "web → Unknown"))
+	check(unknown, "3 nodes, 7 edges", "Unknown → store", "Unknown → web", "Calls in", "Calls out", "6 connections", "View addresses", "iormeshctl expand", "check client sessions")
+	bundle := screen(follow(unknown, "web → Unknown"))
 	check(bundle, "6 connections", "6 unresolved", "no session traces the server")
 	for _, panel := range []string{unknown, bundle} {
 		if strings.Contains(panel, "192.0.2.") || strings.Contains(panel, "TCP 443") {
@@ -189,8 +188,12 @@ func TestBrowserDNS(t *testing.T) {
 		body, _, _ = strings.Cut(body, "</main>")
 		return body
 	}
-	if body := screen("#/mesh"); strings.Contains(body, "shared.example") || !strings.Contains(body, "web → Unknown") {
-		t.Error("DNS name unfolded Unknown")
+	m.DNSNames["198.51.100.8"] = "client.example"
+	apps := screen("#/mesh")
+	for _, want := range []string{"6 nodes, 8 edges", "web → shared.example:443", "web → shared.example:80", "client.example → store · TCP 7001"} {
+		if !strings.Contains(apps, want) {
+			t.Errorf("missing %q in app view", want)
+		}
 	}
 	body := screen("#/mesh/addresses")
 	for _, want := range []string{"6 nodes, 8 edges", "web → shared.example", "shared.example</a> (192.0.2.1)", "shared.example</a> (192.0.2.2)", `data-key="D"`} {
@@ -234,7 +237,7 @@ func TestAppRule(t *testing.T) {
 		dom := browse(t, m, "#/mesh")
 		_, body, _ := strings.Cut(dom, "<main>")
 		body, _, _ = strings.Cut(body, "</main>")
-		for _, want := range []string{"web → payments", "2 named by rule", "11 unresolved connections", "web → Unknown"} {
+		for _, want := range []string{"web → payments", "2 named by rule", "11 unresolved connections", "web → 192.0.2.1:80"} {
 			if !strings.Contains(body, want) {
 				t.Errorf("missing %q", want)
 			}

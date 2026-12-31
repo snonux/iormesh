@@ -72,12 +72,10 @@ Screens:
    connections. The list gives the exact counts, including how many
    are unresolved on each line. Amber marks partial or complete loss
    of the far end. The Health link sits beside the counts of lost
-   events and skipped probe runs. **Unknown** collects all untraced
-   callers and unowned destinations. Use **View addresses** there to
-   separate them. The address view ranks unidentified destinations
-   by connections across callers and ports. A line says how many
-   connections have only a rule for the destination name (#94).
-   Press `r` for the separate route map edges.
+   events and skipped probe runs. Busy unknown destinations show a
+   host and port (#103). Caller lines show the called port. Press
+   `b` to rank addresses across ports. Lines count calls named only
+   by rule (#94). Press `r` for the separate route map edges.
 2. **Detail panel** — an app lists the TCP ports it serves and their
    callers. A line lists the destination ports for that pair. Each
    port shows matched and unresolved counts and opens on hosts and
@@ -132,7 +130,7 @@ Select a node or line and choose **Direct connections** (#96).
 - The heading counts the nodes and edges in focus. Health counts
   still cover the run. Node totals and details can include other
   connections. The drawing limits below still apply. The route map
-  returns with the whole mesh. Unknown stays combined in app view.
+  returns with the whole mesh. A walk keeps the selected grouping.
 - Width shows connection count, including unresolved connections.
   The scale uses the square root of the count relative to the
   busiest visible line, with a minimum scale of 12 connections so
@@ -179,7 +177,7 @@ What the page holds and draws does not grow with the run
   searched; 24 stay parsed. The page works while they still
   arrive, and the header says how far that is.
 - **The mesh starts by app** (`assets/apps.js`). The `b` key cycles
-  through addresses (when Unknown is present), service groups by
+  through addresses (with unknown peers), service groups by
   name prefix or network, groups by host, all services separately,
   then apps again. The drawing keeps 48 boxes,
   giving priority to the selection, matches and busy apps. One box
@@ -231,7 +229,8 @@ matches its exact case. Escape closes help.
 | `shift+arrows` | | pan |
 | `e` | | go into what is selected; from a process its call tree, from a function its whole file |
 | `i` | | call tree: show or hide the language's own code |
-| `p` | | call tree: the process |
+| `p` | | mesh, expand unknowns or show busiest only. Call tree, process |
+| `s` | | combine as Unknown or show busy peers |
 | `n` `N` | | source file: next, previous traced line |
 | `{` `}` | | source: more lines above, below |
 | `x` | | one level up |

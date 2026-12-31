@@ -83,6 +83,7 @@ func (b builder) unresolved(u federate.Unresolved) Observation {
 	switch h.Role {
 	case federate.RoleServer:
 		o.Role, o.Server, o.Endpoint = RoleServer, b.end(h), h.Local
+		o.CallerIP = h.Peer.Addr().Unmap()
 	case federate.RoleClient:
 		o.Role, o.Client = RoleClient, b.end(h)
 	default:

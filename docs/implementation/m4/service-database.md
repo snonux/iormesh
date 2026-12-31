@@ -28,6 +28,7 @@ CREATE TABLE conn (                -- one row per observed TCP connection
   role, state, reason, merged_id,  -- fused | unresolved + the merge's reason
   project, client_{host,project,app,comm},
   server_{host,conn,project,app,comm},
+  caller_ip,                       -- v5, untraced peer on accept
   ip, port, hostname, tls,         -- the endpoint as the client saw it
   first_seen, last_seen);          -- wall ns
 CREATE TABLE http_request (        -- per conn and source (v2): method,
@@ -41,6 +42,12 @@ CREATE TABLE naming_rule (         -- human input: never touched by build
   id INTEGER PRIMARY KEY, host_glob TEXT, port INTEGER, -- 0: any
   service TEXT, UNIQUE (host_glob, port));
 ```
+
+Opening a database migrates it to version 5 (#103). Upgrade all
+controllers that share it together. Older controllers reject a newer
+database. Existing rows get an empty caller IP until a rebuild imports
+their traces. Only an unpaired accept supplies a caller IP. Mesh reads
+keep it distinct until the service totals are summed.
 
 The build path is two calls the build (task ib4) makes after
 `federate.Merge`: `Observe(ctx, sources, result)` reads the same

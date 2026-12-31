@@ -30,12 +30,21 @@ func addDNSFlag(fs *flag.FlagSet, f *buildFlags) {
 // Reverse DNS is a display hint only (#97). Query each distinct remote
 // address once, busiest first. A local address belongs to the traced host,
 // which may have a completely different resolver.
-func dnsPeers(endpoints []servicedb.Endpoint, processes []viewmodel.Process) []string {
+func dnsPeers(endpoints []servicedb.Endpoint, destinations []servicedb.Destination, processes []viewmodel.Process) []string {
 	counts := make(map[string]int64)
 	for _, e := range endpoints {
 		ip, err := netip.ParseAddr(e.IP)
 		if err == nil && e.Host == "" && ip.Zone() == "" && ip.Unmap().IsGlobalUnicast() {
 			counts[ip.Unmap().String()] += e.Conns
+		}
+	}
+	for _, d := range destinations {
+		if d.CallerIP == "" {
+			continue
+		}
+		ip, err := netip.ParseAddr(d.CallerIP)
+		if err == nil && ip.Zone() == "" && ip.Unmap().IsGlobalUnicast() {
+			counts[ip.Unmap().String()] += d.Conns
 		}
 	}
 	// Incoming sockets also expose clients absent from the service
@@ -215,11 +224,11 @@ func (r reverseDNS) lookupPeers(ctx context.Context, db string, peers []string, 
 	return names, errors.Join(readErr, err)
 }
 
-func resolvePeers(ctx context.Context, e env, db string, endpoints []servicedb.Endpoint, processes []viewmodel.Process) map[string]string {
+func resolvePeers(ctx context.Context, e env, db string, endpoints []servicedb.Endpoint, destinations []servicedb.Destination, processes []viewmodel.Process) map[string]string {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	r := reverseDNS{e.lookupAddr, 100 * time.Millisecond, 250 * time.Millisecond}
-	peers := dnsPeers(endpoints, processes)
+	peers := dnsPeers(endpoints, destinations, processes)
 	names, err := r.resolve(ctx, db, peers)
 	if err != nil {
 		_, _ = fmt.Fprintf(e.stderr, "iormeshctl: reverse DNS cache: %s\n", errText(err))

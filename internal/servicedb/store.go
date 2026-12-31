@@ -21,8 +21,8 @@ var ErrInvalid = errors.New("servicedb: invalid observation")
 const upsertConn = `INSERT INTO conn (host, conn_id, role, state, reason, merged_id, project,
 	client_host, client_project, client_app, client_comm,
 	server_host, server_conn, server_project, server_app, server_comm,
-	ip, port, hostname, tls, first_seen, last_seen)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	ip, port, hostname, tls, first_seen, last_seen, caller_ip)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (host, conn_id) DO UPDATE SET
 	role = CASE WHEN excluded.role = 'unknown' THEN conn.role ELSE excluded.role END,
 	state = CASE WHEN conn.state = 'fused' THEN 'fused' ELSE excluded.state END,
@@ -34,6 +34,8 @@ ON CONFLICT (host, conn_id) DO UPDATE SET
 	client_project = COALESCE(NULLIF(excluded.client_project, ''), conn.client_project),
 	client_app = COALESCE(NULLIF(excluded.client_app, ''), conn.client_app),
 	client_comm = COALESCE(NULLIF(excluded.client_comm, ''), conn.client_comm),
+	caller_ip = CASE WHEN excluded.state = 'fused' OR conn.state = 'fused' THEN ''
+		ELSE COALESCE(NULLIF(excluded.caller_ip, ''), conn.caller_ip) END,
 	server_host = COALESCE(NULLIF(excluded.server_host, ''), conn.server_host),
 	server_conn = COALESCE(NULLIF(excluded.server_conn, ''), conn.server_conn),
 	server_project = COALESCE(NULLIF(excluded.server_project, ''), conn.server_project),
@@ -238,7 +240,10 @@ func supersede(ctx context.Context, tx *txn, o Observation) error {
 
 // connArgs are upsertConn's parameters for o.
 func connArgs(o Observation) []any {
-	var ip string
+	var ip, caller string
+	if o.Role == RoleServer && o.CallerIP.IsValid() && !o.CallerIP.IsUnspecified() {
+		caller = o.CallerIP.Unmap().String()
+	}
 	var port int64
 	if o.Endpoint.IsValid() {
 		ip, port = o.Endpoint.Addr().String(), int64(o.Endpoint.Port())
@@ -250,7 +255,7 @@ func connArgs(o Observation) []any {
 	return []any{o.Host, o.ConnID, o.Role, o.State, o.Reason, o.MergedID, o.Project,
 		o.Client.Host, o.Client.Project, o.Client.App, o.Client.Comm,
 		o.Server.Host, o.Server.ConnID, o.Server.Project, o.Server.App, o.Server.Comm,
-		ip, port, o.Hostname, tls, int64(o.First), int64(o.Last)}
+		ip, port, o.Hostname, tls, int64(o.First), int64(o.Last), caller}
 }
 
 // validate rejects an observation no merge produces: a database built

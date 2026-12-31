@@ -103,4 +103,7 @@ var migrations = []string{
 	CREATE INDEX http_request_source ON http_request (source);
 	INSERT INTO conn_source SELECT host, conn_id, source, MIN(first_seen), MAX(last_seen)
 		FROM http_request GROUP BY host, conn_id, source;`,
+	// Version 5 retains the remote IP of a server-only observation.
+	// Older rows stay unattributed until their traces are rebuilt.
+	`ALTER TABLE conn ADD COLUMN caller_ip TEXT NOT NULL DEFAULT '';`,
 }

@@ -79,3 +79,20 @@ func TestRuleDoesNotOverrideEvidence(t *testing.T) {
 		}
 	}
 }
+
+func TestAppDestinationHostname(t *testing.T) {
+	ep := servicedb.Endpoint{IP: "192.0.2.1", Port: 443, Hostname: "db.example"}
+	call := servicedb.Interaction{From: "web", To: ep.Label(), Conns: 7, Unresolved: 7}
+	m := New(Input{
+		Endpoints:    []servicedb.Endpoint{ep},
+		Interactions: []servicedb.Interaction{call},
+		Destinations: []servicedb.Destination{{Interaction: call}},
+	})
+	if len(m.AppEdges) != 1 || !m.AppEdges[0].External || m.AppEdges[0].To != ep.IP || len(m.AppEdges[0].Targets) != 1 {
+		t.Fatalf("hostname changed ownership: %+v", m.AppEdges)
+	}
+	d := m.AppEdges[0].Targets[0]
+	if d.Hostname != ep.Hostname || d.Address != "192.0.2.1:443" || d.Unresolved != call.Conns {
+		t.Fatalf("lost endpoint evidence: %+v", d)
+	}
+}

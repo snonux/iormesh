@@ -15,6 +15,10 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 - In saved and live web views, Escape retraces navigation and local
   settings one step at a time, including filters, direct connections,
   pane layout and zoom (decision #102).
+- The app mesh shows busy unknown destinations by hostname and port,
+  callers by host, and the called ports on incoming lines (#103).
+  Upgrade controllers sharing a service database together. Opening
+  the database upgrades it to version 5.
 
 ## [0.9.0] - 2026-12-31
 

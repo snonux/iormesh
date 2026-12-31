@@ -45,6 +45,8 @@ type Observation struct {
 	// see different addresses; the client's view is what the client
 	// app talks to, so it wins when the client was traced.
 	Endpoint netip.AddrPort
+	// CallerIP is the accepting socket's untraced peer, without its port.
+	CallerIP netip.Addr
 	// Hostname is the name the client asked for: its HTTP requests' host
 	// when that is a name, else — a best guess, as one address may serve
 	// many names — its latest DNS lookup that resolved to the endpoint's

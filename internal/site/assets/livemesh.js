@@ -8,6 +8,7 @@ function createLiveMesh(ui, api) {
   const labels = ['Connections', 'Client bytes/s', 'HTTP request events'];
   const key = name => {
     const n = byApp() && apps().nodes.get(name);
+    if (n?.peer) {return 'group/'+n.peer.key;}
     return n ? (n.external ? 'peer/' : n.unknown ? 'unknown/' : 'app/') + n.label : 'svc/' + name;
   };
   const display = name => byApp() ? ui.appLabel(name) : ui.peerLabel(name);
@@ -24,13 +25,25 @@ function createLiveMesh(ui, api) {
     return Array.from(hosts);
   }
 
+  // A workspace label for one destination must not rename every
+  // service at that IP. Preserve whole-IP assignments from address view.
+  const targetKey = t => 'target/' + JSON.stringify([t.address, t.port, t.hostname]);
   function projection() {
-    const m = model();
-    const rows = (m.app_edges || m.applications || []).map(function (e) {
+    const m = model(), rows = [];
+    for (const e of m.app_edges || m.applications || []) {
       const from = aliases.get('app/' + e.from) || e.from;
-      const to = aliases.get((e.external ? 'peer/' : 'app/') + e.to);
-      return { ...e, source: e.from, from, to: to || e.to, external: e.external && !to };
-    });
+      const name = aliases.get((e.external ? 'peer/' : 'app/') + e.to);
+      const groups = new Map();
+      for (const t of e.targets) {
+        const to = name || (e.external && aliases.get(targetKey(t)));
+        if (!groups.has(to)) {
+          const row = { source:e.from, from, to:to || e.to, external:e.external && !to, targets:[] };
+          groups.set(to, row);
+          rows.push(row);
+        }
+        groups.get(to).targets.push(t);
+      }
+    }
     return { ...m, app_edges: rows };
   }
   function apply() { sample = null; ui.resetApps(projection()); }
@@ -40,7 +53,7 @@ function createLiveMesh(ui, api) {
       peers: [...classified], metric };
   }
   function save() {
-    return { ...choices(), tools:ui.panes.tools, by: mesh.by, numeric: ui.getNumeric(), filters: { ...ui.filter },
+    return { ...choices(), tools:ui.panes.tools, by: mesh.by, unknowns:mesh.unknowns, numeric: ui.getNumeric(), filters: { ...ui.filter },
       panes: { filters: ui.panes.filters, only: ui.panes.only } };
   }
   function setChoices(s) {
@@ -56,6 +69,7 @@ function createLiveMesh(ui, api) {
   function restore(s) {
     setChoices(s);
     mesh.by = ['app','address','name','host','off'].includes(s.by) ? s.by : 'app';
+    mesh.unknowns=['one','all'].includes(s.unknowns)?s.unknowns:'busy';
     ui.setNumeric(!!s.numeric);
     for (const k in ui.filter) {
       ui.fields[k].value = typeof s.filters?.[k] === 'string' ? s.filters[k] : '';
@@ -208,11 +222,11 @@ function createLiveMesh(ui, api) {
       if (!registrations.length) { list.push(['Manage registered hosts',()=>api.host()]); }
     }
     list.push(['Show command output',()=>api.activity(true)]);
-    if (!n?.unknown) {
+    if (!n?.unknown && !(n?.peer && (n.peer.caller || n.peer.rest || n.peer.pool || n.peer.loop))) {
       list.push([app ? 'Rename or assign application' : 'Assign application',async function () {
         const label = await api.ask('Application name in this workspace. Use an existing name to group services.','Assign',display(name));
         if (!label || label.length>120) { return; }
-        const ids = new Set([app ? k : 'app/' + name]);
+        const ids = n?.peer ? new Set(n.peer.targets.map(targetKey)) : new Set([app ? k : 'app/' + name]);
         const m = model();
         if (!app) {
           for (const e of m.app_edges || m.applications || []) {
@@ -238,11 +252,15 @@ function createLiveMesh(ui, api) {
   }
   function collectPeers(name) {
     const rows = new Map(), selected = name === undefined ? null : new Set(namesOf(name));
-    const unknown = byApp() && apps().nodes.get(name)?.unknown;
+    const node = byApp() && apps().nodes.get(name);
+    const targets = node?.peer && new Set(appView().edges
+      .filter(e => e.to === name || e.from === name).flatMap(e => e.targets));
     for (const e of model().app_edges || model().applications || []) {
       for (const t of e.targets) {
         const edge = model().edges[t.edge];
-        if (!t.address || (unknown ? !e.external : selected && !selected.has(e.from) && !selected.has(edge.to))) { continue; }
+        if (!t.address) { continue; }
+        if (targets ? !targets.has(t) : node?.unknown ? !e.external :
+          selected && !selected.has(e.from) && !selected.has(edge.to)) { continue; }
         if (!rows.has(t.address)) {
           const ip = t.address.split('@')[0].replace(/:\d+$/,'').replace(/^\[|\]$/g,'');
           rows.set(t.address,{ ip, addr:t.address, dns:ui.names().get(ip), hosts:new Set(), from:new Set(), conns:0, missing:0 });

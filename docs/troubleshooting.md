@@ -463,14 +463,15 @@ The summary's figures:
 **Unknown** means a missing app name. **Unresolved** means the two
 ends of a connection could not be matched. A name can help you read
 the map while the connection stays unresolved (decisions #81, #93,
-#94). Track both counts.
+#94, #103). Track both counts.
 
 In the live browser, press `E` for recorded peers and DNS retry.
 See the [live runbook](skills/iormesh/references/live.md).
 
 ### Start with the busiest direction
 
-Select **Unknown**. Its **Calls in** are calls *to* unknown servers.
+Press `p` to expand unknowns. Check busy hosts and destination ports.
+Press `s` and select **Unknown**. **Calls in** go to unknown servers.
 Its **Calls out** are calls *from* unknown clients. Start with the
 largest line. To compare builds, use the same projects and time
 range. Record the counts before changing any rules. With `jq` and
@@ -532,14 +533,14 @@ iormeshctl build
 Use the original database and build flags. A rule applies across the
 database, including to history when rebuilt. Two calls now go to
 **payments**, marked **named by rule**. The three on port 80 stay
-under Unknown. All five can still be unresolved. To undo, find the
+unidentified. All five can still be unresolved. To undo, find the
 ID with `services rules`, run `iormeshctl services unname ID` and
 rebuild. The app view's rule fallback and ranking require
 0.8.0 or later.
 
 ### Unknown to app
 
-Select the receiving app and its busiest port with an Unknown caller.
+Use the caller host and the called port shown on the incoming line.
 Check the client deployments expected to use it and their session
 times. A server observation alone cannot identify the client process.
 Trace the known client alongside the server. An `inbound` skip in

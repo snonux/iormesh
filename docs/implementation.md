@@ -80,7 +80,7 @@ then open only the part you need.
   - [The merge](implementation/m4/merge.md) — merging collected segments, clock
     reconciliation.
   - [Service database](implementation/m4/service-database.md) — the
-    service-interaction database.
+    service-interaction database and caller address migration.
   - [Build, refresh and show](implementation/m4/build-refresh-show.md) — the
     build, refresh and show commands.
   - [Build window and prune (task

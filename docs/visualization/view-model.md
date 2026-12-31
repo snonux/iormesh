@@ -106,9 +106,20 @@ For a one-sided call, an unambiguous owner of the same address and
 port can supply the app name. A local address includes the host ID.
 For loopback, a unique owner on that host and port also covers a call
 seen only on the other IP family. The call remains unresolved.
-The site combines missing clients and unowned destinations into one
-**Unknown** node in the app view. Switching to addresses separates
-untraced callers and shows each unowned IP once across all its ports.
+For unowned remote destinations the optional target `hostname` keeps
+the name from the client. The app mesh groups by that name, then
+reverse DNS, then IP, always including the destination port (#103).
+Loopback groups by port with a list of hosts in details. Five or more
+unnamed remote IPs on one port share a box until expanded. The site
+ranks groups across callers by connections and stops at 90% or ten
+groups. The remainder shows how many destinations are folded.
+
+For a server-only connection, `caller_ip` holds the peer IP without
+its temporary port. The site shows one caller per IP, scoped by host
+for loopback. Older rows with no address share **untraced callers**.
+The combined view puts both directions under **Unknown**. The address
+view shows one destination per IP across ports and a single caller
+group. Changing views preserves every target's counts.
 
 A target with `by_rule: true` has only a configured name for its
 remote destination (#94). This fallback uses the service rule that
@@ -129,8 +140,9 @@ for names of remote services and socket peers (#97, #98). Use
 to skip both lookups and the cache for that run. The optional
 `dns_names` map in `model.json` holds the results for this build.
 The site and TUI show them on numeric endpoints. Press `D` to switch
-back to IPs. Two addresses with the same name stay separate. A DNS
-hint leaves Unknown, service rules and unresolved counts unchanged.
+back to IPs. The app view keeps its groups while switching labels.
+Use the address view to separate IPs sharing a DNS name. A DNS hint
+leaves service rules, ownership and unresolved counts unchanged.
 The name may reflect today's DNS even on a historical trace.
 
 The controller skips loopback, link-local and other scoped addresses.

@@ -578,12 +578,36 @@
 
   let apps = appGraph(M);
   function byApp() { return ['app', 'address'].includes(groupedBy()); }
-  function appView() { return groupedBy() === 'address' ? apps.addresses : apps.programs; }
+  function appView() { return groupedBy() === 'address' ? apps.addresses : apps.view(mesh.unknowns); }
   function appLabel(id) {
     const n = apps.nodes.get(id);
+    if (n.peer) {
+      const host = n.peer.localHost;
+      const label = numeric && n.peer.numeric || n.label;
+      return host ? label + ' · ' + (hostNames.get(host) || host) : label;
+    }
     return n.external && !numeric ? dnsNames.get(n.label) || n.label : n.label;
   }
-  function pairLabel(e) { return appLabel(e.from) + ' → ' + appLabel(e.to); }
+  function calledPorts(e) {
+    return [...e.ports].sort((a,b)=>a-b).join(', ');
+  }
+  function pairLabel(e) {
+    return appLabel(e.from) + ' → ' + appLabel(e.to) + (e.ports.size ? ' · TCP ' + calledPorts(e) : '');
+  }
+
+  function unknowns(mode) {
+    mesh.unknowns = mode;
+    mesh.walk = null;
+    redrawMesh([]);
+  }
+  function unknownTools(tools, summary) {
+    const single = mesh.unknowns === 'one';
+    tools.push(button(single ? 'Show busy peers' : 'Combine as Unknown', () => unknowns(single ? 'busy' : 'one'), 's'));
+    if (!single && (summary.count || summary.pooled || mesh.unknowns==='all')) {
+      const all = mesh.unknowns==='all';
+      tools.push(button(all ? 'Show busiest only' : 'Expand unknowns', () => unknowns(all ? 'busy' : 'all'), 'p'));
+    }
+  }
   function connections(n) { return n + (n === 1 ? ' connection' : ' connections'); }
   function portLabel(n) { return n ? 'TCP ' + n : 'port unknown'; }
 
@@ -599,7 +623,7 @@
       if (mesh.walk && mesh.walk.roots.includes(b.name)) { return 4; }
       if (want.has(b.name)) { return 3; }
       const n = apps.nodes.get(b.name);
-      if (n.unknown || n.services.has('(untraced)')) { return 2; }
+      if (n.unknown || n.peer?.rest || (n.peer && !n.peer.caller && mesh.unknowns==='busy')) { return 2; }
       return n.match && !n.external ? 1 : 0;
     });
     const ls = layout.links(bs, current.edges, mesh.walk && mesh.walk.scope.visible);
@@ -616,7 +640,18 @@
     const n = apps.nodes.get(b.name);
     const cls = 'node ' + (n.incoming ? 'svc' : 'client') + (b.match ? '' : ' dim');
     const note = num(n.incoming) + ' in · ' + num(n.outgoing) + ' out';
-    return box(p, 200, cls, appLabel(n.name), note, selected, boxRoute(b), enterDetail);
+    const expand = n.peer?.rest || n.peer?.pool;
+    const title = appLabel(n.name);
+    const width = mesh.walk ? 23 : 28;
+    let caption = short(title, width);
+    if (n.peer?.rest) {
+      caption = n.peer.caption;
+    } else if (n.peer?.port && title.length > width) {
+      const suffix = ':' + n.peer.port;
+      caption = short(title.slice(0, -suffix.length), width - suffix.length) + suffix;
+    }
+    return box(p, 200, cls, title, expand ? num(n.incoming)+' in · expand' : note,
+      selected, boxRoute(b), expand ? () => unknowns('all') : enterDetail, caption);
   }
 
   function appList(d, title, edges) {
@@ -634,7 +669,7 @@
     if (!node && !line) { return add(d, el('p', 'empty', 'no such app or line')); }
     const es = node ? appView().edges.filter(function (e) { return e.to === node.name; }) : [line];
     const title = node ? appLabel(node.name) : pairLabel(line);
-    if (node && title !== node.label) { add(d, el('p', 'muted', 'Reverse DNS for ' + node.label)); }
+    if (node && !node.peer && title !== node.label) { add(d, el('p', 'muted', 'Reverse DNS for ' + node.label)); }
     if (live && node && node.unknown) { add(d, button('Investigate observed peers →', live.peers)); }
     if (node ? node.unknown : line.from === 'unknown' || line.to === 'unknown') {
       add(d, [el('h2', '', title), link(['mesh', 'addresses'], 'View addresses')]);
@@ -659,6 +694,20 @@
       return portDetail(d, title, port);
     }
     add(d, el('h2', '', title));
+    if (node && node.peer) {
+      const peer=node.peer;
+      if (peer.rest || peer.pool) {
+        add(d, button('Expand unknowns', () => unknowns('all')));
+      }
+      if (peer.loop) {
+        add(d, el('p','muted','Local to each host · '+[...peer.hosts].map(h=>hostNames.get(h)||h).join(', ')));
+      } else if (peer.caller) {
+        add(d, el('p','muted','Untraced caller'+(peer.numeric ? ' · '+peer.numeric : ' · address unavailable')));
+      } else if (peer.host) {
+        add(d, el('p','muted','Addresses · '+[...peer.ips].join(', ')));
+      }
+      if (!peer.caller) { add(d,link(['mesh','addresses'],'View addresses')); }
+    }
     if (line) {
       add(d, el('p', '', [connections(line.conns) + ' · ', stateTag(line.state), ' · ' + line.unresolved + ' unresolved']));
     }
@@ -683,7 +732,7 @@
       const out = appView().edges.filter(function (e) { return e.from === node.name; });
       if (out.length) { appList(d, 'Calls out', out); }
       const i = serviceIndex(node.label);
-      if (!node.external && i >= 0) { add(d, link(['svc', i], 'Service details')); }
+      if (!node.peer && !node.external && i >= 0) { add(d, link(['svc', i], 'Service details')); }
     }
   }
 
@@ -722,7 +771,7 @@
 
   // mesh is how the mesh is drawn: by app, address, service name, host or
   // ungrouped, which groups are open, and how many boxes.
-  const mesh = { by: 'app', walk: null, serviceDetail: false, open: new Set(), limit: layout.LIMIT, refit: false, was: null };
+  const mesh = { by: 'app', unknowns: 'busy', walk: null, serviceDetail: false, open: new Set(), limit: layout.LIMIT, refit: false, was: null };
 
   // A walk belongs to one graph. The drawing is a subset, while
   // links and detail panels still refer to the original model.
@@ -925,8 +974,15 @@
     direct.disabled = !walk && !roots.length;
     direct.title = walk ? 'Return to the whole mesh' : 'Select a node or a line, then show its direct connections';
     const tools = [direct];
+    if (current && !walk && groupedBy()==='app' && apps.addresses) {
+      unknownTools(tools,current.summary);
+      const summary=current.summary;
+      if (summary?.total && mesh.unknowns==='busy') {
+        add(head,el('span','muted',summary.covered+' of '+summary.total+' unknown destination connections shown separately'));
+      }
+    }
     if (live) { tools.push(...live.tools(roots)); }
-    if (dnsNames.size) { tools.push(dnsButton()); }
+    if (dnsNames.size || current?.summary?.named) { tools.push(dnsButton()); }
     if (!walk) { tools.push(button('group by: ' + groupedBy(), nextGrouping, 'b')); }
     if (walk && roots.length === 1 && (walk.open.has(roots[0]) || walk.scope.more.has(roots[0]))) {
       tools.push(button(walk.open.has(roots[0]) ? 'Collapse' : 'Expand', function () { branch(roots[0]); }, 'z'));
@@ -956,6 +1012,7 @@
       const wire = meshEdge({
         weight: live ? l.weight : l.conns,
         a: lay.pos.get(l.from.key), b: lay.pos.get(l.to.key), state: l.state, conns: l.conns, peak: peak, plain: plain,
+        ports: current && one && calledPorts(e),
         small: small, label: small && lay.links.length <= 12, dim: !lineShown(l), sel: linkSelected(l, sel),
         near: about && (l.from === about || l.to === about),
         title: current ? pairLabel(e) + ' · ' + connections(e.conns) + ' · ' + e.unresolved + ' unresolved'
@@ -1180,7 +1237,7 @@
 
   // box is a node of a drawing. A click selects it (to), a click on the
   // selected one goes into it.
-  function box(p, w, cls, title, note, selected, to, enter) {
+  function box(p, w, cls, title, note, selected, to, enter, caption) {
     const g = svg('g', {}, cls + (selected ? ' sel' : ''));
     if (/\b(group|rest)\b/.test(cls)) {
       g.appendChild(svg('rect', { x: p.x + 8, y: p.y + 8, width: w, height: 36, rx: 6 }, 'card'));
@@ -1188,7 +1245,7 @@
     }
     g.appendChild(svg('rect', { x: p.x, y: p.y, width: w, height: 36, rx: 6 }, 'halo'));
     g.appendChild(svg('rect', { x: p.x, y: p.y, width: w, height: 36, rx: 6 }));
-    g.appendChild(stext(p.x + 8, p.y + 15, short(title, Math.floor(w / 7) - (mesh.walk ? 5 : 0))));
+    g.appendChild(stext(p.x + 8, p.y + 15, short(caption || title, Math.floor(w / 7) - (mesh.walk ? 5 : 0))));
     g.appendChild(stext(p.x + 8, p.y + 29, mesh.walk ? short(note, 22) : note, 'start', 'label'));
     const t = svg('title', {}); t.textContent = clean(title); g.appendChild(t);
     g.addEventListener('click', function () {
@@ -1227,9 +1284,9 @@
     g.appendChild(svg('path', { d: d }, 'pulse'));
     const hit = svg('path', { d: d }, 'hit');
     g.appendChild(hit);
-    if (w.label) {
+    if (w.label || w.ports) {
       const centre = hit.getPointAtLength(hit.getTotalLength() / 2);
-      g.appendChild(stext(centre.x, centre.y + 4, String(w.conns), 'middle', 'volume'));
+      g.appendChild(stext(centre.x, centre.y + 4, w.ports ? 'TCP '+short(w.ports,18) : String(w.conns), 'middle', 'volume'));
     }
     const t = svg('title', {}); t.textContent = clean(w.title); g.appendChild(t);
     g.addEventListener('click', function () { location.hash = route(w.to); });
@@ -2785,7 +2842,9 @@
       .concat([[[String(tabs.length + 1)], 'graph.svg, the static overview'], [['?'], 'open this help and search shortcuts by typing']])],
     ['Layout', [[['Q'], 'show or hide mesh tools'], [['F'], 'show or hide filters'], [['V'], 'show or hide the main view'],
       [['d'], 'show or hide the details pane'], [['m'], 'toggle full screen']]],
-    ['Mesh', [[['c'], 'direct connections for the selected node or pair, then return to the whole mesh'],
+    ['Mesh', [[['s'], 'combine unknown callers and destinations or show busy peers'],
+      [['p'], 'expand unknown destinations or show only the busiest'],
+      [['c'], 'direct connections for the selected node or pair, then return to the whole mesh'],
       [['z'], 'expand or collapse a branch at the selected node'], [['b'], 'group by app, address, name, host, or not at all'],
       [['D'], 'switch between DNS names and IP addresses when names are available'],
       [['r'], 'show or fold routed edges in the app mesh']]],
@@ -3154,7 +3213,7 @@
     const state = {
       path, filter, numeric, only: panes.only, filters: panes.filters, tools: panes.tools, saved: panes.saved,
       projects: !!document.querySelector('.projects[open]'),
-      by: mesh.by, limit: mesh.limit, open: mesh.open, around,
+      by: mesh.by, unknowns: mesh.unknowns, limit: mesh.limit, open: mesh.open, around,
       walk: w && { roots: w.roots, direction: w.direction, open: w.open, raw: w.edges === M.edges },
       zoom: v && [v.x, v.y, v.k], sections: shutSections, folds: shut, code, lists: listState,
       grown: Array.from(document.querySelectorAll('main [data-grown]'), n => Number(n.dataset.grown)),
@@ -3188,10 +3247,10 @@
       listState = s.lists;
       for (const list of Object.values(listState)) { list.turned = new Set(list.turned); }
       around = s.around;
-      Object.assign(mesh, { by:s.by, open:new Set(s.open), limit:s.limit, walk:null, refit:false });
+      Object.assign(mesh, { by:s.by, unknowns:s.unknowns, open:new Set(s.open), limit:s.limit, walk:null, refit:false });
       if (s.walk) {
         const { roots, direction, raw } = s.walk;
-        const edges = raw ? M.edges : (mesh.by === 'address' ? apps.addresses : apps.programs).edges;
+        const edges = raw ? M.edges : (mesh.by === 'address' ? apps.addresses : apps.view(mesh.unknowns)).edges;
         const open = new Set(s.walk.open);
         mesh.walk = { roots, open, direction, edges, scope:layout.walk(edges, roots, open, direction) };
       }
@@ -3382,7 +3441,10 @@
     mesh.serviceDetail = top === 'mesh' && (['svc', 'edge'].includes(at[1]) ||
       (mesh.walk && mesh.walk.edges === M.edges && (!at[1] || at[1] === 'rest')));
     if (top === 'mesh' && ['app', 'pair', 'addresses'].includes(at[1])) {
+      // A pasted route can be the first reference to a lazy peer view.
+      if (/^[ab][0-9]+$/.test(at[2])) { apps.view(at[2][0]==='a'?'all':'busy'); }
       const item = (at[1] === 'app' ? apps.nodes : apps.lines).get(at[2]);
+      if (item && !item.expanded && apps.addresses) { mesh.unknowns=item.mode; }
       const by = apps.addresses && (at[1] === 'addresses' || (item && item.expanded)) ? 'address' : 'app';
       if (mesh.by !== by) { mesh.by = by; mesh.open.clear(); mesh.refit = true; }
     }
