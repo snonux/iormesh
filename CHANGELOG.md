@@ -10,12 +10,13 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
 ### Added
 
 - The live browser control center offers all controller command
   forms, scoped execution and review in the TUI. Vi keys reach
   dialogs, fields, activity and page controls (decision #101).
-
 - `iormeshctl tui -web` serves the live mesh from the terminal.
   Both screens share scheduled updates, jobs and optional host
   selection. Use Ctrl+K in the browser to search commands.
@@ -32,6 +33,14 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 - `build` and `refresh` now look up peer names by default, including
   from the TUI. Use `-resolve-dns=false` to skip reverse DNS and its
   cache (decision #98).
+
+### Fixed
+
+- In a live TUI, `r` on Hosts checks status without collecting traces.
+  Reloading the mesh keeps the selected projects and leaves the update
+  indicator visible if the load fails.
+- Terminal forms ignore pasted text in normal mode. Escape returns
+  to navigation after editing in vi mode.
 
 ## [0.8.0] - 2026-12-30
 
