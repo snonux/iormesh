@@ -84,7 +84,8 @@ type runConfig struct {
 	// starts with (-agent, decision #2, task ge4) and those that appear
 	// later (lateattach.go, task lh4), absolute; "" loads nothing. It
 	// needs spool.
-	agent string
+	agent    string
+	identity string
 	// traceDir is where parquet segments go (-trace-dir, M4), under a
 	// directory per project; "" writes none. Without -out it defaults to
 	// the home's traces/.
@@ -176,7 +177,7 @@ func processStart(pid uint32) uint64 {
 // its own (run) or one shared with start's (startCommand), which forwards
 // what was set to the unit's run.
 type runFlags struct {
-	pids, pattern, project, out, ready, families, cpuProfile, spool, agent, hostID *string
+	pids, pattern, project, out, ready, families, cpuProfile, spool, agent, identity, hostID *string
 	// noFamilies is -no-trace-families: the default family a run leaves
 	// out (decision #72).
 	noFamilies              *string
@@ -389,6 +390,7 @@ func addRunFlags(fs *flag.FlagSet) runFlags {
 				"programs (stack_id, stacks.ndjson); Java's comes from -agent"),
 		spool: fs.String("spool", "",
 			"directory for the Java agent's rings (created, mode 1733); join their JVMs' I/O to Java stacks"),
+		identity: fs.String("identity-rules", "", "trusted Java caller identity rules (requires -spool)"),
 		agent: fs.String("agent", "",
 			"live-load this iormesh-agent.jar into the traced JVMs, at start and as they appear "+
 				"(needs -spool; JEP 451 warns)"),
@@ -426,6 +428,11 @@ func (f runFlags) config() (runConfig, error) {
 	}
 	if cfg.sample, err = f.sample.policy(); err != nil {
 		return runConfig{}, err
+	}
+	if *f.identity != "" {
+		if err := cfg.identityRules(*f.identity); err != nil {
+			return runConfig{}, err
+		}
 	}
 	return parseRunLists(cfg, *f.pids, *f.agent)
 }

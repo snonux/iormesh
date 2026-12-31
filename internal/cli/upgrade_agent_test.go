@@ -217,3 +217,20 @@ func TestUpgradeTracerDropsAgent(t *testing.T) {
 		t.Errorf("output %q", r.out.String())
 	}
 }
+
+func TestUpgradeIdentityRules(t *testing.T) {
+	r := newUpgradeRig(t)
+	meta := agentMeta
+	meta.File = "shop.identity"
+	data := []byte("version 1\nscope server\n direction in\n method demo.Server serve ()V\n")
+	if err := r.u.upgrade(r.stage(t, data, meta), false); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(r.u.agentPath()), meta.File))
+	if err != nil || string(b) != string(data) {
+		t.Fatalf("installed %q: %v", b, err)
+	}
+	if err := r.u.upgrade(r.stage(t, []byte("bad"), meta), false); err == nil {
+		t.Fatal("accepted invalid rules")
+	}
+}

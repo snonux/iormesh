@@ -50,7 +50,8 @@ const usageSynopsis = `usage:
   iormeshctl query [-project NAME]... [-store DIR] [-db FILE] [-from T] [-to T]
                    [-window-segments] [-host GLOB] [-app GLOB] [-thread GLOB]
                    [-conn ID [-follow]] [-file GLOB] [-method GLOB] [-ref REF]
-                   [-event KIND] [-pid PID]
+                   [-event KIND] [-pid PID] [-identity-summary]
+                   [-auth-type SCHEME] [-auth-outcome OUTCOME]
                    [-errno NAME|N] [-otel-trace ID] [-frames] [-max-bytes N]
   iormeshctl services [list] [-db FILE] [-project NAME] [-paths]
   iormeshctl services edges [-db FILE] [-project NAME] [-from NAME]
@@ -60,7 +61,7 @@ const usageSynopsis = `usage:
   iormeshctl routes discover [-registry FILE] [-cluster NAME] [-namespace NS]... [-db FILE]
                             [-ingress-service NS/NAME]
   iormeshctl verify [-key FILE] FILE...      (FILE.minisig next to each)
-  iormeshctl sign -key SECRET-KEY [-version V] DIR
+  iormeshctl sign -key SECRET-KEY [-version V] (DIR | -identity-rules FILE)
   iormeshctl keygen -key SECRET-KEY [-pub PUBLIC-KEY]
   iormeshctl completion [-no-descriptions] bash|zsh|fish|powershell
   iormeshctl version
@@ -95,7 +96,8 @@ host and pod entry. bootstrap is the first install of registered
 hosts: it prints the exact steps (for -arch, default amd64) and contacts
 nothing, or with -apply runs them over ssh with sudo -n. iormeshctl needs
 the SSH user to have sudo without a password on every host, and never
-creates, changes or removes a sudoers file (docs/decisions.md #78). sign
+creates, changes or removes a sudoers file (docs/decisions.md #78).
+sign -identity-rules FILE signs one reviewed PROJECT.identity file. sign
 signs the release builds in DIR (an unpacked release archive or dist/)
 with your own minisign secret key (mode 0600, password from
 $IORMESH_MINISIGN_PASSWORD or the terminal, never echoed), each at
@@ -158,6 +160,10 @@ store's merged mesh against the registry's expand: allowlist, hop limit
 nothing unless -apply, which registers each candidate (one per address,
 bound to its listening port) and deploys to it as deploy does; one
 -apply is one round: refresh and expand -apply again for the next.
+query -identity-summary counts caller identities and prefers incoming
+observations when both ends are traced. Filter by scheme with -auth-type
+and by outcome with -auth-outcome. Use -event auth for the raw events.
+
 query reads the store as build does and writes the matching
 events as schema NDJSON, at most -max-bytes (default 1 MiB) of it; a cut
 slice ends in a truncation record. T is RFC 3339, YYYY-MM-DDTHH:MM:SS[.frac]

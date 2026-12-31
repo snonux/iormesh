@@ -18,7 +18,8 @@ import (
 // connected and accepted it, its HTTP requests; per process its DNS
 // lookups.
 type traffic struct {
-	conns map[federate.LocalConn]*connAcc
+	unlinked identities
+	conns    map[federate.LocalConn]*connAcc
 	// dns lists, per process and address, the names looked up for it;
 	// index sorts them once, for hostname's search.
 	dns map[dnsKey][]lookup
@@ -32,6 +33,7 @@ type traffic struct {
 
 // connAcc accumulates one (host, conn_id) across every source.
 type connAcc struct {
+	auth            identities
 	project         string
 	first, last     uint64
 	clients, server map[string]bool // process ids: connect, accept (or an initial snapshot's role)
@@ -73,6 +75,9 @@ func (t *traffic) add(ev *schema.Event) error {
 		return nil
 	}
 	if ev.ConnID == "" {
+		if ev.Auth != nil {
+			t.unlinked.add(ev, true)
+		}
 		return nil // most events: name no process for them
 	}
 	pid := schema.ProcessNodeID(ev.HostID, ev.PID, ev.PIDInc)
@@ -93,6 +98,10 @@ func (t *traffic) add(ev *schema.Event) error {
 		}
 	case schema.KindTCPState:
 		a.initial(pid, ev)
+	case schema.KindAuth:
+		if ev.Auth != nil {
+			a.auth.add(ev, false)
+		}
 	case schema.KindHTTP:
 		a.request(t.source, t.paths, ev)
 	}

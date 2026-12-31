@@ -76,7 +76,8 @@ then open only the part you need.
   (M2 step 9), with function, file and line per language (#91).
 - [Java attribution (M3)](schema/java.md) — the agent's fields on events (M3).
 - [HTTP, DNS and OpenTelemetry](schema/http-dns-otel.md) — HTTP events, DNS
-  events, span context (M3).
+  events, span context (M3) and caller identities (M9).
+  - [Caller identity](schema/http-dns-otel.md#caller-identity-events-m9)
   - [HTTP events (M3)](schema/http-dns-otel.md#http-events-m3)
   - [DNS events (M3)](schema/http-dns-otel.md#dns-events-m3)
   - [OpenTelemetry span context

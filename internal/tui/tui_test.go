@@ -377,3 +377,18 @@ func TestTitleNamesTheWindow(t *testing.T) {
 		t.Errorf("title %q does not name the window %s", got, window)
 	}
 }
+
+func TestIdentityFilter(t *testing.T) {
+	m := newSized(120, 40)
+	m.vm.AppEdges = []viewmodel.AppEdge{{Targets: []viewmodel.AppTarget{
+		{Edge: 0, Conns: 3, Identified: 1, Identities: []viewmodel.Identity{{Type: "bearer", Outcome: "claimed", Subject: "13", Direction: "in", Calls: 2}}},
+	}}}
+	m.panes[scrEdges].filter = "CLAIMED"
+	if len(m.listing(scrEdges).rows) != 1 || !strings.Contains(m.detail(scrEdges), "identities seen for 1 of 3 connections") {
+		t.Fatal(m.detail(scrEdges))
+	}
+	m.panes[scrServices].filter = "bearer"
+	if len(m.listing(scrServices).rows) != 2 || !strings.Contains(m.detail(scrServices), "Calls as") || !strings.Contains(m.detail(scrServices), "[id 13]") {
+		t.Fatal(m.detail(scrServices))
+	}
+}

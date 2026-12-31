@@ -26,6 +26,7 @@ type Losses struct {
 	// when a later new stack names the class, so each failed attempt
 	// counts; a frame whose class never arrived has no class_id.
 	DroppedClasses uint64
+	DroppedAuth    uint64
 	// DroppedOther is the per-type counters of types this reader does
 	// not know (a newer agent would bump Version first; kept for honesty).
 	DroppedOther uint64
@@ -43,7 +44,7 @@ type Losses struct {
 // Dropped is every record the agent dropped, all types.
 func (l Losses) Dropped() uint64 {
 	return l.DroppedBrackets + l.DroppedStacks + l.DroppedThreads + l.DroppedWatermarks +
-		l.DroppedHooks + l.DroppedHTTP + l.DroppedDNS + l.DroppedClasses + l.DroppedOther
+		l.DroppedHooks + l.DroppedHTTP + l.DroppedDNS + l.DroppedClasses + l.DroppedAuth + l.DroppedOther
 }
 
 // Total is every lost record, agent- and reader-side.
@@ -123,10 +124,11 @@ func (r *Ring) agentLosses(l Losses) Losses {
 	l.DroppedHTTP = c[typeHTTP]
 	l.DroppedDNS = c[typeDNS]
 	l.DroppedClasses = c[typeClass]
+	l.DroppedAuth = c[typeAuth]
 	// PAD and the slots past the last known type: no agent of this
 	// format counts there, but a count would still be a loss.
 	l.DroppedOther = c[typePad]
-	for t := typeClass + 1; t < droppedSlots; t++ {
+	for t := typeAuth + 1; t < droppedSlots; t++ {
 		l.DroppedOther += c[t]
 	}
 	l.DroppedBytes = c[droppedSlots]

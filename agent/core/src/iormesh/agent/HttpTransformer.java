@@ -235,23 +235,24 @@ final class HttpTransformer implements ClassFileTransformer {
                 return null;
             }
             String key = name + descriptor;
-            return new MethodVisitor(Opcodes.ASM9) {
-                @Override
-                public void visitVarInsn(int opcode, int var) {
-                    if (opcode >= Opcodes.ISTORE && opcode <= Opcodes.ASTORE && p.guards(var,
-                            opcode == Opcodes.LSTORE || opcode == Opcodes.DSTORE ? 2 : 1)) {
-                        unsafe.add(key);
-                    }
-                }
-
-                @Override
-                public void visitIincInsn(int var, int increment) {
-                    if (p.guards(var, 1)) {
-                        unsafe.add(key);
-                    }
-                }
-            };
+            return guardStores(p::guards, () -> unsafe.add(key));
         }
+    }
+
+    interface SlotGuard { boolean guards(int slot, int size); }
+
+    static MethodVisitor guardStores(SlotGuard guard, Runnable reject) {
+        return new MethodVisitor(Opcodes.ASM9) {
+            @Override public void visitVarInsn(int opcode, int var) {
+                if (opcode >= Opcodes.ISTORE && opcode <= Opcodes.ASTORE && guard.guards(var,
+                        opcode == Opcodes.LSTORE || opcode == Opcodes.DSTORE ? 2 : 1)) {
+                    reject.run();
+                }
+            }
+            @Override public void visitIincInsn(int var, int increment) {
+                if (guard.guards(var, 1)) { reject.run(); }
+            }
+        };
     }
 
     /** Finds the listed methods of one class. */

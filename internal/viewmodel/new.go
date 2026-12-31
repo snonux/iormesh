@@ -28,6 +28,7 @@ type Input struct {
 	Endpoints    []servicedb.Endpoint
 	Interactions []servicedb.Interaction
 	Destinations []servicedb.Destination
+	Unlinked     []servicedb.Identity
 	// Names are the traced programs' service names (servicedb.DB.Names).
 	Names servicedb.Names
 	// Observations are this build's connections as servicedb.Observe saw
@@ -76,6 +77,7 @@ func New(in Input) Model {
 	why := newWhys(m.Health.Sessions, in.Endpoints)
 	m.Edges = edges(in.Interactions, why)
 	m.AppEdges = appEdges(in, why)
+	m.Unlinked = in.Unlinked
 	m.Conversations, m.Threads = []Conversation{}, []ThreadStory{}
 	n := newNamer(in.Merge.Graph, in.Observations, in.Endpoints, in.Names)
 	if r := in.Conversations; r != nil {

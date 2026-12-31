@@ -50,6 +50,7 @@ func safeModel(m Model) Model {
 		m.Edges[i].Why = s(m.Edges[i].Why)
 		m.Edges[i].From, m.Edges[i].To, m.Edges[i].State = s(m.Edges[i].From), s(m.Edges[i].To), s(m.Edges[i].State)
 	}
+	m.Unlinked = safeIdentities(m.Unlinked)
 	m.AppEdges = slices.Clone(m.AppEdges)
 	for i := range m.AppEdges {
 		e := &m.AppEdges[i]
@@ -58,6 +59,7 @@ func safeModel(m Model) Model {
 		for j := range e.Targets {
 			t := &e.Targets[j]
 			t.Host, t.Address, t.Why = s(t.Host), s(t.Address), s(t.Why)
+			t.Identities = safeIdentities(t.Identities)
 			t.CallerIP, t.Hostname = s(t.CallerIP), s(t.Hostname)
 		}
 	}

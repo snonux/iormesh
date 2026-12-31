@@ -1013,4 +1013,58 @@ public final class Hooks {
     static int depth() {
         return STATE.get().depth;
     }
+
+    static byte[] rulesDigest;
+    private static volatile BiFunction<Object[],long[],String[][]> identityProbe;
+
+    public static void identityDigest(byte[] digest) {
+        if (ring == null && digest.length == 32) { rulesDigest = digest.clone(); }
+    }
+
+    public static void identityProbe(BiFunction<Object[],long[],String[][]> probe) {
+        identityProbe = probe;
+    }
+
+    /** Separate request scopes. Never let a getter or a recording failure escape. */
+    public static void identity(Object result, Object[] args, Class<?> owner, int id, int mode) {
+        Ring r = ring;
+        try {
+            BiFunction<Object[],long[],String[][]> probe = identityProbe;
+            if (r == null || probe == null) { return; }
+            Brackets t = STATE.get();
+            if (t.busy) { t.skippedIdentity++; countSkip(SKIPS); return; }
+            long was = t.closing;
+            t.busy = true;
+            try {
+                if (dormant) {
+                    // Clear any interrupted scopes without invoking application getters.
+                    if (probe.apply(null, new long[]{id, mode}) != null) { r.lost(Ring.AUTH); }
+                    return;
+                }
+                Watermarks.closing(t, was, System.nanoTime());
+                VarHandle.fullFence();
+                long mono = System.nanoTime();
+                long[] meta = {id, mode, mono, 0, t.skippedIdentity};
+                if (args != null) { args[0] = result; }
+                String[][] events = probe.apply(new Object[]{args, owner}, meta);
+                if (events == null) { return; }
+                if (dormant) { r.lost(Ring.AUTH); return; }
+                if (describeDue(t)) { describe(t, r); }
+                long stack = stacks.getAsLong();
+                int ktid = t.virtual ? Brackets.lookupKtid() : t.kernelTid();
+                for (String[] event : events) {
+                    r.auth(mono, stack, t.owner.getId(), ktid, meta[3], event);
+                }
+            } catch (Throwable ignored) {
+                t.skippedIdentity++;
+                countSkip(FAILS);
+            } finally {
+                t.closing = was;
+                Watermarks.leave(t, was);
+                t.busy = false;
+            }
+        } catch (Throwable ignored) {
+            countSkip(FAILS);
+        }
+    }
 }

@@ -80,3 +80,13 @@ To stop the UI, quit the TUI with `q` or interrupt `live` with Ctrl+C.
 This leaves tracer sessions alone. Use the separate
 [cleanup procedure](../../../guide/09-tracing-for-days.md#clean-up)
 if requested.
+
+## Check an application caller
+
+When identity data is available, select the line and read coverage
+before interpreting an account. Use `(` for scheme and `)` for outcome.
+A claim alone proves no check. Look at missing rules and observations
+without connections before explaining an empty list. Keep names and
+IDs out of shared reports. To enable collection, follow the
+[one-host procedure](../../../caller-identity.md) with the operator's
+reviewed rules and compare counts to the application's request log.

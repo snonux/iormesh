@@ -61,6 +61,7 @@ type pendingHTTP struct {
 	v    *jvm
 	rec  agentspool.HTTP
 	dns  *agentspool.DNS
+	auth *schema.Auth
 }
 
 // connEnd and connPair key the socket index; addresses are unmapped
@@ -433,6 +434,9 @@ func (j *JavaJoin) httpEvent(h pendingHTTP) (schema.Event, error) {
 		BootNS: h.boot, WallNS: uint64(int64(h.boot) + j.wallOff), PID: v.pid,
 		PIDInc: v.incarnation(), TID: uint32(r.KTID), Comm: v.comm, Event: schema.KindHTTP,
 		FD: schema.NoFD, Attribution: schema.AttributionNone, Pod: j.podOf(v)}
+	if h.auth != nil {
+		return j.authEvent(h, ev)
+	}
 	ev.HTTP = &schema.HTTP{Method: r.Method, Scheme: r.Scheme, Host: r.Host,
 		Path: j.policy.URL(r.Path), Status: uint16(min(r.Status, 999)), Version: r.Version,
 		ReqHeaders: j.headers(r.ReqHeaders), RespHeaders: j.headers(r.RespHeaders),

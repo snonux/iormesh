@@ -101,6 +101,30 @@ func appendEventTail(dst []byte, ev *Event) []byte {
 		}
 		dst = append(dst, '}')
 	}
+	if a := ev.Auth; a != nil {
+		dst = appendStringField(dst, `,"auth":{"direction":`, a.Direction)
+		if a.Type != "" {
+			dst = appendStringField(dst, `,"type":`, a.Type)
+		}
+		if a.User != "" {
+			dst = appendStringField(dst, `,"user":`, a.User)
+		}
+		if a.Subject != "" {
+			dst = appendStringField(dst, `,"subject":`, a.Subject)
+		}
+		dst = appendStringField(dst, `,"outcome":`, a.Outcome)
+		if a.Method != "" {
+			dst = appendStringField(dst, `,"method":`, a.Method)
+		}
+		if a.Path != "" {
+			dst = appendStringField(dst, `,"path":`, a.Path)
+		}
+		dst = appendStringField(dst, `,"rule":`, a.Rule)
+		if a.Missing != "" {
+			dst = appendStringField(dst, `,"missing":`, a.Missing)
+		}
+		dst = append(dst, '}')
+	}
 	return append(dst, '}')
 }
 

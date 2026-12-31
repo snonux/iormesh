@@ -345,7 +345,7 @@ func checkDeployFlags(p federate.Project, home hostlayout.Home) error {
 	if f := firstOwnedFlag(p.Flags); f != "" {
 		return fmt.Errorf("flag %s: the entry sets it itself (iormeshctl add)", f)
 	}
-	pinned := map[string]string{"trace-dir": home.TraceDir(), "spool": home.Spool(p.Name), "agent": home.Agent()}
+	pinned := map[string]string{"trace-dir": home.TraceDir(), "spool": home.Spool(p.Name), "agent": home.Agent(), "identity-rules": path.Join(path.Dir(home.Agent()), p.Name+".identity")}
 	for i := 0; i < len(p.Flags); i++ {
 		f := p.Flags[i]
 		if !strings.HasPrefix(f, "-") {

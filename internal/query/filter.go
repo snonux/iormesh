@@ -30,6 +30,8 @@ var ErrInvalid = errors.New("invalid filter")
 // field matches every event. The globs are path.Match patterns: '*'
 // stops at '/', so "/etc/*" is the files directly in /etc.
 type Filter struct {
+	IdentitySummary       bool
+	AuthType, AuthOutcome string
 	// From and To bound the event's wall_ns: From ≤ wall_ns < To.
 	// From 0 is unbounded; To bounds only with HasTo, so that a -to of
 	// the epoch itself (0) is an empty window, not an open one. Each

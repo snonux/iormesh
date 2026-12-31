@@ -238,6 +238,15 @@ func newEndedBuildFixture(t *testing.T) *buildFixture {
 
 func newShopFixture(t *testing.T, ended bool) *buildFixture {
 	t.Helper()
+	app1, app2 := shopMesh()
+	if ended {
+		app1.end(10_000, schema.EndStop)
+	}
+	return shopTraces(t, app1, app2)
+}
+
+func shopTraces(t *testing.T, app1, app2 *hostTrace) *buildFixture {
+	t.Helper()
 	root := t.TempDir()
 	f := &buildFixture{stdout: &bytes.Buffer{}, stderr: &bytes.Buffer{},
 		store: filepath.Join(root, "traces"), db: filepath.Join(root, "share", "services.db"),
@@ -250,10 +259,6 @@ func newShopFixture(t *testing.T, ended bool) *buildFixture {
 		servicedb: func() (string, error) { return f.db, nil },
 		builds:    func() (string, error) { return f.builds, nil },
 		registry:  func() (string, error) { return filepath.Join(root, "servers.yaml"), nil },
-	}
-	app1, app2 := shopMesh()
-	if ended {
-		app1.end(10_000, schema.EndStop)
 	}
 	f.app1Files = writeStoreSegments(t, f.store, "app1", app1, 3)
 	f.app2Files = writeStoreSegments(t, f.store, "app2", app2, 3)

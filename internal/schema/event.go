@@ -200,7 +200,8 @@ type Event struct {
 	// (docs/milestones.md M7 "Pod fields on events", task sh4): set on every
 	// event of an in-pod tracer, absent outside a pod and in segments written
 	// before it. Appended after DNS.
-	Pod *Pod `json:"pod,omitempty" parquet:"pod,optional"`
+	Pod  *Pod  `json:"pod,omitempty" parquet:"pod,optional"`
+	Auth *Auth `json:"auth,omitempty" parquet:"auth,optional"`
 }
 
 // Pod is an in-pod tracer's pod, from the downward API, and the

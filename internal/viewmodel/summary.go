@@ -38,6 +38,7 @@ func WriteSummary(w io.Writer, m Model) error {
 	h := m.Health
 	fmt.Fprintf(&b, "health     %d lost, %d skipped runs, %d unattributed, %d attach gap; %s\n",
 		h.Lost, h.SkippedRuns, h.Unattributed, h.AttachGap, clockHeadline(h.Clocks))
+	m.WriteIdentities(&b, -1)
 	writeSkipped(&b, h)
 	writeSummed(&b, h)
 	for _, c := range h.Clocks {

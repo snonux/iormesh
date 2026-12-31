@@ -116,6 +116,15 @@ still gets a resync: the agent sees the epoch move after the
 ring's tail already had, so some earlier reader consumed the
 dictionary.
 
+For [identity rules](../caller-identity.md), ring v9 uses bytes
+352–383 of header padding for the SHA-256 digest of the original
+file, zero without rules. The first agent keeps its configuration.
+A requested digest mismatch gives a restart warning. The tracer
+ignores identity records without matching rules. An older reader
+skips record type 9 and counts an unknown record. Older strict
+trace readers reject the appended `auth` kind. Upgrade readers
+before enabling rules. The new agent option is omitted by default.
+
 ### Only the session's own requests
 
 The agent records while no session reads its ring (until it is

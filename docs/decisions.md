@@ -42,7 +42,7 @@ then open only the part you need.
   - [Browsing the called code](decisions/decided/code-browser.md) — #92.
   - [Runtime control, explorer and the Java
     agent](decisions/decided/runtime-java.md) — #19, #11, #2, #6, #27,
-    #60, #61, #62, #69, #70.
+    #60, #61, #62, #69, #70, #104–#106.
   - [Repository layout, BPF C, release and
     Go](decisions/decided/layout-release.md) — #30–#33, #38, #40,
     #50, #75.
@@ -80,7 +80,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #104.
+next free number is #107.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -285,3 +285,8 @@ next free number is #104.
   settings](decisions/decided/site-scale.md) — decided
 - **#103** [Show busy unknown peers in the app
   mesh](decisions/decided/site-scale.md) — decided
+- **#104** [Opt-in caller identity at application
+  boundaries](decisions/decided/runtime-java.md) — decided
+- **#105** [Append auth evidence to trace
+  v1](decisions/decided/runtime-java.md) — decided
+- **#106** [Sign project rules](decisions/decided/runtime-java.md) — decided

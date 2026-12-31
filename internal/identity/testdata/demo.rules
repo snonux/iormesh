@@ -1,0 +1,78 @@
+version 1
+scope request
+  direction in
+  method demo.Library handle (Ldemo/Library$Request;)V
+  socket arg0.socket
+  http-method arg0.getMethod()
+  http-path arg0.getUri()
+
+scope alternate
+  direction in
+  method demo.Library$Alternate alternate (Ldemo/Library$Addresses;)V
+  local arg0.local()
+  remote arg0.remote()
+  optional
+
+observe caller
+  direction in
+  method demo.Library$Signed <init> (Ldemo/Library$Request;)V
+  outcome claimed
+  type this.getScheme()
+  type-map SIGNED=signed-header TOKEN=bearer BASIC=basic
+  user this.getUser()
+
+observe check
+  direction in
+  method demo.Library verify (Ldemo/Library$Signed;Ldemo/Library$Account;)V
+  method demo.Library verify (Ldemo/Library$Signed;Ldemo/Library$Account;I)V
+  outcome checked
+  rejected-on demo.Library$Denied
+  type "signed-header"
+  user arg1.getUser()
+
+observe bearer
+  direction in
+  method demo.Library verify (Ldemo/Library$Signed;)Ldemo/Library$Result;
+  outcome checked
+  rejected-on demo.Library$Denied
+  type "bearer"
+  subject return.getPayload()["sub"]
+
+observe allowed
+  direction in
+  method demo.Library permit (Ldemo/Library$Result;)V
+  outcome checked
+  rejected-on demo.Library$Denied
+  type "bearer"
+
+observe display
+  direction in
+  method demo.Library$Display display (Ldemo/Library$Result;)Ldemo/Library$Account;
+  outcome claimed
+  type "bearer"
+  user return.getUser()
+  optional
+
+observe directory
+  direction in
+  method demo.Library login ([B)V
+  outcome checked
+  rejected-on demo.Library$Denied
+  type "basic"
+  user arg0
+
+scope send
+  direction out
+  method demo.Library send (Ljava/net/Socket;Ldemo/Library$Account;)V
+  socket arg0
+
+observe sign
+  direction out
+  method demo.Library sign (Ldemo/Library$Account;)V
+  outcome sent
+  type "signed-header"
+  user arg0.getUser()
+
+scope wrapped
+  direction out
+  method demo.Library wrapped (Ldemo/Library$Account;)V

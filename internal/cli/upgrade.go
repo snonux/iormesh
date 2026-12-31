@@ -150,7 +150,7 @@ func (u upgrader) upgrade(staged string, allowDowngrade bool) error {
 		return fmt.Errorf("upgrade: %w", err)
 	}
 	agent := m.File == release.AgentFile
-	if agent && allowDowngrade {
+	if (agent || release.IdentityFile(m.File)) && allowDowngrade {
 		return fmt.Errorf("%w: -allow-downgrade applies to the tracer only; an agent jar must match it", errUsage)
 	}
 	// One lock on bin/ serializes every upgrade, tracer or jar: a jar's
@@ -161,7 +161,7 @@ func (u upgrader) upgrade(staged string, allowDowngrade bool) error {
 		return fmt.Errorf("upgrade: %w", err)
 	}
 	defer unlock()
-	if agent {
+	if agent || release.IdentityFile(m.File) {
 		return u.lockedInstallAgent(m, data)
 	}
 	return u.lockedInstall(m, data, allowDowngrade)
@@ -317,7 +317,7 @@ func (u upgrader) verifyStaged(key minisign.PublicKey, staged string) ([]byte, r
 	if err != nil {
 		return nil, release.Meta{}, fmt.Errorf("%s: %w", staged, err)
 	}
-	if want := release.TracerFile(u.goarch); m.File != want && m.File != release.AgentFile {
+	if want := release.TracerFile(u.goarch); m.File != want && m.File != release.AgentFile && !release.IdentityFile(m.File) {
 		return nil, release.Meta{}, fmt.Errorf("%s is signed as %s; this host takes %s or %s", staged, m.File,
 			want, release.AgentFile)
 	}

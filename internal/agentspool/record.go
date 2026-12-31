@@ -128,6 +128,8 @@ func decode(typ uint32, rec []byte, version uint32) (Record, error) {
 		return decodeHTTP(rec, version)
 	case typeDNS:
 		return decodeDNS(rec)
+	case typeAuth:
+		return decodeAuth(rec)
 	case typeClass:
 		return decodeClass(rec)
 	}

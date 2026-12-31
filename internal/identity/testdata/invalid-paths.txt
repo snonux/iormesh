@@ -1,0 +1,14 @@
+arg0.password
+arg0.getToken()
+arg0["credential"]
+arg0.getPrivate_Key()
+arg0.getClass()
+arg0.toString()
+arg9.name
+arg0.user(1)
+return
+arg0.getSessionId()
+arg0.getAuthorization()
+arg0.getNonce()
+arg0.getSignature()
+arg0.getSecret()

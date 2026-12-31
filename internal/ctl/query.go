@@ -58,6 +58,8 @@ const (
 
 // queryFlags are query's flags.
 type queryFlags struct {
+	identitySummary                    bool
+	authType, authOutcome              string
 	paths                              buildFlags
 	from, to                           string
 	host, app, thread, conn, file, mth string
@@ -112,6 +114,9 @@ func addQueryFlags(fs *flag.FlagSet, f *queryFlags) {
 	fs.StringVar(&f.mth, "method", "", "code glob: a Java frame, class#method or "+
 		"class#method(file:line), or a function, function or function(file:line)")
 	fs.StringVar(&f.ref, "ref", "", "one event, by a conversation step's ref (<session>/<seq>; iormeshctl show sequence)")
+	fs.BoolVar(&f.identitySummary, "identity-summary", false, "count caller identity observations by scheme and outcome (prefer incoming)")
+	fs.StringVar(&f.authType, "auth-type", "", "match identity scheme")
+	fs.StringVar(&f.authOutcome, "auth-outcome", "", "match identity outcome")
 	fs.StringVar(&f.event, "event", "", "event kind, exactly (openat, connect, http, ...)")
 	fs.StringVar(&f.pid, "pid", "", "process id, in decimal")
 	fs.StringVar(&f.errno, "errno", "", "failed with this errno: a name (ENOENT) or a number (2)")
@@ -126,8 +131,8 @@ func addQueryFlags(fs *flag.FlagSet, f *queryFlags) {
 // build's are (parseWindow) and placed only once the store is listed — a
 // time of day needs the store's date (windowSpec.day).
 func parseQueryFilter(f *queryFlags) (query.Filter, error) {
-	filter := query.Filter{Host: f.host, App: f.app, Thread: f.thread, Conn: f.conn,
-		Follow: f.follow, File: f.file, Method: f.mth, Ref: f.ref, Event: f.event}
+	filter := query.Filter{IdentitySummary: f.identitySummary, Host: f.host, App: f.app, Thread: f.thread, Conn: f.conn,
+		Follow: f.follow, File: f.file, Method: f.mth, Ref: f.ref, Event: f.event, AuthType: f.authType, AuthOutcome: f.authOutcome}
 	if err := parseValueFlags(*f, &filter); err != nil {
 		return query.Filter{}, err
 	}

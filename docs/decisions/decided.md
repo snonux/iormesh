@@ -46,6 +46,7 @@ Each part is its own file; open only the one you need.
   #99 adds live updates and host actions.
   #100 shares the controller with the TUI and adds live workspaces.
   #101 adds browser command forms and vi navigation.
+  #102 restores previous web settings and #103 groups unknown peers.
 - [Code in languages other than Java](decided/code-stacks.md) — #91
   native stacks show the code of Go, Rust, C, C++, Python, Ruby and
   Bash programs.
@@ -58,7 +59,8 @@ Each part is its own file; open only the one you need.
   stack source, #27 agent → tracer transport, #60 a session counts
   the agent's drops since the ring was last read empty, #61 a JDK's
   own plumbing stays unattributed, #62 an end numbers only a
-  connection its ring holds whole.
+  connection its ring holds whole, #104 opt-in identity rules and
+  #105 the auth event and #106 signed project rules.
 - [Repository layout, BPF C, release and
   Go](decided/layout-release.md) — #30 repository-root layout,
   #31 verifier-safe array indexes, #32 unsigned release archives,

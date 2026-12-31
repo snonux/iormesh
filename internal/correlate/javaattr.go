@@ -296,6 +296,7 @@ func addLosses(a, b agentspool.Losses) agentspool.Losses {
 	a.DroppedHTTP += b.DroppedHTTP
 	a.DroppedDNS += b.DroppedDNS
 	a.DroppedClasses += b.DroppedClasses
+	a.DroppedAuth += b.DroppedAuth
 	a.DroppedOther += b.DroppedOther
 	a.DroppedBytes += b.DroppedBytes
 	a.Abandoned += b.Abandoned

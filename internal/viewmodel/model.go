@@ -48,10 +48,11 @@ const MaxTopPaths = 10
 
 // Model is one consolidation run's view (V1).
 type Model struct {
-	Run      Run       `json:"run"`
-	Health   Health    `json:"health"`
-	Services []Service `json:"services"`
-	Edges    []Edge    `json:"edges"`
+	Unlinked []Identity `json:"unlinked_identities,omitempty"`
+	Run      Run        `json:"run"`
+	Health   Health     `json:"health"`
+	Services []Service  `json:"services"`
+	Edges    []Edge     `json:"edges"`
 	// DNSNames maps peer IPs to optional reverse DNS display hints (#97).
 	DNSNames map[string]string `json:"dns_names,omitempty"`
 	// AppEdges groups the same connections by program (decision #93).

@@ -76,7 +76,7 @@ func (d *dedupAcc) add(session string, ev *schema.Event) {
 
 // agentRecord says whether ev came from the agent's ring, not the kernel.
 func agentRecord(ev *schema.Event) bool {
-	return ev.Event == schema.KindHTTP || ev.Event == schema.KindDNS
+	return ev.Event == schema.KindHTTP || ev.Event == schema.KindDNS || ev.Event == schema.KindAuth
 }
 
 // Dedup says which records of a build count (Keep). A nil Dedup keeps

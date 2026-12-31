@@ -155,8 +155,9 @@ type JavaTables interface {
 // JavaJoinConfig configures a JavaJoin. Next, Tables and Scan are
 // required; the rest default.
 type JavaJoinConfig struct {
-	Next   schema.Sink
-	Tables JavaTables
+	IdentityDigest [32]byte
+	Next           schema.Sink
+	Tables         JavaTables
 	// Scan returns the rings that appeared in the spool directory since
 	// the last call, with an error for what it could not read. The
 	// rings it returns are taken even then; the error is warned about
@@ -237,6 +238,7 @@ type JavaStats struct {
 	// HTTP counts the http events emitted, HTTPNoConn those of them whose
 	// connection was not found (no conn_id, no req_seq).
 	HTTP, HTTPNoConn uint64
+	Auth, AuthNoConn uint64
 	// DNS counts the dns events emitted (task wd4).
 	DNS uint64
 	// BeforeSession counts the HTTP and DNS records that completed before
@@ -505,6 +507,9 @@ func (j *JavaJoin) accept(v *jvm) bool {
 		return true
 	}
 	j.taken(v)
+	if v.ring.Header().IdentityDigest != j.cfg.IdentityDigest {
+		j.warn(fmt.Errorf("java ring, pid %d: restart this JVM to apply the identity rules", v.pid))
+	}
 	if old := j.jvms[v.pid]; old != nil {
 		j.closeRing(old, old.start != v.start)
 	}

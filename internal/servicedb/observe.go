@@ -24,7 +24,8 @@ const (
 // merged mesh, sorted by anchor (Host, ConnID). Observe produces it and
 // DB.Import folds it in; it is plain data so the two are tested apart.
 type Snapshot struct {
-	Conns []Observation
+	Conns    []Observation
+	Unlinked []Identity
 }
 
 // Observation is one connection as the merged mesh shows it.
@@ -46,7 +47,8 @@ type Observation struct {
 	// app talks to, so it wins when the client was traced.
 	Endpoint netip.AddrPort
 	// CallerIP is the accepting socket's untraced peer, without its port.
-	CallerIP netip.Addr
+	CallerIP   netip.Addr
+	Identities []Identity
 	// Hostname is the name the client asked for: its HTTP requests' host
 	// when that is a name, else — a best guess, as one address may serve
 	// many names — its latest DNS lookup that resolved to the endpoint's
@@ -136,7 +138,7 @@ func Observe(ctx context.Context, sources []federate.Source, r federate.Result,
 	slices.SortFunc(out, func(a, b Observation) int {
 		return cmp.Or(cmp.Compare(a.Host, b.Host), cmp.Compare(a.ConnID, b.ConnID))
 	})
-	return Snapshot{Conns: out}, nil
+	return Snapshot{Conns: out, Unlinked: t.unlinked.sorted()}, nil
 }
 
 // proc is what the merged graph says about one process node.

@@ -79,7 +79,14 @@ func Run(ctx context.Context, w io.Writer, in Input, f Filter, maxBytes int64) (
 		return Stats{}, fmt.Errorf("%w: -max-bytes %d is below %d, the truncation record's size",
 			ErrInvalid, maxBytes, MinMaxBytes())
 	}
-	m := newMatcher(f, in)
+	var counts authCounts
+	selected := f
+	if f.IdentitySummary {
+		counts = authCounts{}
+		selected.AuthType = ""
+		selected.AuthOutcome = ""
+	}
+	m := newMatcher(selected, in)
 	if f.Follow {
 		var err error
 		if m.follow, err = followThreads(ctx, in, f.Conn); err != nil {
@@ -92,6 +99,10 @@ func Run(ctx context.Context, w io.Writer, in Input, f Filter, maxBytes int64) (
 		ok, err := m.match(src, ev)
 		if err != nil || !ok {
 			return err
+		}
+		if counts != nil {
+			counts.add(ev)
+			return nil
 		}
 		buf = schema.AppendEvent(buf[:0], ev)
 		if in.Frames != nil && ev.Java != nil && len(ev.Java.Stack) > 0 {
@@ -106,6 +117,11 @@ func Run(ctx context.Context, w io.Writer, in Input, f Filter, maxBytes int64) (
 	})
 	if err != nil {
 		return out.stats, err
+	}
+	if counts != nil {
+		if err := counts.write(out, f); err != nil {
+			return out.stats, err
+		}
 	}
 	st, err := out.close()
 	st.FileBaseMatch = m.fileBaseMatch()

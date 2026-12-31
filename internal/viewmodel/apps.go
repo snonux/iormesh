@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.buetow.org/iormesh/internal/servicedb"
 )
 
 // AppEdge counts one ordered pair of programs. External distinguishes
@@ -25,16 +27,18 @@ type AppEdge struct {
 // or the scope of a local address. Port zero means unknown. ByRule
 // marks an untraced destination identified only by a naming rule.
 type AppTarget struct {
-	Edge       int    `json:"edge"`
-	Port       uint16 `json:"port"`
-	Host       string `json:"host,omitempty"`
-	Address    string `json:"address,omitempty"`
-	Conns      int64  `json:"conns"`
-	Unresolved int64  `json:"unresolved"`
-	Why        string `json:"why,omitempty"`
-	ByRule     bool   `json:"by_rule,omitempty"`
-	CallerIP   string `json:"caller_ip,omitempty"`
-	Hostname   string `json:"hostname,omitempty"`
+	Identities []servicedb.Identity `json:"identities,omitempty"`
+	Identified int64                `json:"identified,omitempty"`
+	Edge       int                  `json:"edge"`
+	Port       uint16               `json:"port"`
+	Host       string               `json:"host,omitempty"`
+	Address    string               `json:"address,omitempty"`
+	Conns      int64                `json:"conns"`
+	Unresolved int64                `json:"unresolved"`
+	Why        string               `json:"why,omitempty"`
+	ByRule     bool                 `json:"by_rule,omitempty"`
+	CallerIP   string               `json:"caller_ip,omitempty"`
+	Hostname   string               `json:"hostname,omitempty"`
 }
 
 type appPair struct {
@@ -119,7 +123,7 @@ func appEdges(in Input, why whys) []AppEdge {
 			hostname = ep.Hostname
 		}
 		g.add(d.From, owner, ep.IP, AppTarget{Edge: idx[[2]string{d.From, d.To}], Port: ep.Port, ByRule: byRule,
-			CallerIP: d.CallerIP, Hostname: hostname,
+			Identities: d.Identities, Identified: d.Identified, CallerIP: d.CallerIP, Hostname: hostname,
 			Host: cmp.Or(d.Host, ep.Host), Address: addr, Conns: d.Conns, Unresolved: d.Unresolved, Why: why.of(d.Interaction)})
 	}
 	return g.sorted()

@@ -145,7 +145,7 @@ func (r *Ring) decodeAt(typ uint32, b []byte) {
 	if typ == typePad {
 		return
 	}
-	if typ > typeClass {
+	if typ > typeAuth {
 		r.losses.Unknown++
 		return
 	}

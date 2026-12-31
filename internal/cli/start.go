@@ -58,7 +58,7 @@ var startOnly = map[string]bool{"cpu-quota": true, "memory-max": true, "wait": t
 // for -agent may be a symlink the caller re-points after the check. A
 // flag added here without a case in checkedPath fails every start that
 // sets it (fail closed).
-var pathFlags = map[string]bool{"spool": true, "agent": true, "trace-dir": true}
+var pathFlags = map[string]bool{"spool": true, "agent": true, "identity-rules": true, "trace-dir": true}
 
 // control runs the unit subcommands (start, stop, status, uninstall).
 // Every outside effect goes through it, so tests run them against a fake
@@ -275,6 +275,8 @@ func forwardChecked(args []string, run runConfig) ([]string, error) {
 func checkedPath(run runConfig, name string) (string, error) {
 	var v string
 	switch name {
+	case "identity-rules":
+		v = run.identity
 	case "agent":
 		v = run.agent
 	case "spool":

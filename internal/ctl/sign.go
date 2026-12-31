@@ -30,13 +30,14 @@ const signPasswordEnv = "IORMESH_MINISIGN_PASSWORD"
 // is read without echo from /dev/tty.
 func signCommand(args []string, e env) error {
 	fs := newFlagSet("sign", e.stderr)
+	identity := fs.String("identity-rules", "", "sign only this PROJECT.identity file instead of a release directory")
 	keyPath := fs.String("key", "", "your minisign secret key file (iormeshctl keygen or minisign -G; mode 0600, password-encrypted)")
 	ver := fs.String("version", version.Version, "release version every artifact must be stamped with")
 	if err := parseFlags(fs, args); err != nil {
 		return err
 	}
-	if *keyPath == "" || fs.NArg() != 1 {
-		return fmt.Errorf("%w: sign takes -key FILE and one DIR", errUsage)
+	if *keyPath == "" || (*identity == "" && fs.NArg() != 1) || (*identity != "" && fs.NArg() != 0) {
+		return fmt.Errorf("%w: sign takes -key FILE and one DIR or -identity-rules FILE", errUsage)
 	}
 	if _, err := version.Parse(*ver); err != nil {
 		return fmt.Errorf("%w: -version: %w", errUsage, err)
@@ -48,6 +49,12 @@ func signCommand(args []string, e env) error {
 	key, err := release.ReadSecretKey(*keyPath, password, os.Getuid())
 	if err != nil {
 		return err
+	}
+	if *identity != "" {
+		if err := release.SignIdentity(key, *identity, *ver, time.Now()); err != nil {
+			return err
+		}
+		return checkSigned(e, key, []string{*identity})
 	}
 	signed, err := release.SignRelease(key, fs.Arg(0), *ver, time.Now())
 	if err != nil {

@@ -159,3 +159,24 @@ transient failures 30 seconds. A concurrent build can read the last
 snapshot while the first one updates it. To clear it after changing
 networks, remove the cache file between builds. Existing builds keep
 their saved names.
+
+## Caller identities
+
+With [identity rules](../caller-identity.md), app targets carry observed
+scheme, outcome, name or ID, missing rules and counts for this build.
+The service database retains its connection history without persisting
+the name list. Coverage compares connections with at least one name or
+ID against all connections on the line. An uninstrumented connection
+still counts in the denominator. The numerator may cover a shorter
+period than the database. A call with multiple schemes counts once
+under each. For a merged connection, incoming observations take
+precedence over outgoing ones. Unlinked observations stay separate by
+process, since the two ends cannot safely be paired.
+
+Select an app or a line for the busiest identities. A caller label
+complements its address. It never gives ownership of a shared account
+to a particular app. An ID is marked separately, even when a name
+appears elsewhere. Filter by scheme with `(` or outcome with `)` on
+the web mesh. In the terminal, search service or edge rows with `/`
+and a scheme, outcome, account name or ID. The summary includes
+connection coverage and observations without a connection.

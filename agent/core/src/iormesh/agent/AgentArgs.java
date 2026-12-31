@@ -30,7 +30,7 @@ package iormesh.agent;
  * than run with a setting the caller did not mean.
  */
 record AgentArgs(String bridge, String table, String debug, boolean walkStack,
-                 String spool, long ringSize, long watermarkMs) {
+                 String spool, long ringSize, long watermarkMs, String identity) {
     /** 8 MiB: S1's 64 KiB ring dropped most of a burst without a reader. */
     static final long DEFAULT_RING_SIZE = 8L << 20;
     static final long DEFAULT_WATERMARK_MS = 10;
@@ -41,6 +41,7 @@ record AgentArgs(String bridge, String table, String debug, boolean walkStack,
         String debug = null;
         boolean walkStack = true;
         String spool = null;
+        String identity = null;
         long ringSize = DEFAULT_RING_SIZE;
         long watermarkMs = DEFAULT_WATERMARK_MS;
         for (String opt : args == null || args.isBlank() ? new String[0] : args.split(",")) {
@@ -52,13 +53,14 @@ record AgentArgs(String bridge, String table, String debug, boolean walkStack,
                 case "table" -> table = required(key, value);
                 case "debug" -> debug = required(key, value);
                 case "nostack" -> walkStack = flag(key, value);
+                case "identity" -> identity = required(key, value);
                 case "spool" -> spool = required(key, value);
                 case "ringsize" -> ringSize = number(key, value);
                 case "watermark" -> watermarkMs = number(key, value);
                 default -> throw new IllegalArgumentException("unknown agent option " + key);
             }
         }
-        return new AgentArgs(bridge, table, debug, walkStack, spool, ringSize, watermarkMs);
+        return new AgentArgs(bridge, table, debug, walkStack, spool, ringSize, watermarkMs, identity);
     }
 
     /** A non-negative decimal; the ring checks its own bounds. */

@@ -467,3 +467,21 @@ for text use iormeshctl show (it pipes)`.
 ---
 
 ← [6. Collect and build](06-collect-build.md) · [Contents](README.md) · Next: [8. Java code flow and query](08-java-query.md) →
+
+## Who called this app
+
+If the operator enabled [caller identity](../caller-identity.md),
+select an app and compare **Called as** with **Calls as**. On a
+connection, check how many connections have a name or ID before
+drawing conclusions. A shared account can appear at several addresses.
+
+```sh
+iormeshctl query -project shop -identity-summary
+iormeshctl query -project shop -auth-type bearer -auth-outcome rejected
+```
+
+The first command counts by scheme, outcome and identity, preferring
+incoming evidence on a connection traced at both ends. The second
+returns individual matching events. Use `-event auth` to see both
+directions. Treat `claimed` as an assertion and `failed` as a check
+that threw unexpectedly. Neither tells you that the caller passed.

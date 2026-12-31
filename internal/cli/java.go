@@ -22,8 +22,9 @@ import (
 // both. A nil *javaOutput is a run without -spool; its methods are
 // no-ops then, as stackOutput's are.
 type javaOutput struct {
-	join   *correlate.JavaJoin
-	marker javaMarker
+	identity [32]byte
+	join     *correlate.JavaJoin
+	marker   javaMarker
 	// dirs are the spools scanned for rings: -spool first, then one per
 	// stage `run -agent` made inside a JVM's root (stages, removed at
 	// close; decision #14).
@@ -79,7 +80,11 @@ func openJava(cfg runConfig, marker javaMarker, seg *segOutput, stderr io.Writer
 	if err := agentspool.MakeSpool(cfg.spool); err != nil {
 		return nil, err
 	}
-	o := &javaOutput{dirs: []*agentspool.Dir{agentspool.NewDir(cfg.spool)}, marker: marker, seg: seg,
+	digest, err := identityDigest(cfg.identity)
+	if err != nil {
+		return nil, fmt.Errorf("identity rules: %w", err)
+	}
+	o := &javaOutput{identity: digest, dirs: []*agentspool.Dir{agentspool.NewDir(cfg.spool)}, marker: marker, seg: seg,
 		stderr: stderr}
 	if cfg.out == "" {
 		return o, nil
@@ -130,7 +135,7 @@ func (o *javaOutput) sink(next schema.Sink) schema.Sink {
 		return next
 	}
 	o.join = correlate.NewJavaJoin(correlate.JavaJoinConfig{Next: next, Tables: o,
-		Scan: o.scan, AttachMarks: o.attachMarks, Warn: o.warn})
+		IdentityDigest: o.identity, Scan: o.scan, AttachMarks: o.attachMarks, Warn: o.warn})
 	o.from = o.join.TracedFrom
 	return o.join
 }

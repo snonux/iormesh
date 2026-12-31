@@ -20,7 +20,7 @@ func TestCompletionsCoverEveryCommandAndFlag(t *testing.T) {
 	var text bytes.Buffer
 	usage(&text)
 	want := map[string]bool{"help": true}
-	for _, m := range regexp.MustCompile(`(?m)^  iormesh ([a-z]+)`).FindAllStringSubmatch(text.String(), -1) {
+	for _, m := range regexp.MustCompile(`(?m)^  iormesh ([a-z-]+)`).FindAllStringSubmatch(text.String(), -1) {
 		want[m[1]] = true
 	}
 	got, used := map[string]bool{}, map[string]bool{}

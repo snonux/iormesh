@@ -24,7 +24,8 @@ type Header struct {
 	// decisions.md #62). An older agent, and a live attach, leave it
 	// false. With the HTTP records' connection id (version 9, decisions.md
 	// #70) the tracer numbers by it the connections open before a session.
-	AtStart bool
+	AtStart        bool
+	IdentityDigest [32]byte
 }
 
 // Ring is the reader side of one agent ring. Once taken (Take) it is the
@@ -374,6 +375,7 @@ func (r *Ring) checkHeader() error {
 		CreatedMono: le.Uint64(r.mem[offCreated:]),
 		AtStart:     le.Uint64(r.mem[offLoaded:])&loadedAtStart != 0,
 	}
+	copy(r.hdr.IdentityDigest[:], r.mem[352:384])
 	if r.hdr.Version < oldestVersion || r.hdr.Version > Version {
 		return fmt.Errorf("version %d, want %d to %d: %w", r.hdr.Version, oldestVersion,
 			Version, ErrVersion)

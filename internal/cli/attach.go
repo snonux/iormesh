@@ -235,6 +235,9 @@ func (s *session) startJava(ctx context.Context, cfg runConfig, stderr io.Writer
 		return s.java.poll()
 	}
 	s.late = newLateAttacher(ctx, cfg.agent, cfg.spool)
+	if cfg.identity != "" {
+		s.late.l = identityLoader{s.late.l, cfg.identity}
+	}
 	return s.attachAgents(ctx, cfg.agent, cfg.spool, stderr)
 }
 
@@ -275,7 +278,13 @@ func (s *session) attachAgents(ctx context.Context, agent, spool string, stderr 
 	lctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	done := make(chan agentLoads, 1)
-	go func() { done <- loadAgents(lctx, newAgentLoader(), pids, agent, spool, s.late.loaded) }()
+	var loader agentLoader
+	if s.late != nil {
+		loader = s.late.l
+	} else {
+		loader = newAgentLoader()
+	}
+	go func() { done <- loadAgents(lctx, loader, pids, agent, spool, s.late.loaded) }()
 	for {
 		select {
 		case batch, ok := <-s.tr.Records():

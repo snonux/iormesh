@@ -159,6 +159,8 @@ Notes:
   and keep the URL private. Each host change still needs the same
   review as a CLI command. In the live browser `:` lists command
   forms. A draft still needs review in the terminal.
+- Check [coverage](references/live.md#check-an-application-caller)
+  and outcomes. Only use reviewed rules on an approved scope.
 - Reading: start small (`show`, `show health`, `show edges`),
   then one conversation, then single events by ref
   ([ch. 13](../../guide/13-agents.md#trace-data-stays-local)).

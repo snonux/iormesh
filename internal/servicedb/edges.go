@@ -44,6 +44,9 @@ func (d *DB) Interactions(ctx context.Context, f Filter) ([]Interaction, error) 
 type Destination struct {
 	Interaction
 	Endpoint     int
+	key          identityKey
+	Identities   []Identity
+	Identified   int64
 	Server, Host string
 	CallerIP     string // only for an untraced client
 }
@@ -69,7 +72,7 @@ func (d *DB) Mesh(ctx context.Context, f Filter, eps []Endpoint, names Names) ([
 		if server.Host != "" {
 			owner = cmp.Or(names[Program{server.Project, server.App}], eps[i].Service, server.App, server.Comm)
 		}
-		dests = append(dests, Destination{Interaction: in, Endpoint: i, Host: server.Host, Server: owner, CallerIP: callerIP})
+		dests = append(dests, Destination{key: identityKey{c, k, server, callerIP}, Interaction: in, Endpoint: i, Host: server.Host, Server: owner, CallerIP: callerIP})
 		key := [2]string{in.From, in.To}
 		cur := agg[key]
 		if cur == nil {

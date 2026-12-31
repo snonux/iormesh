@@ -37,6 +37,20 @@ func (d deployer) verifyAll(arch string, projects []federate.Project) ([]string,
 		}
 		files = append(files, jar)
 	}
+	for _, p := range projects {
+		if !usesIdentity(p) {
+			continue
+		}
+		file := filepath.Join(d.dist, p.Name+".identity")
+		meta, err := release.VerifyFile(d.key, file)
+		if err != nil {
+			return nil, "", err
+		}
+		if meta.Version != version {
+			return nil, "", fmt.Errorf("identity rules for %s must be signed for %s", p.Name, version)
+		}
+		files = append(files, file)
+	}
 	return files, version, nil
 }
 
@@ -71,4 +85,14 @@ func (d deployer) verifyAgent(version string) (string, error) {
 	}
 	printVerified(d.e.stdout, jar, m)
 	return jar, nil
+}
+
+func usesIdentity(p federate.Project) bool {
+	for _, arg := range p.Flags {
+		name, _, _ := strings.Cut(arg, "=")
+		if name == "-identity-rules" || name == "--identity-rules" {
+			return true
+		}
+	}
+	return false
 }

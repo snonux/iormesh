@@ -40,7 +40,8 @@ then open only the part you need.
 
 - [One view model, three renderers](visualization/view-model.md) — the shared
   view model, its [app edges](visualization/view-model.md#app-edges)
-  and [reverse DNS labels](visualization/view-model.md#reverse-dns-labels).
+  and [caller identities](visualization/view-model.md#caller-identities),
+  plus [reverse DNS labels](visualization/view-model.md#reverse-dns-labels).
 - [The local site, the terminal UI and plain text](visualization/renderers.md)
   — the three renderers, how to follow apps down to ports and hosts,
   how to group busy peers and how to investigate

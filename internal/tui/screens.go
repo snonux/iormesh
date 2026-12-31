@@ -54,7 +54,40 @@ func (m *Model) listing(s screen) listing {
 		return listing{}
 	}
 	l := align(head, cells, idx)
-	return l.filtered(m.panes[s].filter)
+	filter := strings.ToLower(m.panes[s].filter)
+	var matches map[int]bool
+	if filter != "" && (s == scrEdges || s == scrServices) {
+		matches = m.identityMatches(s, filter)
+	}
+	return l.filtered(filter, matches)
+}
+
+// Also search evidence off the right edge of a narrow terminal.
+func (m *Model) identityMatches(s screen, f string) map[int]bool {
+	matches := map[int]bool{}
+	names := map[string]bool{}
+	for _, app := range m.vm.AppEdges {
+		for _, target := range app.Targets {
+			for _, r := range target.Identities {
+				if !strings.Contains(strings.ToLower(strings.Join([]string{r.Type, r.Outcome, r.User, r.Subject}, " ")), f) {
+					continue
+				}
+				if s == scrEdges {
+					matches[target.Edge] = true
+				} else if target.Edge >= 0 && target.Edge < len(m.vm.Edges) {
+					e := m.vm.Edges[target.Edge]
+					names[e.From], names[e.To] = true, true
+				}
+				break
+			}
+		}
+	}
+	for i, service := range m.vm.Services {
+		if names[service.Name] {
+			matches[i] = true
+		}
+	}
+	return matches
 }
 
 // align lays cells out in columns, as the text views' tabwriter does.
@@ -71,14 +104,13 @@ func align(head []string, cells [][]string, idx []int) listing {
 }
 
 // filtered keeps the rows holding f, case-insensitively.
-func (l listing) filtered(f string) listing {
+func (l listing) filtered(f string, matches map[int]bool) listing {
 	if f == "" {
 		return l
 	}
-	f = strings.ToLower(f)
 	out := listing{head: l.head}
 	for i, r := range l.rows {
-		if strings.Contains(strings.ToLower(r), f) {
+		if matches[l.idx[i]] || strings.Contains(strings.ToLower(r), f) {
 			out.rows, out.idx = append(out.rows, r), append(out.idx, l.idx[i])
 		}
 	}

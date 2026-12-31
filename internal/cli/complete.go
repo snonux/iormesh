@@ -45,6 +45,7 @@ func completions() shellcomp.Command {
 		sub("start", "trace as a systemd unit", shellcomp.Free),
 		sub("stop", "stop a project's unit", shellcomp.Free),
 		sub("status", "what each session is doing", shellcomp.Free),
+		sub("identity-check", "check identity rules against application jars", shellcomp.Free),
 		sub("attach", "load the Java agent into a running JVM", shellcomp.Free),
 		sub("normalize", "check a trace against a golden, or write it normalized", shellcomp.Dirs),
 		sub("ready", "stream or remove a project's published segments", shellcomp.Free),
@@ -67,14 +68,15 @@ func flagSetOf(name string) *flag.FlagSet {
 // flagValues says what the value of each flag may be, by its name, which
 // means the same to every subcommand.
 var flagValues = map[string]shellcomp.Values{
-	"project":   shellcomp.Words(tracedProjects),
-	"trace-dir": shellcomp.Dirs,
-	"out":       shellcomp.Dirs,
-	"spool":     shellcomp.Dirs,
-	"tmp":       shellcomp.Dirs,
-	"agent":     shellcomp.Files,
-	"check":     shellcomp.Files,
-	"ready":     shellcomp.Files,
+	"project":        shellcomp.Words(tracedProjects),
+	"trace-dir":      shellcomp.Dirs,
+	"out":            shellcomp.Dirs,
+	"spool":          shellcomp.Dirs,
+	"tmp":            shellcomp.Dirs,
+	"agent":          shellcomp.Files,
+	"identity-rules": shellcomp.Files, "rules": shellcomp.Files, "classpath": shellcomp.Files,
+	"check": shellcomp.Files,
+	"ready": shellcomp.Files,
 
 	"cpuprofile":        shellcomp.Files,
 	"trace-families":    shellcomp.ListOf(optInFamilies()...),

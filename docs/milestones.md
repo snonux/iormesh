@@ -88,3 +88,5 @@ then open only the part you need.
   iormesh skill, the trial harness on the iom VMs, and the four-cell
   acceptance (accepted 2026-11-27: all four cells passed in bp4, after
   two of four in nm4 and 8n4).
+- [M9 — Caller identity](milestones/m9.md) — opt-in application
+  identity observations and coverage (Linux fixture results).

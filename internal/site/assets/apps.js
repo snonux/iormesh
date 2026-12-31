@@ -101,7 +101,7 @@ function appGraph(model) {
         const key=a.name+'/'+b.name;
         if (!pairs.has(key)) {
           const line = { id: split ? prefix+pairs.size : String(lines.size), from:a.name, to:b.name, expanded, mode,
-            conns:0, unresolved:0, byRule:0, targets:[], ports:new Set() };
+            conns:0, unresolved:0, byRule:0, targets:[], ports:new Set(), identities:[], identified:0 };
           pairs.set(key,line);
           lines.set(line.id,line);
         }
@@ -109,6 +109,13 @@ function appGraph(model) {
         line.conns+=t.conns; line.unresolved+=t.unresolved;
         if (caller && t.port) { line.ports.add(t.port); }
         if (t.by_rule) { line.byRule+=t.conns; }
+        line.identified += t.identified || 0;
+        for (const row of t.identities || []) {
+          line.identities.push(row);
+          if (caller && (row.user || row.subject) && (!a.callerIdentity || a.callerIdentity.calls < row.calls)) {
+            a.callerIdentity = row;
+          }
+        }
         line.targets.push(t);
       }
     }

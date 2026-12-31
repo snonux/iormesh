@@ -43,6 +43,7 @@ type threadKey struct {
 type threadIO struct {
 	end  uint64
 	conn string
+	data bool
 }
 
 // noteIO remembers a socket event's call on its thread. Only calls a
@@ -58,7 +59,14 @@ func (x *connIndex) noteIO(ev *schema.Event) {
 		return
 	}
 	k := threadKey{ev.PID, ev.TID}
-	calls := append(x.io[k], threadIO{end: ev.BootNS + ev.LatencyNS, conn: ev.ConnID})
+	call := threadIO{end: ev.BootNS + ev.LatencyNS, conn: ev.ConnID}
+	switch ev.Event {
+	case schema.KindRead, schema.KindReadv, schema.KindWrite, schema.KindWritev,
+		schema.KindSendto, schema.KindRecvfrom, schema.KindSendmsg, schema.KindRecvmsg,
+		schema.KindSendmmsg, schema.KindRecvmmsg, schema.KindSendfile64:
+		call.data = true
+	}
+	calls := append(x.io[k], call)
 	if len(calls) >= 2*threadIOKeep {
 		// Trimmed in bulk, so the append stays amortised O(1).
 		calls = slices.Delete(calls, 0, len(calls)-threadIOKeep)

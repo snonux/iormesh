@@ -418,3 +418,30 @@ Part of [Decided](../decided.md), in [Decisions](../../decisions.md).
     measured in task 9u4 (docs/schema/java.md) beside the stack
     walk the record already costs.
   The schema does not change: `req_seq` keeps its meaning.
+
+- **#104 Opt-in caller identity at application boundaries.** Masked HTTP
+  headers cannot establish a caller. Allow trusted local version 1 rules
+  to describe application request scopes and observations by exact JVM
+  method signature. Check jars offline. Resolve accessors lazily, within
+  the defining loader. No rules means no instrumentation of these methods.
+  Do not read credentials or infer an identity from traffic. Reject
+  sensitive selectors and withhold credential-like values before the
+  ring. Scope by direction and thread, limiting each scope to four
+  schemes. A claim is weaker than a successful check. Rejection takes
+  precedence over failure, success and claim. Missing coverage cannot
+  establish anonymity.
+- **#105 Append auth evidence to trace v1.** A custom library can have
+  no HTTP hook. Carry separate unsampled records with the span, Java
+  context, checked outcome and optional identity. Use the existing
+  unique socket match or, without endpoints, a unique socket seen
+  within the span. Ambiguity stays unlinked. Prefer incoming evidence
+  per connection to avoid counting the same call on two hosts. Keep
+  unlinked records and coverage visible. A shared account establishes
+  neither application ownership nor a successful request.
+- **#106 Deploy signed project rules.** A rule chooses code that runs
+  with the application's privileges. Confined sessions can use only
+  the project's pinned file in the installed lib directory. Sign this
+  file separately and explicitly, verify it on both hosts and check
+  the version like the agent. Compare the digest of the requested
+  bytes to the first agent's ring. Ignore observations from other
+  configurations and tell the operator when a JVM needs a restart.

@@ -69,6 +69,7 @@ public final class Agent {
             return;
         }
         HookTable table = HookTable.load(variant);
+        IdentityProbe identity = args.identity() == null ? null : new IdentityProbe(IdentityRules.load(args.identity()));
         Bridge bridge = Bridge.install(inst, args.bridge());
         if (!bridge.claim()) {
             // A second -javaagent or attach: the first install's hooks
@@ -94,6 +95,9 @@ public final class Agent {
             }
             return;
         }
+        if (identity != null) {
+            bridge.hooksClass().getMethod("identityDigest", byte[].class).invoke(null, identity.rules.digest);
+        }
         BoundaryTransformer transformer = prepare(args, table, bridge, atStart);
         HttpTransformer http = prepareHttp(inst, bridge);
         // Ids of the rows reported as matching no method, so the exit
@@ -112,6 +116,10 @@ public final class Agent {
         retransformHttp(inst, http);
         if (args.spool() != null) {
             installOtel(inst, bridge);
+            if (identity != null) {
+                IdentityTransformer.install(inst, bridge, identity);
+                Runtime.getRuntime().addShutdownHook(new Thread(identity::report, "iormesh-identity-report"));
+            }
         }
     }
 

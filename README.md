@@ -64,6 +64,8 @@ summary, so read the index and open only the part you need.
   editor.
 - [kubernetes](docs/kubernetes.md) — runbook for tracing pods.
 - [troubleshooting](docs/troubleshooting.md) — failures by message.
+- [caller identity](docs/caller-identity.md) — opt-in Java application
+  accounts, checks and connection coverage.
 - [java-attach](docs/java-attach.md) — getting the agent into a JVM.
 - [iormesh skill](docs/skills/iormesh/SKILL.md) — the agent skill
   for Claude Code and pi: explain each step, wait for approval,
@@ -79,7 +81,7 @@ summary, so read the index and open only the part you need.
 - [schema](docs/schema.md) — the field-level trace schema.
 - [decisions](docs/decisions.md) — every numbered decision; the
   source of truth.
-- [milestones](docs/milestones.md) — spikes and M0–M8, with
+- [milestones](docs/milestones.md) — spikes and M0–M9, with
   acceptance.
 
 ### Build & test

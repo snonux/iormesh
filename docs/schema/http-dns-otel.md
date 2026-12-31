@@ -324,3 +324,39 @@ the agent gets the span that was current on its Java thread:
 - In the ring (format 4, and 5 since) a bracket inside a span is 72 bytes
   instead of 48 (trace id as two u64 halves, span id as one u64);
   the HTTP record always carries the three words, zero for none.
+
+## Caller identity events (M9)
+
+An `auth` event (schema v1, decision #105) spans one method invocation.
+It carries `fd: -1`, the start in `boot_ns`, the duration in `latency_ns`
+and Java attribution when available. It is never sampled. One example of
+the nested `auth` object follows.
+
+```json
+{
+  "direction": "in", "type": "signed-header", "user": "billing",
+  "outcome": "verified", "rule": "request", "method": "GET",
+  "path": "/v1/items"
+}
+```
+
+Required fields are `direction` (`in` or `out`), `outcome` and the scope
+name `rule`. Empty optional values are omitted. `type` is the scheme,
+`user` a readable name, `subject` an opaque ID and `missing` a bounded
+list of required observations absent in that class loader. `method`
+and `path` are optional HTTP metadata with the usual URL redaction.
+
+There is one observation per scheme, up to four per call. Incoming
+evidence in descending precedence is `rejected` (a named exception or
+subclass), `failed` (another exception), `verified` (a check returned)
+and `claimed` (no check seen). A rejected check does not tell you
+whether the application served the request. Outgoing `sent` means the
+client supplied an identity. With no observations, `none` requires
+intact incoming coverage. Otherwise the outcome is `unknown`.
+
+The tracer adds `conn_id` only for a unique socket in that process,
+using available endpoints. With neither endpoint, a single socket
+used inside the span on the platform thread can establish the link.
+An ambiguous event remains with its process. The event has its own
+timing and does not advance HTTP request sequence numbers. See
+[caller identity](../caller-identity.md) for rule examples.

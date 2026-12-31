@@ -31,7 +31,7 @@ var kinds = func() []string {
 		KindEpollCreate, KindEpollCreate1, KindEpollCtl, KindEpollWait,
 		KindEpollPwait, KindEpollPwait2, KindPoll, KindPpoll,
 		KindSendfile64, KindSplice, KindTee, KindCopyFileRange,
-		KindHTTP, KindDNS,
+		KindHTTP, KindDNS, KindAuth,
 	}
 	slices.Sort(k)
 	return k

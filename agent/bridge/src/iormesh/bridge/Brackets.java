@@ -63,6 +63,7 @@ final class Brackets {
      */
     final boolean virtual = isVirtual(owner);
     boolean busy;
+    long skippedIdentity;
     int depth;
     /** The open brackets' slots (SLOT longs each), null before the first. */
     private long[] slots;

@@ -110,6 +110,8 @@ func dispatch(args []string, stdout, stderr io.Writer) (code int, err error) {
 	switch args[0] {
 	case "run":
 		err = runCommand(args[1:], stderr)
+	case "identity-check":
+		err = identityCheck(args[1:], stdout, stderr)
 	case "normalize":
 		code, err = normalizeCommand(args[1:], stdout, stderr)
 	case "attach":
@@ -164,9 +166,10 @@ func usage(w io.Writer) {
               [-duration 4h] [-ready FILE] [-trace-families ipc,signal,poll,zerocopy|all]
               [-no-trace-families file]
               [-cpuprofile FILE] [-aggregate=false] [-sample SHARE] [-sample-budget N]
-              [-sample-always LIST] [-sample-never port=N,...] [-native-stacks] [-spool DIR [-agent JAR]]
+              [-sample-always LIST] [-sample-never port=N,...] [-native-stacks] [-spool DIR [-agent JAR] [-identity-rules FILE]]
               [-follow-local[=false] [-follow-local-hops N] [-follow-local-max N]]
   iormesh normalize [-bracket SCENARIO] [-tmp PREFIX] [-check expect.json] [-out DIR] TRACEDIR
+  iormesh identity-check -rules FILE -classpath JARS
   iormesh attach -pid PID -agent JAR -spool DIR [-timeout 10s]
   iormesh start [run's flags] [-cpu-quota 100%] [-memory-max 1G] [-wait 2m]
   iormesh stop -project NAME [-trace-dir DIR]

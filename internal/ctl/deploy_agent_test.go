@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"git.buetow.org/iormesh/internal/federate"
 	"git.buetow.org/iormesh/internal/release"
@@ -140,4 +141,29 @@ func copyFile(t *testing.T, src, dst string) {
 		t.Fatal(err)
 	}
 	writeFile(t, dst, data, 0o644)
+}
+
+func TestDeployIdentity(t *testing.T) {
+	f := newDeployFixture(t)
+	file := filepath.Join(f.dist, "jvm.identity")
+	rules := []byte("version 1\nscope demo\n direction in\n method demo.Server serve ()V\n")
+	if err := os.WriteFile(file, rules, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := release.SignIdentity(f.priv, file, "0.4.0", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	f.mustRun(t, slices.Concat([]string{"add", "-project", "jvm", "-pattern", "*java*", "app1"}, agentFlags, []string{"-identity-rules", "/opt/iormesh/lib/jvm.identity"})...)
+	if code := f.run("deploy", "-dist", f.dist, "app1"); code != exitOK {
+		t.Fatalf("%d: %s", code, f.stderr)
+	}
+	found := false
+	for _, argv := range f.log {
+		if slices.Contains(argv, staging+"/jvm.identity") && slices.Contains(argv, "upgrade") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("missing signed rules upgrade %v", f.log)
+	}
 }

@@ -187,6 +187,7 @@ func (o *Observation) fill(established uint64, accs ...*connAcc) {
 		}
 		o.First, o.Last = min(o.First, a.first), max(o.Last, a.last)
 	}
+	o.Identities = preferred(accs)
 	o.Requests = requestsOf(accs)
 	o.TLS = tlsOf(o.Requests)
 	o.Sources = sourcesOf(accs)

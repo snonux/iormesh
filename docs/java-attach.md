@@ -31,7 +31,8 @@ then open only the part you need.
   - [Live attach](java-attach/live-attach.md#live-attach)
   - [Caveats](java-attach/live-attach.md#caveats)
   - [Safety](java-attach/live-attach.md#safety)
-- [A JVM across sessions](java-attach/sessions.md) — the reader epoch and
+- [A JVM across sessions](java-attach/sessions.md) — identity rules, the
+  reader epoch and
   resync, one reader per ring, a ring's lifetime, the dormant agent, mixed
   versions, why a session shows only its own requests, and a ring in
   another session's spool: its lookup and the hand-over.

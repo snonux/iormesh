@@ -53,6 +53,9 @@ func randomEvent(r *rand.Rand, seq uint64) schema.Event {
 		ev.Pod = &schema.Pod{Namespace: pick(r, "prod", "dev"), Name: pick(r, "web", "web-7d9f"),
 			ContainerID: pick(r, "", strings.Repeat("ab", 32))}
 	}
+	if r.IntN(3) == 0 {
+		ev.Auth = &schema.Auth{Direction: "in", Type: "example", User: pick(r, "", "caller"), Subject: "id", Outcome: "verified", Method: "GET", Path: "/x", Rule: "demo", Missing: "unchecked"}
+	}
 	return ev
 }
 

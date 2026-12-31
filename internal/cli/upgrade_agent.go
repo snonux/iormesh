@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"git.buetow.org/iormesh/internal/identity"
 	"git.buetow.org/iormesh/internal/release"
 	"git.buetow.org/iormesh/internal/version"
 )
@@ -44,6 +45,17 @@ func (u upgrader) lockedInstallAgent(m release.Meta, data []byte) error {
 	}
 	if err := u.agentDir(); err != nil {
 		return fmt.Errorf("upgrade: install layout: %w", err)
+	}
+	if release.IdentityFile(m.File) {
+		if _, err := identity.Parse(data); err != nil {
+			return fmt.Errorf("upgrade: %w", err)
+		}
+		dst := filepath.Join(filepath.Dir(u.agentPath()), m.File)
+		if err := installFile(dst, data, u.owner, u.group, 0644); err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintf(u.stdout, "iormesh: installed %s %s as %s\n", m.File, m.Version, dst)
+		return nil
 	}
 	same, err := u.sameAgent(data)
 	if err != nil || same {

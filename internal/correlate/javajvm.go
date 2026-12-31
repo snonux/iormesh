@@ -299,6 +299,12 @@ func (j *JavaJoin) record(v *jvm, rec agentspool.Record) error {
 			return nil
 		}
 		j.addHTTP(v, r)
+	case agentspool.Auth:
+		if j.cfg.IdentityDigest == ([32]byte{}) || v.ring.Header().IdentityDigest != j.cfg.IdentityDigest {
+			return nil
+		}
+		v.touch(r.Span.ThreadID, r.Span.ExitMono)
+		j.queue(pendingHTTP{boot: j.boot(r.Span.ExitMono), v: v, rec: r.Span, auth: &r.Evidence})
 	case agentspool.DNS:
 		v.touch(r.ThreadID, r.ExitMono)
 		j.addDNS(v, r)

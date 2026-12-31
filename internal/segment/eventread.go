@@ -36,6 +36,7 @@ type eventReader struct {
 	http slab[schema.HTTP]
 	otel slab[schema.Otel]
 	pod  slab[schema.Pod]
+	auth slab[schema.Auth]
 }
 
 // maxEventReaders bounds the readers of one file: past four, what the
@@ -259,5 +260,14 @@ func (r *eventReader) rare(rows []schema.Event) error {
 		r.eachIn(colPodNamespace, rows, func(ev *schema.Event) { ev.Pod = r.pod.put(schema.Pod{}) }, func(ev *schema.Event) { ev.Pod.Namespace = c[colPodNamespace].str() }),
 		r.each(colPodName, rows, func(ev *schema.Event) { ev.Pod.Name = c[colPodName].str() }),
 		r.each(colPodContainerID, rows, func(ev *schema.Event) { ev.Pod.ContainerID = c[colPodContainerID].str() }),
+		r.eachIn(colAuthDirection, rows, func(ev *schema.Event) { ev.Auth = r.auth.put(schema.Auth{}) }, func(ev *schema.Event) { ev.Auth.Direction = c[colAuthDirection].str() }),
+		r.each(colAuthType, rows, func(ev *schema.Event) { ev.Auth.Type = c[colAuthType].str() }),
+		r.each(colAuthUser, rows, func(ev *schema.Event) { ev.Auth.User = c[colAuthUser].str() }),
+		r.each(colAuthSubject, rows, func(ev *schema.Event) { ev.Auth.Subject = c[colAuthSubject].str() }),
+		r.each(colAuthOutcome, rows, func(ev *schema.Event) { ev.Auth.Outcome = c[colAuthOutcome].str() }),
+		r.each(colAuthMethod, rows, func(ev *schema.Event) { ev.Auth.Method = c[colAuthMethod].str() }),
+		r.each(colAuthPath, rows, func(ev *schema.Event) { ev.Auth.Path = c[colAuthPath].str() }),
+		r.each(colAuthRule, rows, func(ev *schema.Event) { ev.Auth.Rule = c[colAuthRule].str() }),
+		r.each(colAuthMissing, rows, func(ev *schema.Event) { ev.Auth.Missing = c[colAuthMissing].str() }),
 	)
 }

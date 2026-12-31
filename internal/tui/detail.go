@@ -31,8 +31,10 @@ func (m *Model) detail(s screen) string {
 	switch s {
 	case scrServices:
 		m.serviceDetail(&b, m.vm.Services[i])
+		m.vm.WriteServiceIdentities(&b, m.vm.Services[i].Name)
 	case scrEdges:
 		m.edgesDetail(&b, i)
+		m.vm.WriteIdentities(&b, i)
 	case scrConversations:
 		_ = viewmodel.WriteSequence(&b, m.vm.Conversations[i])
 		b.WriteString("\n⏎ opens the sequence\n")

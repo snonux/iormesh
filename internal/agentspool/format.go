@@ -125,6 +125,7 @@ const (
 	typeHTTP
 	typeDNS
 	typeClass
+	typeAuth
 )
 
 // loadedAtStart is offLoaded's bit for an agent loaded at the JVM's

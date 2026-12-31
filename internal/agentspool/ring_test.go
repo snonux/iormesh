@@ -328,7 +328,8 @@ func malformedCases() map[string]malformedCase {
 		"hook id 0":          {typeHook, hookBody(Hook{Kind: "a", Class: "b", Method: "c", Native: "d", Syscalls: []string{"e"}}), false},
 		"hook id too big":    {typeHook, hookBody(Hook{ID: -1, Kind: "a", Class: "b", Method: "c", Native: "d", Syscalls: []string{"e"}}), false},
 		"hook flags":         {typeHook, flagsBody(1, 5, 1, []string{"a", "b", "c", "d", "e"}), false},
-		"unknown type":       {9, make([]byte, 8), true},
+		"short auth":         {typeAuth, make([]byte, 8), false},
+		"unknown type":       {typeAuth + 1, make([]byte, 8), true},
 	}
 }
 

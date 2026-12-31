@@ -82,6 +82,9 @@ func (e *Event) validatePayloads() error {
 	if err := e.validateOtel(); err != nil {
 		return err
 	}
+	if (e.Event == KindAuth) != (e.Auth != nil) || e.Auth != nil && !e.Auth.Valid() {
+		return invalidf("invalid auth payload on %s", e.Event)
+	}
 	if err := e.validateDNS(); err != nil {
 		return err
 	}
@@ -104,7 +107,7 @@ func KnownKind(kind string) bool {
 		KindFork, KindAttach:
 		return true
 	}
-	return fileKind(kind) || ipcKind(kind) || kind == KindHTTP || kind == KindDNS
+	return fileKind(kind) || ipcKind(kind) || kind == KindHTTP || kind == KindDNS || kind == KindAuth
 }
 
 // validateFD enforces the fd conventions: NoFD is the only negative fd,

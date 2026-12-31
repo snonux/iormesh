@@ -132,3 +132,29 @@ Part of [Security & scope](../security.md).
   delete cannot lead outside the store. The listing's checks are
   not repeated at the delete: a name swapped meanwhile for a
   symlink is removed as the link, never its target.
+
+## Caller identities
+
+[Caller identity](../caller-identity.md) is off by default. When enabled,
+the spool, traces, controller output, queries and web and terminal views
+can contain personal data. User names, opaque account IDs, checks,
+redacted paths and process names can identify people. Limit who can
+read the files and browser session. Keep them out of shared reports
+and apply the same retention limit to exported builds and traces.
+A claim from an application or JVM is unsuitable as authorization proof.
+
+Rules choose fields and invoke application methods as the JVM user.
+Review every getter for side effects, blocking and sensitive values.
+Only trusted administrators should sign rules. Use root-owned,
+JVM-readable files and parent directories without group or public write
+access. Both tracer and JVM check ownership and permissions. A sticky
+parent such as `/tmp` has the same exception as for the agent jar.
+The installed rules are readable on the host. Never put secrets in them.
+
+The parsers reject sensitive path names including password, signature,
+nonce, token, credential, secret and private key selectors. The agent
+withholds values resembling bearer or basic credentials or three-part
+tokens. It removes control characters, limits each value to 256 code
+points and never formats an arbitrary object. These checks cannot
+recognize every secret behind an innocuous getter. Use only explicit
+account metadata. The existing HTTP header redaction still applies.

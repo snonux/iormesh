@@ -109,7 +109,9 @@ func (m *matcher) match(src *Source, ev *schema.Event) (bool, error) {
 // the recorded errno name and the OpenTelemetry trace id.
 func (m *matcher) values(ev *schema.Event) bool {
 	f := m.f
-	return (f.Event == "" || ev.Event == f.Event) &&
+	return (f.AuthType == "" || ev.Auth != nil && ev.Auth.Type == f.AuthType) &&
+		(f.AuthOutcome == "" || ev.Auth != nil && ev.Auth.Outcome == f.AuthOutcome) &&
+		(f.Event == "" || ev.Event == f.Event) &&
 		(!f.HasPID || ev.PID == f.PID) &&
 		(f.Errno == "" || ev.Err == f.Errno) &&
 		(f.OtelTrace == "" || (ev.Otel != nil && ev.Otel.TraceID == f.OtelTrace))

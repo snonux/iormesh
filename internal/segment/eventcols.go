@@ -100,6 +100,15 @@ const (
 	colPodNamespace
 	colPodName
 	colPodContainerID
+	colAuthDirection
+	colAuthType
+	colAuthUser
+	colAuthSubject
+	colAuthOutcome
+	colAuthMethod
+	colAuthPath
+	colAuthRule
+	colAuthMissing
 	numEventColumns
 )
 
@@ -161,6 +170,15 @@ var eventColumnSpecs = [numEventColumns]columnSpec{
 	colDNSAddrs:     {"dns.addrs.list.element", kindBytes},
 	colPodNamespace: {"pod.namespace", kindDict}, colPodName: {"pod.name", kindDict},
 	colPodContainerID: {"pod.container_id", kindDict},
+	colAuthDirection:  {"auth.direction", kindDict},
+	colAuthType:       {"auth.type", kindDict},
+	colAuthUser:       {"auth.user", kindDict},
+	colAuthSubject:    {"auth.subject", kindDict},
+	colAuthOutcome:    {"auth.outcome", kindDict},
+	colAuthMethod:     {"auth.method", kindDict},
+	colAuthPath:       {"auth.path", kindDict},
+	colAuthRule:       {"auth.rule", kindDict},
+	colAuthMissing:    {"auth.missing", kindDict},
 }
 
 // eventColumns is the open row group of an events file.
@@ -224,6 +242,7 @@ func (e *eventColumns) add(ev *schema.Event) {
 	e.otel(ev.Otel)
 	e.dns(ev.DNS)
 	e.pod(ev.Pod)
+	e.auth(ev.Auth)
 	e.rows++
 }
 
@@ -417,3 +436,22 @@ func deref[T any](p *T) T {
 }
 
 func derefOtel(o *schema.Otel) schema.Otel { return deref(o) }
+
+func (e *eventColumns) auth(a *schema.Auth) {
+	c := &e.cols
+	if a == nil {
+		for i := colAuthDirection; i <= colAuthMissing; i++ {
+			c[i].null(0)
+		}
+		return
+	}
+	c[colAuthDirection].optDict(a.Direction)
+	c[colAuthType].optDict(a.Type)
+	c[colAuthUser].optDict(a.User)
+	c[colAuthSubject].optDict(a.Subject)
+	c[colAuthOutcome].optDict(a.Outcome)
+	c[colAuthMethod].optDict(a.Method)
+	c[colAuthPath].optDict(a.Path)
+	c[colAuthRule].optDict(a.Rule)
+	c[colAuthMissing].optDict(a.Missing)
+}

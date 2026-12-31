@@ -168,6 +168,8 @@ func (k confinement) check(cfg runConfig) error {
 	case !k.follow.on && cfg.followLocal && (cfg.followLocalSet || cfg.followHops > 0 || cfg.followMax > 0):
 		return refuse("-follow-local", "it traces processes beyond the named targets; "+
 			k.follow.followOffConfined())
+	case cfg.identity != "" && cfg.identity != filepath.Join(filepath.Dir(k.agent), cfg.project+".identity"):
+		return refuse("-identity-rules", "only the installed project rules")
 	case cfg.agent != "" && !k.isAgent(cfg.agent):
 		return refuse("-agent "+cfg.agent, "only the installed, signature-checked "+k.agent+" (iormesh upgrade)")
 	case k.sudoOwner != "" && cfg.readyOwner != nil && owner(cfg.readyOwner) != k.sudoOwner:

@@ -46,6 +46,7 @@ import java.util.Set;
  *   128  tail — bytes consumed by the reader, written by the reader only
  *   192  dropped records per type, u64[16] (index = record type)
  *   320  dropped bytes        328  abandoned records (fill threw)
+ *   352  SHA-256 of identity rules, zero when disabled (32 bytes)
  *   1024 reader's mark, u64[18]: 192..335 as a reader last saw them
  *        before draining the ring empty; readers only (decision #60)
  *   4096 data[capacity]
@@ -100,6 +101,7 @@ public final class Ring {
     static final int DNS = 7;
     /** A class a recorded frame names (task fe4, ClassIds). */
     static final int CLASS = 8;
+    static final int AUTH = 9;
     /** Per-type drop counters in the header; record types stay below it. */
     static final int DROPPED_SLOTS = 16;
     /**
@@ -347,6 +349,8 @@ public final class Ring {
         b.putLong(24, pid);
         b.putLong(32, System.nanoTime());
         b.putLong(LOADED, atStart ? LOADED_AT_START : 0);
+        // Unused header space in v9. Older readers count unknown records.
+        if (Hooks.rulesDigest != null) { b.put(352, Hooks.rulesDigest); }
         LONGS.setRelease(b, 0, MAGIC);
     }
 
@@ -826,5 +830,27 @@ public final class Ring {
     private static byte[] utf8(String s) {
         String cut = s.length() > MAX_STRING ? s.substring(0, MAX_STRING) : s;
         return cut.getBytes(StandardCharsets.UTF_8);
+    }
+
+    /** AUTH has a 48-byte fixed part and eleven redacted strings. */
+    boolean auth(long mono, long stack, long thread, int ktid, long start, String[] s) {
+        byte[][] enc = encode(s, s.length);
+        int len = align(48 + size(enc, s.length));
+        if (len > MAX_RECORD) { countDrop(AUTH, len); return false; }
+        int off = reserve(len, AUTH);
+        if (off < 0) { return false; }
+        try {
+            buf.putLong(off + 8, mono);
+            buf.putLong(off + 16, stack);
+            buf.putLong(off + 24, thread);
+            buf.putInt(off + 32, ktid);
+            buf.putInt(off + 36, s.length);
+            buf.putLong(off + 40, start);
+            putStrings(off + 48, enc, s.length);
+            publish(off, len, AUTH);
+            return true;
+        } catch (Throwable ex) {
+            return abandon(off, len);
+        }
     }
 }

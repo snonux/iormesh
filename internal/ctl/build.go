@@ -594,6 +594,7 @@ func importMesh(ctx context.Context, dbPath string, sources []federate.Source, i
 		return err
 	}
 	in.Observations = snap.Conns
+	in.Unlinked = snap.Unlinked
 	d, err := servicedb.Open(ctx, dbPath)
 	if err != nil {
 		return err
@@ -609,6 +610,7 @@ func importMesh(ctx context.Context, dbPath string, sources []federate.Source, i
 		return err
 	}
 	in.Interactions, in.Destinations, err = d.Mesh(ctx, filter, in.Endpoints, in.Names)
+	servicedb.ApplyIdentities(in.Destinations, snap.Conns)
 	return err
 }
 

@@ -274,3 +274,29 @@ func TestAttachAgentsRemovesStagesOnError(t *testing.T) {
 		})
 	}
 }
+
+func TestIdentityLoader(t *testing.T) {
+	fake := &fakeLoader{}
+	useLoader(t, fake)
+	original := agentReachable
+	t.Cleanup(func() { agentReachable = original })
+	const path = "/opt/iormesh/lib/shop.identity"
+	agentReachable = func(pid uint32, file, spool string) error {
+		if pid != 12 || file != path || spool != "/spool" {
+			t.Fatalf("wrong reach check %d %q %q", pid, file, spool)
+		}
+		return nil
+	}
+	loader := identityLoader{fake, path}
+	r := javaattach.Request{PID: 12, Jar: "agent.jar", Options: "spool=/spool"}
+	if err := loader.Load(t.Context(), r); err != nil {
+		t.Fatal(err)
+	}
+	if len(fake.got) != 1 || fake.got[0].Options != "spool=/spool,identity="+path {
+		t.Fatal(fake.got)
+	}
+	sameMountNS = func(uint32) bool { return false }
+	if err := loader.Load(t.Context(), r); err == nil || len(fake.got) != 1 {
+		t.Fatal("cross-namespace rules accepted")
+	}
+}

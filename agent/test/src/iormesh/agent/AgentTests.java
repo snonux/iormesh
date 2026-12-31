@@ -54,6 +54,7 @@ public final class AgentTests {
         cases.addAll(iormesh.agent.http.NettyPairingTest.cases());
         cases.addAll(StackIdsTest.cases());
         cases.addAll(AgentArgsTest.cases());
+        cases.add(new Case("identity rules", IdentityRulesTest::check));
         cases.addAll(iormesh.bridge.HooksTest.cases());
         cases.addAll(iormesh.bridge.RingTest.cases());
         cases.addAll(iormesh.bridge.HttpHooksTest.cases());

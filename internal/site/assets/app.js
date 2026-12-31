@@ -31,7 +31,7 @@
   function dnsButton() {
     return button(numeric ? 'Show DNS names' : 'Show IPs', function () { numeric = !numeric; render(); }, 'D');
   }
-  const filter = { host: '', text: '', from: '', to: '' };
+  const filter = { authType: '', authOutcome: '', host: '', text: '', from: '', to: '' };
   const fields = {};         // the filter's inputs
   let litNow = new Map();    // what the filter says of the mesh's names (lit)
   const tabs = [['mesh', 'Mesh'], ['convs', 'Conversations'], ['threads', 'Threads'],
@@ -324,6 +324,8 @@
         clearTimeout(typing); typing = setTimeout(render, names.length > layout.MANY ? 150 : 30);
       });
     };
+    const scheme = el('select'), outcome = el('select');
+    bind(scheme, 'authType'); bind(outcome, 'authOutcome');
     bind(host, 'host'); bind(text, 'text'); bind(from, 'from'); bind(to, 'to');
     // A host picked from the open list gives the keys back to the page;
     // one stepped to with the arrows keeps the focus to step on.
@@ -341,7 +343,9 @@
       return el('span', 'field', [cap(key), bindKey(n, key)]);
     };
     add(box, [el('span', 'muted', 'filter'), field(host, 'o', 'host'), field(text, '/', 'text'),
-      field(from, 'f', 'from'), field(to, 't', 'to')]);
+      field(from, 'f', 'from'), field(to, 't', 'to'), field(scheme, '(', 'identity scheme'),
+      field(outcome, ')', 'identity outcome')]);
+    refreshIdentityFilters();
   }
 
   function option(v, label) { const o = el('option', '', label); o.value = v; return o; }
@@ -640,6 +644,10 @@
     const n = apps.nodes.get(b.name);
     const cls = 'node ' + (n.incoming ? 'svc' : 'client') + (b.match ? '' : ' dim');
     const note = num(n.incoming) + ' in · ' + num(n.outgoing) + ' out';
+    let subtitle = note;
+    if (n.peer?.caller && n.callerIdentity) {
+      subtitle = short('calls as ' + identityName(n.callerIdentity) + ' · ' + n.callerIdentity.outcome, 31);
+    }
     const expand = n.peer?.rest || n.peer?.pool;
     const title = appLabel(n.name);
     const width = mesh.walk ? 23 : 28;
@@ -650,16 +658,84 @@
       const suffix = ':' + n.peer.port;
       caption = short(title.slice(0, -suffix.length), width - suffix.length) + suffix;
     }
-    return box(p, 200, cls, title, expand ? num(n.incoming)+' in · expand' : note,
+    return box(p, 200, cls, title, expand ? num(n.incoming)+' in · expand' : subtitle,
       selected, boxRoute(b), expand ? () => unknowns('all') : enterDetail, caption);
   }
 
+  // Only scheme and outcome are filters. A user name never becomes an
+  // application key, including on an untraced incoming connection.
+  let hasIdentities = false;
+  function refreshIdentityFilters() {
+    const rows = arr(M.unlinked_identities).slice();
+    for (const e of M.app_edges || M.applications || []) {
+      for (const t of e.targets) {
+        for (const r of arr(t.identities)) { rows.push(r); }
+      }
+    }
+    hasIdentities = rows.length > 0;
+    for (const [k, key, label] of [['authType','type','schemes'],['authOutcome','outcome','outcomes']]) {
+      const field = fields[k];
+      const values = new Set(rows.map(r => r[key]).filter(Boolean));
+      field.replaceChildren(option('', 'all identity ' + label));
+      for (const value of [...values].sort()) { field.appendChild(option(value, value)); }
+      if (!values.has(filter[k])) { filter[k] = ''; }
+      field.value = filter[k];
+      field.parentNode.hidden = field.disabled = !hasIdentities;
+    }
+  }
+
+  function identityMatch(r) {
+    return (!filter.authType || filter.authType === r.type) && (!filter.authOutcome || filter.authOutcome === r.outcome);
+  }
+  function identityLine(e) {
+    return !(filter.authType || filter.authOutcome) || e.identities.some(identityMatch);
+  }
+  function identityName(r) {
+    return (r.user || '') + (r.subject ? (r.user ? ' · ' : '') + 'id ' + r.subject : '') || 'no identity observed';
+  }
+  function identityRows(d, title, rows) {
+    const groups = new Map();
+    for (const r of rows.filter(identityMatch)) {
+      const id = JSON.stringify([r.user, r.subject, r.type, r.outcome, r.direction, r.missing, r.process]);
+      if (!groups.has(id)) { groups.set(id, {...r, calls:0}); }
+      groups.get(id).calls += r.calls;
+    }
+    const items = [...groups.values()].sort((a,b) => b.calls - a.calls);
+    if (!items.length) { return; }
+    add(d, [title ? el('h3', '', title) : '', longList(items.length, i => {
+      const r = items[i];
+      return [el('span', ['verified','sent'].includes(r.outcome) ? '' : 'warn', r.outcome),
+        ' · ' + identityName(r) + (r.type ? ' · ' + r.type : '') + ' × ' + r.calls,
+        r.process ? el('div', 'muted', r.process) : '',
+        r.missing ? el('div', 'warn', 'Missing rules · ' + r.missing) : ''];
+    })]);
+  }
+  function identityDetail(d, title, edges) {
+    if (!hasIdentities || !edges.length) { return; }
+    let seen = 0, total = 0;
+    const rows = [];
+    for (const e of edges) {
+      seen += e.identified;
+      total += e.conns;
+      for (const r of e.identities) { rows.push(r); }
+    }
+    add(d, el('h3', '', title));
+    add(d, el('p', 'muted', 'identities seen for ' + seen + ' of ' + total + ' connections'));
+    identityRows(d, '', rows);
+  }
+
   function appList(d, title, edges) {
+    edges = edges.filter(identityLine);
+    if (!edges.length && (filter.authType || filter.authOutcome)) {
+      add(d, el('p','muted','No connections match the identity filters.'));
+      return;
+    }
     add(d, [el('h2', '', title), longList(edges.length, function (i) {
       const e = edges[i];
       return [link(['mesh', 'pair', e.id], pairLabel(e)), el('div', 'counts', [
         connections(e.conns) + ' · ', el('span', e.unresolved ? 'warn' : 'muted', e.unresolved + ' unresolved'),
-        e.byRule ? ' · ' + e.byRule + ' named by rule' : ''])];
+        e.byRule ? ' · ' + e.byRule + ' named by rule' : '',
+        hasIdentities ? ' · identities seen for ' + e.identified + ' of ' + e.conns + ' connections' : ''])];
     })]);
   }
 
@@ -669,10 +745,15 @@
     if (!node && !line) { return add(d, el('p', 'empty', 'no such app or line')); }
     const es = node ? appView().edges.filter(function (e) { return e.to === node.name; }) : [line];
     const title = node ? appLabel(node.name) : pairLabel(line);
+    if (parts[3] !== 'port') { add(d, el('h2', '', title)); }
     if (node && !node.peer && title !== node.label) { add(d, el('p', 'muted', 'Reverse DNS for ' + node.label)); }
+    if (hasIdentities && parts[3] !== 'port') {
+      identityDetail(d, 'Called as', es);
+      if (node) { identityDetail(d, 'Calls as', appView().edges.filter(e => e.from === node.name)); }
+    }
     if (live && node && node.unknown) { add(d, button('Investigate observed peers →', live.peers)); }
     if (node ? node.unknown : line.from === 'unknown' || line.to === 'unknown') {
-      add(d, [el('h2', '', title), link(['mesh', 'addresses'], 'View addresses')]);
+      add(d, link(['mesh', 'addresses'], 'View addresses'));
       if (node) {
         if (node.incoming) {
           add(d, el('p', '', 'For calls to Unknown, check the busiest destinations in the address view. Run iormeshctl expand to list possible peers.'));
@@ -693,7 +774,6 @@
       if (!port) { return add(d, el('p', 'empty', 'no such port')); }
       return portDetail(d, title, port);
     }
-    add(d, el('h2', '', title));
     if (node && node.peer) {
       const peer=node.peer;
       if (peer.rest || peer.pool) {
@@ -1294,7 +1374,9 @@
   }
 
   function lineShown(l) {
-    if (byApp()) { return l.from.match || l.to.match; }
+    if (byApp()) {
+      return (l.from.match || l.to.match) && l.edges.some(i => identityLine(appView().edges[i]));
+    }
     return l.edges.some(function (i) { return edgeShown(arr(M.edges)[i]); });
   }
 
@@ -2862,7 +2944,7 @@
     ['Go in, go out', [[['e'], 'go into what is selected: a service, a neighbour, a process'], [['x'], 'one level up'],
       [['z'], 'open or close: a group, a call, a section'], [['Z'], 'open or close all of them'],
       [['b'], 'toggle list grouping']]],
-    ['Filter', [[['/'], 'service, thread, pid, path, method, frame'], [['o'], 'host'], [['f', 't'], 'from, to (time)'],
+    ['Filter', [[['(', ')'], 'identity scheme and outcome on app connections'], [['/'], 'service, thread, pid, path, method, frame'], [['o'], 'host'], [['f', 't'], 'from, to (time)'],
       [['n', 'N'], 'next, previous match; in a source file: traced line'], [['enter'], 'in a field: keep it'], [['esc'], 'in a filter: restore its previous value']]],
     ['Time (conversations)', [[['[', ']'], 'earlier, later'], [['}', '{'], 'closer, wider'], [['a'], 'all times']]],
     ['Drawing', [[['+', '-'], 'zoom in, out'], [['0'], 'fit'], [['shift+arrows'], 'pan']]],
@@ -3512,6 +3594,12 @@
       return;
     }
     if (byApp() && kind !== 'routes') {
+      if (hasIdentities) {
+        const rows = arr(M.unlinked_identities);
+        add(d, el('p', 'muted', rows.reduce((n,r) => n + r.calls, 0) + ' identity observations without a connection'));
+        identityRows(d, 'Unlinked observations', rows);
+        identityDetail(d, 'Caller identities', appView().edges);
+      }
       if (groupedBy() === 'address' && apps.peers.length) {
         add(d, [el('h2', '', 'Unidentified destinations'), el('p', 'muted', 'All callers and ports combined'),
           longList(apps.peers.length, function (i) {
@@ -3863,6 +3951,7 @@
     revision = id;
     store.replace(data);
     M = store.model;
+    refreshIdentityFilters();
     dnsNames = new Map(Object.entries(M.dns_names || {}));
     dnsLabels = new Map(Object.entries(M.dns_labels || {}));
     indexProcesses();
@@ -3905,7 +3994,7 @@
     showKeys: openHelp,
     idle: function () { return !mesh.walk && !mesh.open.size && mesh.limit === layout.LIMIT &&
       (!lastView.pz || lastView.pz.atFit()) && !numeric &&
-      !filter.text && !filter.host && !filter.from && !filter.to &&
+      !filter.authType && !filter.authOutcome && !filter.text && !filter.host && !filter.from && !filter.to &&
       !panes.saved && !panes.only && !document.querySelector('dialog[open]') &&
       !document.activeElement.matches('input, select') && here().length <= 1 && (here()[0] || 'mesh') === 'mesh'; }
   }) : null;
