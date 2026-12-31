@@ -43,7 +43,7 @@ function commandForms(ui, api) {
     const more = el('details','',el('summary','','More options'));
     const feedback = el('div','warn'), next = button('Review command', preview);
     const back = button('← Commands', () => browse());
-    back.dataset.viBack = '1';
+    back.dataset.viBack = 'commands';
     feedback.setAttribute('role','alert');
     add(box, [el('div','form-heading',[back,el('strong','',c.Title)]),el('p','muted',c.Help),fields]);
     for (const f of c.Fields || []) {

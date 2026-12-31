@@ -34,6 +34,8 @@ Press `Ctrl+K` for actions and `:` for the command catalogue. From
 Search by command name. Down enters results. Use `j/k` to move,
 `l` to open, `h` to go back and `i` to edit a field. Press `G`
 to reach review. Read the quoted command and the indicated scope.
+Use Escape to step back through menus and local view changes. It
+cannot cancel a submitted job or revert a shared controller change.
 
 - With **Run now**, review the result under **Activity**. Output is
   limited to the last 16 KiB. Use the CLI for complete exports.

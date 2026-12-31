@@ -3,13 +3,33 @@ function liveWorkspace(ui, api) {
   'use strict';
   const { el, add, button, clean } = ui;
   let past='', busy=false, compareText='', lastSelection, currentJob, queuedFocus;
+  let baseline='', displayed='', restoring=false;
   const panel=el('dialog','live-tools'), title=el('h2'), body=el('div','live-body');
   add(panel,[el('div','help-head',[title,button('Close',close)]),body,el('div','vi-guide','j/k move · g/G ends · l open · i edit · h back · / search · ↓ results')]);
   panel.addEventListener('keydown', function(ev) {
     ev.stopPropagation();
-    if (ev.key==='Escape') {ev.preventDefault();close();}
+    if (ev.key==='Escape') {ev.preventDefault();if (!panel.stepBack()) {close();}}
   });
   document.body.appendChild(panel);
+  // Keep the search and selection only while drilling into this menu.
+  // Never retrace a command by activating the choice that led here.
+  const menus=[];
+  function forgetMenus() {
+    if (!panel.open && !api.hostsDialog.open) { menus.length=0; }
+  }
+  panel.addEventListener('close',forgetMenus);
+  api.hostsDialog.addEventListener('close',forgetMenus);
+  function previousMenu() {
+    const previous=menus.pop();
+    if (!previous) { return false; }
+    if (api.hostsDialog.open) { api.hostsDialog.close(); }
+    previous();
+    return true;
+  }
+  panel.stepBack=function () {
+    if (body.querySelector('[data-vi-back]:not([data-vi-back=commands])')) { return false; }
+    return previousMenu();
+  };
   function close() { if (panel.open) { panel.close(); } }
   function open(label) {
     title.textContent=clean(label);
@@ -23,9 +43,10 @@ function liveWorkspace(ui, api) {
     api.alert.textContent=clean(text);
     if (panel.open) { add(body,el('p','warn',text)); }
   }
-  function choices(label,entries,normal) {
+  function choices(label,entries,normal,search='',index=0) {
     open(label);
     const input=el('input'), list=el('div','live-choices');
+    input.value=search;
     input.placeholder='Search actions…'; input.setAttribute('aria-label',input.placeholder);
     add(body,[input,list]);
     let at=0;
@@ -43,7 +64,11 @@ function liveWorkspace(ui, api) {
         hits.push({rank,entry});
       }
       for (const {entry:[name,fn,key]} of hits.sort((a,b)=>a.rank-b.rank)) {
-        const b=button(name,function(){close();fn();});
+        const b=button(name,function(){
+          const index=Array.from(list.children).indexOf(b), search=input.value;
+          close();fn();
+          if (panel.open || api.hostsDialog.open) { menus.push(()=>choices(label,entries,true,search,index)); }
+        });
         if (key) {add(b,el('kbd','',key));}
         add(list,b);
       }
@@ -62,7 +87,7 @@ function liveWorkspace(ui, api) {
       if (ev.key==='Enter') {ev.preventDefault();list.querySelector('.chosen')?.click();}
       if (['ArrowDown','ArrowUp'].includes(ev.key)) {ev.preventDefault();select(at+(ev.key==='ArrowDown'?1:-1));}
     };
-    draw();if (normal) {viFocus(list.querySelector('button') || input);} else {input.focus();}
+    draw();select(index);if (normal) {viFocus(list.querySelector('.chosen') || input);} else {input.focus();}
   }
 
   const forms=commandForms(ui,{...api,open,close,get,choices,activity,past:()=>!!past});
@@ -94,6 +119,7 @@ function liveWorkspace(ui, api) {
   foldBar(narrow.matches);
   let restore = null;
   document.body.addEventListener('panechange', function () {
+    if (restoring) { return; }
     if (ui.panes.saved && !restore) {
       restore = { folded: api.bar.classList.contains('compact'), log: !log.hidden };
       foldBar(true); activity(false);
@@ -165,26 +191,71 @@ function liveWorkspace(ui, api) {
       add(banner,[el('strong','','Read-only · '+stamp(past)),button('Return to live',()=>load(''))]);
     }
     if (compareText) {
-      add(banner,[el('span','',compareText),button('Clear comparison',()=>{graph.compare(null);compareText='';status();ui.render();})]);
+      add(banner,[el('span','',compareText),button('Clear comparison',()=>{graph.compare(null);baseline=compareText='';status();ui.render();})]);
     }
   }
   function stamp(id) {
     const m=/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z-([0-9a-f]{6})/.exec(id);
     return m ? m[1]+'-'+m[2]+'-'+m[3]+' '+m[4]+':'+m[5]+':'+m[6]+' UTC · '+m[7] : id;
   }
-  async function load(id,auto) {
+  async function load(id,auto,slot) {
     if (busy) {return;}
     busy=true;
     try {
       const {data,revision}=await get(id?'history/'+encodeURIComponent(id):'data');
+      if (slot && (!panel.open || !slot.isConnected)) {return;}
       if (auto && (graph.comparing() || !ui.idle() || api.state().Paused || document.hidden || past)) {return;}
       if (!data.Model?.run || !data.Parts) {throw new Error('Cannot read this build');}
-      graph.compare(ui.model(),false);compareText='';
-      past=id;close();
+      graph.compare(ui.model(),false);baseline=compareText='';
+      past=id;displayed='';close();
       ui.replaceModel(data,id?-1:revision);
       graph.apply();status();
     } catch (e) {message(e.message);}
     finally {busy=false;api.paint();}
+  }
+  function compare(id,model) {
+    baseline=id;
+    compareText='Since '+stamp(id)+' · '+graph.compare(model,true);
+  }
+  function viewState() {
+    return { graph:graph.choices(), folded:api.bar.classList.contains('compact'), log:!log.hidden,
+      currentJob, restore, past, baseline, run:past || displayed, revision:ui.revision() };
+  }
+  // An undo across builds reads a snapshot. Never run a controller action
+  // or apply a numeric route to a newer build.
+  function restoreView(s,draw) {
+    // If live advanced, the old run can still be opened read-only.
+    const target=s.past || (s.revision!==ui.revision() && s.revision!==api.state().Revision && s.run) || '';
+    const changed = past!==target || (!target && ui.revision()!==s.revision);
+    function apply() {
+      restoring=true;
+      try {
+        graph.restoreChoices(s.graph);
+        currentJob=s.currentJob;
+        restore=s.restore;
+        foldBar(s.folded); activity(s.log);
+        status(); draw();
+      } finally { restoring=false; }
+    }
+    if (!changed && baseline===s.baseline) { apply(); return; }
+    async function read() {
+      if (busy) { message('A build is loading. Try Escape again when it finishes.'); return false; }
+      busy=true;
+      try {
+        const base=s.baseline && await get('history/'+encodeURIComponent(s.baseline));
+        if (changed) {
+          const {data,revision}=await get(target?'history/'+encodeURIComponent(target):'data');
+          if (!target && revision!==s.revision) { throw new Error('The previous live build is unavailable.'); }
+          if (!data.Model?.run || !data.Parts) { throw new Error('Cannot read this build'); }
+          past=target; ui.replaceModel(data,target?-1:revision);
+        }
+        if (base) { compare(s.baseline,base.data.Model); }
+        else { graph.compare(null); baseline=compareText=''; }
+        apply();
+      } catch (e) { message(e.message); }
+      finally { busy=false;api.paint(); }
+    }
+    return read();
   }
   async function historyPanel() {
     open('Timeline · saved builds');
@@ -204,14 +275,15 @@ function liveWorkspace(ui, api) {
       slider.oninput=pick;select.onchange=()=>{slider.value=select.selectedIndex;pick();};pick();
       slot.replaceChildren();
       add(slot,[el('p','muted','Last event time · up to 100 builds from this project set. Compare the displayed mesh with the selected baseline.'),
-        label,slider,select,button('Explore read-only',()=>load(select.value)),button('Compare with displayed mesh',async()=>{
+        label,slider,select,button('Explore read-only',()=>load(select.value,false,slot)),button('Compare with displayed mesh',async()=>{
           try {
             const id=select.value;
             const {data}=await get('history/'+encodeURIComponent(id));
-            compareText='Since '+stamp(id)+' · '+graph.compare(data.Model,true);
+            if (!panel.open || !slot.isConnected) {return;}
+            compare(id,data.Model);
             close();status();ui.render();
           } catch(e) {message(e.message);}
-        }),button('Return to live',()=>load(''))]);
+        }),button('Return to live',()=>load('',false,slot))]);
     } catch(e) {message(e.message);}
   }
   async function workspacePanel() {
@@ -253,6 +325,8 @@ function liveWorkspace(ui, api) {
   }
   function sync() {close();api.send({Action:api.state().Sync?'independent':'sync'});}
   async function palette() {
+    const waiting=el('p','muted','Loading actions…');
+    add(open('Control center'),waiting);
     const entries=[['Manage hosts and tracers',()=>api.host(),'H'],['Discover observed peers',graph.peers,'E'],
       ['Show or hide activity and command output',()=>activity(log.hidden),'A'],['Timeline and compare builds',historyPanel,'T'],
       ['Save or load workspace',workspacePanel,'W'],['Change line width metric',graph.cycle,'M'],
@@ -288,7 +362,7 @@ function liveWorkspace(ui, api) {
       try { entries.push(...await forms.entries()); }
       catch { entries.push(['Retry loading controller commands',()=>forms.browse()]); }
     }
-    choices('Control center',entries);
+    if (panel.open && waiting.isConnected) { choices('Control center',entries); }
   }
   function key(ev) {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase()==='k') {palette();return true;}
@@ -302,6 +376,7 @@ function liveWorkspace(ui, api) {
   }
   function paint() {
     const s=api.state();
+    if (!past && s.Revision===ui.revision()) { displayed=s.Run || ''; }
     if (!log.hidden) {paintJobs();}
     if (api.alert.textContent && !log.hidden) {api.alert.textContent='';}
     graph.paintDots();
@@ -320,5 +395,10 @@ function liveWorkspace(ui, api) {
     [['E'],'discover observed peers, classify, name or retry DNS'],[['L'],'set update interval and show legend'],
     [['J'],'check tracer status'],[['K'],'rebuild from local store'],[['S'],'link host selection with the TUI'],
     [['O'],'in Hosts, send selection to TUI'],[['C'],'in Hosts, collect this project from this host']]]);
-  return {...graph,key,paint,load,run,past:api.past,activity,message,browse:forms.browse};
+  function hostCommands(host,back) {
+    menus.push(()=>{close();back();});
+    api.hostsDialog.close();
+    forms.browse(host);
+  }
+  return {...graph,viewState,restoreView,key,paint,load,run,past:api.past,activity,message,hostCommands,previousMenu};
 }

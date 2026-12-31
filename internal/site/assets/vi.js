@@ -92,7 +92,8 @@ function installVi() {
       if (n.closest('.live-item') && key==='h') { viFocus(root.querySelector('.live-list [aria-pressed=true]')); }
       else if (modal) {
         const back = root.querySelector('[data-vi-back]');
-        if (key === 'h' && back) { back.click(); } else { modal.close(); }
+        if (key === 'Escape' && modal.stepBack?.()) { return true; }
+        if ((key === 'h' || key === 'Escape') && back) { back.click(); } else { modal.close(); }
       } else if (!hint.hidden) { leave(); }
       else if (n.closest('.activity-detail')) { viFocus(root.querySelector('[aria-pressed=true]')); }
       else { root.querySelector('button').click(); }

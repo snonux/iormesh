@@ -306,6 +306,7 @@
   // store's host directories (run.hosts); refOnHost matches one to the
   // conversations' and threads' refs, hostMatch to its sessions' FQDNs
   // for what has no ref and for the mesh's endpoints.
+  let typing = 0;
   function buildFilters() {
     const box = document.getElementById('filters');
     const host = el('select');
@@ -317,12 +318,12 @@
     const bind = function (n, key) {
       fields[key] = n;
       n.addEventListener('input', function () {
+        trailBack.field(n);
         filter[key] = n.value.trim(); filterChanged();
         // Not at every letter: a large mesh takes a while to draw.
         clearTimeout(typing); typing = setTimeout(render, names.length > layout.MANY ? 150 : 30);
       });
     };
-    let typing = 0;
     bind(host, 'host'); bind(text, 'text'); bind(from, 'from'); bind(to, 'to');
     // A host picked from the open list gives the keys back to the page;
     // one stepped to with the arrows keeps the focus to step on.
@@ -331,6 +332,7 @@
     host.addEventListener('keydown', function () { picked = false; });
     host.addEventListener('focus', function () { picked = picked || byKey; });
     host.addEventListener('change', function () {
+      if (filter.host !== host.value) { trailBack.field(host); }
       filter.host = host.value; filterChanged(); render();
       if (picked) { host.blur(); }
     });
@@ -418,7 +420,7 @@
     panes.full = button('Full screen', fullScreen, 'm');
     group.appendChild(panes.full);
     document.addEventListener('fullscreenchange', function () {
-      if (!document.fullscreenElement) { restorePanes(); }
+      if (!document.fullscreenElement && panes.saved) { trailBack.back(); }
     });
     return group;
   }
@@ -507,6 +509,8 @@
         return !st.drag && !goal && st.k === v.k && st.x === v.x && st.y === v.y;
       },
       reset: function () { const v = fit(); to(v.x, v.y, v.k); },
+      aim,
+      place: function (x,y,k) { rest(); Object.assign(st, {x,y,k}); apply(); },
       st: st
     };
   }
@@ -1525,7 +1529,7 @@
 
   // shut are, per conversation, the folds that are closed. A long one
   // opens with its file work closed, so the calls can be seen.
-  const shut = new Map();
+  let shut = new Map();
   const LONG = 60;
   function shutOf(c, folds) {
     // Its steps are still coming in: not settled yet.
@@ -2266,7 +2270,7 @@
   // which the browser stays alive, and folds the rows into groups. st is
   // what a list keeps from one look to the next.
   const CHUNK = 40, FOLD = 40;
-  const listState = {};
+  let listState = {};
   let lister = null; // the big list on the screen, null when there is none
 
   // bigList shows spec's rows: n of them, test(i) says whether the
@@ -2475,6 +2479,7 @@
         box.appendChild(x);
         if (start > 0 && at - start < 25) { fade(x, (at - start) * 10, -6); }
       }
+      if (n > first) { box.dataset.grown = String(at); }
       if (at >= n) { return; }
       const b = button(Math.min(MORE, n - at) + ' more of ' + (n - at), function () {
         const last = holder.previousSibling, focused = document.activeElement === b;
@@ -2482,6 +2487,9 @@
         const next = last.nextSibling && last.nextSibling.querySelector('a, button');
         if (focused && next) { next.focus(); }
       });
+      box.growTo = function (end) {
+        if (end > at) { holder.remove(); step(end - at); }
+      };
       const holder = wrap(b);
       box.appendChild(holder);
     };
@@ -2519,7 +2527,7 @@
 
   // shutSections are the headings the reader closed: they stay closed
   // from one panel to the next.
-  const shutSections = new Set();
+  let shutSections = new Set();
 
   // foldable makes each h3 of a panel or a screen a button that closes
   // what is below it.
@@ -2776,14 +2784,15 @@
     ['Screens', tabs.map(function (t, i) { return [[String(i + 1)], t[1]]; })
       .concat([[[String(tabs.length + 1)], 'graph.svg, the static overview'], [['?'], 'open this help and search shortcuts by typing']])],
     ['Layout', [[['Q'], 'show or hide mesh tools'], [['F'], 'show or hide filters'], [['V'], 'show or hide the main view'],
-      [['d'], 'show or hide the details pane'], [['m'], 'toggle full screen, escape restores the layout']]],
+      [['d'], 'show or hide the details pane'], [['m'], 'toggle full screen']]],
     ['Mesh', [[['c'], 'direct connections for the selected node or pair, then return to the whole mesh'],
       [['z'], 'expand or collapse a branch at the selected node'], [['b'], 'group by app, address, name, host, or not at all'],
       [['D'], 'switch between DNS names and IP addresses when names are available'],
       [['r'], 'show or fold routed edges in the app mesh']]],
     ['Move', [[['j', 'k'], 'next, previous: service, edge, step or row'], [['g', 'G'], 'first, last'],
       [['ctrl+d', 'ctrl+u'], PAGE + ' down, up (in the details: scroll)'],
-      [['l', 'enter'], 'open the row; go into the details; follow a link'], [['h', 'esc'], 'back to where you came from'],
+      [['l', 'enter'], 'open the row; go into the details; follow a link'], [['h'], 'leave details or follow browser history'],
+      [['esc'], 'undo the last navigation or view setting, one step at a time'],
       [['w'], 'switch between the view and its details'], [['↓', '↑', '→', '←'], 'the same as j k l h']]],
     ['Vi navigation', [[[';'], 'visit every control on the page, then escape to return'],
       [['j','k','g','G'], 'move through controls, dialogs and help rows, first or last'],
@@ -2795,7 +2804,7 @@
       [['z'], 'open or close: a group, a call, a section'], [['Z'], 'open or close all of them'],
       [['b'], 'toggle list grouping']]],
     ['Filter', [[['/'], 'service, thread, pid, path, method, frame'], [['o'], 'host'], [['f', 't'], 'from, to (time)'],
-      [['n', 'N'], 'next, previous match; in a source file: traced line'], [['enter'], 'in a field: keep it'], [['esc'], 'in a field: clear it']]],
+      [['n', 'N'], 'next, previous match; in a source file: traced line'], [['enter'], 'in a field: keep it'], [['esc'], 'in a filter: restore its previous value']]],
     ['Time (conversations)', [[['[', ']'], 'earlier, later'], [['}', '{'], 'closer, wider'], [['a'], 'all times']]],
     ['Drawing', [[['+', '-'], 'zoom in, out'], [['0'], 'fit'], [['shift+arrows'], 'pan']]],
     ['Conversation', [[['v'], 'static SVG'], [['y'], 'copy the step’s query command'],
@@ -2917,7 +2926,7 @@
     const a = document.activeElement;
     let ks;
     if (a && a.tagName === 'INPUT') {
-      ks = [[['enter'], 'keep the filter'], [['esc'], 'clear it']];
+      ks = [[['enter'], 'keep the filter'], [['esc'], 'restore previous filter']];
     } else if (a && a.tagName === 'SELECT') {
       ks = [[['↓', '↑'], 'pick a host'], [['enter'], 'done']];
     } else if (inDetail()) {
@@ -2935,6 +2944,7 @@
       if (lister && lister.grouped()) { ks.push([['z', 'Z'], 'open or close the group, all']); }
     }
     if (filter.text && here()[0] !== 'source' && !(a && a.tagName === 'INPUT')) { ks.push([['n', 'N'], 'next, previous match']); }
+    if (!a.matches('input,select')) { ks.push([['esc'], 'undo view change']); }
     ks.push([['/'], 'filter'], [['?'], 'all keys']);
     bar.replaceChildren();
     add(bar, ks.map(function (k) { return el('span', '', k[0].map(cap).concat(k[1])); }));
@@ -3130,6 +3140,89 @@
     enterDetail();
   }
 
+  // Only mutable presentation choices go into the journal. In particular
+  // a walk stores roots and open nodes, never the graph or its layout.
+  function readView(hash) {
+    const w = mesh.walk, v = onCanvas() && lastView.pz?.aim();
+    const detail = document.getElementById('detail');
+    const active = document.activeElement;
+    // Pointer focus is part of the same click as the following hash
+    // change. Only keyboard movement visits a detail link as a step.
+    const links = byKey && inDetail() && detail.querySelectorAll('a,button');
+    const parts = hash === undefined ? here() : parse(hash);
+    const path = route(parts.length ? parts : ['mesh']);
+    const state = {
+      path, filter, numeric, only: panes.only, filters: panes.filters, tools: panes.tools, saved: panes.saved,
+      projects: !!document.querySelector('.projects[open]'),
+      by: mesh.by, limit: mesh.limit, open: mesh.open, around,
+      walk: w && { roots: w.roots, direction: w.direction, open: w.open, raw: w.edges === M.edges },
+      zoom: v && [v.x, v.y, v.k], sections: shutSections, folds: shut, code, lists: listState,
+      grown: Array.from(document.querySelectorAll('main [data-grown]'), n => Number(n.dataset.grown)),
+      live: live && live.viewState()
+    };
+    // Stringifying also detaches mutable sets, maps and nested coordinates.
+    return { state: JSON.stringify(state, (k,x) => x instanceof Set || x instanceof Map ? [...x] : x),
+      row: rowAt[hash === undefined ? pendingHash || location.hash : hash],
+      detail: links ? Array.prototype.indexOf.call(links, active) : null,
+      scroll: [scroller().scrollTop, detail.scrollTop] };
+  }
+
+  function restoreView(s, {row, detail:linkIndex, scroll}) {
+    const draw = function () {
+      clearTimeout(syncTimer); pendingHash = '';
+      clearTimeout(typing);
+      if (lister) { lister.stop(); lister = null; }
+      document.activeElement.blur();
+      if (!s.saved && document.fullscreenElement) { document.exitFullscreen().catch(() => {}); }
+      Object.assign(panes, { only:s.only, filters:s.filters, tools:s.tools, saved:s.saved });
+      const projects = document.querySelector('.projects');
+      if (projects) { projects.open = s.projects; }
+      numeric = s.numeric;
+      for (const k in filter) { fields[k].value = filter[k] = s.filter[k]; }
+      filterChanged();
+      if (row !== undefined) { rowAt[s.path] = row; }
+      const sets = xs => new Map(xs.map(([k,a]) => [k, new Set(a)]));
+      shut = sets(s.folds); shutSections = new Set(s.sections);
+      Object.assign(code, { runtime:s.code.runtime, whole:new Set(s.code.whole),
+        span:new Map(s.code.span), shut:sets(s.code.shut) });
+      listState = s.lists;
+      for (const list of Object.values(listState)) { list.turned = new Set(list.turned); }
+      around = s.around;
+      Object.assign(mesh, { by:s.by, open:new Set(s.open), limit:s.limit, walk:null, refit:false });
+      if (s.walk) {
+        const { roots, direction, raw } = s.walk;
+        const edges = raw ? M.edges : (mesh.by === 'address' ? apps.addresses : apps.programs).edges;
+        const open = new Set(s.walk.open);
+        mesh.walk = { roots, open, direction, edges, scope:layout.walk(edges, roots, open, direction) };
+      }
+      // Restore the drawing after the layout has taken its previous size.
+      updatePanes();
+      // The old tab may have had no details. Validate only against the
+      // destination's content when it is drawn.
+      panes.only = s.only;
+      history.replaceState({ depth }, '', s.path);
+      render();
+      document.querySelectorAll('main [data-grown]').forEach((box,i) => box.growTo?.(s.grown[i]));
+      if (s.zoom && onCanvas()) { lastView.pz.place(...s.zoom); }
+      const detail = document.getElementById('detail');
+      if (linkIndex !== null) {
+        byKey = true;
+        detail.tabIndex = -1;
+        (detail.querySelectorAll('a,button')[linkIndex] || detail).focus({preventScroll:true});
+      } else if (row >= 0 && !onCanvas()) {
+        const r = cursor().row(row);
+        if (r) { r.tabIndex = -1; r.focus({preventScroll:true}); }
+      }
+      scroller().scrollTop = scroll[0]; detail.scrollTop = scroll[1];
+      if (lister) { lister.draw(); }
+      keyBar();
+    };
+    if (live) { return live.restoreView(s.live, draw); }
+    draw();
+  }
+
+  const trailBack = viewHistory(readView, restoreView);
+
   // goBack is h: out of the details, else to the entry of the browser's
   // history before this one, else (a deep link just opened) to the
   // screen above.
@@ -3149,7 +3242,7 @@
   }
 
   const PAN = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] };
-  const ALIAS = { ArrowDown: 'j', ArrowUp: 'k', ArrowRight: 'l', ArrowLeft: 'h', Backspace: 'h', Escape: 'h',
+  const ALIAS = { ArrowDown: 'j', ArrowUp: 'k', ArrowRight: 'l', ArrowLeft: 'h', Backspace: 'h',
     Enter: 'l', Home: 'g', End: 'G', '=': '+' };
   const ACTIONS = {
     j: function () { move(1); }, k: function () { move(-1); },
@@ -3160,14 +3253,10 @@
     PageDown: function () { page(1); }, PageUp: function () { page(-1); },
   };
 
-  // fieldKey is a key typed in a filter field: enter keeps the filter,
-  // esc clears it (a host stays picked), and the rest is the field's.
+  // Enter commits an edit. Escape is handled before vi navigation.
   function fieldKey(ev, n) {
-    if (ev.key !== 'Enter' && ev.key !== 'Escape') { return; }
+    if (ev.key !== 'Enter') { return; }
     ev.preventDefault();
-    if (ev.key === 'Escape' && n.tagName === 'INPUT' && n.value) {
-      n.value = ''; n.dispatchEvent(new Event('input'));
-    }
     n.blur();
     placeCursor();
   }
@@ -3198,7 +3287,6 @@
       return true;
     }
     if (ev.ctrlKey || ev.altKey || ev.metaKey) { return false; }
-    if (ev.key === 'Escape' && panes.saved) { fullScreen(); return true; }
     if (ev.shiftKey && PAN[ev.key]) {
       if (!onCanvas()) { return false; }
       lastView.pz.pan(PAN[ev.key][0], PAN[ev.key][1]);
@@ -3215,7 +3303,9 @@
 
   // onHash renders the route the URL moved to: a new history entry gets
   // its depth, one gone back to has it.
-  function onHash() {
+  function onHash(ev) {
+    if (ev.newURL && ev.newURL !== location.href) { return; }
+    if (ev.oldURL) { trailBack.remember(new URL(ev.oldURL).hash); }
     const st = history.state;
     if (st && typeof st.depth === 'number') { depth = st.depth; } else {
       depth++;
@@ -3228,6 +3318,7 @@
   function startKeys() {
     const st = history.state;
     if (st && typeof st.depth === 'number') { depth = st.depth; } else { history.replaceState({ depth: 0 }, ''); }
+    trailBack.install();
     installVi();
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', function () { byKey = false; }, true);
@@ -3745,6 +3836,7 @@
   const live = typeof startLive === 'function' ? startLive({ el, add, button, overview, clean, copy, svg, route, render, here, boxRoute, filter,
     fields, panes, mesh, filterChanged, hostsOfService, startWalk, branch, byApp, groupedBy,
     appView, appLabel, serviceIndex, redrawMesh, replaceModel, resetApps,
+    project: model => { apps = appGraph(model); },
     model: () => M, revision: () => revision, apps: () => apps, names: () => dnsNames,
     peerLabel, hostNames: () => hostNames, getNumeric: () => numeric, setNumeric: v => { numeric = v; },
     selected: () => here()[0] === 'mesh' ? selNames(meshSel(here())) : [],

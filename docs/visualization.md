@@ -49,6 +49,7 @@ then open only the part you need.
   - [Full screen and direct
     connections](visualization/renderers.md#full-screen-and-direct-connections)
   - [Going in and out](visualization/renderers.md#going-in-and-out)
+    and undoing local view changes with Escape
   - [Large runs](visualization/renderers.md#large-runs)
     - [Keys of the site](visualization/renderers.md#keys-of-the-site)
   - [Live controller](visualization/renderers.md#live-controller)

@@ -36,7 +36,7 @@ then open only the part you need.
     #81, #82, #83, #84, #87, #88, #89.
   - [Sampling](decisions/decided/sampling.md) — #86.
   - [The local site on a large
-    run](decisions/decided/site-scale.md) — #90, #93–#101.
+    run](decisions/decided/site-scale.md) — #90, #93–#102.
   - [Code in languages other than
     Java](decisions/decided/code-stacks.md) — #91.
   - [Browsing the called code](decisions/decided/code-browser.md) — #92.
@@ -80,7 +80,7 @@ then open only the part you need.
 ## By number
 
 Every decision, in numeric order, with the part that holds it. The
-next free number is #101.
+next free number is #103.
 
 - **#1** [Remote bootstrapping and sudo scope](decisions/open.md) — open,
   amended by #78 and #79
@@ -281,3 +281,5 @@ next free number is #101.
   browser](decisions/decided/site-scale.md) — decided
 - **#101** [Browser command forms and vi
   navigation](decisions/decided/site-scale.md) — decided
+- **#102** [Escape retraces web views and local
+  settings](decisions/decided/site-scale.md) — decided

@@ -57,7 +57,22 @@ function startLive(ui) {
     const tone = s.Failed ? 'bad' : s.State === 'running' ? 'good' : 'idle';
     return el('span', 'live-state ' + tone, s.Failed ? 'error' : s.State === 'none' ? 'not started' : s.State);
   }
+  const visited=[];
+  function rememberHost() {
+    visited.push({host:selected && {Target:selected.Target, Project:selected.Project},query:query.value});
+    if (visited.length>100) {visited.shift();}
+  }
+  dialog.stepBack=function () {
+    const last=visited.pop();
+    if (!last) { return workspace.previousMenu(); }
+    selected=last.host;
+    query.value=last.query;
+    rows();
+    viFocus(list.querySelector('[aria-pressed=true]') || query);
+    return true;
+  };
   function openHost(name, project, remote) {
+    visited.length=0;
     const all = state && state.Hosts || [];
     selected = name ? all.find(function (h) {
       return h.Target === name && (!project || h.Project === project);
@@ -67,6 +82,13 @@ function startLive(ui) {
     rows();
     if (name && !remote && selected) { focus(selected,false); }
     if (selected) { viFocus(list.querySelector('[aria-pressed=true]')); } else { query.focus(); }
+  }
+  function hostCommands(h) {
+    workspace.hostCommands(h,()=>{
+      dialog.showModal();
+      rows();
+      viFocus(list.querySelector('[aria-pressed=true]') || query);
+    });
   }
   function rows(filtering) {
     list.replaceChildren(); detail.replaceChildren();
@@ -80,11 +102,12 @@ function startLive(ui) {
     if (!shown.length) {
       add(list, el('p', 'muted', q ? 'No matching registration' : 'No registered hosts in this view'));
       add(detail, el('p', '', 'Register with iormeshctl add and install with bootstrap, then refresh.'));
-      if (!workspace.past()) { add(detail,button('Controller commands',()=>{dialog.close(); workspace.browse();})); }
+      if (!workspace.past()) { add(detail,button('Controller commands',()=>hostCommands())); }
       return;
     }
     for (const h of shown) {
       const row = button(h.Target, function () {
+        if (h!==selected) { rememberHost(); }
         selected = h; focus(h,false); rows(); list.querySelector('[aria-pressed=true]').focus();
       });
       row.setAttribute('aria-pressed', String(h === selected));
@@ -110,7 +133,7 @@ function startLive(ui) {
       }
     }
     if (workspace.past()) { add(detail, el('p','muted','Current registrations · return to live for actions.'));return; }
-    add(detail,button('Host commands',()=>{dialog.close();workspace.browse(h);}));
+    add(detail,button('Host commands',()=>hostCommands(h)));
     if (state.Terminal) {add(detail,button('Open in TUI',()=>{if (dialog.open && h===selected) {focus(h,true);}},'O'));}
     if (h.Pod) {
       add(detail, el('p', 'muted', 'Use iormeshctl deploy with the appropriate Kubernetes options for pods.'));
@@ -133,6 +156,9 @@ function startLive(ui) {
       send({ Action: 'deploy', Target: h.Target, Project: h.Project, Checked: checked });
     }
   }
+  query.addEventListener('focus',function () {
+    query.onbeforeinput=function () { rememberHost(); query.onbeforeinput=null; };
+  });
   query.addEventListener('input', function () { rows(true); });
   dialog.addEventListener('keydown', function (ev) {
     ev.stopPropagation();
@@ -140,13 +166,13 @@ function startLive(ui) {
     if (ev.key === 'Enter' && ev.target === query) {
       ev.preventDefault(); list.querySelector('[aria-pressed=true]')?.focus(); return;
     }
-    if (ev.key === 'Escape') { ev.preventDefault(); dialog.close(); return; }
+    if (ev.key === 'Escape') { ev.preventDefault(); if (!dialog.stepBack()) { dialog.close(); } return; }
     if (ev.target === query) { return; }
     const b = { C:detail.querySelector('[data-key=C]'), O:detail.querySelector('[data-key=O]'), I: detail.querySelector('[data-key=I]'), R: refresh, P: pause, H: close }[ev.key];
     if (b && b.click) { ev.preventDefault(); b.click(); }
   });
 
-  const workspace=liveWorkspace(ui,{bar,alert,host:openHost,state:()=>state||{},send,paint,post,focus,collect,ask});
+  const workspace=liveWorkspace(ui,{bar,alert,hostsDialog:dialog,host:openHost,state:()=>state||{},send,paint,post,focus,collect,ask});
   let pending=false;
   function followOverview() {
     if (!latest.hidden && !state.Paused && !workspace.comparing() && ui.idle() && !document.hidden && !pending) {

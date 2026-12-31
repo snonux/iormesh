@@ -10,6 +10,12 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ## [Unreleased]
 
+### Changed
+
+- In saved and live web views, Escape retraces navigation and local
+  settings one step at a time, including filters, direct connections,
+  pane layout and zoom (decision #102).
+
 ## [0.9.0] - 2026-12-31
 
 ### Added

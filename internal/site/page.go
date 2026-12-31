@@ -42,8 +42,10 @@ var (
 
 	//go:embed assets/vi.js
 	viJS string
+	//go:embed assets/history.js
+	historyJS string
 
-	appJS = storeJS + layoutJS + appsJS + viJS + mainJS
+	appJS = storeJS + layoutJS + appsJS + viJS + historyJS + mainJS
 )
 
 //go:embed assets/site.css

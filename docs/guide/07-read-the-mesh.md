@@ -292,6 +292,12 @@ select the node and press `z`. Press `c` for the whole mesh and `m`
 to restore the layout. Press `?` and type `drct cnn` to find the
 shortcut again.
 
+To retrace your steps, press `Esc` once per change. For example, hide
+the details with `d` and change grouping with `b`. The first `Esc`
+restores the grouping. The second brings back the details. This works
+in saved and live views. See [Going in and
+out](../visualization/renderers.md#going-in-and-out).
+
 Use `j` and `k` to select, `l` to enter the panel or follow a link,
 `x` to go up and `?` for all keys. Keep pressing `b` to cycle through
 the service views and back to apps.

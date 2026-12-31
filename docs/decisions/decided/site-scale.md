@@ -173,3 +173,15 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
   - Support vi movement through dialogs, controls and output as well
     as the explorer. Distinguish navigation from typing. Preserve
     native inputs, pointer access and the offline viewer.
+
+- **#102 Escape retraces web views and local settings.** Extend #95,
+  #100 and #101. A URL alone loses grouping, open branches, filters
+  and drawing position. Keep a bounded, per-tab history of the user's
+  local view changes in both the saved and live explorer. Group a
+  filter edit or a continuous zoom into one step. Escape unwinds the
+  active dialog or editor first, then restores one change at a time.
+  Keep browser navigation and the vi back key available independently.
+  - Restore presentation state without executing commands or replaying
+    clicks. Never save credentials, command arguments or trace data in
+    the history. Shared controller settings and saved records stay put.
+    Only restore a build's numeric selections against that build.

@@ -147,7 +147,12 @@ and the trail above a screen leads back out (`x`). The levels are
 app or line → port → host and service, and conversation → step. The way back
 finds the drawing's zoom and the list's place as they were left.
 
-What can be closed, `z` opens and closes, and `Z` all of it:
+Escape retraces up to 100 local changes per tab (#102). It backs out
+of editors and dialogs first. A filter edit or wheel gesture counts
+once. An older build can reopen read-only while available. Reloading
+clears history. Commands, saved records and shared settings stay put.
+
+Use `z` to fold one item and `Z` for all.
 
 | Where | What closes |
 |-------|-------------|
@@ -206,7 +211,7 @@ matches its exact case. Escape closes help.
 |-----|------|------|
 | `1`–`6` | | the screens, in the tabs' order |
 | `7` | | `graph.svg` |
-| `m` | | toggle full screen, `esc` also exits |
+| `m` | | toggle full screen |
 | `Q` | | hide or show the mesh toolbar |
 | `F` | | hide or show filters |
 | `V` | | hide or show the main view alongside details |
@@ -217,9 +222,10 @@ matches its exact case. Escape closes help.
 | `g` `G` | `home`, `end` | first, last |
 | `ctrl+d` `ctrl+u` | `pgdn`, `pgup` | ten down, up |
 | `l` | `enter` `→` | open the row, or go into the details of what is selected |
-| `h` | `esc` `⌫` `←` | back: out of the details, then as the browser's back, never off the page |
+| `esc` | | undo the last navigation or local view change |
+| `h` | `⌫` `←` | back: out of the details, then as the browser's back, never off the page |
 | `w` | | to the details and back |
-| `/` `o` `f` `t` | | the filter's text, host, from and to; `enter` keeps what was typed, `esc` clears it |
+| `/` `o` `f` `t` | | the filter's text, host, from and to; `enter` keeps the edit, `esc` restores the previous value |
 | `n` `N` | | next, previous one the filter kept, around the ends |
 | `+` `-` `0` | `=` | zoom in, out, fit |
 | `shift+arrows` | | pan |
@@ -283,7 +289,7 @@ Host states are observations as of the displayed check.
 | `C` | In Hosts, collect one host and project and rebuild the mesh |
 | `O` | Send a host selection to the other screen |
 | `S` | Link or unlink host selections across the TUI and browser |
-| Escape | Close Hosts |
+| Escape | Return to the previous host selection or close Hosts |
 | `P` | Pause or resume automatic checks and collection across all tabs |
 | `R` | Check and refresh now, even while paused |
 | `U` | Open the new mesh at its overview when an update is waiting |

@@ -35,12 +35,15 @@ function createLiveMesh(ui, api) {
   }
   function apply() { sample = null; ui.resetApps(projection()); }
 
+  function choices() {
+    return { hidden: [...hidden], pins: [...pinned], positions: [...positions], names: [...aliases],
+      peers: [...classified], metric };
+  }
   function save() {
-    return { tools:ui.panes.tools, hidden: [...hidden], pins: [...pinned], positions: [...positions], names: [...aliases],
-      peers: [...classified], metric, by: mesh.by, numeric: ui.getNumeric(), filters: { ...ui.filter },
+    return { ...choices(), tools:ui.panes.tools, by: mesh.by, numeric: ui.getNumeric(), filters: { ...ui.filter },
       panes: { filters: ui.panes.filters, only: ui.panes.only } };
   }
-  function restore(s) {
+  function setChoices(s) {
     const strings = xs => Array.isArray(xs) ? xs.filter(x => typeof x === 'string') : [];
     const pairs = xs => Array.isArray(xs) ? xs.filter(x => Array.isArray(x) && typeof x[0] === 'string') : [];
     hidden = new Set(strings(s.hidden)); pinned = new Set(strings(s.pins));
@@ -48,6 +51,10 @@ function createLiveMesh(ui, api) {
     aliases = new Map(pairs(s.names).filter(([,v]) => typeof v === 'string'));
     classified = new Map(pairs(s.peers).filter(([,v]) => v === 'external' || v === 'ignored'));
     metric = modes.includes(s.metric) ? s.metric : modes[0];
+    sample = null;
+  }
+  function restore(s) {
+    setChoices(s);
     mesh.by = ['app','address','name','host','off'].includes(s.by) ? s.by : 'app';
     ui.setNumeric(!!s.numeric);
     for (const k in ui.filter) {
@@ -312,6 +319,7 @@ function createLiveMesh(ui, api) {
     return out;
   }
   return { tools, prepare, node, wire, legend, peers:()=>peers(), cycle, menu, actionList, save, restore, apply,
+    choices, restoreChoices: s => { setChoices(s); ui.project(projection()); },
     compare, paintDots, visible:n=>!hidden.has(key(n)), pinned:n=>pinned.has(key(n)),
     comparing:()=>comparing, reset:()=>{positions.clear();ui.render();} };
 }
