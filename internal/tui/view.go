@@ -51,6 +51,8 @@ func (m *Model) Render() string {
 	lines := make([]string, 0, m.height)
 	lines = append(lines, m.st.title.Render(fit(m.title(), m.width)), m.tabs())
 	switch {
+	case m.livePanel:
+		lines = append(lines, m.liveLines()...)
 	case m.page == pageMenu:
 		lines = append(lines, m.menuLines()...)
 	case m.page == pageForm:
@@ -73,6 +75,9 @@ func (m *Model) title() string {
 	t := ""
 	if j := m.running(); j != nil { // first, so a narrow terminal still shows it
 		t = "▶ " + termsafe.String(j.title()) + " " + j.tookText() + " · "
+	}
+	if m.live != nil {
+		t = m.liveTitle() + t
 	}
 	if m.missing != "" {
 		return t + "iormesh · no mesh yet"
@@ -136,6 +141,8 @@ func (m *Model) footer() string {
 		return m.st.title.Render(fit(termsafe.String(m.prompt.label)+" y yes · n no   "+termsafe.String(m.prompt.about), m.width))
 	case m.note != "":
 		return m.st.title.Render(fit(m.note+"   (any key goes on)", m.width))
+	case m.livePanel:
+		f = "j/k activity · ctrl+d/u scroll · esc close"
 	case m.page == pageMenu && m.filtering:
 		f = "/" + termsafe.String(m.menuFilter) + "_   ⏎ choose · ↓ ↑ move · esc clear"
 	case m.page == pageMenu:
@@ -197,6 +204,9 @@ func (m *Model) helpLines() []string {
 		"q :q ctrl+c   quit",
 		"",
 		"A step's detail holds its Java stack; a there reads its raw event.",
+	}
+	if m.live != nil {
+		help = append([]string{"W live activity and URL · P pause · R refresh · S link hosts · O send to web · U new mesh"}, help...)
 	}
 	out := make([]string, 0, m.bodyHeight())
 	for i := range m.bodyHeight() {

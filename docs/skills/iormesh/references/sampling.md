@@ -113,3 +113,11 @@ iormeshctl show health
 - "No slow call found": certain only for calls over the `slow=`
   limit, and not for the time in which the journal says calls were
   `braked`.
+
+In the [live workspace](live.md), use `M` to switch from connections
+to client bytes per second or HTTP request events. These two weights
+use the client sockets available in the process rollup. Check for
+tracking limits and missing clients. A dash means insufficient data.
+The refresh interval controls collection, independently of sampling
+on the hosts. Capture the settings and the trace span when comparing
+two runs.

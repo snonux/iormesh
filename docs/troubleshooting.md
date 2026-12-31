@@ -465,6 +465,9 @@ ends of a connection could not be matched. A name can help you read
 the map while the connection stays unresolved (decisions #81, #93,
 #94). Track both counts.
 
+In the live browser, press `E` for recorded peers and DNS retry.
+See the [live runbook](skills/iormesh/references/live.md).
+
 ### Start with the busiest direction
 
 Select **Unknown**. Its **Calls in** are calls *to* unknown servers.

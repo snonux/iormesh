@@ -20,7 +20,7 @@ function appGraph(model) {
     }
     for (const edge of model.app_edges || model.applications || []) {
       const a = node(edge.from, false), b = node(edge.to, !!edge.external);
-      a.services.add(edge.from);
+      a.services.add(edge.source || edge.from);
       a.weight += edge.conns; a.outgoing += edge.conns;
       if (a !== b) { b.weight += edge.conns; }
       b.incoming += edge.conns;

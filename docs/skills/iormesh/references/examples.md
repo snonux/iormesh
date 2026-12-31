@@ -214,3 +214,22 @@ Later, `iormeshctl show health` ends that session's line with
 `families: socket (file I/O not traced)`. When you report on such
 a trace, say that it holds no file events, so "no file was
 touched" cannot be concluded from it.
+
+## Guided mode for an interactive session
+
+For a project already registered and bootstrapped, explain the live
+session before starting it. The operator runs it in their terminal.
+
+> I can open a shared terminal and browser for shop. The controller
+> will check the registered tracers, move finished segments to this
+> laptop and rebuild every minute. It will look up peer names through
+> the local resolver. The private page also has deployment controls.
+> Shall we start the viewer and leave deployment for separate review?
+
+```sh
+iormeshctl tui -web -project shop -dist ./dist
+```
+
+Ask for the check time and the result shown in Activity. Keep the
+private URL in that terminal. Use the [live runbook](live.md) for a
+peer investigation, failed update or handover.

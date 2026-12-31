@@ -30,6 +30,12 @@ your copy of `docs/guide/`.
 For a busy host it has a runbook to choose the sampling by workload:
 [references/sampling.md](../skills/iormesh/references/sampling.md).
 
+For a shared terminal and browser, use the
+[live runbook](../skills/iormesh/references/live.md). Explain recurring
+collection and the project set. Keep the private URL in the operator's
+terminal. Web actions have the same effects and approval boundaries
+as the corresponding commands below.
+
 ## Who does what
 
 | The human | The agent |

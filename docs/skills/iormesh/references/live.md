@@ -1,0 +1,59 @@
+# Runbook for a shared live mesh
+
+Use this when an operator wants to work in the browser or keep a
+terminal and browser in sync. Follow the workflow in
+[SKILL.md](../SKILL.md) and
+[chapter 7](../../../guide/07-read-the-mesh.md).
+
+## Choose the session
+
+1. Check the installed controller with `iormeshctl tui -h`. Look
+   for `-web`. Older release archives can predate the live controller.
+2. Agree on the projects and controller. A live session checks tracer
+   status, moves finished segments and builds immediately and every
+   minute. By default it asks the controller's resolver for peer names.
+   Use `-resolve-dns=false` to skip this. For a saved build alone use
+   `iormeshctl open` or read `iormeshctl show`.
+3. If the TUI is already serving the project, press `W` there and
+   reuse its URL. Keep the URL off shared screens and out of messages
+   and logs. Otherwise, in the operator's terminal, start one of
+
+   ```sh
+   iormeshctl tui -web -project shop -dist ./dist
+   iormeshctl live -project shop -dist ./dist
+   ```
+
+   Use the actual signed directory. Add `-no-open` to suppress the
+   browser launch. Without a project filter the controller can
+   collect from the whole registry.
+
+## Investigate a missing service
+
+- Press `H` in the browser. Note the check time, state, version and
+  ready count. `J` asks again without collecting. A stale browser or
+  an old build cannot establish what is running.
+- Press `E` for observed destinations. Filter by caller, IP, name
+  or port. DNS is a hint. Check the registry and the service owner's
+  evidence before proposing a name. Workspace labels are local to
+  the view. A database rule affects other builds and projects.
+- Press `Ctrl+K` for collection by project or host. The confirmation
+  names the scope. `A` shows the job and its output. Check for partial
+  collection and use `U` for a pending build.
+- For a stopped registered tracer, review the project, host, selector,
+  flags and signed build. Apply the same host-change approval as for
+  CLI deployment. Leave first installation and pod deployment to the
+  respective runbooks. A missing name alone never warrants deployment.
+- Press `T` to compare with the earlier build. Compare the same
+  project set. Record any losses or incomplete coverage alongside
+  the result. Return to live before taking an action.
+
+## Leave it in a known state
+
+Save the layout with `W` in the browser. Report the project set,
+update interval and whether the controller is paused or running.
+For a long session follow
+[chapter 9](../../../guide/09-tracing-for-days.md).
+To stop the UI, quit the TUI with `q` or interrupt `live` with Ctrl+C.
+This leaves tracer sessions alone. Use the separate
+[cleanup procedure](../../../guide/09-tracing-for-days.md#clean-up)
+if requested.

@@ -18,11 +18,12 @@
   // when they are asked for (store.js): to test or list many of them,
   // go in slices (bigList, slowList), and leave them alone where the
   // head's fields and counts (n_steps, n_entries, …) will do.
-  const M = store.model;
+  let M = store.model;
+  let revision = typeof liveRevision === 'number' ? liveRevision : null;
   // DNS names are presentation hints. Every key, filter and route can
   // still use the recorded address, even for peers sharing a name.
-  const dnsNames = new Map(Object.entries(M.dns_names || {}));
-  const dnsLabels = new Map(Object.entries(M.dns_labels || {}));
+  let dnsNames = new Map(Object.entries(M.dns_names || {}));
+  let dnsLabels = new Map(Object.entries(M.dns_labels || {}));
   let numeric = false;
   function peerLabel(name) { return numeric ? name : dnsLabels.get(name) || name; }
   function peerDetail(name) { return peerLabel(name) === name ? name : peerLabel(name) + ' (' + name + ')'; }
@@ -39,7 +40,7 @@
   // ---- data access -------------------------------------------------
 
   function diagram(path) {
-    return typeof liveRevision === 'number' ? liveRevision + '/' + path : path;
+    return revision === null ? path : revision + '/' + path;
   }
 
   function arr(x) { return Array.isArray(x) ? x : []; }
@@ -182,12 +183,16 @@
   // hostsOfService are the host directories of a service's processes,
   // each once however many run there, looked up once for all.
   const serviceHosts = new Map();
-  arr(M.processes).forEach(function (p) {
-    for (const n of new Set([p.service].concat(arr(p.serves)))) {
-      if (!serviceHosts.has(n)) { serviceHosts.set(n, new Set()); }
-      serviceHosts.get(n).add(p.host);
-    }
-  });
+  function indexProcesses() {
+    serviceHosts.clear();
+    arr(M.processes).forEach(function (p) {
+      for (const n of new Set([p.service].concat(arr(p.serves)))) {
+        if (!serviceHosts.has(n)) { serviceHosts.set(n, new Set()); }
+        serviceHosts.get(n).add(p.host);
+      }
+    });
+  }
+  indexProcesses();
   function hostsOfService(name) { return Array.from(serviceHosts.get(name) || []); }
 
   // serviceShown filters a mesh service. Under a host filter it is
@@ -345,7 +350,7 @@
 
   // Hold on to both DOM trees so collapsing a pane preserves selection,
   // scroll position and filters. Never leave a screen with no content.
-  const panes = { only: '', filters: true, saved: null, controls: {} };
+  const panes = { only: '', filters: !matchMedia('(max-width: 800px)').matches, saved: null, controls: {}, tools: !matchMedia('(max-width: 600px)').matches };
   function updatePanes() {
     const view = document.getElementById('view'), detail = document.getElementById('detail');
     const both = !!(view.firstChild && detail.firstChild);
@@ -355,13 +360,18 @@
       control.hidden = id !== 'filters' && !both;
       panel.hidden = id === 'filters' ? !panes.filters : both && !!panes.only && panes.only !== id;
       control.setAttribute('aria-expanded', String(!panel.hidden));
-      control.title = (panel.hidden ? 'Show ' : 'Hide ') + (id === 'detail' ? 'details' : id);
+      const name = id === 'detail' ? 'details' : id;
+      const arrow = { filters: ['↑', '↓'], view: ['←', '→'], detail: ['→', '←'] }[id];
+      control.title = (panel.hidden ? 'Show ' : 'Hide ') + name;
+      control.firstChild.textContent = arrow[Number(panel.hidden)] + ' ' + control.title;
+      control.setAttribute('aria-label', control.title);
     }
     panes.controls.filters.classList.toggle('active', Object.values(filter).some(Boolean));
     const full = !!panes.saved;
     document.body.classList.toggle('full', full);
+    if (typeof startLive === 'function') { document.body.dispatchEvent(new Event('panechange')); }
     panes.full.setAttribute('aria-pressed', String(full));
-    panes.full.firstChild.textContent = full ? 'Exit full screen' : 'Full screen';
+    panes.full.firstChild.textContent = full ? '↙ Exit full screen' : '⛶ Full screen';
   }
 
   function togglePane(id) {
@@ -562,7 +572,7 @@
 
   // ---- apps --------------------------------------------------------
 
-  const apps = appGraph(M);
+  let apps = appGraph(M);
   function byApp() { return ['app', 'address'].includes(groupedBy()); }
   function appView() { return groupedBy() === 'address' ? apps.addresses : apps.programs; }
   function appLabel(id) {
@@ -581,6 +591,7 @@
     };
     for (const n of current.names) { n.match = matches(n); }
     const bs = layout.boxes(inScope(current.names), function () { return ''; }, mesh.open, mesh.limit, function (b) {
+      if (live && live.pinned(b.name)) { return 5; }
       if (mesh.walk && mesh.walk.roots.includes(b.name)) { return 4; }
       if (want.has(b.name)) { return 3; }
       const n = apps.nodes.get(b.name);
@@ -620,6 +631,7 @@
     const es = node ? appView().edges.filter(function (e) { return e.to === node.name; }) : [line];
     const title = node ? appLabel(node.name) : pairLabel(line);
     if (node && title !== node.label) { add(d, el('p', 'muted', 'Reverse DNS for ' + node.label)); }
+    if (live && node && node.unknown) { add(d, button('Investigate observed peers →', live.peers)); }
     if (node ? node.unknown : line.from === 'unknown' || line.to === 'unknown') {
       add(d, [el('h2', '', title), link(['mesh', 'addresses'], 'View addresses')]);
       if (node) {
@@ -673,7 +685,7 @@
 
   // One contribution per original service edge, host and address.
   // The links retain all the service, request and process views.
-  const hostNames = new Map(arr((M.health || {}).sessions).map(function (s) { return [s.host_id, s.host]; }));
+  let hostNames = new Map(arr((M.health || {}).sessions).map(function (s) { return [s.host_id, s.host]; }));
   function portDetail(d, title, p) {
     add(d, [el('h2', '', title + ' · ' + portLabel(p.number)),
       el('p', '', connections(p.conns) + ' · ' + p.unresolved + ' unresolved'), el('h3', '', 'Hosts and addresses')]);
@@ -710,10 +722,10 @@
 
   // A walk belongs to one graph. The drawing is a subset, while
   // links and detail panels still refer to the original model.
-  function startWalk(roots, selection) {
+  function startWalk(roots, selection, direction) {
     const open = new Set(roots.length === 1 ? roots : []);
-    const edges = !selection && byApp() ? appView().edges : arr(M.edges);
-    mesh.walk = { roots: roots, edges: edges, open: open, scope: layout.walk(edges, roots, open) };
+    const edges = (!selection || direction) && byApp() ? appView().edges : arr(M.edges);
+    mesh.walk = { roots: roots, edges: edges, open: open, direction: direction, scope: layout.walk(edges, roots, open, direction) };
     redrawMesh(selection || here().slice(1));
   }
 
@@ -724,7 +736,7 @@
       if (!w.scope.more.has(name)) { return; }
       w.open.add(name);
     }
-    w.scope = layout.walk(w.edges, w.roots, w.open);
+    w.scope = layout.walk(w.edges, w.roots, w.open, w.direction);
     for (const n of w.open) { if (!w.scope.nodes.has(n)) { w.open.delete(n); } }
     const i = serviceIndex(name);
     redrawMesh(byApp() ? ['app', name] : i >= 0 ? ['svc', i] : []);
@@ -747,17 +759,22 @@
     g.appendChild(turn);
   }
 
-  function inScope(ns) { return mesh.walk ? ns.filter(function (n) { return mesh.walk.scope.nodes.has(n.name); }) : ns; }
+  function inScope(ns) {
+    return ns.filter(function (n) {
+      return (!mesh.walk || mesh.walk.scope.nodes.has(n.name)) && (!live || live.visible(n.name));
+    });
+  }
 
   // names are the mesh's: the services, then what only an edge names,
   // each with the connections of its edges.
-  const names = (function () {
+  function meshNames() {
     const weight = new Map(arr(M.services).map(function (s) { return [s.name, 0]; }));
     arr(M.edges).forEach(function (e) {
       for (const n of [e.from, e.to]) { weight.set(n, (weight.get(n) || 0) + (e.conns || 0)); }
     });
     return Array.from(weight.keys()).map(function (n) { return { name: n, weight: weight.get(n), match: true }; });
-  })();
+  }
+  let names = meshNames();
 
   function groupedBy() { return mesh.serviceDetail && ['app', 'address'].includes(mesh.by) ? 'off' : mesh.by; }
 
@@ -788,6 +805,7 @@
     names.forEach(function (n) { n.match = lit(n.name); });
     const want = selNames(sel);
     const bs = layout.boxes(inScope(names), groupOf, mesh.open, mesh.limit, function (b) {
+      if (live && live.pinned(b.name)) { return 5; }
       if (mesh.walk && mesh.walk.roots.includes(b.name)) { return 2; }
       return b.members.some(function (m) { return want.indexOf(m) >= 0; }) || (sel && sel.key === b.key) ? 1 : 0;
     });
@@ -846,6 +864,7 @@
   // extra legend.
   function renderMesh(view, sel) {
     const lay = drawn(sel), rs = showRoutes(sel) ? arr(M.routes) : [];
+    if (live) { live.prepare(lay); }
     let w = 0, h = 0;
     lay.pos.forEach(function (p) { w = Math.max(w, p.x + 200); h = Math.max(h, p.y + 40); });
     const small = byApp() && lay.boxes.length <= 12;
@@ -864,16 +883,27 @@
     const heading = walk ? walk.scope.nodes.size + ' nodes, ' + walk.scope.visible.size + ' edges in focus'
       : current ? current.names.length + ' nodes, ' + current.edges.length + ' edges'
       : names.length + ' services, ' + arr(M.edges).length + ' edges';
-    add(view, el('h2', '', 'Mesh — ' + heading +
-      (rs.length ? ', ' + rs.length + ' routed' : '')));
+    const head = el('div', 'mesh-heading');
+    const toolsToggle = button('Tools', function () {
+      panes.tools = !panes.tools; paintTools();
+    }, 'Q');
+    function paintTools() {
+      const toolbar = view.querySelector('.toolbar');
+      if (toolbar) { toolbar.hidden = !panes.tools; toolbar.id = 'mesh-tools'; }
+      toolsToggle.firstChild.textContent = panes.tools ? '↑ Hide tools' : '↓ Show tools';
+      toolsToggle.setAttribute('aria-controls', 'mesh-tools');
+      toolsToggle.setAttribute('aria-expanded', String(panes.tools));
+    }
+    add(head, [el('h2', '', 'Mesh — ' + heading + (rs.length ? ', ' + rs.length + ' routed' : '')), toolsToggle]);
+    add(view, head);
     if (current || walk) {
       const health = M.health || {}, missing = (current ? current.edges : arr(M.edges)).reduce(function (n, e) { return n + e.unresolved; }, 0);
-      add(view, el('p', 'quality', [link(['health'], walk ? 'Whole run' : 'Health'), ' · ',
-        el('span', health.lost ? 'warn' : '', (health.lost || 0) + ' lost events'), ' · ',
-        el('span', health.skipped_runs ? 'warn' : '', (health.skipped_runs || 0) + ' skipped probe runs'), ' · ',
+      add(head, el('p', 'quality', [link(['health'], walk ? 'Whole run' : 'Health'), ' · ',
+        live && !health.lost ? null : el('span', health.lost ? 'warn' : '', (health.lost || 0) + ' lost events · '),
+        live && !health.skipped_runs ? null : el('span', health.skipped_runs ? 'warn' : '', (health.skipped_runs || 0) + ' skipped probe runs · '),
         el('span', missing ? 'warn' : '', missing + ' unresolved connections')]));
     }
-    add(view, el('p', 'muted', 'Wider lines mean more connections · ' +
+    add(view, el('p', 'muted', (live ? live.legend() : 'Wider lines mean more connections') + ' · ' +
       (walk ? 'Use + or − on a node to explore · details include hidden links' :
         current ? 'select for TCP ports · amber indicates unresolved calls' : 'solid: fused · dashed: unresolved') +
       (rs.length ? ' · purple dashed: routed, completed from the route map (not traced)' : '')));
@@ -891,6 +921,7 @@
     direct.disabled = !walk && !roots.length;
     direct.title = walk ? 'Return to the whole mesh' : 'Select a node or a line, then show its direct connections';
     const tools = [direct];
+    if (live) { tools.push(...live.tools(roots)); }
     if (dnsNames.size) { tools.push(dnsButton()); }
     if (!walk) { tools.push(button('group by: ' + groupedBy(), nextGrouping, 'b')); }
     if (walk && roots.length === 1 && (walk.open.has(roots[0]) || walk.scope.more.has(roots[0]))) {
@@ -910,25 +941,30 @@
       });
     }
     const g = canvas(view, w, h, current ? (rs.length ? 'apps-routes' : 'apps') : 'mesh', { tools: tools, centre: small });
+    paintTools();
     const plain = lay.links.length > 100;
-    const peak = lay.links.reduce(function (max, l) { return Math.max(max, l.conns); }, 0);
+    const peak = lay.links.reduce(function (max, l) { return Math.max(max, live ? l.weight : l.conns); }, 0);
     // Among many lines those of the selected box stand out.
     const about = plain && sel ? lay.boxes.find(function (b) { return boxSelected(b, sel); }) : null;
     const wires = svg('g', {}, plain ? 'crowd' : '');
     lay.links.forEach(function (l) {
       const e = (current ? current.edges : arr(M.edges))[l.edges[0]], one = l.edges.length === 1;
-      wires.appendChild(meshEdge({
+      const wire = meshEdge({
+        weight: live ? l.weight : l.conns,
         a: lay.pos.get(l.from.key), b: lay.pos.get(l.to.key), state: l.state, conns: l.conns, peak: peak, plain: plain,
         small: small, label: small && lay.links.length <= 12, dim: !lineShown(l), sel: linkSelected(l, sel),
         near: about && (l.from === about || l.to === about),
         title: current ? pairLabel(e) + ' · ' + connections(e.conns) + ' · ' + e.unresolved + ' unresolved'
           : one ? edgeLabel(e) + ' · ' + connections(e.conns) + ' (' + e.state + ')' : l.edges.length + ' edges, ' + l.conns + ' connections',
-        to: linkRoute(l) }));
+        to: linkRoute(l) });
+      if (live) { live.wire(wire, l); }
+      wires.appendChild(wire);
     });
     g.appendChild(wires);
     const boxes = lay.boxes.map(function (b) {
       const n = meshBox(b, lay.pos.get(b.key), boxSelected(b, sel));
       branchControl(n, b, lay.pos.get(b.key));
+      if (live) { live.node(n, b, lay.pos.get(b.key)); }
       g.appendChild(n);
       return n;
     });
@@ -1181,7 +1217,7 @@
     }
     const state = ['fused', 'unresolved', 'mixed'].indexOf(w.state) >= 0 ? w.state : 'other';
     const g = svg('g', {}, 'edge ' + state + (w.dim ? ' dim' : '') + (w.sel ? ' sel' : '') + (w.near ? ' near' : ''));
-    const width = layout.lineWidth(w.conns, w.peak, w.plain);
+    const width = layout.lineWidth(w.weight === undefined ? w.conns : w.weight, w.peak, w.plain);
     if (!w.plain || w.sel) { g.appendChild(svg('path', { d: d, 'stroke-width': width + 5 }, 'halo')); }
     g.appendChild(svg('path', { d: d, 'stroke-width': width.toFixed(1), 'marker-end': 'url(#arrow)' }, 'wire'));
     g.appendChild(svg('path', { d: d }, 'pulse'));
@@ -1294,7 +1330,8 @@
       for (let r = 0; r < n; r++) {
         const e = arr(M.edges)[es[r]], at = { x: x, y: y0 + r * 60 }, name = e[end], j = serviceIndex(name);
         const chosen = kind === 'edge' && k === es[r], to = ['svc', i, 'edge', es[r]];
-        wires.appendChild(meshEdge({ a: end === 'from' ? at : port, b: end === 'from' ? port : at, state: e.state, conns: e.conns, peak: peak,
+        wires.appendChild(meshEdge({
+        a: end === 'from' ? at : port, b: end === 'from' ? port : at, state: e.state, conns: e.conns, peak: peak,
           dim: !lit(name), sel: chosen, title: edgeLabel(e) + ' · ' + connections(e.conns) + ' (' + e.state + ')', to: to }));
         const peer = box(at, 200, 'node svc' + (j < 0 ? ' client' : '') + (lit(name) ? '' : ' dim'), peerLabel(name),
           num(e.conns) + ' conns · ' + e.state, chosen, to, function () { if (j >= 0) { location.hash = route(['svc', j]); } });
@@ -1451,7 +1488,7 @@
     return String(label || '').replace(/\?.*$/, '').replace(/\/(?=[^\/]*\d)[^\/]+/g, '/…');
   }
 
-  const convAt = new Map(arr(M.conversations).map(function (c) { return [c.id, c]; }));
+  let convAt = new Map(arr(M.conversations).map(function (c) { return [c.id, c]; }));
   function convByID(id) { return convAt.get(id); }
 
   const LANE = 230, ROW = 30, TOP = 64;
@@ -1545,7 +1582,7 @@
     add(view, el('h2', '', 'Conversation ' + c.id + ' — ' + c.label + ' (' + c.hops + ' hops)'));
     const exp = el('p', 'muted', ['solid: causal · dashed: time-ordered · dotted: unordered · ']);
     if (/^[0-9]+$/.test(c.id) && !c.sampled) {
-      const a = el('a', '', 'static SVG'); a.href = diagram('sequence/' + c.id + '.svg'); exp.appendChild(hint(a, 'v'));
+      const a = el('a', '', 'static SVG'); a.hidden = revision === -1; a.href = diagram('sequence/' + c.id + '.svg'); exp.appendChild(hint(a, 'v'));
     }
     if (c.sampled) { add(exp, sampleNote(c)); }
     add(view, exp);
@@ -1843,9 +1880,9 @@
   // order: what a function called follows it, one deeper. F are the
   // functions they point into, M.sources the files of the operator's own
   // copy of the source that those are in (decision #92).
-  const F = arr(M.functions);
+  let F = arr(M.functions);
   const frameKey = function (project, text) { return project + '\u0000' + text; };
-  const frameAt = new Map(F.map(function (f, i) { return [frameKey(f.project, f.text), i]; }));
+  let frameAt = new Map(F.map(function (f, i) { return [frameKey(f.project, f.text), i]; }));
   function frameIndex(project, text) { const i = frameAt.get(frameKey(project, text)); return i === undefined ? -1 : i; }
   function projectOf(ref) { return String(ref || '').split('/')[0]; }
 
@@ -2738,7 +2775,7 @@
   const overview = [
     ['Screens', tabs.map(function (t, i) { return [[String(i + 1)], t[1]]; })
       .concat([[[String(tabs.length + 1)], 'graph.svg, the static overview'], [['?'], 'open this help and search shortcuts by typing']])],
-    ['Layout', [[['F'], 'show or hide filters'], [['V'], 'show or hide the main view'],
+    ['Layout', [[['Q'], 'show or hide mesh tools'], [['F'], 'show or hide filters'], [['V'], 'show or hide the main view'],
       [['d'], 'show or hide the details pane'], [['m'], 'toggle full screen, escape restores the layout']]],
     ['Mesh', [[['c'], 'direct connections for the selected node or pair, then return to the whole mesh'],
       [['z'], 'expand or collapse a branch at the selected node'], [['b'], 'group by app, address, name, host, or not at all'],
@@ -2781,6 +2818,7 @@
     for (const n of document.querySelectorAll('[data-key]')) {
       if (n.dataset.key !== key) { continue; }
       if (n.hidden || n.disabled) { return false; }
+      if (n.closest('#mesh-tools') && !panes.tools) { panes.tools = true; document.getElementById('mesh-tools').hidden = false; render(); return pressKey(key); }
       if (n.closest('#filters') && !panes.filters) { togglePane('filters'); }
       if (n.closest('#detail') && document.getElementById('detail').hidden) { togglePane('detail'); }
       if (n.tagName === 'INPUT') { n.focus(); n.select(); return true; }
@@ -3130,6 +3168,7 @@
 
   function onKey(ev) {
     if (ev.defaultPrevented || ev.isComposing) { return; }
+    if (live && !help.open && live.key(ev)) { ev.preventDefault(); return; }
     byKey = true;
     const n = ev.target;
     if (help.open) {
@@ -3342,8 +3381,21 @@
 
   function buildHeader() {
     const r = M.run || {}, title = document.getElementById('title');
-    title.parentNode.insertBefore(mark(), title);
-    document.getElementById('title').textContent = clean('iormesh · ' + arr(r.projects).join('+'));
+    if (!title.previousElementSibling) { title.parentNode.insertBefore(mark(), title); }
+    document.getElementById('run').replaceChildren();
+    const projects=arr(r.projects), many=projects.length>4;
+    const label=many ? projects.length+' projects' : projects.join('+');
+    title.textContent=clean('iormesh · '+label);
+    document.title=clean('iormesh '+label);
+    const old=title.parentNode.querySelector('.projects');
+    const expanded=old?.open;
+    old?.remove();
+    if (many) {
+      const list=el('details','projects',[el('summary','','Show names'),el('div','',projects.join(', '))]);
+      list.open=!!expanded;
+      list.ontoggle=()=>{list.firstChild.textContent=list.open?'Hide names':'Show names';};
+      title.after(list);
+    }
     const count = function (n, what) { return el('span', '', [el('b', '', String(n || 0)), ' ' + what]); };
     add(document.getElementById('run'), [count(arr(r.hosts).length, 'hosts'), count(r.sessions, 'sessions'),
       count(r.events, 'events'), el('span', '', (r.first || '') + ' – ' + (r.last || '')),
@@ -3359,10 +3411,11 @@
     add(document.getElementById('run'), load);
     tick();
     const nav = document.getElementById('tabs');
+    if (nav.firstChild) { return; }
     tabs.forEach(function (t, i) {
       const a = link([t[0]], t[1]); a.dataset.tab = t[0]; nav.appendChild(hint(a, String(i + 1)));
     });
-    const g = el('a', '', 'graph.svg'); g.href = diagram('graph.svg'); nav.appendChild(hint(g, String(tabs.length + 1)));
+    const g = el('a', '', 'graph.svg'); g.id = 'graph-link'; g.href = diagram('graph.svg'); nav.appendChild(hint(g, String(tabs.length + 1)));
     nav.appendChild(paneControls());
     nav.appendChild(button('keys', openHelp, '?'));
   }
@@ -3520,10 +3573,17 @@
       press('D');
       if (numeric) { failed.push('D did not restore DNS names'); }
     }
-    press('F'); press('m');
+    const tools = panes.tools;
+    press('Q');
+    if (panes.tools === tools || view.querySelector('#mesh-tools').hidden !== tools) { failed.push('Q did not toggle tools'); }
+    press('Q');
+    const filters = panes.filters;
+    press('F');
+    if (panes.filters === filters) { failed.push('F did not toggle filters'); }
+    press('m');
     if (!panes.saved || !detail.hidden || view.hidden) { failed.push('full screen did not maximize the mesh'); }
     press('Escape');
-    if (panes.saved || detail.hidden || panes.filters) { failed.push('full screen did not restore the layout'); }
+    if (panes.saved || detail.hidden || panes.filters === filters) { failed.push('full screen did not restore the layout'); }
     press('F'); press('d');
     if (!detail.hidden) { failed.push('d did not hide details'); }
     press('w');
@@ -3622,11 +3682,56 @@
     };
   }
 
+  // Replace model indexes together. Numeric deep links belong to one run.
+  function replaceModel(data, id) {
+    // A build can change both the drawing bounds and the meaning of
+    // numeric route IDs. Start its overview fitted to the new bounds.
+    views.clear();
+    lastView = { key: '', st: null, pz: null };
+    revision = id;
+    store.replace(data);
+    M = store.model;
+    dnsNames = new Map(Object.entries(M.dns_names || {}));
+    dnsLabels = new Map(Object.entries(M.dns_labels || {}));
+    indexProcesses();
+    names = meshNames();
+    hostNames = new Map(arr((M.health || {}).sessions).map(function (s) { return [s.host_id, s.host]; }));
+    serviceAt.clear(); storyAt.clear(); shut.clear();
+    arr(M.services).forEach(function (s, i) { if (!serviceAt.has(s.name)) { serviceAt.set(s.name, i); } });
+    arr(M.threads).forEach(function (t, i) { if (!storyAt.has(laneKey(t))) { storyAt.set(laneKey(t), i); } });
+    convAt = new Map(arr(M.conversations).map(function (c) { return [c.id, c]; }));
+    F = arr(M.functions);
+    frameAt = new Map(F.map(function (f, i) { return [frameKey(f.project, f.text), i]; }));
+    code.whole.clear(); code.shut.clear(); code.span.clear();
+    const g = document.getElementById('graph-link');
+    g.href = diagram('graph.svg'); g.hidden = id < 1;
+    fields.host.replaceChildren(option('', 'all hosts'));
+    for (const h of arr(M.run && M.run.hosts)) { fields.host.appendChild(option(h, h)); }
+    fields.host.value = filter.host;
+    if (!fields.host.value) { fields.host.value = filter.host = ''; }
+    filterChanged(); buildHeader();
+  }
+
+  function resetApps(model) {
+    apps = appGraph(model);
+    if (mesh.by === 'address' && !apps.addresses) { mesh.by = 'app'; }
+    mesh.walk = null; mesh.open.clear(); mesh.serviceDetail = false;
+    clearTimeout(syncTimer); pendingHash = ''; depth = 0;
+    history.replaceState({ depth: 0 }, '', location.pathname + '#/mesh');
+    render();
+  }
+
   buildHeader();
   buildFilters();
-  const live = typeof startLive === 'function' ? startLive({ el, add, button, overview, clean,
-    idle: function () { return mesh.by === 'app' && !mesh.walk && !mesh.open.size && mesh.limit === layout.LIMIT &&
-      (!lastView.pz || lastView.pz.atFit()) && !numeric && panes.filters &&
+  const live = typeof startLive === 'function' ? startLive({ el, add, button, overview, clean, svg, route, render, here, boxRoute, filter,
+    fields, panes, mesh, filterChanged, hostsOfService, startWalk, branch, byApp, groupedBy,
+    appView, appLabel, serviceIndex, redrawMesh, replaceModel, resetApps,
+    model: () => M, revision: () => revision, apps: () => apps, names: () => dnsNames,
+    peerLabel, hostNames: () => hostNames, getNumeric: () => numeric, setNumeric: v => { numeric = v; },
+    selected: () => here()[0] === 'mesh' ? selNames(meshSel(here())) : [],
+    showKeys: openHelp,
+    idle: function () { return !mesh.walk && !mesh.open.size && mesh.limit === layout.LIMIT &&
+      (!lastView.pz || lastView.pz.atFit()) && !numeric &&
       !filter.text && !filter.host && !filter.from && !filter.to &&
       !panes.saved && !panes.only && !document.querySelector('dialog[open]') &&
       !document.activeElement.matches('input, select') && here().length <= 1 && (here()[0] || 'mesh') === 'mesh'; }

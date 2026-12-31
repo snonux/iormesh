@@ -20,6 +20,14 @@ It never uses the kubeconfig's current context. Every value it
 passes to kubectl is checked against Kubernetes' name rules
 first, and nothing goes through a shell.
 
+The [live controller](visualization/renderers.md#live-controller)
+shows status for registered pod entries, including the individual
+pods of a selector. Automatic refresh and project collection include
+those entries. To deploy a pod, follow the steps here with the
+registry context, mode and image. The browser's host deployment
+action is for SSH hosts only. For a saved namespace or time window
+use `open` or the standalone TUI.
+
 ## How it fits together
 
 - **The tracer runs in the pod.** It runs as a container in the

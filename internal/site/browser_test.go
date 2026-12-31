@@ -57,7 +57,7 @@ func TestBrowserScale(t *testing.T) {
 	}
 }
 
-// TestBrowserLive checks that the live CSP allows the controller poll and
+// TestBrowserLive checks that the live CSP allows the event stream and
 // that it updates a real page, without accessing a registry or SSH.
 func TestBrowserLive(t *testing.T) {
 	bin := browser(t)
@@ -70,9 +70,9 @@ func TestBrowserLive(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(page)
 	})
-	mux.HandleFunc("GET /private/state", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"Revision":3,"States":[{"State":"running"},{"Failed":true}]}`)
+	mux.HandleFunc("GET /private/events", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, `data: {"Revision":3,"States":[{"State":"running"},{"Failed":true}]}`+"\n\n")
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()

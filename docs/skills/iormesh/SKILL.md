@@ -1,6 +1,6 @@
 ---
 name: iormesh
-description: "Install and use iormesh (BPF process-observability mesh) with its user: release, bootstrap, deploy, collect, build, show, query, clean up, explaining each step and waiting for approval; automatic or guided mode. Use when asked to trace hosts or read a mesh with iormesh. Triggers on: iormesh, iormeshctl, trace a host with iormesh, process mesh."
+description: "Install and use iormesh (BPF process-observability mesh) with its user: release, bootstrap, deploy, collect, build, show, interactive web and terminal views, query, clean up, explaining each step and waiting for approval; automatic or guided mode. Use when asked to trace hosts or read a mesh with iormesh. Triggers on: iormesh, iormeshctl, trace a host with iormesh, process mesh."
 ---
 
 # iormesh
@@ -152,6 +152,12 @@ Notes:
   sudoers file, on any machine. Install with `bootstrap -apply`.
 - Start the traced services before `deploy`; the step after it
   begins with `sleep 120`.
+- For an interactive session, follow the
+  [live runbook](references/live.md). `iormeshctl tui -web` shares a
+  controller with the browser. `iormeshctl live` serves just the
+  browser. Explain recurring collection and DNS, agree on the scope
+  and keep the URL private. Each host change still needs the same
+  review as a CLI command.
 - Reading: start small (`show`, `show health`, `show edges`),
   then one conversation, then single events by ref
   ([ch. 13](../../guide/13-agents.md#trace-data-stays-local)).

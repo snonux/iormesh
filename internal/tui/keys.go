@@ -39,6 +39,8 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		return m.quit()
 	case m.prompt != nil:
 		return m.promptKey(key, k.Text)
+	case m.livePanel:
+		return m.liveKey(key)
 	case m.page == pageMenu:
 		return m.menuKey(key, k.Text)
 	case m.page == pageForm:
@@ -64,6 +66,19 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 
 // screenKey applies a key to the current screen.
 func (m *Model) screenKey(key string) tea.Cmd {
+	if m.live != nil {
+		switch key {
+		case "W":
+			m.livePanel = true
+			return nil
+		case "P", "S", "R", "U", "B":
+			return m.liveKey(key)
+		case "O":
+			return m.liveAction("send")
+		case "r":
+			return m.liveAction("refresh")
+		}
+	}
 	switch key {
 	case "q":
 		return m.quit()

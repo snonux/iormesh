@@ -21,21 +21,27 @@ const store = (function () {
   function read(id) {
     const node = document.getElementById(id);
     try {
+      if (blocks) { return JSON.parse(blocks[id]); }
       return JSON.parse(node ? node.textContent : '') || {};
     } catch (e) {
       return { broken: String(e) };
     }
   }
 
-  const model = read('model');
-  const parts = model.parts || {};
-  for (const list in INSIDES) {
-    (Array.isArray(model[list]) ? model[list] : []).forEach(function (x, i) {
-      for (const f of INSIDES[list]) {
-        Object.defineProperty(x, f, { get: function () { const o = inside(list, i); return o ? o[f] : undefined; } });
-      }
-    });
+  let blocks = null, parts, model;
+  function setModel(next) {
+    model = next;
+    parts = model.parts || {};
+    parsed.clear(); miss = false;
+    for (const list in INSIDES) {
+      (Array.isArray(model[list]) ? model[list] : []).forEach(function (x, i) {
+        for (const f of INSIDES[list]) {
+          Object.defineProperty(x, f, { get: function () { const o = inside(list, i); return o ? o[f] : undefined; } });
+        }
+      });
+    }
   }
+  setModel(read('model'));
 
   // inside is what the parts hold of item i of a list; undefined, and
   // noted as a miss, while its part has not come in.
@@ -75,7 +81,12 @@ const store = (function () {
   }
 
   return {
-    model: model,
+    get model() { return model; },
+    replace: function (data) {
+      blocks = data.Parts; loaded = true;
+      setModel(data.Model);
+      document.querySelectorAll('script.part, #model').forEach(function (n) { n.remove(); });
+    },
     // missed says whether anything asked for since the last call was not
     // there yet.
     missed: function () { const m = miss; miss = false; return m; },

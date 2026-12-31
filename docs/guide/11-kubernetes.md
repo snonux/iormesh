@@ -20,6 +20,10 @@ requirement, limit and error.
 | segments in `/opt/iormesh/traces` | segments in the pod's `emptyDir`, until collect fetches them |
 | a deployed session follows local peers only where the server's root allows it | a tracer in a pod does not follow them either ([trace-scope.md](../trace-scope.md#following-local-peers)) |
 
+After registration, use [the shared live
+view](07-read-the-mesh.md#watch-a-project-and-start-a-tracer) for
+pod status and project collection. Deploy pods through the CLI.
+
 ## The path
 
 1. **Prerequisites** — kubectl 1.30 or later on the laptop, a

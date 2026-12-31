@@ -247,6 +247,9 @@ func (m *Model) tookJob(msg jobMsg) tea.Cmd {
 		m.note = fmt.Sprintf("%s %s · 9 shows its output", j.title(), jobStateNames[j.state])
 	}
 	cmds := []tea.Cmd{m.next()}
+	if m.live != nil {
+		return tea.Batch(cmds...)
+	}
 	if j.cmd.Build { // a build that skipped a damaged segment exits 1 and is still written
 		cmds = append(cmds, m.loadBuild(m.built(j.cmd, j.values), false))
 	}

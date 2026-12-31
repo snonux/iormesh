@@ -68,6 +68,7 @@ const layout = (function () {
     edges.forEach(function (e, i) {
       if (visible && !visible.has(i)) { return; }
       const a = at.get(e.from), b = at.get(e.to);
+      if (!a || !b) { return; }
       if (a === b && a.kind !== 'svc') { inner++; return; }
       const id = JSON.stringify([a.key, b.key]);
       let l = out.get(id);
@@ -88,10 +89,10 @@ const layout = (function () {
   // only its two endpoints and the direct links between them (#96).
   // Recompute reachability when folding, so a second open path keeps
   // a shared branch visible. Edge indices stay those of the model.
-  function walk(edges, roots, open) {
+  function walk(edges, roots, open, direction) {
     const incident = new Map(), nodes = new Set(roots), visible = new Set(), more = new Set();
     edges.forEach(function (e, i) {
-      for (const n of [e.from, e.to]) {
+      for (const n of direction === 'in' ? [e.to] : direction === 'out' ? [e.from] : [e.from, e.to]) {
         if (!incident.has(n)) { incident.set(n, []); }
         incident.get(n).push(i);
       }

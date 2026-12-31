@@ -7,6 +7,11 @@ a setting for a workload, follow the
 what the settings do and why. The reasons are
 [decision #86](decisions/decided/sampling.md).
 
+For [live mesh weights](visualization/renderers.md#live-controller),
+distinguish the trace settings from the process rollup's socket
+limits. The browser can show only the client bytes and requests
+present in that build. Check for coverage gaps before comparing rates.
+
 ## The rule: the map is never sampled
 
 Most events of a busy service are plain `read`, `write`, `send` and

@@ -32,14 +32,22 @@ var errNoTerminal = errors.New("tui needs a terminal on stdin and stdout; " +
 // tuiFlags are tui's flags: the build to show, and the registry of the
 // hosts screen and the forms.
 type tuiFlags struct {
-	build    buildFlags
-	registry string
+	build       buildFlags
+	registry    string
+	web, noOpen bool
+	dist, key   string
 }
 
 func parseTUIFlags(args []string, e env) (tuiFlags, error) {
 	fs := newFlagSet("tui", e.stderr)
 	var f tuiFlags
 	addReadBuildFlags(fs, &f.build)
+	fs.BoolVar(&f.web, "web", false, "serve the live web UI and share jobs, state and updates")
+	fs.BoolVar(&f.noOpen, "no-open", false, "with -web, keep the URL on the W screen")
+	fs.StringVar(&f.dist, "dist", defaultDist, "signed tracer directory for -web")
+	fs.StringVar(&f.key, "key", "", "pinned public key for -web")
+	addDNSFlag(fs, &f.build)
+	fs.StringVar(&f.build.routes, "routes", "", "route map for -web refreshes")
 	fs.StringVar(&f.registry, "registry", "", "registry file (default ~/.iormesh/servers.yaml)")
 	if err := parseReadBuildFlags(fs, &f.build, args); err != nil {
 		return f, err
@@ -71,6 +79,13 @@ func tuiCommand(args []string, e env) error {
 		o.Missing = errText(err)
 	} else {
 		o.Model = &m
+	}
+	if f.web {
+		if f.build.namespace != "" || f.build.windowed {
+			return fmt.Errorf("%w: -web needs a full project build", errUsage)
+		}
+		f.build.registry = f.registry
+		return serveLive(e, liveConfig{buildFlags: f.build, dist: f.dist, key: f.key, noOpen: f.noOpen, terminal: &o})
 	}
 	return e.tui(o)
 }

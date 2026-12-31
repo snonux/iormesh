@@ -141,3 +141,21 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
   - Include the live controller tests in the race gate. The listener,
     background jobs and browser tabs share state, while running all
     controller tests under the detector remains expensive.
+
+- **#100 One live controller for terminal and browser.** Extend #99.
+  Operators should be able to leave the controller running and work
+  from either surface, with one schedule and one queue for commands.
+  - Offer `tui -web` alongside `live`. Stream changes, keep the last
+    good mesh and show job progress, results and the origin of work.
+    Share host selection only by request. Keep terminal-only command
+    arguments, secrets and output out of the web channel.
+  - Let operators explore observed peers and match them to the registry,
+    collect selectively, retry cached DNS and name an observed endpoint.
+    DNS labels are hints. Require review for changes. Preserve #99's
+    deployment boundary. Never contact a new host from a graph label.
+  - Preserve context while investigating. Offer explicit panel controls,
+    keyboard and pointer actions, named workspaces, traffic weights and
+    comparison of saved builds. Historical views are read-only. Expose
+    only data from the selected build set, never executable saved HTML.
+  - Keep #11's offline viewer. A controller can outlive browser tabs or
+    run under a supervisor without a desktop. No public listener.

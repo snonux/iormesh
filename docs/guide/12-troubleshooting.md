@@ -39,6 +39,20 @@ path without it.
    if you have it. A message that reads differently in your
    version: grep the source for its fixed part.
 
+## If the live view is stale
+
+1. Check the last check time. If disconnected, return to the
+   controller terminal and use the current URL. Press `W` in the TUI.
+2. Press `A` in the browser and inspect the latest job. A failed
+   collection may leave an older mesh or a partial build. Check the
+   host and project before retrying.
+3. Exit historical view with **Return to live**. Use `U` if a new
+   build is waiting while you explore. `J` checks status and `R`
+   collects and builds. `P` pauses or resumes the shared schedule.
+4. If the controller reports an unknown flag, check
+   `iormeshctl help tui` on the laptop. The installed binary may
+   predate web mode.
+
 ## On the path
 
 What chapters 2 to 8 most often run into, in the order they meet

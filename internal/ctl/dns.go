@@ -154,6 +154,10 @@ func readDNSCache(path string) (map[string]dnsAnswer, error) {
 // Share the rate limit between concurrent builds of the same database.
 // A second builder can use the last atomic snapshot without waiting.
 func (r reverseDNS) resolve(ctx context.Context, db string, peers []string) (map[string]string, error) {
+	return r.lookupPeers(ctx, db, peers, false)
+}
+
+func (r reverseDNS) lookupPeers(ctx context.Context, db string, peers []string, retry bool) (map[string]string, error) {
 	names := make(map[string]string)
 	if len(peers) == 0 {
 		return names, nil
@@ -168,7 +172,8 @@ func (r reverseDNS) resolve(ctx context.Context, db string, peers []string) (map
 	cache, readErr := readDNSCache(path)
 	var pending []string
 	for _, ip := range peers {
-		if a, ok := cache[ip]; !ok {
+		if a, ok := cache[ip]; !ok || retry && a.Name == "" {
+			delete(cache, ip)
 			pending = append(pending, ip)
 		} else if a.Name != "" {
 			names[ip] = a.Name

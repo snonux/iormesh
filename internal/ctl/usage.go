@@ -43,7 +43,8 @@ const usageSynopsis = `usage:
   iormeshctl live [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [-builds DIR]
                   [-routes FILE] [-resolve-dns] [-dist DIR] [-key FILE] [-no-open]
   iormeshctl tui [-project NAME]... [-store DIR] [-db FILE] [-builds DIR]
-                 [-namespace NS] [-windowed] [-registry FILE]     (needs a terminal)
+                 [-namespace NS] [-windowed] [-registry FILE] [-web] [-no-open]
+                 [-dist DIR] [-key FILE] [-routes FILE] [-resolve-dns] (needs a terminal)
   iormeshctl expand [-project NAME]... [-registry FILE] [-store DIR] [-db FILE] [-hops N] [-json]
                     [-apply [-dist DIR] [-key FILE]]
   iormeshctl query [-project NAME]... [-store DIR] [-db FILE] [-from T] [-to T]
@@ -127,6 +128,7 @@ refresh, which is collect then build) merges every project in the store
 without -project and exits 1 when it had to leave a damaged segment
 out. Both commands ask the local resolver for peer names by default.
 Use -resolve-dns=false to skip lookups and ignore the DNS cache.
+tui -web shares the live controller. W opens activity and the private URL.
 live runs status and refresh on startup and every minute until Ctrl-C.
 Its private local URL allows deployment to registered hosts. Keep it
 private. Use -no-open to print the URL without opening the browser.

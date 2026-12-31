@@ -52,7 +52,13 @@ then open only the part you need.
   - [Large runs](visualization/renderers.md#large-runs)
     - [Keys of the site](visualization/renderers.md#keys-of-the-site)
   - [Live controller](visualization/renderers.md#live-controller)
-    for minute updates, tracer status and deployment
+    for shared updates, tracer status and deployment
+    - [Working across
+      screens](visualization/renderers.md#working-across-screens)
+    - [Exploring live
+      connections](visualization/renderers.md#exploring-live-connections)
+    - [Workspaces and
+      history](visualization/renderers.md#workspaces-and-history)
   - [The terminal UI](visualization/renderers.md#the-terminal-ui)
   - [Plain text](visualization/renderers.md#plain-text)
 - [Builds and build order](visualization/builds.md) — namespace and windowed

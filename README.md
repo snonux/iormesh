@@ -51,6 +51,8 @@ summary, so read the index and open only the part you need.
 
 - [visualization](docs/visualization.md) — explore a mesh: local
   site, terminal UI, plain text.
+  The [live runbook](docs/skills/iormesh/references/live.md) covers
+  the shared browser and terminal (`iormeshctl tui -web`).
   <br><img src="docs/examples/site-mesh.png" alt="The mesh view of
   the local site" width="480" />
 - [sampling](docs/sampling.md) — busy hosts: what is recorded one by

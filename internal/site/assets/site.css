@@ -69,9 +69,19 @@ kbd + kbd { margin-left: 3px; }
 nav kbd, button kbd, .toolbar a kbd, #view p kbd { margin-left: 7px; }
 nav button { margin: 3px 0 5px; padding: 2px 6px; }
 .panes { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; }
-.panes [aria-expanded]::before { content: '▾ '; }
-.panes [aria-expanded="false"] { color: var(--muted); }
-.panes [aria-expanded="false"]::before { content: '▸ '; }
+.panes button { min-height: 30px; white-space: nowrap; }
+.panes [aria-expanded="false"], .live-toggle[aria-expanded="false"] {
+  color: var(--accent-hi); border-color: var(--accent); background: var(--raise);
+  border-style: dashed;
+}
+.panes [aria-expanded="true"] { color: var(--fg); }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--accent-hi); outline-offset: 3px;
+}
+@media (max-width: 800px) {
+  .panes { margin: 0; gap: 6px; }
+  .panes button { min-height: 38px; }
+}
 .panes .active { border-color: var(--warn); }
 .panes [aria-pressed] { border-color: var(--accent); }
 button:disabled { opacity: 0.55; cursor: default; box-shadow: none; }
@@ -344,4 +354,32 @@ table.source .word { color: var(--route); }
   #detail, .busy::after, .load::before { animation: none; }
   .turn { transition: none; }
   .edge.sel path.pulse, .edge:hover path.pulse, .crowd .edge.near path.pulse { display: none; animation: none; }
+}
+header .projects { color: var(--muted); }
+header .projects summary { cursor: pointer; color: var(--accent); }
+header .projects[open] { flex-basis: 100%; order: 1; overflow-wrap: anywhere; }
+[hidden] { display: none !important; }
+.mesh-heading { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; margin-bottom:5px; }
+.mesh-heading h2 { font-size:14px; }
+.mesh-heading .quality { margin:0; color:var(--muted); font-size:12px; }
+.mesh-heading button { margin-left:auto; order:3; padding:3px 6px; }
+.mesh-heading [aria-expanded=false] { border:1px dashed var(--accent); }
+@media (max-width: 1430px) {
+  nav kbd, .toolbar button kbd, .mesh-heading kbd { display:none; }
+  .toolbar button {padding:5px 7px;}
+}
+@media (max-width: 800px) {
+  header h1 { font-size:16px; }
+  header .mark { width:27px; height:27px; }
+  header { gap:4px 10px; padding-block:6px; }
+  header p { font-size:11px; gap:8px; }
+  header p span:nth-child(4), #keys, button kbd, .toolbar kbd {display:none;}
+  nav { gap:0 6px; }
+  nav a {padding:6px 3px;}
+  nav button { font-size:12px; min-height:34px; padding-inline:5px; }
+  .mesh-heading .quality { order:4; }
+  #view > .canvas { height: min(60vh,480px); }
+  .toolbar {gap:4px;}
+  .toolbar button {font-size:12px;min-height:34px;}
+  .field input, .field select {max-width:80vw;}
 }

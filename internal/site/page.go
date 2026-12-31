@@ -51,6 +51,12 @@ var siteCSS string
 //go:embed assets/live.js
 var liveJS string
 
+//go:embed assets/workspace.js
+var workspaceJS string
+
+//go:embed assets/livemesh.js
+var liveMeshJS string
+
 //go:embed assets/live.css
 var liveCSS string
 
@@ -70,7 +76,7 @@ func Page(m viewmodel.Model) ([]byte, error) {
 // LivePage is generated in memory for the controller's private URL.
 // Never write it into a saved site.
 func LivePage(m viewmodel.Model, revision uint64) ([]byte, error) {
-	js := fmt.Sprintf("const liveRevision = %d;\n", revision) + liveJS + "\n" + appJS
+	js := fmt.Sprintf("const liveRevision = %d;\n", revision) + liveMeshJS + "\n" + workspaceJS + "\n" + liveJS + "\n" + appJS
 	return page(m, js, siteCSS+liveCSS, strings.Replace(csp, "connect-src 'none'", "connect-src 'self'", 1))
 }
 
@@ -86,7 +92,11 @@ func page(m viewmodel.Model, script, style, policy string) ([]byte, error) {
 		fmt.Sprintf(policy, hash(script), hash(style)))
 	b.WriteString("<meta name=\"referrer\" content=\"no-referrer\">\n")
 	b.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
-	b.WriteString("<title>iormesh " + html.EscapeString(strings.Join(m.Run.Projects, "+")) + "</title>\n")
+	label := strings.Join(m.Run.Projects, "+")
+	if len(m.Run.Projects) > 4 {
+		label = fmt.Sprintf("%d projects", len(m.Run.Projects))
+	}
+	b.WriteString("<title>iormesh " + html.EscapeString(label) + "</title>\n")
 	b.WriteString("<style>" + style + "</style>\n</head>\n<body>\n")
 	b.WriteString("<header><h1 id=\"title\"></h1><p id=\"run\"></p></header>\n" +
 		"<nav id=\"tabs\"></nav>\n<div id=\"filters\"></div>\n" +

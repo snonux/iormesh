@@ -45,7 +45,7 @@ Trace
 
 Look at the mesh
   show         as text: services, edges, sequences, threads, code, health
-  tui          explore it, and do all of this, in the terminal
+  tui          explore in the terminal, add -web to share the live UI
   open         explore the saved site in the browser
   live         check hosts, collect and rebuild every minute in the browser
   query        cut single events out of the trace, as NDJSON

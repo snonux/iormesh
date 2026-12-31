@@ -12,6 +12,13 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Added
 
+- `iormeshctl tui -web` serves the live mesh from the terminal.
+  Both screens share scheduled updates, jobs and optional host
+  selection. Use Ctrl+K in the browser to search commands.
+- Explore peers, follow one direction of traffic, compare builds,
+  save layouts, choose line weights and fold panels with labeled
+  controls. The browser streams job progress and tracer status
+  (decision #100).
 - `iormeshctl live` opens a private browser view that checks tracers
   and refreshes the mesh every minute. Review a registered host and
   project to deploy a signed tracer from the view (decision #99).

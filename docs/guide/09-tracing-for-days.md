@@ -6,6 +6,32 @@ trips, and nothing restarts it by itself. This chapter keeps
 sessions going with `ensure` from a timer, builds a window of a
 long store, trims the store, and finally cleans up.
 
+## Leave the live controller running
+
+On a controller with tmux installed, start a persistent terminal.
+
+```sh
+tmux new-session -s iormesh
+iormeshctl tui -web -no-open -project shop -dist ./dist
+```
+
+Press `W` for the private loopback URL. Open it on the controller.
+Detach with Ctrl+B then `d`. The timer continues with the last
+schedule and pause state. Return with
+
+```sh
+tmux attach-session -t iormesh
+```
+
+Press `q` to stop the controller. Detaching survives a terminal
+disconnect. After a reboot, start the controller again. Its URL
+changes. Named browser workspaces remain available under `W`.
+
+The live controller collects and builds. It leaves ended sessions
+alone. If using a separate `ensure` timer, remember it collects too.
+Avoid competing collectors. Check disk space for the store and the
+saved builds, and use the window and cleanup procedures below.
+
 ## Keep sessions running: `ensure`
 
 ```sh

@@ -128,9 +128,13 @@ type Model struct {
 
 // control is the control center's part of the state.
 type control struct {
-	commands []Command
-	backend  Backend
-	ctx      context.Context
+	live                   Live
+	liveState              LiveState
+	livePanel, pendingMesh bool
+	logAt, logScroll       int
+	commands               []Command
+	backend                Backend
+	ctx                    context.Context
 	// showing are the flags the shown build was read with, missing says
 	// why there is none.
 	showing []string
@@ -169,7 +173,12 @@ func (m *Model) show(vm viewmodel.Model) {
 }
 
 // Init reads the registry; the window size arrives as a message.
-func (m *Model) Init() tea.Cmd { return m.readHosts() }
+func (m *Model) Init() tea.Cmd {
+	if m.live != nil {
+		return m.watchLive(nil)
+	}
+	return m.readHosts()
+}
 
 // Update applies a key, pasted text, a resize or an answer of the backend.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -178,7 +187,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
+		before := m.linkedRow()
+		wasLivePanel := m.livePanel
 		cmd = m.handleKey(msg)
+		m.clamp()
+		if after := m.linkedRow(); after >= 0 && before != after && !wasLivePanel && !m.filtering && m.prompt == nil && !m.commanding && !m.help {
+			cmd = tea.Batch(cmd, m.liveAction("focus"))
+		}
 	case tea.PasteMsg:
 		m.paste(msg.Content)
 	default:

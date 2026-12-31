@@ -9,7 +9,7 @@ then open only the part you need.
 
 - [Access and trust boundaries](security/access.md) — read-only tracing, SSH,
   the registry, hostile servers and trace text, the live controller,
-  host keys and expansion.
+  saved workspaces, host keys and expansion.
 - [Signed tracer binary and sudo](security/sudoers.md) — bootstrap, signing,
   upgrade, deploy/status/ensure, what the tracer allows and refuses under sudo,
   the root-only file that lets confined sessions follow local peers, and what

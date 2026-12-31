@@ -108,7 +108,11 @@ The `sequence/*.svg` files show the same steps as the sequence screen.
 
 ### Full screen and direct connections
 
-The layout controls work on every tab (decision #95). Hide the
+The layout controls work on every tab (decision #95). The arrows show
+which way a pane moves. A dashed **Show** control brings a hidden pane
+back. On the mesh, **Hide tools** clears the toolbar. On narrow screens
+the filters start folded. When a build covers more than four projects,
+use **Show names** beside the project count for the full list. Hide the
 filters without clearing them. A highlighted Filters button indicates
 an active filter. Where there are two panes, hide either to enlarge
 the other. Full screen gives the view the window, or the details
@@ -203,6 +207,7 @@ matches its exact case. Escape closes help.
 | `1`–`6` | | the screens, in the tabs' order |
 | `7` | | `graph.svg` |
 | `m` | | toggle full screen, `esc` also exits |
+| `Q` | | hide or show the mesh toolbar |
 | `F` | | hide or show filters |
 | `V` | | hide or show the main view alongside details |
 | `d` | | hide or show details |
@@ -247,7 +252,15 @@ browser. Keep the command running. Closing a tab leaves the controller
 active. Ctrl+C ends the live view and its schedule. A saved build
 opened with `iormeshctl open` remains offline.
 
-On startup and every minute the controller asks for tracer status,
+`iormeshctl tui -web` serves the same page while the terminal stays
+usable (decision #100). The project set stays fixed for the session.
+Use `-no-open` to skip automatic launch. In the TUI press `W` for the
+private URL, recent jobs and their output. Use `j` and `k` to select
+a job, Ctrl+D and Ctrl+U to scroll, `B` to open a browser, Escape to
+return. Quit with `q`. See [keeping it running in
+tmux](../guide/09-tracing-for-days.md#leave-the-live-controller-running).
+
+On startup and every minute by default the controller asks for status,
 then runs `refresh`. This **moves finished segments** from the targets
 to the local store and rebuilds the mesh, including reverse DNS unless
 you pass `-resolve-dns=false`. Repeat `-project NAME` to restrict the
@@ -255,8 +268,9 @@ checks, collection, build and deployment choices. The default checks
 the whole registry and builds all projects in the store.
 
 The bar shows the current operation, running sessions, errors, time of
-the last check and next scheduled check. Tabs poll the same controller
-every few seconds. Jobs run one at a time. A tick during a job is
+the last check and next scheduled check. The server streams state to
+all tabs. Reconnecting gets the current state. The terminal and
+browser share a queue with one active job. A tick during a job is
 skipped. A failed collection can still produce a partial build from the
 store. If no replacement is available the last mesh stays visible.
 **Disconnected** means the browser has lost contact with the controller.
@@ -266,10 +280,25 @@ Host states are observations as of the displayed check.
 |-----|--------|
 | `H` | Open Hosts, filter by host or project and inspect command output |
 | `I` | In Hosts, review deployment after leaving the filter with Enter |
+| `C` | In Hosts, collect one host and project and rebuild the mesh |
+| `O` | Send a host selection to the other screen |
+| `S` | Link or unlink host selections across the TUI and browser |
 | Escape | Close Hosts |
 | `P` | Pause or resume automatic checks and collection across all tabs |
 | `R` | Check and refresh now, even while paused |
 | `U` | Open the new mesh at its overview when an update is waiting |
+| `Ctrl+K` | Search commands and actions on the selected node |
+| `X` | Open node actions, also available on right-click |
+| `E` | Investigate destinations in this build |
+| `M` | Change line width metric |
+| `u` | Restore hidden nodes |
+| `T` | Browse or compare saved builds |
+| `W` | Save, restore or reset a browser workspace |
+| `A` | Show or hide Activity |
+| `B` | Show or hide live controls |
+| `L` | Change the interval for all tabs, from 15 to 3600 seconds |
+| `J` | Check tracer status without collecting |
+| `K` | Rebuild from the local store |
 
 The idle overview updates automatically. When exploring a connection,
 filtering, zooming or using full screen, choose **New mesh** when ready.
@@ -289,6 +318,70 @@ can check identities across the registry, upgrade the host's tracer
 and restart the selected session if its build or settings changed.
 The controller checks status again after deployment. See
 [Access and trust boundaries](../security/access.md) before use.
+
+### Working across screens
+
+Start with `Ctrl+K` or **Commands**. Type parts of a command or a
+project name. Use the arrows and Enter to choose. Collect all selected
+projects with `R`, one project from the palette, or one host and
+project with **Collect now**. **Activity** retains the last 24 jobs
+in this process, including their source, status, duration and the
+last 16 KiB of web or scheduled output. Select a failed job to review
+it. A deployment retry opens the host for review. Commands typed in
+the TUI keep their detailed arguments and output in terminal screen
+`9`. When a build is ready, `U` brings a busy reader to its overview.
+
+Host selection starts independent. In the browser's **Hosts**, send
+a selection with **Open in TUI**. From the terminal select a row on
+screen `8` and press `O`. With `S` the selections follow each other.
+The terminal also supports `P` and `R` for the shared schedule. A
+browser tab can close and reopen without restarting collection.
+
+### Exploring live connections
+
+Right-click a node or select it and open **Node actions**. Choose
+incoming, outgoing or both directions. Each expanded branch follows
+that direction. Pin nodes to keep their slots or hide them until you
+restore them with `u`. Surviving nodes keep their positions across
+builds. **Reset node positions** recomputes the layout.
+
+Dots indicate running (green), deploying (gold), failed (pink), or
+inactive or unchecked (gray) hosts. Hover for the state and host
+names. Blue outlines mark new services, blue lines changed totals.
+Recent links animate for traffic in the last minute, subject to the
+browser's reduced motion preference. Quiet links fade.
+
+Widths start at connection count. `M` cycles through average bytes
+per second and HTTP request events on client sockets in the process
+rollup. The rate sums sent and received bytes over the trace span.
+Missing sockets, truncated process lists and a missing time span
+can limit coverage. A dash means unavailable. Inspect the wire's
+tooltip for the measured value. The collection interval and trace
+span can differ by hours.
+
+Open **Discover peers** to filter recorded destinations by caller,
+name, IP or port. Selecting **Unknown** narrows this to unidentified
+destinations. An observed host ID or registered IP can lead to
+**Manage**. DNS alone never selects a deployment. Retry a missed
+lookup or review an exact, persistent service naming rule for a
+remote IP and port. The rule affects the shared service database.
+The controller rechecks the endpoint against the current build.
+
+### Workspaces and history
+
+App assignment, hiding, pins and marking a peer external or ignored
+change the current browser view. **Workspace** saves those choices,
+positions, grouping, filters and layout under a name. Save up to
+20 workspaces per project set in the controller's build directory.
+Reset clears the on-screen choices. Remove deletes the named copy.
+
+**Timeline** lists up to 100 saved builds for the selected project
+set by last event time and build identifier. Drag the slider or pick
+a build. **Explore read-only** loads that build without changing the
+controller's schedule. **Compare** uses the chosen build as baseline
+for service, link and event differences. Recorded counts cover the
+entire build. Renaming a service or pruning traces can also change
+them. Select **Return to live** before running a command.
 
 ## The terminal UI
 

@@ -320,6 +320,24 @@ The browser opens a private URL. Keep it private because it allows
 deployment. The controller checks tracer status, moves finished
 segments into your store and rebuilds the mesh every minute.
 
+To use both screens, run this instead in a terminal on the laptop.
+
+```sh
+iormeshctl tui -web -project shop -dist ./dist
+```
+
+Press `W` in the terminal to see the private URL and activity.
+Press `S` to link host selections. With linking off, select a host
+on terminal screen `8` and press `O` to send just that selection to
+the browser. **Open in TUI** does the reverse. Closing a tab leaves
+the session running. Quit the terminal UI with `q`.
+
+In the browser, press `Ctrl+K` to search commands. Right-click a
+node, or select it and choose **Node actions**. Try **Incoming only**
+and expand a branch with `+`. The arrows on panel controls tell you
+which way the panel folds. Its **Show** control stays visible.
+Press `T` to compare builds, `W` to save a workspace or `?` for help.
+
 Press `H` and select the next host, even if it has no traces yet.
 Check the project, process pattern and flags. On a host you have
 already bootstrapped, choose **Deploy tracer** and confirm. Check the

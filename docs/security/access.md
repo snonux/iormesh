@@ -93,7 +93,8 @@ Part of [Security & scope](../security.md).
   files — and `latest` is followed only to a folder directly
   beside it ([visualization.md](../visualization.md) "The local
   site").
-- **Treat the live URL as a credential.** While `iormeshctl live` runs,
+- **Treat the live URL as a credential.** While `live` or
+  `tui -web` runs,
   anyone able to reach the controller's loopback port with that URL
   can read trace and status data, trigger collection and deploy signed
   tracers to registered hosts in scope. Use a trusted controller and
@@ -106,6 +107,14 @@ Part of [Security & scope](../security.md).
   cannot supply paths or arbitrary command flags. A deploy requires
   a registered host and project matching the last check and the
   current registry. The normal signed deploy checks still apply.
+  The URL also allows access to saved builds in scope, host selection,
+  adjusting collection, retrying DNS for observed peers, saving
+  workspaces and adding an exact endpoint rule to the shared database.
+  Historical data comes from inert JSON in the saved build. The URL
+  always retains its current controller privileges, even while the
+  browser displays a historical build. Keep workspace names and
+  filters private. Terminal commands share their verb and state,
+  keeping their arguments and detailed output on the terminal.
   See [Live controller](../visualization/renderers.md#live-controller).
 - **The controller's rsync must be 3.4.0 or newer, or a
   patched distribution build** (decisions.md #39). The

@@ -234,8 +234,10 @@ func readFields() []tui.Field {
 func lookForms() []tui.Command {
 	return []tui.Command{
 		{Name: []string{"tui"}, Group: groupLook, Title: "Show another build here", Opens: true,
-			Help:   "Loads the mesh of other projects, of a time window or of a namespace into these screens.",
-			Fields: with(readFields(), registryField())},
+			Help: "Loads the mesh of other projects, of a time window or of a namespace into these screens.",
+			Fields: with(readFields(), registryField(),
+				tui.Field{Flag: "web", Kind: tui.Bool, Label: "Live web UI at startup", Help: "Use iormeshctl tui -web at startup."},
+				tui.Field{Flag: "no-open", Kind: tui.Bool, Label: "Keep URL in terminal", Help: "Do not open a browser on startup."}, distField(), pinnedKeyField(), routesField(), dnsField())},
 		{Name: []string{"open"}, Group: groupLook, Title: "Open the mesh in the browser",
 			Help:   "Opens the graphical site of the last build, or prints where it is.",
 			Fields: readFields()},

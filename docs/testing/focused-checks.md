@@ -75,8 +75,9 @@ follows the links from an app pair to each TCP port, checks the host
 and address details and checks that Unknown stays together until the
 switch to the address view. The live browser check loads a private page
 from a test server and verifies the counts from a simulated status
-response. Controller tests cover signed deployment with a fake
-transport, command serialization, project scope and shutdown.
+event stream. Controller tests cover signed deployment with a fake
+transport, command serialization, project scope, shutdown, server-sent
+events, shared command order, endpoint validation and saved workspaces.
 The first passed with Chrome 144 on 2026-11-20. To check by hand, build, run
 `iormeshctl open`, append `#/selftest` to the URL and see
 `selftest: ok N routes` with an empty console (Firefox included).

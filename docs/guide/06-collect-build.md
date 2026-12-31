@@ -153,6 +153,11 @@ iormeshctl refresh
 `refresh` is `collect`, then `build`, with the same `-project` and
 host selection. It is the command you repeat while sessions run.
 
+For recurring collection, [open a live
+session](07-read-the-mesh.md#watch-a-project-and-start-a-tracer).
+The browser and terminal share one schedule. Check **Activity**
+before starting a second collection.
+
 ## Name your services
 
 A service is named after the project that traces it (decision #80):

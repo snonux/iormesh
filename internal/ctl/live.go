@@ -2,9 +2,11 @@ package ctl
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,6 +22,8 @@ import (
 type liveConfig struct {
 	buildFlags
 	dist, key string
+	terminal  *tui.Options
+	noOpen    bool
 }
 
 func liveCommand(args []string, e env) error {
@@ -75,18 +79,31 @@ type liveSnapshot struct {
 	Checked, Refreshed, Next     int64
 	Revision                     uint64
 	Paused                       bool
+	Activity                     []liveEntry
+	Interval                     int
+	Terminal, Sync, DNS          bool
+	Focus, FocusProject, Origin  string
+	Selection                    uint64
+	Run                          string
 }
 
 // liveController serializes commands across all tabs. Polling reads a
 // snapshot and never starts a job. Completed slices and pages are immutable.
 type liveController struct {
-	cfg     liveConfig
-	backend *tuiBackend
-	mu      sync.Mutex
-	state   liveSnapshot
-	index   string
-	page    []byte
-	jobs    sync.WaitGroup
+	files     sync.Mutex
+	cfg       liveConfig
+	backend   *tuiBackend
+	mu        sync.Mutex
+	state     liveSnapshot
+	index     string
+	page      []byte
+	jobs      sync.WaitGroup
+	changed   chan struct{}
+	reset     chan struct{}
+	nextID    int
+	queue     []liveTask
+	endpoints map[string]bool
+	url       string
 }
 
 func (l *liveController) hosts() ([]tui.Host, error) {
@@ -109,6 +126,7 @@ func (l *liveController) check(ctx context.Context) {
 	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	defer l.signal()
 	l.state.Hosts, l.state.States = hosts, states
 	l.state.Checked, l.state.StatusError = time.Now().UnixMilli(), ""
 	if err != nil {
@@ -140,6 +158,9 @@ func (l *liveController) load() error {
 	}
 	l.mu.Lock()
 	l.index, l.page, l.state.Revision = index, page, revision
+	l.state.Run = filepath.Base(filepath.Dir(index))
+	l.endpoints = observedEndpoints(model)
+	l.signal()
 	l.mu.Unlock()
 	return nil
 }
@@ -147,69 +168,210 @@ func (l *liveController) load() error {
 type liveAction struct {
 	Action, Target, Project string
 	Checked                 int64
+	Revision                uint64
+	Interval                int
+	Label                   string
 }
 
 var errLiveBusy = errors.New("another operation is running")
 
-// start checks the exact server/project pair against both the displayed
-// registry and the current one. Pods and unregistered sessions are read only.
+// Commands are prepared from fixed operations and the scoped registry.
 func (l *liveController) start(ctx context.Context, a liveAction, automatic bool) error {
-	var args []string
-	var selected tui.Host
+	task := liveTask{ctx: ctx, action: a, source: "Web"}
+	if automatic {
+		task.source = "Timer"
+	}
 	switch a.Action {
-	case "refresh":
-		args = l.cfg.refreshArgs()
-	case "deploy":
-		hosts, err := l.hosts()
+	case "refresh", "build", "check":
+		task.title = map[string]string{"refresh": "Refresh mesh", "build": "Rebuild mesh", "check": "Check tracers"}[a.Action]
+	case "project":
+		if err := l.projectTargets(a); err != nil {
+			return err
+		}
+		task.title = "Collect project " + a.Project
+	case "deploy", "collect":
+		h, err := l.target(a)
 		if err != nil {
 			return err
 		}
-		for _, h := range hosts {
-			if !h.Pod && h.Target == a.Target && h.Project == a.Project {
-				selected = h
-			}
+		task.host = h
+		task.title = a.Action + " " + h.Project + " on " + h.Target
+	case "dns", "name":
+		if err := l.validateEndpoint(a); err != nil {
+			return err
 		}
-		if selected.Target == "" {
-			return errors.New("select a registered host and project in this view")
-		}
-		args = []string{"deploy", "-project", selected.Project, "-dist", l.cfg.dist}
-		if l.cfg.registry != "" {
-			args = append(args, "-registry", l.cfg.registry)
-		}
-		if l.cfg.key != "" {
-			args = append(args, "-key", l.cfg.key)
-		}
-		args = append(args, "--", selected.Target)
+		task.title = map[string]string{"dns": "Retry DNS for ", "name": "Name endpoint "}[a.Action] + a.Target
 	default:
 		return errors.New("unknown live action")
 	}
+	return l.enqueue(task)
+}
+
+func (l *liveController) projectTargets(a liveAction) error {
+	hosts, err := l.hosts()
+	if err != nil {
+		return err
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if a.Project == "" || a.Checked != l.state.Checked || !slices.Equal(l.state.Hosts, hosts) ||
+		!slices.ContainsFunc(hosts, func(h tui.Host) bool { return h.Project == a.Project }) {
+		return errors.New("review a registered project in the latest host check")
 	}
-	if automatic && l.state.Paused {
+	return nil
+}
+
+func (l *liveController) target(a liveAction) (tui.Host, error) {
+	hosts, err := l.hosts()
+	if err != nil {
+		return tui.Host{}, err
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for _, h := range hosts {
+		if !h.Pod && h.Target == a.Target && h.Project == a.Project {
+			if l.state.StatusError != "" || a.Checked != l.state.Checked || !slices.Contains(l.state.Hosts, h) {
+				return tui.Host{}, errors.New("host check changed or failed, refresh and review again")
+			}
+			return h, nil
+		}
+	}
+	return tui.Host{}, errors.New("select a registered host and project in this view")
+}
+
+type liveEntry struct {
+	ID                                                    int
+	Title, Source, State, Output, Action, Target, Project string
+	Started, Ended                                        int64
+}
+
+type liveTask struct {
+	ctx           context.Context
+	action        liveAction
+	host          tui.Host
+	title, source string
+	id            int
+	terminal      func() int
+	done          chan int
+}
+
+// signal wakes all listeners. A slow reader gets the newest snapshot.
+func (l *liveController) signal() {
+	if l.changed != nil {
+		close(l.changed)
+	}
+	l.changed = make(chan struct{})
+}
+
+func (l *liveController) watch() (liveSnapshot, <-chan struct{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.changed == nil {
+		l.signal()
+	}
+	return l.copyState(), l.changed
+}
+
+func (l *liveController) copyState() liveSnapshot {
+	s := l.state
+	s.Activity = slices.Clone(s.Activity)
+	return s
+}
+
+func (l *liveController) entry(id int) *liveEntry {
+	for i := range l.state.Activity {
+		if l.state.Activity[i].ID == id {
+			return &l.state.Activity[i]
+		}
+	}
+	return nil
+}
+
+func (l *liveController) enqueue(t liveTask) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := t.ctx.Err(); err != nil {
+		return err
+	}
+	busy := l.state.Job != ""
+	if t.source == "Timer" && (l.state.Paused || busy) {
 		return nil
 	}
-	if l.state.Job != "" {
+	if len(l.queue) >= 10 {
 		return errLiveBusy
 	}
-	if a.Action == "deploy" {
-		if l.state.StatusError != "" || a.Checked != l.state.Checked || !slices.Contains(l.state.Hosts, selected) {
-			return errors.New("host check changed or failed, refresh and review before deploying")
+	if busy && t.terminal == nil {
+		for _, j := range l.state.Activity {
+			if j.Ended == 0 && j.Action == t.action.Action && j.Project == t.action.Project && j.Target == t.action.Target {
+				return errLiveBusy
+			}
 		}
-		l.state.Job = "Deploying " + a.Project + " on " + a.Target
-	} else {
-		l.state.Job = "Checking tracers"
 	}
-	l.jobs.Go(func() { l.work(ctx, a, args) })
+	l.nextID++
+	t.id = l.nextID
+	a := t.action
+	l.state.Activity = append([]liveEntry{{ID: t.id, Title: t.title, Source: t.source, State: "queued", Action: a.Action, Target: a.Target, Project: a.Project}}, l.state.Activity...)
+	// Do not evict a running job when queued work is repeatedly cancelled.
+	if len(l.state.Activity) > 24 {
+		for i := len(l.state.Activity) - 1; i >= 0; i-- {
+			if l.state.Activity[i].Ended != 0 {
+				l.state.Activity = slices.Delete(l.state.Activity, i, i+1)
+				break
+			}
+		}
+	}
+	if busy {
+		l.queue = append(l.queue, t)
+		l.signal()
+		return nil
+	}
+	l.begin(t)
+	l.jobs.Go(func() { l.drain(t) })
 	return nil
+}
+
+func (l *liveController) begin(t liveTask) {
+	l.state.Job = t.title
+	e := l.entry(t.id)
+	e.Started = time.Now().UnixMilli()
+	e.State = "running"
+	l.signal()
+}
+
+func (l *liveController) drain(t liveTask) {
+	for {
+		code, output := l.execute(t)
+		l.mu.Lock()
+		j := l.entry(t.id)
+		j.Ended = time.Now().UnixMilli()
+		j.State, j.Output = "done", output
+		if code != 0 {
+			j.State = "failed"
+		}
+		if t.ctx.Err() != nil {
+			j.State = "cancelled"
+		}
+		if t.done != nil {
+			t.done <- code
+		}
+		if len(l.queue) == 0 {
+			l.state.Job = ""
+			l.signal()
+			l.mu.Unlock()
+			return
+		}
+		t, l.queue = l.queue[0], l.queue[1:]
+		l.begin(t)
+		l.mu.Unlock()
+	}
 }
 
 // Keep the end of the command output, where failures and totals appear.
 type liveLog struct {
-	mu  sync.Mutex
-	buf bytes.Buffer
+	mu       sync.Mutex
+	buf      bytes.Buffer
+	last     time.Time
+	progress func(string)
 }
 
 func (b *liveLog) Write(p []byte) (int, error) {
@@ -223,49 +385,170 @@ func (b *liveLog) Write(p []byte) (int, error) {
 	}
 	b.buf.Next(max(0, b.buf.Len()+len(p)-limit))
 	_, _ = b.buf.Write(p)
+	if b.progress != nil && time.Since(b.last) > 250*time.Millisecond {
+		b.progress(b.buf.String())
+		b.last = time.Now()
+	}
 	return n, nil
 }
 
-func (l *liveController) work(ctx context.Context, a liveAction, args []string) {
-	if a.Action == "refresh" {
-		l.check(ctx)
+func (l *liveController) execute(t liveTask) (int, string) {
+	ctx, a := t.ctx, t.action
+	if ctx.Err() != nil {
+		return 1, "Cancelled"
+	}
+	if t.terminal != nil {
+		code := t.terminal()
+		if ctx.Err() == nil {
+			switch t.title {
+			case "refresh", "collect", "deploy", "add", "rm", "bootstrap", "ensure", "status":
+				l.check(ctx)
+			}
+			_ = l.load()
+		}
+		return code, "See terminal output"
+	}
+	log := &liveLog{progress: func(s string) {
 		l.mu.Lock()
-		l.state.Job = "Collecting and building"
-		l.mu.Unlock()
-	}
-	var log liveLog
-	code := l.backend.Run(ctx, args, "", &log, &log)
-	result := strings.TrimSpace(log.buf.String())
-	if code != 0 {
-		result = "Failed · " + result
-	}
-	var loadErr error
-	if a.Action == "deploy" {
+		defer l.mu.Unlock()
+		l.entry(t.id).Output = s
+		l.signal()
+	}}
+	run := func(args []string) int { return l.backend.Run(ctx, args, "", log, log) }
+	if a.Action == "check" || a.Action == "refresh" {
+		l.phase("Checking tracers")
 		l.check(ctx)
-	} else {
-		loadErr = l.load()
+		if a.Action == "check" {
+			s, _, _ := l.snapshot()
+			if s.StatusError != "" {
+				return 1, s.StatusError
+			}
+			return 0, fmt.Sprintf("Checked %d sessions", len(s.States))
+		}
 	}
+	cfg := l.cfg
+	build := cfg.refreshArgs()
+	build[0] = "build"
+	code := 0
+	switch a.Action {
+	case "project", "deploy", "collect":
+		// A queued action must still address the reviewed registration.
+		if a.Action == "project" {
+			if err := l.projectTargets(a); err != nil {
+				return 1, errText(err)
+			}
+		} else if h, err := l.target(a); err != nil || h != t.host {
+			return 1, "Host check changed. Review the host and try again."
+		}
+		verb := "collect"
+		if a.Action == "deploy" {
+			verb = "deploy"
+		}
+		args := []string{verb, "-project", a.Project}
+		if cfg.registry != "" {
+			args = append(args, "-registry", cfg.registry)
+		}
+		if a.Action == "deploy" {
+			args = append(args, "-dist", cfg.dist)
+			if cfg.key != "" {
+				args = append(args, "-key", cfg.key)
+			}
+		} else {
+			if cfg.store != "" {
+				args = append(args, "-store", cfg.store)
+			}
+			if cfg.db != "" {
+				args = append(args, "-db", cfg.db)
+			}
+		}
+		if a.Action != "project" {
+			args = append(args, "--", a.Target)
+		}
+		code = run(args)
+		l.check(ctx)
+		if a.Action == "deploy" {
+			result := strings.TrimSpace(log.buf.String())
+			l.mu.Lock()
+			l.state.Deployment = a.Project + " on " + a.Target + " · " + result
+			l.mu.Unlock()
+			return code, result
+		}
+	case "name", "dns":
+		if err := l.editEndpoint(ctx, a, log); err != nil {
+			return 1, log.buf.String() + errText(err)
+		}
+	}
+	if a.Action == "refresh" {
+		l.phase("Collecting and building")
+		code = run(cfg.refreshArgs())
+	} else {
+		l.phase("Rebuilding mesh")
+		code = cmp.Or(run(build), code)
+	}
+	loadErr := l.load()
+	result := strings.TrimSpace(log.buf.String())
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.state.Job = ""
-	if a.Action == "deploy" {
-		l.state.Deployment = a.Project + " on " + a.Target + " · " + result
-		return
-	}
 	l.state.Refresh, l.state.BuildError = result, ""
 	switch {
 	case loadErr != nil:
 		l.state.BuildError = errText(loadErr)
+		code = 1
 	case code != 0:
 		l.state.BuildError = "Refresh incomplete. Check command output."
 	default:
 		l.state.Refreshed = time.Now().UnixMilli()
+	}
+	return code, result
+}
+
+func (l *liveController) phase(s string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.state.Job = s
+	l.signal()
+}
+
+// Run is the TUI's gateway. Never forward a terminal's flags, password
+// or command output to a browser.
+func (l *liveController) Run(ctx context.Context, args []string, password string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "live" || args[0] == "tui" {
+		_, _ = fmt.Fprintln(stderr, "The live controller is already running. Press W for its URL.")
+		return 1
+	}
+	t := liveTask{source: "Terminal", title: args[0], ctx: ctx, done: make(chan int, 1),
+		terminal: func() int { return l.backend.Run(ctx, args, password, stdout, stderr) }}
+	if err := l.enqueue(t); err != nil {
+		_, _ = fmt.Fprintln(stderr, errText(err))
+		return 1
+	}
+	select {
+	case code := <-t.done:
+		return code
+	case <-ctx.Done():
+		// A terminal can quit while its first job waits behind a lengthy
+		// collection. Remove only queued work. Running commands must
+		// release their output writers before the terminal exits.
+		l.mu.Lock()
+		idx := slices.IndexFunc(l.queue, func(q liveTask) bool { return q.done == t.done })
+		if idx >= 0 {
+			j := l.entry(l.queue[idx].id)
+			j.State, j.Ended = "cancelled", time.Now().UnixMilli()
+			l.queue = slices.Delete(l.queue, idx, idx+1)
+			l.signal()
+		}
+		l.mu.Unlock()
+		if idx >= 0 {
+			return 1
+		}
+		return <-t.done
 	}
 }
 
 func (l *liveController) tick(ctx context.Context, next time.Time) {
 	l.mu.Lock()
 	l.state.Next = next.UnixMilli()
+	l.signal()
 	l.mu.Unlock()
 	// A busy minute is skipped, never queued behind a slow host.
 	_ = l.start(ctx, liveAction{Action: "refresh"}, true)
@@ -274,5 +557,5 @@ func (l *liveController) tick(ctx context.Context, next time.Time) {
 func (l *liveController) snapshot() (liveSnapshot, []byte, string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	return l.state, l.page, filepath.Dir(l.index)
+	return l.copyState(), l.page, filepath.Dir(l.index)
 }

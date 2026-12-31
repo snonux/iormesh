@@ -56,6 +56,7 @@ type HostState struct {
 
 // Options is what the control center starts from.
 type Options struct {
+	Live Live
 	// Model is the build to show; nil when there is none, and Missing
 	// then says why.
 	Model   *viewmodel.Model
@@ -95,6 +96,7 @@ type prompt struct {
 // hosts when there is no build to show yet.
 func NewControl(o Options) *Model {
 	m := New(viewmodel.Model{})
+	m.live = o.Live
 	m.commands, m.backend, m.ctx = o.Commands, o.Backend, o.Context
 	if m.ctx == nil {
 		m.ctx = context.Background()
@@ -188,6 +190,12 @@ func (m *Model) loadBuild(args []string, opened bool) tea.Cmd {
 // took applies an answer of the backend.
 func (m *Model) took(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
+	case liveMsg:
+		return m.tookLive(msg)
+	case liveError:
+		if msg.err != nil {
+			m.note = errLine(msg.err)
+		}
 	case hostsMsg:
 		m.hosts, m.hostsErr, m.hostsRead, m.stale = safeHosts(msg.hosts), errLine(msg.err), true, true
 		if msg.err == nil { // what a removed host answered says nothing any more
@@ -228,6 +236,11 @@ func (m *Model) tookModel(msg modelMsg) {
 			m.note = errLine(msg.err)
 		}
 		return
+	}
+	if m.live != nil && !msg.opened && m.cur == scrServices {
+		if i := m.selected(scrServices); i >= 0 {
+			defer m.restoreService(m.vm.Services[i].Name)
+		}
 	}
 	m.show(msg.vm)
 	m.showing, m.missing = msg.args, ""
