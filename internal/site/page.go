@@ -28,7 +28,7 @@ import (
 // script with textContent and JSON.parse. The long lists' details are in
 // further blocks of the kind (parts.go), read when a screen needs them.
 
-// The script is four files, run as one: the store the model is read
+// The script is several files, run as one: the store the model is read
 // through, the mesh grouping and layout, and the page.
 var (
 	//go:embed assets/store.js
@@ -40,7 +40,10 @@ var (
 	//go:embed assets/app.js
 	mainJS string
 
-	appJS = storeJS + layoutJS + appsJS + mainJS
+	//go:embed assets/vi.js
+	viJS string
+
+	appJS = storeJS + layoutJS + appsJS + viJS + mainJS
 )
 
 //go:embed assets/site.css
@@ -50,6 +53,9 @@ var siteCSS string
 //
 //go:embed assets/live.js
 var liveJS string
+
+//go:embed assets/forms.js
+var formsJS string
 
 //go:embed assets/workspace.js
 var workspaceJS string
@@ -76,7 +82,7 @@ func Page(m viewmodel.Model) ([]byte, error) {
 // LivePage is generated in memory for the controller's private URL.
 // Never write it into a saved site.
 func LivePage(m viewmodel.Model, revision uint64) ([]byte, error) {
-	js := fmt.Sprintf("const liveRevision = %d;\n", revision) + liveMeshJS + "\n" + workspaceJS + "\n" + liveJS + "\n" + appJS
+	js := fmt.Sprintf("const liveRevision = %d;\n", revision) + formsJS + "\n" + liveMeshJS + "\n" + workspaceJS + "\n" + liveJS + "\n" + appJS
 	return page(m, js, siteCSS+liveCSS, strings.Replace(csp, "connect-src 'none'", "connect-src 'self'", 1))
 }
 

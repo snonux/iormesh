@@ -202,8 +202,8 @@ function createLiveMesh(ui, api) {
     }
     list.push(['Show command output',()=>api.activity(true)]);
     if (!n?.unknown) {
-      list.push([app ? 'Rename or assign application' : 'Assign application',function () {
-        const label = window.prompt('Application name in this workspace. Use an existing name to group services.',display(name))?.trim();
+      list.push([app ? 'Rename or assign application' : 'Assign application',async function () {
+        const label = await api.ask('Application name in this workspace. Use an existing name to group services.','Assign',display(name));
         if (!label || label.length>120) { return; }
         const ids = new Set([app ? k : 'app/' + name]);
         const m = model();
@@ -227,7 +227,7 @@ function createLiveMesh(ui, api) {
   }
   function menu(name) {
     if (name === undefined) { api.message('Select an app or service first.'); return; }
-    api.choices(display(name),actionList(name));
+    api.choices(display(name),actionList(name),true);
   }
   function collectPeers(name) {
     const rows = new Map(), selected = name === undefined ? null : new Set(namesOf(name));
@@ -273,16 +273,19 @@ function createLiveMesh(ui, api) {
     }
     function inspect(r,found) {
       const panel=api.open(r.dns || r.addr);
+      const back=button('← Observed peers',()=>peers(name));
+      back.dataset.viBack='1';
       add(panel,[el('p','',r.addr+' · '+r.conns+' connections · '+r.missing+' unresolved'),
-        el('p','muted','From '+[...r.from].join(', ')),button('← Observed peers',()=>peers(name))]);
+        el('p','muted','From '+[...r.from].join(', ')),back]);
+      viFocus(back);
       for (const h of found) {
         if (!api.past()) { add(panel,button('Manage '+h.Target+' · '+h.Project,()=>{api.close();api.host(h.Target,h.Project);})); }
       }
       if (!api.past() && !r.addr.includes('@') && !/^(127\.|::1$|169\.254\.|fe80:)/i.test(r.ip)) {
         if (api.state().DNS) { add(panel,button('Retry DNS',()=>api.run({Action:'dns',Target:r.addr,Revision:ui.revision()}))); }
-        add(panel,button('Name service in database',function () {
-          const label=window.prompt('Add a persistent naming rule for '+r.addr+' across projects. Enter the service name.')?.trim();
-          if (label && window.confirm('Name '+r.addr+' “'+clean(label)+'” in the shared service database and rebuild?')) {
+        add(panel,button('Name service in database',async function () {
+          const label=await api.ask('Add a persistent naming rule for '+r.addr+' across projects. Enter the service name.','Review','');
+          if (label && await api.ask('Name '+r.addr+' “'+label+'” in the shared service database and rebuild?','Save rule')) {
             api.run({Action:'name',Target:r.addr,Revision:ui.revision(),Label:label});
           }
         }));
@@ -291,12 +294,12 @@ function createLiveMesh(ui, api) {
       for (const [label,value] of [['Mark external','external'],['Ignore peer','ignored'],['Clear classification','']]) {
         add(panel,button(label,()=>{if (value) { classified.set(r.addr,value); } else { classified.delete(r.addr); } peers(name);}));
       }
-      add(panel,button('Assign application',function () {
-        const value=window.prompt('Group this peer IP under an application in this workspace')?.trim();
+      add(panel,button('Assign application',async function () {
+        const value=await api.ask('Group this peer IP under an application in this workspace','Assign','');
         if (value) { aliases.set('peer/'+r.ip,value); api.close(); mesh.by='app';apply(); }
       }));
     }
-    input.oninput=draw;ignored.onchange=draw;draw();input.focus();
+    input.oninput=draw;ignored.onchange=draw;draw();viFocus(list.querySelector('button') || input);
   }
 
   function tools(roots) {

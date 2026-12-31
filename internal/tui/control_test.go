@@ -440,3 +440,26 @@ func TestDefaultOnSwitch(t *testing.T) {
 		m.form.change(formRow{field: fd}, 1)
 	}
 }
+
+func TestViFormNavigation(t *testing.T) {
+	m := NewControl(Options{})
+	c := Command{Name: []string{"test"}, Fields: []Field{{Label: "One"}, {Label: "Two"}, {Label: "Flag", Kind: Bool, Flag: "flag"}}}
+	m.openForm(&c, Values{})
+	for _, k := range []string{"ctrl+n", "g", "j", "i", "k"} {
+		m.formKey(k, k)
+	}
+	if m.form.values["Two"] != "k" {
+		t.Fatal(m.form.values)
+	}
+	m.form.web = true
+	for _, k := range []string{"esc", "j", "l", "G"} {
+		m.formKey(k, k)
+	}
+	if m.form.values["flag"] != "true" || m.form.row().kind != rowRun {
+		t.Fatal(m.form)
+	}
+	m.formKey("h", "h")
+	if m.page != pageNone {
+		t.Fatal("did not leave form")
+	}
+}

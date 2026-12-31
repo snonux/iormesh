@@ -142,7 +142,7 @@ func (m *Model) footer() string {
 	case m.note != "":
 		return m.st.title.Render(fit(m.note+"   (any key goes on)", m.width))
 	case m.livePanel:
-		f = "j/k activity · ctrl+d/u scroll · esc close"
+		f = "j/k activity · g/G ends · ctrl+d/u scroll · h close"
 	case m.page == pageMenu && m.filtering:
 		f = "/" + termsafe.String(m.menuFilter) + "_   ⏎ choose · ↓ ↑ move · esc clear"
 	case m.page == pageMenu:
@@ -156,7 +156,7 @@ func (m *Model) footer() string {
 	case m.window:
 		f = "ctrl+w   h k list · l j detail · w the other"
 	case m.help:
-		f = "any key closes the help"
+		f = "j/k scroll · g/G ends · h close"
 	case m.cur == scrOutput:
 		f = "jk scroll · tab runs · e again · w save · x stop · h back · a actions · ? help"
 		if j := m.job(); j != nil && j.appliable() {
@@ -175,10 +175,11 @@ func (m *Model) footer() string {
 	return m.st.faint.Render(fit(f, m.width))
 }
 
-// helpLines is the key help, filling the body.
-func (m *Model) helpLines() []string {
+// helpText lists the key bindings, including the optional live controller.
+func (m *Model) helpText() []string {
 	help := []string{
 		"a             everything there is to do; first what fits the selected row",
+		"ctrl+n        normal mode in forms, i edits, h cancels",
 		"r             collect and rebuild the mesh; on hosts, ask them again",
 		":refresh ...  any iormeshctl command, as in a shell (tab completes)",
 		"D             switch between DNS names and IPs when names are available",
@@ -206,8 +207,14 @@ func (m *Model) helpLines() []string {
 		"A step's detail holds its Java stack; a there reads its raw event.",
 	}
 	if m.live != nil {
-		help = append([]string{"W live activity and URL · P pause · R refresh · S link hosts · O send to web · U new mesh"}, help...)
+		help = append([]string{"W live activity · v review web draft · x dismiss · B open browser", "P pause · R refresh · S link hosts · O send to web · U new mesh"}, help...)
 	}
+	return help
+}
+
+func (m *Model) helpLines() []string {
+	help := m.helpText()
+	help = help[max(0, min(m.helpOffset, len(help)-m.bodyHeight())):]
 	out := make([]string, 0, m.bodyHeight())
 	for i := range m.bodyHeight() {
 		l := ""

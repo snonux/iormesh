@@ -338,6 +338,14 @@ and expand a branch with `+`. The arrows on panel controls tell you
 which way the panel folds. Its **Show** control stays visible.
 Press `T` to compare builds, `W` to save a workspace or `?` for help.
 
+To try a command from the live browser, press `:`, type `version`
+and press Enter. Choose **Review command** and **Run now**. Read the
+result in **Activity**. Try `show` next. Use `h/l` to choose a view
+and `G` to jump to review. The [vi keys and command
+forms](../visualization/renderers.md#controller-commands-and-vi-navigation)
+work across the live panels. On a saved page, `;` reaches the page
+controls without starting a controller.
+
 Press `H` and select the next host, even if it has no traces yet.
 Check the project, process pattern and flags. On a host you have
 already bootstrapped, choose **Deploy tracer** and confirm. Check the

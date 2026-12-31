@@ -108,3 +108,23 @@
   #view > .canvas {height:46vh;}
   body:has(#mesh-tools[hidden]) .mesh-heading + p.muted {display:none;}
 }
+.form-heading {display:flex; align-items:center; flex-wrap:wrap; gap:10px;}
+.command-fields {display:grid; gap:12px; margin-block:14px;}
+.command-field {display:block; padding:8px; border-left:2px solid var(--line);}
+.command-field:focus-within {border-color:var(--accent); background:var(--raise);}
+.command-field small {display:block; line-height:1.45; margin-top:4px;}
+.command-field select {display:block; width:100%; min-height:38px; margin-block:6px;}
+.command-field input[type=checkbox] {margin-right:8px;}
+.command-fields summary {color:var(--accent); padding:10px; cursor:pointer;}
+.command-preview {white-space:pre-wrap; overflow-wrap:anywhere; max-height:30vh; overflow:auto;
+  padding:12px; border-radius:6px; background:var(--bg); color:var(--accent-hi);}
+.live-body button.primary {padding:8px 14px; background:var(--accent); color:var(--bg); font-weight:bold;}
+.live-body button.primary:focus-visible {outline-offset:3px;}
+.live-tools .help-head {flex-wrap:wrap;}
+.vi-guide {font-size:12px; margin:4px 0 0; color:var(--muted);}
+.vi-question {width:min(490px,92vw); gap:12px; overflow:auto;}
+.vi-question h2 {font-size:15px; line-height:1.55; margin:0;}
+.vi-question p,.vi-question h2 {white-space:pre-wrap; overflow-wrap:anywhere;}
+.vi-question p {margin:0;}
+.vi-question button {padding:8px 14px; margin-right:12px;}
+.vi-question input {min-height:38px; width:100%;}

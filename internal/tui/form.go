@@ -21,12 +21,13 @@ import (
 
 // form is the open form.
 type form struct {
-	cmd    *Command
-	values Values
-	at     int
-	more   bool
-	caret  int
-	top    int
+	normal, web bool
+	cmd         *Command
+	values      Values
+	at          int
+	more        bool
+	caret       int
+	top         int
 	// menu marks a form opened from the menu, where esc returns to.
 	menu bool
 	// options, picked and pickAt are the list ⏎ opens on a field.
@@ -113,6 +114,41 @@ func (f *form) move(d int) {
 func (m *Model) formKey(key, text string) tea.Cmd {
 	f := m.form
 	r := f.row()
+	if key == "ctrl+n" || key == "esc" && f.web && !f.normal {
+		f.normal = true
+		return nil
+	}
+	if f.normal {
+		switch key {
+		case "j", "k", "g", "G", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+			last := len(f.rows()) - 1
+			by := max(1, m.bodyHeight()/2)
+			step := map[string]int{"j": 1, "k": -1, "g": -last, "G": last, "ctrl+d": by, "ctrl+u": -by, "ctrl+f": 2 * by, "ctrl+b": -2 * by}
+			f.at = max(0, min(last, f.at+step[key]))
+			f.toEnd()
+			return nil
+		case "h", "q":
+			key = "esc"
+		case "i", "l":
+			if r.typing() {
+				f.normal = false
+				return nil
+			}
+			return m.formEnter(r)
+		case "enter":
+			if r.typing() && len(m.options(r.field)) == 0 {
+				f.normal = false
+				return nil
+			}
+		default:
+			if len(text) > 0 && key != "space" {
+				return nil
+			}
+		}
+		if r.typing() && key != "enter" && key != "esc" && key != "ctrl+r" && key != "tab" && key != "shift+tab" && key != "up" && key != "down" {
+			return nil
+		}
+	}
 	switch key {
 	case "esc":
 		m.page = pageNone
@@ -257,6 +293,10 @@ func (m *Model) pickKey(key string) {
 		f.pickAt = min(f.pickAt+1, len(f.options)-1)
 	case "k", "up", "shift+tab":
 		f.pickAt = max(f.pickAt-1, 0)
+	case "ctrl+d", "ctrl+f", "pgdown":
+		f.pickAt = min(len(f.options)-1, f.pickAt+max(1, m.bodyHeight()/2))
+	case "ctrl+u", "ctrl+b", "pgup":
+		f.pickAt = max(0, f.pickAt-max(1, m.bodyHeight()/2))
 	case "g", "home":
 		f.pickAt = 0
 	case "G", "end":
@@ -305,7 +345,11 @@ func (m *Model) takePicked(fd Field) {
 // formLines draws the form over the body.
 func (m *Model) formLines() []string {
 	f := m.form
-	lines := []string{m.st.title.Render(fit(" "+f.cmd.Title, m.width))}
+	title := f.cmd.Title
+	if f.web {
+		title = "Web draft · review before running · " + title
+	}
+	lines := []string{m.st.title.Render(fit(" "+title, m.width))}
 	for _, l := range wrapped(f.cmd.Help, m.width-1) {
 		lines = append(lines, m.st.faint.Render(fit(" "+l, m.width)))
 	}
@@ -318,7 +362,7 @@ func (m *Model) formLines() []string {
 		l := fit(m.formRow(r, i == f.at), m.width)
 		if i == f.at {
 			at = len(lines)
-			if !r.typing() {
+			if f.normal || !r.typing() {
 				l = m.st.sel.Render(l)
 			}
 		}
@@ -359,7 +403,7 @@ func (m *Model) formRow(r formRow, on bool) string {
 	if fd.Required {
 		label += " *"
 	}
-	return mark + fit(label, labelWidth) + " " + m.fieldText(fd, on)
+	return mark + fit(label, labelWidth) + " " + m.fieldText(fd, on && !f.normal)
 }
 
 // fieldText is a field's value as shown: with the caret while it is
@@ -467,6 +511,12 @@ func (m *Model) formFooter() string {
 		}
 		return "jk move · ⏎ take it · esc back"
 	}
+	if m.form.normal {
+		return "NORMAL · jk move · g/G ends · i edit · l open · ⏎ choose · h cancel"
+	}
+	if m.form.web {
+		return "INSERT · esc normal · ⏎ next · ctrl+r run"
+	}
 	r := m.form.row()
 	switch {
 	case r.kind == rowRun:
@@ -478,7 +528,7 @@ func (m *Model) formFooter() string {
 	case len(m.options(r.field)) > 0:
 		return "⏎ choose from a list · ↑↓ move · ctrl+r run · esc cancel"
 	}
-	return "type · ⏎ next · ↑↓ move · ctrl+r run · esc cancel"
+	return "type · ctrl+n normal · ⏎ next · ↑↓ move · ctrl+r run · esc cancel"
 }
 
 // editAt applies a key to line, a text field with its caret at rune pos.

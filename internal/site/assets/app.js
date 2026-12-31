@@ -2785,6 +2785,12 @@
       [['ctrl+d', 'ctrl+u'], PAGE + ' down, up (in the details: scroll)'],
       [['l', 'enter'], 'open the row; go into the details; follow a link'], [['h', 'esc'], 'back to where you came from'],
       [['w'], 'switch between the view and its details'], [['↓', '↑', '→', '←'], 'the same as j k l h']]],
+    ['Vi navigation', [[[';'], 'visit every control on the page, then escape to return'],
+      [['j','k','g','G'], 'move through controls, dialogs and help rows, first or last'],
+      [['l','enter','i'], 'activate a control or edit the selected field'],
+      [['h','esc'], 'leave editing or go back'], [['h','l'], 'change a choice or move the timeline slider'], [['/'], 'focus the search box in a dialog'],
+      [['ctrl+j','ctrl+k'], 'from a search box move into results'],
+      [['ctrl+f','ctrl+b'], 'page forward or back'], [['ctrl+d','ctrl+u'], 'half a page down or up']]],
     ['Go in, go out', [[['e'], 'go into what is selected: a service, a neighbour, a process'], [['x'], 'one level up'],
       [['z'], 'open or close: a group, a call, a section'], [['Z'], 'open or close all of them'],
       [['b'], 'toggle list grouping']]],
@@ -3181,6 +3187,12 @@
 
   // runKey says whether the key was one of the page's.
   function runKey(ev, n) {
+    if (ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.key === 'f' || ev.key === 'b')) {
+      const d = ev.key === 'f' ? 1 : -1;
+      if (inDetail()) { scrollDetail(d * document.getElementById('detail').clientHeight); }
+      else { move(d * PAGE * 2); }
+      return true;
+    }
     if (ev.ctrlKey && !ev.altKey && !ev.metaKey && (ev.key === 'd' || ev.key === 'u')) {
       page(ev.key === 'd' ? 1 : -1);
       return true;
@@ -3216,6 +3228,7 @@
   function startKeys() {
     const st = history.state;
     if (st && typeof st.depth === 'number') { depth = st.depth; } else { history.replaceState({ depth: 0 }, ''); }
+    installVi();
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', function () { byKey = false; }, true);
     // A click may move the URL on: from what is on the screen.
@@ -3641,7 +3654,13 @@
     const search = help.querySelector('input');
     search.value = 'drct cnn'; search.dispatchEvent(new Event('input'));
     if (!help.innerText.includes('direct connections') || help.querySelectorAll('tr:not([hidden])').length !== 1) { failed.push('help search'); }
-    help.close();
+    press('ArrowDown');
+    if (!document.activeElement.matches('.groups tr')) { failed.push('vi did not enter help results'); }
+    press('h');
+    if (help.open) { failed.push('vi did not close help'); }
+    press(';'); press('G');
+    if (!document.activeElement.matches('button, a, input, select, summary, pre')) { failed.push('vi did not focus a control'); }
+    press('Escape');
     goTo(['selftest'], true);
   }
 
@@ -3723,7 +3742,7 @@
 
   buildHeader();
   buildFilters();
-  const live = typeof startLive === 'function' ? startLive({ el, add, button, overview, clean, svg, route, render, here, boxRoute, filter,
+  const live = typeof startLive === 'function' ? startLive({ el, add, button, overview, clean, copy, svg, route, render, here, boxRoute, filter,
     fields, panes, mesh, filterChanged, hostsOfService, startWalk, branch, byApp, groupedBy,
     appView, appLabel, serviceIndex, redrawMesh, replaceModel, resetApps,
     model: () => M, revision: () => revision, apps: () => apps, names: () => dnsNames,

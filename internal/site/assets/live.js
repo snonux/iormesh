@@ -28,6 +28,7 @@ function startLive(ui) {
   dialog.setAttribute('aria-label', head.textContent);
   add(dialog, [el('div', 'help-head', [head, close]), info, query,
     el('div', 'live-grid', [list, detail]), log]);
+  add(dialog,el('p','vi-guide','j/k move · l actions · h back · / search'));
   document.body.appendChild(dialog);
   ui.overview.push(['Live controller', [
     [['H'], 'hosts, tracer states and command output'], [['R'], 'check, collect and rebuild now'],
@@ -42,10 +43,12 @@ function startLive(ui) {
       send({Action:once?'send':'focus',Target:h.Target,Project:h.Project});
     }
   }
-  function collect(h) {
-    if (!window.confirm(clean('Collect '+h.Project+' from '+h.Target+'? Finished segments move to the controller and the mesh rebuilds.'))) {return;}
+  const ask=(text,action,initial)=>liveQuestion(ui,text,action,initial);
+  async function collect(h) {
+    const checked=state.Checked;
+    if (!await ask(['Collect '+h.Project+' from '+h.Target+'?', 'Finished segments move to the controller and the mesh rebuilds.'],'Collect')) {return;}
     dialog.close();
-    workspace.run({Action:'collect',Target:h.Target,Project:h.Project,Checked:state.Checked});
+    workspace.run({Action:'collect',Target:h.Target,Project:h.Project,Checked:checked});
   }
   function matches(h) {
     return (state.States || []).filter(function (s) { return s.Entry === h.Target && s.Project === h.Project; });
@@ -63,7 +66,7 @@ function startLive(ui) {
     if (!dialog.open) { dialog.showModal(); }
     rows();
     if (name && !remote && selected) { focus(selected,false); }
-    if (name && selected) { list.querySelector('[aria-pressed=true]').focus(); } else { query.focus(); }
+    if (selected) { viFocus(list.querySelector('[aria-pressed=true]')); } else { query.focus(); }
   }
   function rows(filtering) {
     list.replaceChildren(); detail.replaceChildren();
@@ -77,6 +80,7 @@ function startLive(ui) {
     if (!shown.length) {
       add(list, el('p', 'muted', q ? 'No matching registration' : 'No registered hosts in this view'));
       add(detail, el('p', '', 'Register with iormeshctl add and install with bootstrap, then refresh.'));
+      if (!workspace.past()) { add(detail,button('Controller commands',()=>{dialog.close(); workspace.browse();})); }
       return;
     }
     for (const h of shown) {
@@ -106,6 +110,7 @@ function startLive(ui) {
       }
     }
     if (workspace.past()) { add(detail, el('p','muted','Current registrations · return to live for actions.'));return; }
+    add(detail,button('Host commands',()=>{dialog.close();workspace.browse(h);}));
     if (state.Terminal) {add(detail,button('Open in TUI',()=>{if (dialog.open && h===selected) {focus(h,true);}},'O'));}
     if (h.Pod) {
       add(detail, el('p', 'muted', 'Use iormeshctl deploy with the appropriate Kubernetes options for pods.'));
@@ -117,14 +122,15 @@ function startLive(ui) {
       add(detail, [el('p', '', [deploy, get]), el('small', 'muted', 'Requires bootstrap and a signed build. Review before starting.')]);
     }
   }
-  function review(h) {
+  async function review(h) {
+    const checked=state.Checked;
     if (!dialog.open || h !== selected || sending || !online || state.Job || state.StatusError) { return; }
     const text = ['Deploy the signed tracer?', '', 'Host    ' + h.Target, 'Project    ' + h.Project,
       'Trace    ' + h.Traces, 'Flags    ' + h.Flags, '',
       'This can upgrade the tracer and restart the session if its build or settings changed.'];
-    if (window.confirm(text.map(clean).join('\n'))) {
+    if (await ask(text,'Deploy tracer')) {
       log.open = true;
-      send({ Action: 'deploy', Target: h.Target, Project: h.Project, Checked: state.Checked });
+      send({ Action: 'deploy', Target: h.Target, Project: h.Project, Checked: checked });
     }
   }
   query.addEventListener('input', function () { rows(true); });
@@ -140,7 +146,7 @@ function startLive(ui) {
     if (b && b.click) { ev.preventDefault(); b.click(); }
   });
 
-  const workspace=liveWorkspace(ui,{bar,alert,host:openHost,state:()=>state||{},send,paint,post,focus,collect});
+  const workspace=liveWorkspace(ui,{bar,alert,host:openHost,state:()=>state||{},send,paint,post,focus,collect,ask});
   let pending=false;
   function followOverview() {
     if (!latest.hidden && !state.Paused && !workspace.comparing() && ui.idle() && !document.hidden && !pending) {
@@ -171,7 +177,13 @@ function startLive(ui) {
     workspace.paint();
     followOverview();
     const key = [state.Checked, state.Job, online, sending, workspace.past()].join('/');
-    if (dialog.open && lastRows !== key) { rows(); }
+    if (dialog.open && lastRows !== key) {
+      const focused=document.activeElement, index=Array.from(list.children).indexOf(focused);
+      const action=detail.contains(focused) && focused.tagName==='BUTTON' ? focused.firstChild.textContent : '';
+      rows();
+      if (index>=0) { list.children[index]?.focus(); }
+      if (action) { Array.from(detail.querySelectorAll('button')).find(b=>b.firstChild.textContent===action)?.focus(); }
+    }
     lastRows = key;
   }
   function post(action) {

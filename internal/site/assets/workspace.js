@@ -4,7 +4,7 @@ function liveWorkspace(ui, api) {
   const { el, add, button, clean } = ui;
   let past='', busy=false, compareText='', lastSelection, currentJob, queuedFocus;
   const panel=el('dialog','live-tools'), title=el('h2'), body=el('div','live-body');
-  add(panel,[el('div','help-head',[title,button('Close',close)]),body]);
+  add(panel,[el('div','help-head',[title,button('Close',close)]),body,el('div','vi-guide','j/k move · g/G ends · l open · i edit · h back · / search · ↓ results')]);
   panel.addEventListener('keydown', function(ev) {
     ev.stopPropagation();
     if (ev.key==='Escape') {ev.preventDefault();close();}
@@ -23,7 +23,7 @@ function liveWorkspace(ui, api) {
     api.alert.textContent=clean(text);
     if (panel.open) { add(body,el('p','warn',text)); }
   }
-  function choices(label,entries) {
+  function choices(label,entries,normal) {
     open(label);
     const input=el('input'), list=el('div','live-choices');
     input.placeholder='Search actions…'; input.setAttribute('aria-label',input.placeholder);
@@ -31,11 +31,18 @@ function liveWorkspace(ui, api) {
     let at=0;
     function draw() {
       list.replaceChildren();
-      const q=input.value.toLowerCase().replace(/\s/g,'');
-      for (const [name,fn,key] of entries) {
+      const q=input.value.trim().toLowerCase().replace(/\s+/g,' ');
+      const hits=[];
+      for (const entry of entries) {
+        const [name,,key]=entry;
         const text=(name+' '+(key||'')).toLowerCase();
         let pos=0;
-        if (![...q].every(c=>{const i=text.indexOf(c,pos);pos=i+1;return i>=0;})) {continue;}
+        if (![...q.replace(/\s/g,'')].every(c=>{const i=text.indexOf(c,pos);pos=i+1;return i>=0;})) {continue;}
+        const exact=name.split(' · ')[0].toLowerCase();
+        const rank=!q || exact===q ? 0 : exact.startsWith(q) ? 1 : text.includes(q) ? 2 : 3;
+        hits.push({rank,entry});
+      }
+      for (const {entry:[name,fn,key]} of hits.sort((a,b)=>a.rank-b.rank)) {
         const b=button(name,function(){close();fn();});
         if (key) {add(b,el('kbd','',key));}
         add(list,b);
@@ -55,9 +62,10 @@ function liveWorkspace(ui, api) {
       if (ev.key==='Enter') {ev.preventDefault();list.querySelector('.chosen')?.click();}
       if (['ArrowDown','ArrowUp'].includes(ev.key)) {ev.preventDefault();select(at+(ev.key==='ArrowDown'?1:-1));}
     };
-    draw();input.focus();
+    draw();if (normal) {viFocus(list.querySelector('button') || input);} else {input.focus();}
   }
 
+  const forms=commandForms(ui,{...api,open,close,get,choices,activity,past:()=>!!past});
   const graph=createLiveMesh(ui,Object.assign(api,{open,close,message,choices,past:()=>!!past,activity,run}));
   const log=el('section','activity'), items=el('div','activity-list'), detail=el('div','activity-detail');
   const logTitle=el('strong','','Activity'), collapse=button('↓ Hide activity',()=>activity(false));
@@ -67,7 +75,7 @@ function liveWorkspace(ui, api) {
   const show=button('↑ Show activity',()=>activity(log.hidden),'A');
   show.classList.add('live-toggle'); show.setAttribute('aria-controls',log.id);
   show.setAttribute('aria-expanded','false');
-  const commands=button('Commands',palette,'Ctrl+K');
+  const commands=button('Control center',palette,'Ctrl+K');
   const timeline=button('Timeline',historyPanel,'T');
   const saved=button('Workspace',workspacePanel,'W');
   const fold=button('↑ Hide controls',()=>foldBar(!api.bar.classList.contains('compact')),'B');
@@ -93,25 +101,30 @@ function liveWorkspace(ui, api) {
       foldBar(restore.folded); activity(restore.log); restore = null;
     }
   });
-  function activity(on) {
+  function activity(on,latest) {
+    if (latest) {currentJob=null;}
     log.hidden=!on;
     if (on) {api.alert.textContent='';}
     else if (api.state().BuildError || api.state().StatusError) {api.alert.textContent=clean(api.state().StatusError || api.state().BuildError);}
     show.firstChild.textContent=on?'↓ Hide activity':'↑ Show activity';
     show.setAttribute('aria-expanded',String(on));
-    if (on) {paintJobs();}
+    if (on) {
+      paintJobs();
+      if (!document.querySelector('dialog[open]')) { viFocus(items.querySelector('[aria-pressed=true]') || collapse); }
+    }
   }
   function fmt(t) { return new Date(t).toLocaleTimeString(); }
   function paintJobs() {
     const jobs=api.state().Activity || [];
     const item=jobs.find(j=>j.ID===currentJob)||jobs[0];
     const scroll=items.scrollTop;
+    const focused=log.contains(document.activeElement) ? document.activeElement : null;
     items.replaceChildren();
     if (!jobs.length) {add(items,el('p','muted','No commands yet'));detail.replaceChildren();return;}
     logTitle.textContent='Activity · '+jobs.filter(j=>!j.Ended).length+' active or queued';
     for (const j of jobs) {
       const b=button(j.Title,()=>{currentJob=j.ID;paintJobs();});
-      b.setAttribute('aria-pressed',String(j===item));
+      b.dataset.job=String(j.ID); b.setAttribute('aria-pressed',String(j===item));
       add(b,[el('small','',j.Source+' · '+(j.Started?fmt(j.Started):'waiting')),el('span','live-state '+j.State,j.State)]);
       add(items,b);
     }
@@ -121,7 +134,7 @@ function liveWorkspace(ui, api) {
     const pre=el('pre');pre.textContent=(item.Output || 'Waiting for output…').split('\n').map(clean).join('\n');
     const summary=el('div','help-head',[el('strong','',item.Title),
       el('small','muted',item.Started ? ((item.Ended||Date.now())-item.Started)/1000+'s · '+item.State : item.State)]);
-    if (!past && item.State==='failed' && item.Action && item.Action!=='name') {
+    if (!past && item.State==='failed' && item.Action && item.Action!=='name' && item.Action!=='read') {
       add(summary,button(item.Action==='deploy'?'Review again':'Retry',()=> {
         if (item.Action==='project') {palette();}
         else if (['deploy','collect'].includes(item.Action)) {api.host(item.Target,item.Project);}
@@ -130,6 +143,11 @@ function liveWorkspace(ui, api) {
     }
     const offset=keep?old.scrollTop:0;
     detail.replaceChildren(summary,pre);detail.dataset.id=String(item.ID);
+    pre.tabIndex=0;
+    if (focused && !focused.isConnected) {
+      const target = focused===old ? pre : items.querySelector('[data-job="'+focused.dataset.job+'"]') || detail.querySelector('button') || pre;
+      target.focus({preventScroll:true});
+    }
     pre.scrollTop=keep?offset:pre.scrollHeight;
   }
   function run(action) {
@@ -207,7 +225,7 @@ function liveWorkspace(ui, api) {
         name.setAttribute('aria-label',name.placeholder);
         async function write(value,settings) {
           if (!value) {name.focus();return;}
-          if (entries.some(w=>w.Name===value) && !window.confirm((settings?'Replace ':'Remove ')+clean(value)+'?')) {return;}
+          if (entries.some(w=>w.Name===value) && !await api.ask((settings?'Replace ':'Remove ')+value+'?',settings?'Replace':'Remove')) {return;}
           try {const {data}=await get('workspaces',{Name:value,Settings:settings});draw(data);}
           catch(e) {message(e.message);}
         }
@@ -234,7 +252,7 @@ function liveWorkspace(ui, api) {
     add(body,el('p','muted','Dots show host status · green running, gold deploying, pink error, gray inactive or unchecked. Blue outlines mark new services. Animated lines indicate recent traffic.'));
   }
   function sync() {close();api.send({Action:api.state().Sync?'independent':'sync'});}
-  function palette() {
+  async function palette() {
     const entries=[['Manage hosts and tracers',()=>api.host(),'H'],['Discover observed peers',graph.peers,'E'],
       ['Show or hide activity and command output',()=>activity(log.hidden),'A'],['Timeline and compare builds',historyPanel,'T'],
       ['Save or load workspace',workspacePanel,'W'],['Change line width metric',graph.cycle,'M'],
@@ -252,9 +270,10 @@ function liveWorkspace(ui, api) {
       }
     } else {entries.push(['Return to live',()=>load(''),'U']);}
     for (const project of new Set((api.state().Hosts || []).map(h=>h.Project))) {
-      if (!past) {entries.push(['Collect project · '+project,()=> {
-        if (window.confirm(clean('Move finished segments for '+project+' from all its registered targets and rebuild?'))) {
-          run({Action:'project',Project:project,Checked:api.state().Checked});
+      if (!past) {entries.push(['Collect project · '+project,async()=> {
+        const checked=api.state().Checked;
+        if (await api.ask('Move finished segments for '+project+' from all its registered targets and rebuild?','Collect')) {
+          run({Action:'project',Project:project,Checked:checked});
         }
       }]);}
     }
@@ -264,7 +283,12 @@ function liveWorkspace(ui, api) {
       const b=ui.panes.controls[id];if (!b.hidden) {entries.push([b.title,()=>b.click(),b.dataset.key]);}
     }
     entries.push(['Toggle full screen',()=>ui.panes.full.click(),'m']);
-    choices('Commands',entries);
+    if (!past) {
+      entries.unshift(['All controller commands',()=>forms.browse(),':']);
+      try { entries.push(...await forms.entries()); }
+      catch { entries.push(['Retry loading controller commands',()=>forms.browse()]); }
+    }
+    choices('Control center',entries);
   }
   function key(ev) {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase()==='k') {palette();return true;}
@@ -272,7 +296,7 @@ function liveWorkspace(ui, api) {
     if (ev.key==='U' && past) {load('');return true;}
     if (ev.key==='E') {graph.peers();return true;}
     if (past) {return false;}
-    const fn={ L:settings, S:api.state().Terminal?sync:null, J:()=>run({Action:'check'}), K:()=>run({Action:'build'}) }[ev.key];
+    const fn={ ':':()=>forms.browse(), L:settings, S:api.state().Terminal?sync:null, J:()=>run({Action:'check'}), K:()=>run({Action:'build'}) }[ev.key];
     if (typeof fn==='function') {fn();return true;}
     return false;
   }
@@ -288,6 +312,7 @@ function liveWorkspace(ui, api) {
     }
   }
   ui.overview.push(['Live workspace',[
+    [[':'],'all iormeshctl forms, preview or send to the terminal'],
     [['Ctrl+K'],'search commands for this selection'],[['X'],'node actions · right-click or select a node'],
     [['A'],'show or hide activity and retry failed operations'],[['B'],'show or hide live controls'],
     [['T'],'timeline and compare saved builds'],[['W'],'load, save or reset workspace'],
@@ -295,5 +320,5 @@ function liveWorkspace(ui, api) {
     [['E'],'discover observed peers, classify, name or retry DNS'],[['L'],'set update interval and show legend'],
     [['J'],'check tracer status'],[['K'],'rebuild from local store'],[['S'],'link host selection with the TUI'],
     [['O'],'in Hosts, send selection to TUI'],[['C'],'in Hosts, collect this project from this host']]]);
-  return {...graph,key,paint,load,run,past:api.past,activity,message};
+  return {...graph,key,paint,load,run,past:api.past,activity,message,browse:forms.browse};
 }

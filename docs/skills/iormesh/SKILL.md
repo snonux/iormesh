@@ -157,7 +157,8 @@ Notes:
   controller with the browser. `iormeshctl live` serves just the
   browser. Explain recurring collection and DNS, agree on the scope
   and keep the URL private. Each host change still needs the same
-  review as a CLI command.
+  review as a CLI command. In the live browser `:` lists command
+  forms. A draft still needs review in the terminal.
 - Reading: start small (`show`, `show health`, `show edges`),
   then one conversation, then single events by ref
   ([ch. 13](../../guide/13-agents.md#trace-data-stays-local)).

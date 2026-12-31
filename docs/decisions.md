@@ -36,7 +36,7 @@ then open only the part you need.
     #81, #82, #83, #84, #87, #88, #89.
   - [Sampling](decisions/decided/sampling.md) — #86.
   - [The local site on a large
-    run](decisions/decided/site-scale.md) — #90, #93–#100.
+    run](decisions/decided/site-scale.md) — #90, #93–#101.
   - [Code in languages other than
     Java](decisions/decided/code-stacks.md) — #91.
   - [Browsing the called code](decisions/decided/code-browser.md) — #92.
@@ -279,3 +279,5 @@ next free number is #101.
   controller](decisions/decided/site-scale.md) — decided
 - **#100** [One live controller for terminal and
   browser](decisions/decided/site-scale.md) — decided
+- **#101** [Browser command forms and vi
+  navigation](decisions/decided/site-scale.md) — decided

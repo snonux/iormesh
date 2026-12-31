@@ -72,6 +72,8 @@ func (c liveConfig) refreshArgs() []string {
 }
 
 type liveSnapshot struct {
+	Draft                        string
+	DraftID                      uint64
 	Hosts                        []tui.Host
 	States                       []tui.HostState
 	Job, StatusError, BuildError string
@@ -90,6 +92,7 @@ type liveSnapshot struct {
 // liveController serializes commands across all tabs. Polling reads a
 // snapshot and never starts a job. Completed slices and pages are immutable.
 type liveController struct {
+	draft     tui.Values
 	files     sync.Mutex
 	cfg       liveConfig
 	backend   *tuiBackend
@@ -246,6 +249,7 @@ type liveEntry struct {
 }
 
 type liveTask struct {
+	readArgs      []string
 	ctx           context.Context
 	action        liveAction
 	host          tui.Host
@@ -415,6 +419,10 @@ func (l *liveController) execute(t liveTask) (int, string) {
 		l.signal()
 	}}
 	run := func(args []string) int { return l.backend.Run(ctx, args, "", log, log) }
+	if t.readArgs != nil {
+		code := run(t.readArgs)
+		return code, strings.TrimSpace(log.buf.String())
+	}
 	if a.Action == "check" || a.Action == "refresh" {
 		l.phase("Checking tracers")
 		l.check(ctx)

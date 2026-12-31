@@ -103,13 +103,22 @@ Part of [Security & scope](../security.md).
   The controller binds to `127.0.0.1` on a temporary port, checks the
   HTTP host and requires same-origin JSON requests with a custom
   header for actions. Only the live page permits connections to its
-  own origin. Responses forbid caching and framing. The browser
-  cannot supply paths or arbitrary command flags. A deploy requires
+  own origin. Responses forbid caching and framing. For direct
+  execution the controller chooses local paths and accepts only
+  specific operations and fields. A deploy requires
   a registered host and project matching the last check and the
   current registry. The normal signed deploy checks still apply.
   The URL also allows access to saved builds in scope, host selection,
   adjusting collection, retrying DNS for observed peers, saving
   workspaces and adding an exact endpoint rule to the shared database.
+  Command forms allow scoped queries of raw events and reports. The
+  preview may show controller paths. A different path, project scope
+  or a privileged command can be proposed as a draft. Only a terminal
+  operator can open the draft and run it. Treat it as untrusted input.
+  Check the complete command including advanced options. Never type
+  credentials into the browser. Draft values stay in memory until
+  taken or dismissed. The stream carries only the pending command name
+  and a counter. See decision #101.
   Historical data comes from inert JSON in the saved build. The URL
   always retains its current controller privileges, even while the
   browser displays a historical build. Keep workspace names and

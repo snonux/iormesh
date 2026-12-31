@@ -269,6 +269,9 @@ func (c *Command) confirms(v Values) string {
 	return c.Confirm
 }
 
+// Preview quotes a controller invocation for display or copying.
+func Preview(args []string) string { return commandLine(args) }
+
 // commandLine is args as one would type them in a shell.
 func commandLine(args []string) string {
 	out := []string{"iormeshctl"}

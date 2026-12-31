@@ -53,6 +53,8 @@ then open only the part you need.
     - [Keys of the site](visualization/renderers.md#keys-of-the-site)
   - [Live controller](visualization/renderers.md#live-controller)
     for shared updates, tracer status and deployment
+    - [Controller commands and vi
+      navigation](visualization/renderers.md#controller-commands-and-vi-navigation)
     - [Working across
       screens](visualization/renderers.md#working-across-screens)
     - [Exploring live

@@ -27,6 +27,23 @@ terminal and browser in sync. Follow the workflow in
    browser launch. Without a project filter the controller can
    collect from the whole registry.
 
+## Use the control center
+
+Press `Ctrl+K` for actions and `:` for the command catalogue. From
+**Hosts** use **Host commands** to prefill the host and project.
+Search by command name. Down enters results. Use `j/k` to move,
+`l` to open, `h` to go back and `i` to edit a field. Press `G`
+to reach review. Read the quoted command and the indicated scope.
+
+- With **Run now**, review the result under **Activity**. Output is
+  limited to the last 16 KiB. Use the CLI for complete exports.
+- With **Send for terminal review**, tell the operator which fields
+  to check. Press `W` then `v` in the TUI to inspect the draft or
+  `x` to discard it. Review advanced fields too. A draft grants no
+  approval. Keep passwords in the terminal.
+- With **Copy command**, inspect the quoted line before using it
+  locally. This is also how to start a separate controller session.
+
 ## Investigate a missing service
 
 - Press `H` in the browser. Note the check time, state, version and

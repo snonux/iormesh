@@ -150,10 +150,14 @@ func (l *liveController) handler(ctx context.Context, addr, base string) http.Ha
 			http.NotFound(w, r)
 			return
 		}
-		if r.Method == http.MethodPost && (path == "action" || path == "workspaces") {
+		if r.Method == http.MethodPost && (path == "action" || path == "workspaces" || path == "forms") {
 			if r.Header.Get("Origin") != "http://"+addr || r.Header.Get("X-Iormesh-Live") != "1" ||
 				r.Header.Get("Content-Type") != "application/json" {
 				http.Error(w, "forbidden", http.StatusForbidden)
+				return
+			}
+			if path == "forms" {
+				l.formHandler(ctx, w, r)
 				return
 			}
 			if path == "workspaces" {
@@ -169,6 +173,10 @@ func (l *liveController) handler(ctx context.Context, addr, base string) http.Ha
 		}
 		if path == "events" {
 			l.stream(ctx, w, r)
+			return
+		}
+		if path == "forms" {
+			l.formHandler(ctx, w, r)
 			return
 		}
 		if path == "workspaces" {

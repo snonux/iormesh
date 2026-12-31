@@ -16,10 +16,13 @@ import (
 // Live is optional. The ordinary explorer remains offline until explicitly
 // asked to contact hosts. Watch returns an immutable snapshot and a wakeup.
 type Live interface {
+	TakeDraft(uint64) ([]string, Values)
 	Watch() (LiveState, <-chan struct{})
 	Control(context.Context, string, string, string) error
 }
 type LiveState struct {
+	Draft                                               string
+	DraftID                                             uint64
 	URL, Job, Error, BuildError, Focus, Project, Origin string
 	Hosts                                               []Host
 	States                                              []HostState
@@ -96,7 +99,22 @@ func (m *Model) liveAction(op string) tea.Cmd {
 
 func (m *Model) liveKey(key string) tea.Cmd {
 	switch key {
-	case "W", "esc":
+	case "v", "x":
+		if m.liveState.Draft != "" {
+			name, values := m.live.TakeDraft(m.liveState.DraftID)
+			if c := m.find(name...); c != nil && key == "v" {
+				m.livePanel = false
+				m.openForm(c, values)
+				m.form.more, m.form.normal, m.form.web = true, true, true
+				m.form.at = 0
+				m.form.toEnd()
+			}
+		}
+	case "g", "home":
+		m.logAt, m.logScroll = 0, 0
+	case "G", "end":
+		m.logAt, m.logScroll = max(0, len(m.liveState.Log)-1), 0
+	case "W", "h", "left", "esc":
 		m.livePanel = false
 	case "B":
 		return m.liveAction("browser")
@@ -122,9 +140,9 @@ func (m *Model) liveKey(key string) tea.Cmd {
 	case "k", "up":
 		m.logAt = max(0, m.logAt-1)
 		m.logScroll = 0
-	case "ctrl+d", "pgdown":
+	case "l", "right", "ctrl+d", "ctrl+f", "pgdown":
 		m.logScroll += 5
-	case "ctrl+u", "pgup":
+	case "ctrl+u", "ctrl+b", "pgup":
 		m.logScroll = max(0, m.logScroll-5)
 	case "q":
 		return m.quit()
@@ -139,6 +157,9 @@ func (m *Model) liveTitle() string {
 		label = termsafe.String(s.Job)
 	} else if s.Paused {
 		label = "Paused"
+	}
+	if s.Draft != "" {
+		label += " · web form waiting"
 	}
 	if m.pendingMesh {
 		label += " · U new mesh"
@@ -155,6 +176,9 @@ func (m *Model) liveLines() []string {
 	}
 	lines = append(lines, fmt.Sprintf("Checked %s · every %ds · linked selection %t", checked, s.Interval, s.Sync),
 		"B browser · P pause/resume · R refresh · S sync · U new mesh")
+	if s.Draft != "" {
+		lines = append(lines, "Web form · "+termsafe.String(s.Draft)+" · v review · x dismiss")
+	}
 	for _, err := range []string{s.Error, s.BuildError} {
 		if err != "" {
 			lines = append(lines, termsafe.String(err))

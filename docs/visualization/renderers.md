@@ -308,8 +308,8 @@ its place. The original build folder still has its diagrams.
 Select a host in the port details or in Health, or open **Hosts** to
 find a registration that has never reported. Inspect each project's
 tracer state, version, ready segments at check time and any end reason.
-The host must already be registered and bootstrapped. Use the CLI for
-`add`, `bootstrap` and pod deployments.
+Direct deployment needs a registered, bootstrapped host. Prepare
+`add`, `bootstrap` and pod deployments for terminal review.
 
 **Deploy tracer** asks for confirmation and runs the normal
 `deploy -project NAME HOST` with the signed builds in `-dist` (default
@@ -319,9 +319,28 @@ and restart the selected session if its build or settings changed.
 The controller checks status again after deployment. See
 [Access and trust boundaries](../security/access.md) before use.
 
+### Controller commands and vi navigation
+
+In a live view use `:` for all command forms (decision #101) or
+**Host commands** for forms filled with the selected host and project.
+Type to filter. Exact command names come first. Review the quoted line
+and its scope. **Run now** uses the shared queue. Scoped reads include
+`show`, `query` and service reports. **Send for terminal review** queues
+one draft. In the TUI use `W` then `v` to open it or `x` to dismiss.
+Review all options before running it. Use **Copy command** with a
+standalone controller or for a new session. Keep passwords in the TUI.
+
+In the browser press `;` to visit page controls and Escape to return.
+Dialogs have their own cursor. Use `j/k` to move, `g/G` for the ends,
+Ctrl+D/U for half pages, Ctrl+F/B for pages, `l` to open and `h` to
+go back. Use `h/l` for choices and sliders. Use `/` to search.
+From a search box use Down to enter results. Press `i` to edit the
+selected input, Escape to leave editing. In terminal forms Ctrl+N
+switches to normal mode. Web drafts start in normal mode.
+
 ### Working across screens
 
-Start with `Ctrl+K` or **Commands**. Type parts of a command or a
+Start with `Ctrl+K` or **Control center**. Type parts of a command or a
 project name. Use the arrows and Enter to choose. Collect all selected
 projects with `R`, one project from the palette, or one host and
 project with **Collect now**. **Activity** retains the last 24 jobs

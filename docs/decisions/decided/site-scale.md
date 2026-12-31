@@ -159,3 +159,17 @@ Part of [Decided](../decided.md), an index of [Open decisions](../../decisions.m
     only data from the selected build set, never executable saved HTML.
   - Keep #11's offline viewer. A controller can outlive browser tabs or
     run under a supervisor without a desktop. No public listener.
+
+- **#101 Browser command forms and vi navigation.** Extend #89 and
+  #100. The browser should offer every controller command without
+  keeping a second list of flags or teaching two ways to navigate.
+  - Share the terminal's form definitions and argument builder. Show
+    the exact command before submission. Run scoped reads and existing
+    live actions through the controller queue. Keep #99's trust boundary.
+    Other operations can be prepared in the browser and opened for
+    local review in the TUI. A draft can never start a job or answer
+    a prompt. Keep passwords in the terminal. Offer a quoted command
+    for use from the shell, including for a new controller session.
+  - Support vi movement through dialogs, controls and output as well
+    as the explorer. Distinguish navigation from typing. Preserve
+    native inputs, pointer access and the offline viewer.

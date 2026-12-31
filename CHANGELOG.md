@@ -12,6 +12,10 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ### Added
 
+- The live browser control center offers all controller command
+  forms, scoped execution and review in the TUI. Vi keys reach
+  dialogs, fields, activity and page controls (decision #101).
+
 - `iormeshctl tui -web` serves the live mesh from the terminal.
   Both screens share scheduled updates, jobs and optional host
   selection. Use Ctrl+K in the browser to search commands.

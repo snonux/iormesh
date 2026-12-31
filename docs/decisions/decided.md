@@ -45,6 +45,7 @@ Each part is its own file; open only the one you need.
   DNS labels to the site and terminal UI. #98 enables them by default.
   #99 adds live updates and host actions.
   #100 shares the controller with the TUI and adds live workspaces.
+  #101 adds browser command forms and vi navigation.
 - [Code in languages other than Java](decided/code-stacks.md) — #91
   native stacks show the code of Go, Rust, C, C++, Python, Ruby and
   Bash programs.

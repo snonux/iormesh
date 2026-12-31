@@ -51,11 +51,31 @@ func (m *Model) handleKey(k tea.KeyPressMsg) tea.Cmd {
 		m.filterKey(key, k.Text)
 	case m.commanding:
 		return m.commandKey(key, k.Text)
-	case m.help: // any key closes the help; q still quits
-		m.help = false
-		if key == "q" {
+	case m.help:
+		half := max(1, m.bodyHeight()/2)
+		switch key {
+		case "j", "down":
+			m.helpOffset++
+		case "k", "up":
+			m.helpOffset--
+		case "g", "home":
+			m.helpOffset = 0
+		case "G", "end":
+			m.helpOffset = bigJump
+		case "ctrl+d", "pgdown":
+			m.helpOffset += half
+		case "ctrl+u", "pgup":
+			m.helpOffset -= half
+		case "ctrl+f":
+			m.helpOffset += 2 * half
+		case "ctrl+b":
+			m.helpOffset -= 2 * half
+		case "q":
 			return m.quit()
+		default:
+			m.help = false
 		}
+		m.helpOffset = max(0, min(m.helpOffset, len(m.helpText())-m.bodyHeight()))
 	case m.window:
 		m.windowKey(key)
 	default:
@@ -103,7 +123,7 @@ func (m *Model) screenKey(key string) tea.Cmd {
 			m.saveJob()
 		}
 	case "?":
-		m.help = true
+		m.help, m.helpOffset = true, 0
 	case "tab":
 		m.detailFocus = !m.detailFocus
 	case "ctrl+w":
@@ -230,7 +250,7 @@ func (m *Model) runCommand(c string) tea.Cmd {
 	case "q", "q!", "qa", "qa!", "quit":
 		return m.quit()
 	case "h", "help":
-		m.help = true
+		m.help, m.helpOffset = true, 0
 	case "$":
 		m.moveTo(bigJump)
 	default:

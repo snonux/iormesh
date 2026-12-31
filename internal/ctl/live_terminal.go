@@ -34,7 +34,7 @@ func (b *sharedTerminal) Load(args []string) (viewmodel.Model, error) {
 
 func (l *liveController) Watch() (tui.LiveState, <-chan struct{}) {
 	s, ch := l.watch()
-	v := tui.LiveState{URL: l.url, Hosts: s.Hosts, States: s.States, Job: s.Job,
+	v := tui.LiveState{Draft: s.Draft, DraftID: s.DraftID, URL: l.url, Hosts: s.Hosts, States: s.States, Job: s.Job,
 		Paused: s.Paused, Sync: s.Sync, Revision: s.Revision, Checked: s.Checked, Error: s.StatusError,
 		BuildError: s.BuildError, Interval: s.Interval, Selection: s.Selection,
 		Focus: s.Focus, Project: s.FocusProject, Origin: s.Origin}
