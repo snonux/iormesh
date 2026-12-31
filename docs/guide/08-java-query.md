@@ -8,6 +8,16 @@ no agent: `add -stacks` instead of `-java`, see [the code behind a
 call](../code-stacks.md). This chapter turns the agent on for a project, then
 goes from a step down to its raw events with `query`.
 
+## Add caller identity to a Java library
+
+The agent can record which account a handler saw and whether a check
+ran. This is opt-in. Before changing the project, use the
+[library runbook](../skills/iormesh-identity/references/library.md)
+to fill in the methods and account paths from the versions you deploy.
+Use the [trial runbook](../skills/iormesh-identity/references/trial.md)
+to validate coverage on one host. For the full rules format see
+[caller identity](../caller-identity.md).
+
 ## Turn on the Java agent
 
 The agent jar ships like the tracer: a release archive carries

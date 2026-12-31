@@ -7,7 +7,7 @@ import (
 )
 
 func TestIdentityRules(t *testing.T) {
-	b, err := os.ReadFile("testdata/demo.rules")
+	b, err := os.ReadFile("../../docs/skills/iormesh-identity/assets/demo.identity")
 	if err != nil {
 		t.Fatal(err)
 	}

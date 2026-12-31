@@ -36,6 +36,26 @@ collection and the project set. Keep the private URL in the operator's
 terminal. Web actions have the same effects and approval boundaries
 as the corresponding commands below.
 
+## The caller identity skill
+
+Use the [identity skill](../skills/iormesh-identity/SKILL.md) for a
+specific Java library. Copy its whole directory so the rule template,
+worked example, checker and both runbooks stay together. For example,
+choose the command for your agent from the repository root. Create
+the destination skills directory first if it does not exist.
+
+```sh
+cp -r docs/skills/iormesh-identity ~/.claude/skills/
+cp -r docs/skills/iormesh-identity ~/.pi/skills/
+cp -r docs/skills/iormesh-identity ~/.codex/skills/
+```
+
+A useful first request is “Use iormesh-identity to draft shop.identity
+from the two local billing library builds. Check each release separately
+and report missing coverage. Keep the work offline.” When reviewing the
+draft, the service owner confirms the meaning and safety of every getter
+and exception. Plan signing and a one-host trial separately.
+
 ## Who does what
 
 | The human | The agent |

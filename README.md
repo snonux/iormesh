@@ -66,6 +66,11 @@ summary, so read the index and open only the part you need.
 - [troubleshooting](docs/troubleshooting.md) — failures by message.
 - [caller identity](docs/caller-identity.md) — opt-in Java application
   accounts, checks and connection coverage.
+  Use the [library runbook](docs/skills/iormesh-identity/references/library.md)
+  to draft rules and the
+  [trial runbook](docs/skills/iormesh-identity/references/trial.md)
+  to check one host. The
+  [identity skill](docs/skills/iormesh-identity/SKILL.md) includes both.
 - [java-attach](docs/java-attach.md) — getting the agent into a JVM.
 - [iormesh skill](docs/skills/iormesh/SKILL.md) — the agent skill
   for Claude Code and pi: explain each step, wait for approval,

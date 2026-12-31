@@ -1,0 +1,16 @@
+# Copy to a private PROJECT.identity file. Replace every <...> field.
+# One incoming handler and a claimed account. Remove the socket line
+# when the handler has no socket. Add checks only after review.
+version 1
+
+scope request
+  direction in
+  method <handler-class> <method> <descriptor>
+  socket <socket-path>
+
+observe caller
+  direction in
+  method <account-class> <method-or-constructor> <descriptor>
+  outcome claimed
+  type <scheme-path-or-quoted-constant>
+  user <account-name-path>

@@ -10,7 +10,7 @@ final class IdentityRulesTest {
 
     static void check() throws Exception {
         Path dir = Path.of("internal/identity/testdata");
-        String demo = Files.readString(dir.resolve("demo.rules"));
+        String demo = Files.readString(Path.of("docs/skills/iormesh-identity/assets/demo.identity"));
         IdentityRules rules = new IdentityRules(demo.getBytes(StandardCharsets.UTF_8));
         if (rules.rules.size() != 11) { throw new AssertionError("missing rule"); }
         checkScope();

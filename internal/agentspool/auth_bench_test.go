@@ -28,7 +28,7 @@ func identityCost(t *testing.T, stack string, enabled bool) int64 {
 		options += "," + stack
 	}
 	if enabled {
-		b, err := os.ReadFile("../identity/testdata/demo.rules")
+		b, err := os.ReadFile("../../docs/skills/iormesh-identity/assets/demo.identity")
 		if err != nil {
 			t.Fatal(err)
 		}

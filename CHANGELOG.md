@@ -10,12 +10,17 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-31
+
 ### Added
 
 - Opt-in Java caller identity rules, an offline jar checker and signed
   project deployment. Query and explore scheme, outcome, account and
   connection coverage in the summary, browser and terminal. Upgrade
   strict trace readers before enabling the new `auth` events (#104–106).
+- A companion `iormesh-identity` skill includes a fillable rules template,
+  a tested example, a checker for multiple deployments and runbooks for
+  mapping a library, validating one host and rolling back.
 
 ### Changed
 

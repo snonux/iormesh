@@ -8,6 +8,7 @@ import (
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -29,6 +30,7 @@ import (
 
 // skillDir is the skill, relative to this package.
 const skillDir = "../../docs/skills/iormesh"
+const identitySkillDir = "../../docs/skills/iormesh-identity"
 
 // guideDir is the guide the skill points into for the path.
 const guideDir = "../../docs/guide"
@@ -312,11 +314,11 @@ func staleCommands(text string, sets map[string]commandSet) []string {
 	return stale
 }
 
-// skillFiles returns every markdown file of the skill, by path.
+// skillFiles returns every shipped skill and its Markdown references.
 func skillFiles(t *testing.T) map[string]string {
 	t.Helper()
 	files := map[string]string{}
-	err := filepath.WalkDir(skillDir, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Dir(skillDir), func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || filepath.Ext(path) != ".md" {
 			return err
 		}
@@ -454,12 +456,47 @@ func TestSkillLinkGateCatchesBrokenLinks(t *testing.T) {
 	}
 }
 
+// TestSkillVariantChecks keeps a successful last deployment from masking a
+// failure. A stand-in tracer shows how the script groups jars and quotes paths.
+func TestSkillVariantChecks(t *testing.T) {
+	tracer := filepath.Join(t.TempDir(), "test tracer")
+	const stub = `#!/bin/sh
+printf '<%s>\n' "$@"
+test "$5" != broken.jar
+`
+	if err := os.WriteFile(tracer, []byte(stub), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("IORMESH_BIN", tracer)
+	script := filepath.Join(identitySkillDir, "scripts/check-variants.sh")
+	const jars = "new version/app.jar:lib.jar"
+	for _, first := range []string{"old.jar", "broken.jar"} {
+		cmd := exec.CommandContext(t.Context(), script, "my rules", first, jars)
+		out, err := cmd.CombinedOutput()
+		if cmd.ProcessState == nil || cmd.ProcessState.Success() != (first == "old.jar") {
+			t.Fatalf("first %s: %v\n%s", first, err, out)
+		}
+		for i, cp := range []string{first, jars} {
+			want := fmt.Sprintf("Deployment %d\n<identity-check>\n<-rules>\n<my rules>\n<-classpath>\n<%s>", i+1, cp)
+			if !strings.Contains(string(out), want) {
+				t.Errorf("missing invocation %q in %q", want, out)
+			}
+		}
+	}
+}
+
 // TestSkillFrontmatter holds SKILL.md's frontmatter to the keys both
 // Claude Code and pi accept: a name matching the folder and a quoted,
 // non-empty description within the spec's 1024 characters. pi skips a
 // skill whose description is missing or not valid YAML.
 func TestSkillFrontmatter(t *testing.T) {
-	text := skillFiles(t)[filepath.Join(skillDir, "SKILL.md")]
+	files := skillFiles(t)
+	for _, dir := range []string{skillDir, identitySkillDir} {
+		t.Run(filepath.Base(dir), func(t *testing.T) { checkFrontmatter(t, dir, files[filepath.Join(dir, "SKILL.md")]) })
+	}
+}
+
+func checkFrontmatter(t *testing.T, dir, text string) {
 	front, ok := strings.CutPrefix(text, "---\n")
 	front, _, closed := strings.Cut(front, "\n---\n")
 	if !ok || !closed {
@@ -479,8 +516,8 @@ func TestSkillFrontmatter(t *testing.T) {
 			t.Errorf("frontmatter key %q: keep to name and description, which both agents accept", k)
 		}
 	}
-	if keys["name"] != filepath.Base(skillDir) {
-		t.Errorf("name %q, want %q (the folder's name)", keys["name"], filepath.Base(skillDir))
+	if keys["name"] != filepath.Base(dir) {
+		t.Errorf("name %q, want %q (the folder's name)", keys["name"], filepath.Base(dir))
 	}
 	d := keys["description"]
 	if len(d) < 3 || d[0] != '"' || d[len(d)-1] != '"' || len(d)-2 > 1024 {

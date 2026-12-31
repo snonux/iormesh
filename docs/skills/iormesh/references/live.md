@@ -88,5 +88,5 @@ before interpreting an account. Use `(` for scheme and `)` for outcome.
 A claim alone proves no check. Look at missing rules and observations
 without connections before explaining an empty list. Keep names and
 IDs out of shared reports. To enable collection, follow the
-[one-host procedure](../../../caller-identity.md) with the operator's
-reviewed rules and compare counts to the application's request log.
+[one-host trial](../../iormesh-identity/references/trial.md) with the
+operator's reviewed rules. Compare counts to the application's request log.

@@ -36,7 +36,7 @@ func exerciseCalls(t *testing.T, fat string, broken bool) {
 	}
 	dir := t.TempDir()
 	rules := filepath.Join(dir, "rules")
-	b, err := os.ReadFile("../identity/testdata/demo.rules")
+	b, err := os.ReadFile("../../docs/skills/iormesh-identity/assets/demo.identity")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func checkArchives(t *testing.T, fat string) {
 	if err := os.WriteFile(nested, b.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	src, err := os.ReadFile("../identity/testdata/demo.rules")
+	src, err := os.ReadFile("../../docs/skills/iormesh-identity/assets/demo.identity")
 	if err != nil {
 		t.Fatal(err)
 	}

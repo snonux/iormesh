@@ -159,6 +159,11 @@ Notes:
   and keep the URL private. Each host change still needs the same
   review as a CLI command. In the live browser `:` lists command
   forms. A draft still needs review in the terminal.
+- To configure a Java library, use the companion
+  [identity skill](../iormesh-identity/SKILL.md) and its template.
+  See [chapter 8](../../guide/08-java-query.md) in a docs copy if the
+  companion is not installed. Check the jars offline before discussing
+  deployment. The same approval and trace data rules apply.
 - Check [coverage](references/live.md#check-an-application-caller)
   and outcomes. Only use reviewed rules on an approved scope.
 - Reading: start small (`show`, `show health`, `show edges`),

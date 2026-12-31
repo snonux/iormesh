@@ -9,22 +9,30 @@ Read [what goes into a trace](security/trace-data.md#caller-identities)
 first. Treat a rules file like application code. Keep company rules
 outside this repository. Never point a rule at a credential or a header.
 
+For a new library, follow the
+[library runbook](skills/iormesh-identity/references/library.md).
+It includes a fillable template and a script for checking multiple
+deployments. The [trial runbook](skills/iormesh-identity/references/trial.md)
+covers rollout, troubleshooting and rollback.
+
 ## Try it locally
 
 From a built checkout on Linux, run the synthetic example.
 
 ```sh
 mage identityTest
-bin/iormesh identity-check -rules internal/identity/testdata/demo.rules \
+rules=docs/skills/iormesh-identity/assets/demo.identity
+bin/iormesh identity-check -rules "$rules" \
   -classpath agent/build/identity/demo.jar
-bin/iormesh identity-check -rules internal/identity/testdata/demo.rules \
+bin/iormesh identity-check -rules "$rules" \
   -classpath agent/build/identity/fat.jar
 ```
 
-The [example rules](../internal/identity/testdata/demo.rules) cover two
-versions of the same library. Look for `display: not used here` in the
-first and `alternate: not used here` in the second. The first can give
-only an opaque subject for a bearer call. The second can also give a name.
+The [example rules](skills/iormesh-identity/assets/demo.identity)
+cover two versions of the same library. Look for `display: not used here`
+in the first and `alternate: not used here` in the second. The first
+can give only an opaque subject for a bearer call. The second can also
+give a name.
 
 ## Write the rules
 
