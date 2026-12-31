@@ -149,6 +149,16 @@ static __always_inline struct pt_regs *iormesh_user_regs(void) {
     return (struct pt_regs *)bpf_task_pt_regs(bpf_get_current_task_btf());
 }
 
+#if defined(__TARGET_ARCH_arm64)
+// The release builder's x86 vmlinux.h has no user_pt_regs. As in exec.c,
+// use a CO-RE flavor so libbpf finds these fields in the target kernel.
+struct user_pt_regs___iormesh {
+    __u64 regs[31];
+    __u64 sp;
+    __u64 pc;
+} __attribute__((preserve_access_index));
+#endif
+
 static __always_inline __u64 iormesh_user_ip(void) {
     struct pt_regs *regs;
 
@@ -156,7 +166,7 @@ static __always_inline __u64 iormesh_user_ip(void) {
         return 0;
     regs = iormesh_user_regs();
 #if defined(__TARGET_ARCH_arm64)
-    return BPF_CORE_READ((struct user_pt_regs *)regs, pc);
+    return BPF_CORE_READ((struct user_pt_regs___iormesh *)regs, pc);
 #else
     return BPF_CORE_READ(regs, ip);
 #endif
@@ -805,7 +815,7 @@ native:
 static __always_inline __u64 iormesh_stack_regs(__u64 *out) {
     struct pt_regs *regs = iormesh_user_regs();
 #if defined(__TARGET_ARCH_arm64)
-    struct user_pt_regs *u = (struct user_pt_regs *)regs;
+    struct user_pt_regs___iormesh *u = (struct user_pt_regs___iormesh *)regs;
 
     out[0] = BPF_CORE_READ(u, pc);
     out[1] = BPF_CORE_READ(u, sp);

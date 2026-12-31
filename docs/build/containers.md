@@ -67,19 +67,19 @@ fails up front with the fix named.
   when the tree has none. SELinux labeling is switched off for
   the run instead of relabeling the tree.
 - **arm64 kernel types**: without more input the arm64 object is
-  compiled against the build host's (amd64) `vmlinux.h`. CO-RE
-  relocates every field by name against the running kernel's
-  BTF, but the risk runs the other way round from a compile
-  error: an x86-only field compiles fine and fails only when
-  the object *loads* on arm64, unless the code guards it with
-  `bpf_core_field_exists` (as dispatch.c does for
-  `thread_info.status`). `javamark.c`'s `ctx->sp` relies on
+  compiled against the build host's (amd64) `vmlinux.h`. Native stack
+  capture declares the arm64 fields of `user_pt_regs` locally because
+  the amd64 header lacks that type. CO-RE matches the fields by name
+  against the running kernel's BTF. An x86-only field can compile but
+  fail at load time on arm64 unless guarded with
+  `bpf_core_field_exists` or excluded at compile time.
+  `javamark.c`'s `ctx->sp` relies on
   libbpf matching `sp` inside arm64 `pt_regs`' anonymous struct
   (it does: see "arm64 status" below), and its exit-probe comment
   about the popped return address is x86-only reasoning.
-  To compile against arm64 types, dump an arm64 host's BTF
-  (`bpftool btf dump file /sys/kernel/btf/vmlinux format c`)
-  and point `IORMESH_VMLINUX_ARM64` at the file.
+  Leave `IORMESH_VMLINUX_ARM64` unset for the standard release build.
+  It overrides the header for custom builds. A raw arm64 dump can
+  lack declarations used elsewhere, including `thread_info.status`.
 - **arm64 status** (task 8k4, 2026-11-24): loaded on Rocky 9.9
   aarch64 (`5.14.0-741.22.1.el9_9.aarch64`, BTF) in QEMU on the
   x86 laptop — an **emulated CPU** (TCG, `-cpu max`), so it

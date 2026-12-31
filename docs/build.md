@@ -17,7 +17,7 @@ then open only the part you need.
   prerequisites, CI.
   - [CI](build/building-and-testing.md#ci)
 - [Container builds](build/containers.md) — the generation host and container
-  builds.
+  builds, including arm64 kernel types and cross-compilation.
 - [Signing and releases](build/signing-releases.md) — operator signing, release
   archives.
   - [Signing](build/signing-releases.md#signing)

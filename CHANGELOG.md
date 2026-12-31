@@ -32,6 +32,11 @@ Older releases: [0.2.0](docs/changelog/0.2.0.md), the first published one.
   Upgrade controllers sharing a service database together. Opening
   the database upgrades it to version 5.
 
+### Fixed
+
+- The arm64 tracer builds on an amd64 release host even when its kernel
+  header lacks the arm64 registers used for native stacks.
+
 ## [0.9.0] - 2026-12-31
 
 ### Added
